@@ -3,12 +3,21 @@
     display: block;
 }
 
-// FR-002: the picture's area is reserved from its proportions before it loads and is never taller
-// than 80 % of the window, so the canvas over it never moves when the picture arrives.
+// FR-001, FR-002: the picture's area is reserved from its proportions before it loads, as large as
+// the window allows once the rest of the viewer (title, toolbar, paddings, the 24 px above and below)
+// has its room (QA BUG-1/BUG-4, 2026-12-03). The chrome is taller below `sm`, where the hint takes a
+// line of its own; the numbers are measured, and the e2e size tests hold them to the window.
 .editor-figure {
+    --editor-chrome: 248px;
     aspect-ratio: var(--image-aspect);
-    width: min(100%, calc(80vh * var(--image-aspect)));
+    width: min(100%, calc((100dvh - var(--editor-chrome)) * var(--image-aspect)));
     margin: 0 auto;
+}
+
+@media (min-width: 640px) {
+    .editor-figure {
+        --editor-chrome: 192px;
+    }
 }
 
 .close-button {

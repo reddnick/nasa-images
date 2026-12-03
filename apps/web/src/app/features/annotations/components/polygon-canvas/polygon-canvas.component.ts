@@ -136,6 +136,11 @@ export class PolygonCanvasComponent {
         });
     }
 
+    /** The dialog hands the focus back here when a control it was on goes away (FR-004). */
+    focus(): void {
+        this.canvas.focus({ preventScroll: true });
+    }
+
     protected onPointerDown(event: PointerEvent): void {
         const view = this.view();
         if (!view) return;

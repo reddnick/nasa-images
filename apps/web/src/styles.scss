@@ -54,3 +54,18 @@ html {
 .app-polygon-editor .mat-mdc-dialog-content {
     max-height: none;
 }
+
+// Spec Edge Cases (QA BUG-5): below 360 px the editor is full-screen. The pane's size and its top
+// offset come as inline styles from the dialog config, hence `!important`.
+@media (max-width: 359.98px) {
+    .cdk-overlay-pane.app-polygon-editor {
+        width: 100vw !important;
+        max-width: 100vw !important;
+        height: 100dvh;
+        margin-top: 0 !important;
+    }
+
+    .app-polygon-editor .mat-mdc-dialog-surface {
+        border-radius: 0;
+    }
+}

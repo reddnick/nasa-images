@@ -214,4 +214,38 @@ describe('PolygonEditorDialogComponent', () => {
         ).toEqual(['p1']);
         expect(toolbar().count()).toBe(1);
     });
+
+    describe('focus stays in the editor (FR-004, QA)', () => {
+        const surface = (): HTMLCanvasElement | null => host.querySelector('app-polygon-canvas canvas');
+
+        it('after "Delete selected" the drawing area has the focus', async () => {
+            await render(WITH_ONE);
+            await load();
+            canvas().selectedId.set('p1');
+            await fixture.whenStable();
+            toolbar().deleteSelected.emit();
+            await fixture.whenStable();
+            expect(document.activeElement).toBe(surface());
+        });
+
+        it('after a confirmed "Remove all" the drawing area has the focus, once the image is empty', async () => {
+            await render(WITH_ONE);
+            await load();
+            toolbar().removeAll.emit();
+            store.setState({ [ANNOTATIONS_FEATURE_KEY]: OPENED });
+            await fixture.whenStable();
+            expect(document.activeElement).toBe(surface());
+        });
+
+        it('after "Try again" the drawing area has the focus', async () => {
+            await render(WITH_ONE);
+            image()?.dispatchEvent(new Event('error'));
+            await fixture.whenStable();
+            Array.from(host.querySelectorAll('button'))
+                .find(b => /try again/i.test(b.textContent ?? ''))
+                ?.click();
+            await fixture.whenStable();
+            expect(document.activeElement).toBe(surface());
+        });
+    });
 });

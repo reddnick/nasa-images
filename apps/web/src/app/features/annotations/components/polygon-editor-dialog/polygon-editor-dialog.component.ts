@@ -1,6 +1,6 @@
 import { LiveAnnouncer } from '@angular/cdk/a11y';
 import { NgOptimizedImage } from '@angular/common';
-import { Component, computed, effect, inject, signal, untracked } from '@angular/core';
+import { Component, computed, effect, inject, signal, untracked, viewChild } from '@angular/core';
 import { MatButton, MatIconButton } from '@angular/material/button';
 import { MAT_DIALOG_DATA, MatDialogClose, MatDialogContent, MatDialogTitle } from '@angular/material/dialog';
 import { MatProgressSpinner } from '@angular/material/progress-spinner';
@@ -66,6 +66,10 @@ export class PolygonEditorDialogComponent {
     protected readonly hint = signal<string | null>(null);
     protected readonly hasSelection = computed(() => this.selectedId() !== null);
 
+    private readonly canvas = viewChild(PolygonCanvasComponent);
+    /** Set by "Remove all": once the image is empty, the focus goes back to the drawing area (FR-004, QA). */
+    private clearAsked = false;
+
     /** The stored frame is the authority; before it, the search result's dimensions (FR-002, FR-023). */
     protected readonly frame = computed((): Frame | null => {
         const stored = this.image();
@@ -95,6 +99,10 @@ export class PolygonEditorDialogComponent {
             const count = this.count();
             if (count === previous) return;
             previous = count;
+            if (count === 0 && this.clearAsked) {
+                this.clearAsked = false;
+                untracked(() => this.focusEditor());
+            }
             const text = count === 1 ? '1 polygon on this image' : `${count} polygons on this image`;
             untracked(() => {
                 this.announcer
@@ -125,6 +133,7 @@ export class PolygonEditorDialogComponent {
     protected retry(): void {
         this.attempt.update(n => n + 1);
         this.status.set('loading');
+        this.focusEditor(); // the "Try again" button just went away (FR-004, QA)
     }
 
     protected onDrawn(vertices: readonly Vertex[]): void {
@@ -145,6 +154,14 @@ export class PolygonEditorDialogComponent {
         this.store.dispatch(annotationsActions.polygonRemoved({ id }));
     }
 
+    /**
+     * FR-004: keyboard focus stays inside the viewer. When the control that
+     * had it disappears or is disabled, the drawing area takes it.
+     */
+    private focusEditor(): void {
+        this.canvas()?.focus();
+    }
+
     protected onLimit(limit: 'polygons' | 'vertices'): void {
         this.hint.set(
             limit === 'polygons'
@@ -158,10 +175,12 @@ export class PolygonEditorDialogComponent {
         if (id === null) return;
         this.selectedId.set(null);
         this.onRemoved(id);
+        this.focusEditor(); // "Delete selected" is disabled now; the focus must not fall out of the dialog (QA)
     }
 
     /** FR-027: the confirmation is the confirmClear effect's business, as in the query history. */
     protected onRemoveAll(): void {
+        this.clearAsked = true;
         this.store.dispatch(annotationsActions.clearRequested({ imageId: this.result.id }));
     }
 }

@@ -48,8 +48,12 @@ const seeded = (vertices: readonly Point[] = SQUARE): object => ({
     polygons: [{ id: 'seeded', imageId: IMAGE_ID, vertices, rotation: 0, colorIndex: 0, order: 0, createdAt: 1 }],
 });
 
-async function openSearch(page: Page, seed?: object): Promise<void> {
-    await mockNasa(page, { moon: { total: 3 } });
+async function openSearch(
+    page: Page,
+    seed?: object,
+    image?: { readonly width: number; readonly height: number },
+): Promise<void> {
+    await mockNasa(page, { moon: { total: 3, ...(image ? { image } : {}) } });
     if (seed) {
         await page.addInitScript(
             ({ key, value }) => {
@@ -367,5 +371,75 @@ test.describe('polygon editor on a phone', () => {
             await page.touchscreen.tap(at.x, at.y);
         }
         await expect.poll(async () => (await stored(page)).map(p => p.vertices.length)).toEqual([3]);
+    });
+});
+
+test.describe('polygon editor size (QA 2026-12-03)', () => {
+    async function rect(
+        page: Page,
+        selector: string,
+    ): Promise<{ x: number; y: number; right: number; bottom: number }> {
+        return page
+            .locator(selector)
+            .first()
+            .evaluate(element => {
+                const r = element.getBoundingClientRect();
+                return { x: r.x, y: r.y, right: r.right, bottom: r.bottom };
+            });
+    }
+
+    test('QA BUG-1 (FR-001, FR-029): on a short window the whole viewer fits — the hint and the controls too', async ({
+        page,
+    }) => {
+        await page.setViewportSize({ width: 1280, height: 560 });
+        await openSearch(page);
+        await openEditor(page);
+        const dialogBox = await rect(page, 'mat-dialog-container');
+        const removeAll = await rect(page, 'app-editor-toolbar button:last-child');
+        expect(dialogBox.bottom).toBeLessThanOrEqual(560);
+        expect(removeAll.bottom).toBeLessThanOrEqual(560);
+        const figure = await dialog(page)
+            .locator('figure')
+            .evaluate(e => ({ w: e.clientWidth, h: e.clientHeight }));
+        expect(figure.h).toBeCloseTo((figure.w * VIEWER_IMAGE.height) / VIEWER_IMAGE.width, 0);
+    });
+
+    test('QA BUG-1: a tall picture on a phone fits with its controls', async ({ page }) => {
+        await page.setViewportSize({ width: 412, height: 700 });
+        await openSearch(page, undefined, { width: 486, height: 640 });
+        await openEditor(page);
+        expect((await rect(page, 'app-editor-toolbar button:last-child')).bottom).toBeLessThanOrEqual(700);
+    });
+
+    test('QA BUG-4 (FR-001): a wide picture grows to the width of a wide window', async ({ page }) => {
+        await page.setViewportSize({ width: 1600, height: 700 });
+        await openSearch(page, undefined, { width: 2160, height: 630 });
+        await openEditor(page);
+        const width = await dialog(page)
+            .locator('figure')
+            .evaluate(e => e.clientWidth);
+        expect(width).toBeGreaterThan(1400);
+        expect((await rect(page, 'mat-dialog-container')).bottom).toBeLessThanOrEqual(700);
+    });
+
+    test('QA BUG-5 (Edge Cases): below 360 px the viewer is full-screen and the title clears the close button', async ({
+        page,
+    }) => {
+        await page.setViewportSize({ width: 340, height: 740 });
+        await openSearch(page);
+        await openEditor(page);
+        const box = await rect(page, 'mat-dialog-container');
+        expect(box.x).toBeCloseTo(0, 0);
+        expect(box.y).toBeCloseTo(0, 0);
+        expect(box.right).toBeCloseTo(340, 0);
+        const title = await dialog(page)
+            .locator('h2')
+            .evaluate(element => {
+                const range = document.createRange();
+                range.selectNodeContents(element);
+                return range.getBoundingClientRect().right;
+            });
+        const close = await rect(page, 'button[aria-label="Close the editor"]');
+        expect(title).toBeLessThanOrEqual(close.x);
     });
 });

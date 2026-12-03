@@ -139,7 +139,8 @@ const openViewer = createEffect(
                     switchMap(component => {
                         const config: MatDialogConfig<{ result: SearchResult }> = {
                             data: { result },
-                            width: 'min(96vw, 1200px)',
+                            // As wide as the window allows; the picture is capped by the height (QA BUG-4).
+                            width: '96vw',
                             maxWidth: '96vw',
                             panelClass: 'app-polygon-editor',
                             restoreFocus: true,

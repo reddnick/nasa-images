@@ -1,4 +1,5 @@
-<h2 mat-dialog-title class="pr-12">{{ result.title }}</h2>
+<!-- Important: the unlayered Material title padding would beat a layered utility (QA BUG-5). -->
+<h2 mat-dialog-title class="pr-14!">{{ result.title }}</h2>
 
 <mat-dialog-content>
     <figure class="editor-figure relative overflow-hidden rounded-md bg-surface-container">
