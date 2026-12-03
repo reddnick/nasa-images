@@ -36,7 +36,7 @@
 
 <mat-autocomplete
     #panel="matAutocomplete"
-    aria-label="Suggestions from your search history"
+    aria-label="Suggestions from your search history. Shift+Delete removes the highlighted one."
     hideSingleSelectionIndicator
     (optionSelected)="onPicked($event)"
     (opened)="panelToggled.emit(true)"

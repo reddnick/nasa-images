@@ -248,7 +248,7 @@ describe('SearchBoxComponent with suggestions (query history)', () => {
         const picked = vi.fn();
         fixture.componentInstance.suggestionRemoved.subscribe(removed);
         fixture.componentInstance.suggestionPicked.subscribe(picked);
-        options()[0]?.querySelector('button')?.click();
+        options()[0]?.querySelector<HTMLElement>('[title^="Remove"]')?.click();
         await settle();
         expect(removed).toHaveBeenCalledWith('moon landing');
         expect(picked).not.toHaveBeenCalled();

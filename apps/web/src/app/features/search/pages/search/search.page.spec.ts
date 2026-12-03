@@ -223,7 +223,7 @@ describe('SearchPage', () => {
 
         it('FR-019 (history): removing a suggestion forgets the phrase and starts no search', async () => {
             await render(initialSearchState, HISTORY);
-            options()[0]?.querySelector('button')?.click();
+            options()[0]?.querySelector<HTMLElement>('[title^="Remove"]')?.click();
             await settle();
             expect(dispatched).toEqual([historyActions.removed({ phrase: 'mars rover' })]);
         });

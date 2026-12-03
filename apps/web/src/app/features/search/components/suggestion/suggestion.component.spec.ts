@@ -34,20 +34,32 @@ describe('SuggestionComponent', () => {
         expect(host.querySelector('[innerHTML]')).toBeNull();
     });
 
-    it('FR-019: the remove control is named for assistive technology and stays out of the Tab order', () => {
-        const button = host.querySelector('button');
-        expect(button?.getAttribute('aria-label')).toBe("Remove 'moon landing' from history");
-        expect(button?.getAttribute('tabindex')).toBe('-1');
-        expect(button?.type).toBe('button');
+    it('FR-019: the remove control is a pointer path — named on hover, not a focusable control inside the option', () => {
+        const remove = host.querySelector<HTMLElement>('[data-testid="remove"]');
+        expect(remove?.title).toBe("Remove 'moon landing' from history");
+        expect(remove?.getAttribute('aria-hidden')).toBe('true');
+        expect(host.querySelector('button, a, [tabindex]')).toBeNull();
     });
 
     it('FR-019: removing emits without letting the click pick the option', () => {
         const removed = vi.fn();
         fixture.componentInstance.removed.subscribe(removed);
         const bubbled = vi.fn();
-        host.addEventListener('click', bubbled);
-        host.querySelector('button')?.click();
+        host.parentElement?.addEventListener('click', bubbled);
+        host.querySelector<HTMLElement>('[data-testid="remove"] svg')?.dispatchEvent(
+            new MouseEvent('click', { bubbles: true, cancelable: true }),
+        );
         expect(removed).toHaveBeenCalledTimes(1);
         expect(bubbled).not.toHaveBeenCalled();
+    });
+
+    it('FR-014: a click on the phrase itself is left to the option', () => {
+        const removed = vi.fn();
+        fixture.componentInstance.removed.subscribe(removed);
+        const bubbled = vi.fn();
+        host.parentElement?.addEventListener('click', bubbled);
+        host.querySelector<HTMLElement>('[data-testid="phrase"]')?.click();
+        expect(removed).not.toHaveBeenCalled();
+        expect(bubbled).toHaveBeenCalledTimes(1);
     });
 });
