@@ -1,0 +1,11 @@
+<p data-testid="hint" class="min-w-0 flex-1 text-sm text-on-surface-variant">{{ hintText() }}</p>
+<span data-testid="count" class="text-sm">{{ countLabel() }}</span>
+@if (angleLabel(); as label) {
+    <span data-testid="angle" aria-live="polite" class="text-sm tabular-nums">{{ label }}</span>
+}
+<div class="flex gap-2">
+    <button matButton type="button" [disabled]="isDeleteDisabled()" (click)="deleteSelected.emit()">
+        Delete selected
+    </button>
+    <button matButton type="button" [disabled]="isEmpty()" (click)="removeAll.emit()">Remove all</button>
+</div>

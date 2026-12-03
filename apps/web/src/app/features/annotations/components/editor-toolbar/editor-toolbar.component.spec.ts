@@ -1,0 +1,72 @@
+import { ComponentFixture, TestBed } from '@angular/core/testing';
+
+import { EditorToolbarComponent } from './editor-toolbar.component';
+
+describe('EditorToolbarComponent', () => {
+    let fixture: ComponentFixture<EditorToolbarComponent>;
+    let host: HTMLElement;
+
+    async function render(inputs: {
+        count?: number;
+        angle?: number | null;
+        hint?: string | null;
+        hasSelection?: boolean;
+    }): Promise<void> {
+        await TestBed.configureTestingModule({ imports: [EditorToolbarComponent] }).compileComponents();
+        fixture = TestBed.createComponent(EditorToolbarComponent);
+        fixture.componentRef.setInput('count', inputs.count ?? 0);
+        fixture.componentRef.setInput('angle', inputs.angle ?? null);
+        fixture.componentRef.setInput('hint', inputs.hint ?? null);
+        fixture.componentRef.setInput('hasSelection', inputs.hasSelection ?? false);
+        await fixture.whenStable();
+        host = fixture.nativeElement as HTMLElement;
+    }
+
+    const button = (name: RegExp): HTMLButtonElement | undefined =>
+        Array.from(host.querySelectorAll('button')).find(b => name.test(b.textContent ?? ''));
+
+    it('FR-029: a short hint of the actions shows by default; a message from the editor replaces it', async () => {
+        await render({});
+        expect(host.querySelector('[data-testid="hint"]')?.textContent).toMatch(/click.*point/i);
+        fixture.componentRef.setInput('hint', 'A polygon needs at least three points');
+        await fixture.whenStable();
+        expect(host.querySelector('[data-testid="hint"]')?.textContent).toContain('at least three points');
+    });
+
+    it('FR-011, FR-029: the number of polygons is shown, singular and plural', async () => {
+        await render({ count: 1 });
+        expect(host.querySelector('[data-testid="count"]')?.textContent?.trim()).toBe('1 polygon');
+        fixture.componentRef.setInput('count', 3);
+        await fixture.whenStable();
+        expect(host.querySelector('[data-testid="count"]')?.textContent?.trim()).toBe('3 polygons');
+    });
+
+    it('FR-021: the angle of the selected polygon is shown in whole degrees, live for assistive technology', async () => {
+        await render({ angle: 44.6, hasSelection: true });
+        const angle = host.querySelector('[data-testid="angle"]');
+        expect(angle?.textContent?.trim()).toBe('45°');
+        expect(angle?.getAttribute('aria-live')).toBe('polite');
+        fixture.componentRef.setInput('angle', null);
+        await fixture.whenStable();
+        expect(host.querySelector('[data-testid="angle"]')).toBeNull();
+    });
+
+    it('FR-027: delete works only with a selection, remove all only with polygons; each reports its intent', async () => {
+        await render({ count: 0, hasSelection: false });
+        expect(button(/delete/i)?.disabled).toBe(true);
+        expect(button(/remove all/i)?.disabled).toBe(true);
+
+        fixture.componentRef.setInput('count', 2);
+        fixture.componentRef.setInput('hasSelection', true);
+        await fixture.whenStable();
+        const deleted = vi.fn();
+        const cleared = vi.fn();
+        fixture.componentInstance.deleteSelected.subscribe(deleted);
+        fixture.componentInstance.removeAll.subscribe(cleared);
+        button(/delete/i)?.click();
+        button(/remove all/i)?.click();
+        expect(deleted).toHaveBeenCalledTimes(1);
+        expect(cleared).toHaveBeenCalledTimes(1);
+        expect(button(/delete/i)?.type).toBe('button');
+    });
+});
