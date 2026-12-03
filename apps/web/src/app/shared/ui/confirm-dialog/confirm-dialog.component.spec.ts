@@ -1,0 +1,52 @@
+import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { MAT_DIALOG_DATA, MatDialogRef } from '@angular/material/dialog';
+
+import { ConfirmDialogComponent, ConfirmDialogData } from './confirm-dialog.component';
+
+describe('ConfirmDialogComponent', () => {
+    let fixture: ComponentFixture<ConfirmDialogComponent>;
+    let host: HTMLElement;
+    let close: ReturnType<typeof vi.fn>;
+
+    async function render(data: ConfirmDialogData): Promise<void> {
+        close = vi.fn();
+        await TestBed.configureTestingModule({
+            imports: [ConfirmDialogComponent],
+            providers: [
+                { provide: MAT_DIALOG_DATA, useValue: data },
+                { provide: MatDialogRef, useValue: { close } },
+            ],
+        }).compileComponents();
+        fixture = TestBed.createComponent(ConfirmDialogComponent);
+        await fixture.whenStable();
+        host = fixture.nativeElement as HTMLElement;
+    }
+
+    const buttons = (): HTMLButtonElement[] => Array.from(host.querySelectorAll('button'));
+
+    it('FR-020: shows the question, the explanation and the two choices', async () => {
+        await render({
+            title: 'Clear the history?',
+            message: 'All remembered phrases are removed.',
+            confirmLabel: 'Clear',
+        });
+        expect(host.querySelector('h2')?.textContent).toContain('Clear the history?');
+        expect(host.textContent).toContain('All remembered phrases are removed.');
+        expect(buttons().map(b => b.textContent?.trim())).toEqual(['Cancel', 'Clear']);
+    });
+
+    it('FR-020: confirming closes with true, cancelling with false', async () => {
+        await render({ title: 'Sure?' });
+        const [cancel, confirm] = buttons();
+        confirm?.click();
+        expect(close).toHaveBeenLastCalledWith(true);
+        cancel?.click();
+        expect(close).toHaveBeenLastCalledWith(false);
+    });
+
+    it('FR-020: labels fall back to Confirm and Cancel, and the message is optional', async () => {
+        await render({ title: 'Sure?' });
+        expect(buttons().map(b => b.textContent?.trim())).toEqual(['Cancel', 'Confirm']);
+        expect(host.querySelector('mat-dialog-content')?.textContent?.trim()).toBe('');
+    });
+});
