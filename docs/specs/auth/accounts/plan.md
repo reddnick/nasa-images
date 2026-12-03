@@ -259,7 +259,10 @@ app's business (FR-016). **Response `204`.** **Errors:** 422 ·
 
 ### Swagger
 
-`/docs` (outside the `api/v1` prefix), the OpenAPI JSON on `/docs-json`,
+Not in production: with `NODE_ENV=production` `setupSwagger` mounts
+nothing, so `/docs` and `/docs-json` answer `404` (owner, 2026-12-04:
+"Swagger only outside production"); the docs e2e suite checks both.
+Elsewhere: `/docs` (outside the `api/v1` prefix), the OpenAPI JSON on `/docs-json`,
 built by `setupSwagger(app)` in `app.setup.ts`, which `main.ts` calls after
 `configureApp` and the docs e2e suite calls through
 `createTestApp({ withDocs: true })`; it runs before `init()`, or the routes
@@ -1027,6 +1030,12 @@ Security review fixes (2026-12-04, branch `fix/auth-security-hardening`):
   Swagger UI pages; see «Edge cases & security». Checked in headless
   Chromium: `/docs` renders, "Try it out" and "Authorize" work, no CSP
   violation.
+- **Swagger only outside production** (owner: "Swagger only outside
+  production"): the OpenAPI document maps every route and error code for
+  anyone who asks; `setupSwagger` returns without mounting when
+  `NODE_ENV=production`, and the relaxed docs CSP is then never used.
+  `test/support/test-app.ts` gained `asProduction`, which reports
+  `NODE_ENV=production` through `AppConfig` and leaves the test env alone.
 
 ## Related
 

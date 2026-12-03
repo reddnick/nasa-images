@@ -1,11 +1,14 @@
 import { randomInt } from 'node:crypto';
 
+import { ConfigService } from '@nestjs/config';
 import { NestExpressApplication } from '@nestjs/platform-express';
 import { Test } from '@nestjs/testing';
 
 import { AppModule } from '../../src/app.module.js';
 import { configureApp, setupSwagger } from '../../src/app.setup.js';
 import { Clock } from '../../src/common/clock/clock.js';
+import { AppConfig } from '../../src/config/app.config.js';
+import type { Env } from '../../src/config/env.schema.js';
 import { PASSWORD_HASH_COST } from '../../src/modules/auth/index.js';
 
 import { TEST_HASH_COST } from './auth-kit.js';
@@ -17,19 +20,39 @@ export interface TestApp {
     close(): Promise<void>;
 }
 
+/** The test configuration, except that it reports `NODE_ENV=production`. */
+class ProductionAppConfig extends AppConfig {
+    override get nodeEnv(): Env['NODE_ENV'] {
+        return 'production';
+    }
+}
+
+export interface TestAppOptions {
+    /** Call `setupSwagger` as `main.ts` does. */
+    readonly withDocs?: boolean;
+    /** Report `NODE_ENV=production` to the app; the rest of the test env is unchanged. */
+    readonly asProduction?: boolean;
+}
+
 /**
  * The real `AppModule` through the real `configureApp`, on a fresh in-memory
  * database (vitest.config.e2e.ts sets `DATABASE_URL=:memory:`) and a clock
- * the test moves. `withDocs` adds Swagger as `main.ts` does.
+ * the test moves.
  */
-export async function createTestApp(options: { readonly withDocs?: boolean } = {}): Promise<TestApp> {
+export async function createTestApp(options: TestAppOptions = {}): Promise<TestApp> {
     const clock = new FakeClock();
-    const moduleRef = await Test.createTestingModule({ imports: [AppModule] })
+    let builder = Test.createTestingModule({ imports: [AppModule] })
         .overrideProvider(Clock)
         .useValue(clock)
         .overrideProvider(PASSWORD_HASH_COST)
-        .useValue(TEST_HASH_COST)
-        .compile();
+        .useValue(TEST_HASH_COST);
+    if (options.asProduction === true) {
+        builder = builder.overrideProvider(AppConfig).useFactory({
+            factory: (config: ConfigService<Env, true>) => new ProductionAppConfig(config),
+            inject: [ConfigService],
+        });
+    }
+    const moduleRef = await builder.compile();
     const app = moduleRef.createNestApplication<NestExpressApplication>({ logger: ['error', 'warn'] });
     configureApp(app);
     if (options.withDocs === true) setupSwagger(app);

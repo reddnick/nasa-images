@@ -124,3 +124,29 @@ describe('API docs (e2e)', () => {
         }
     });
 });
+
+describe('API docs in production (e2e)', () => {
+    let t: TestApp;
+
+    beforeAll(async () => {
+        t = await createTestApp({ withDocs: true, asProduction: true });
+    });
+    afterAll(() => t.close());
+
+    it('security review: with NODE_ENV=production, setupSwagger mounts neither the UI nor the OpenAPI document', async () => {
+        const server = t.app.getHttpServer();
+        for (const path of ['/docs', '/docs/', '/docs/swagger-ui-init.js', '/docs-json', '/docs-yaml']) {
+            const res = await request(server).get(path);
+
+            expect(res.status, path).toBe(404);
+            expect(res.headers['content-security-policy'], path).not.toContain('unsafe-inline');
+        }
+    });
+
+    it('security review: the API itself still answers, with the strict CSP', async () => {
+        const res = await request(t.app.getHttpServer()).get('/api/v1/health');
+
+        expect(res.status).toBe(200);
+        expect(res.headers['content-security-policy']).toBe(API_CSP);
+    });
+});

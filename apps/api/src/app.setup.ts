@@ -16,6 +16,14 @@ export const API_PREFIX = 'api/v1';
 export const DOCS_PATH = 'docs';
 
 /**
+ * Swagger is a development aid: in production it would publish the whole
+ * contract to anyone, so it is not mounted at all.
+ */
+export function isSwaggerEnabled(config: AppConfig): boolean {
+    return config.nodeEnv !== 'production';
+}
+
+/**
  * The API answers JSON only, so a response may load, frame, submit or embed
  * nothing at all.
  */
@@ -70,12 +78,15 @@ function isDocsUiPath(path: string): boolean {
     return path === `/${DOCS_PATH}` || path.startsWith(`/${DOCS_PATH}/`);
 }
 
-/** helmet with the strict CSP everywhere except the Swagger UI pages. */
-function securityHeaders(): RequestHandler {
+/**
+ * helmet with the strict CSP everywhere except the Swagger UI pages — and
+ * everywhere without exception when Swagger is not mounted.
+ */
+function securityHeaders(hasDocs: boolean): RequestHandler {
     const forApi = helmetWith(API_CSP);
     const forDocs = helmetWith(DOCS_CSP);
     return (req, res, next) => {
-        const headers = isDocsUiPath(req.path) ? forDocs : forApi;
+        const headers = hasDocs && isDocsUiPath(req.path) ? forDocs : forApi;
         headers(req, res, next);
     };
 }
@@ -99,7 +110,7 @@ export function configureApp(app: NestExpressApplication): void {
     const config = app.get(AppConfig);
 
     app.disable('x-powered-by');
-    app.use(securityHeaders());
+    app.use(securityHeaders(isSwaggerEnabled(config)));
     // The per-source limits of auth/accounts FR-011 key on req.ip; behind a
     // proxy only the configured hops are trusted to say who the client is.
     app.set('trust proxy', config.trustProxyHops);
@@ -136,10 +147,11 @@ export function configureApp(app: NestExpressApplication): void {
  * Swagger UI on `/docs` and the OpenAPI document on `/docs-json`, built from
  * the controllers' decorators. Call before `init()` / `listen()`, or the
  * routes land behind Nest's not-found handler. Used by `main.ts` and the docs
- * e2e suite.
+ * e2e suite. Mounts nothing when `NODE_ENV=production`.
  */
 export function setupSwagger(app: NestExpressApplication): void {
     const config = app.get(AppConfig);
+    if (!isSwaggerEnabled(config)) return;
     const document = SwaggerModule.createDocument(
         app,
         new DocumentBuilder()
