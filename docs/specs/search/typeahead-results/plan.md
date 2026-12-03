@@ -203,10 +203,12 @@ documented maximum.
 | `4xx` other (incl. the `{ reason }` cap answer) | `request.rejected`    | no               | error; cap is pre-empted by `tail: capped` so this only happens on a bug |
 | `200` but schema parse fails                    | `response.invalid`    | no               | error                                                                    |
 
-The exact status of the "Maximum number of search results have been
-displayed" answer is unverified; the effect never requests past the cap, so
-it is only a defensive mapping. Verify during implementation and fix this
-table in the same commit.
+Verified on 2026-12-03 (T022): the "Maximum number of search results have
+been displayed" answer is `400` with `{ "reason": "…" }`, so it maps to
+`request.rejected` and is not retried. The effect never requests past the
+cap (`tail: capped`), so this mapping is defensive only. A request without
+`q` answers `200` with unrelated items — another reason the typeahead never
+sends an empty phrase (FR-004).
 
 ## Web
 
