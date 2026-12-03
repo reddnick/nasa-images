@@ -114,10 +114,11 @@ function addVertex(state: Drawing, pt: Vertex, ctx: InteractionContext): Step {
 
     const { scale } = ctx.view; // the tolerances are display px, the draft is image px (FR-025)
     if (distance(pt, last) <= ctx.config.minVertexDistancePx / scale) return stay(state); // FR-008
-    // FR-007 (changed 2026-12-03): the first vertex closes only a draft that could be a polygon; before
-    // three vertices a press near it is an ordinary point, so a second point may land close to the first.
-    const canClose = state.vertices.length >= MIN_POLYGON_VERTICES;
-    if (canClose && distance(pt, first) <= ctx.config.closeTolerancePx / scale) return closeDraft(state);
+    // FR-007 (changed 2026-12-03, 2026-12-04): with a single vertex a press near it is an ordinary point, so
+    // a second point may land close to the first; from two vertices it is a close — refused with the hint
+    // below three (closeDraft adds nothing), so a third point never lands on top of the first.
+    const isNearFirst = distance(pt, first) <= ctx.config.closeTolerancePx / scale;
+    if (isNearFirst && state.vertices.length >= MIN_POLYGON_VERTICES - 1) return closeDraft(state);
     if (state.vertices.length >= ctx.config.maxVertices) return { state, emit: [{ type: 'limit', limit: 'vertices' }] };
     const grown: Drawing = { kind: 'drawing', vertices: [...state.vertices, pt], pointer: pt };
     return state.hinted ? { state: grown, emit: [{ type: 'hint', text: null }] } : stay(grown); // FR-007 (changed 2026-12-03)

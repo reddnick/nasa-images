@@ -200,20 +200,33 @@ describe('step — drawing', () => {
         expect(emits).toEqual([]);
     });
 
-    it('FR-007 (changed 2026-12-03): closing by pressing the first vertex applies only from three vertices', () => {
-        const two = run([down({ x: 10, y: 10 }), down({ x: 60, y: 10 }), down({ x: 16, y: 10 })], context());
-        expect(two.state).toMatchObject({
-            kind: 'drawing',
-            vertices: [
-                { x: 10, y: 10 },
-                { x: 60, y: 10 },
-                { x: 16, y: 10 },
-            ],
-        });
-        expect(two.emits).toEqual([]);
-        const closed = run([down({ x: 10, y: 14 })], context(), two.state);
+    it('FR-007 (changed 2026-12-04): with two vertices, a press on the first — or within 8 px of it — adds nothing and shows the three-points hint', () => {
+        const two = run([down({ x: 10, y: 10 }), down({ x: 60, y: 10 })], context());
+        for (const pt of [
+            { x: 10, y: 10 },
+            { x: 16, y: 10 },
+        ]) {
+            const refused = run([down(pt)], context(), two.state);
+            expect(refused.state).toMatchObject({
+                kind: 'drawing',
+                vertices: [
+                    { x: 10, y: 10 },
+                    { x: 60, y: 10 },
+                ],
+                hinted: true,
+            });
+            expect(refused.emits).toEqual([{ type: 'hint', text: HINT_THREE_POINTS }]);
+        }
+    });
+
+    it('FR-007 (changed 2026-12-04): after the refused press a third vertex clears the hint, and a press on the first then closes', () => {
+        const refused = run([down({ x: 10, y: 10 }), down({ x: 60, y: 10 }), down({ x: 12, y: 12 })], context());
+        const third = run([down({ x: 30, y: 50 })], context(), refused.state);
+        expect(third.state).toMatchObject({ kind: 'drawing', vertices: TRIANGLE_VERTICES });
+        expect(third.emits).toEqual([{ type: 'hint', text: null }]);
+        const closed = run([down({ x: 10, y: 14 })], context(), third.state);
         expect(closed.state).toBe(IDLE);
-        expect(closed.emits).toMatchObject([{ type: 'drawn' }]);
+        expect(closed.emits).toEqual([{ type: 'drawn', vertices: TRIANGLE_VERTICES }]);
     });
 
     it('FR-007 (changed 2026-12-03): the three-points hint goes away when the next vertex is added', () => {

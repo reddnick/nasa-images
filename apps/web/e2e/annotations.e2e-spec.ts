@@ -220,6 +220,24 @@ test.describe('polygon editor', () => {
         await expect.poll(async () => (await stored(page)).map(p => p.vertices.length)).toEqual([3]);
     });
 
+    test('FR-007 (changed 2026-12-04): with two points a click on the first adds nothing and shows the three-points hint', async ({
+        page,
+    }) => {
+        await openSearch(page);
+        const surface = await openEditor(page);
+        const hint = dialog(page).getByTestId('hint');
+        const first = await onScreen(surface, TRIANGLE[0] ?? { x: 0, y: 0 });
+        await page.mouse.click(first.x, first.y);
+        await clickAt(page, surface, TRIANGLE[1] ?? { x: 0, y: 0 });
+        await page.mouse.click(first.x + 5, first.y); // within the 8 px close tolerance
+        await expect(hint).toContainText('A polygon needs at least three points');
+        await clickAt(page, surface, TRIANGLE[2] ?? { x: 0, y: 0 });
+        await expect(hint).not.toContainText('three points');
+        await page.mouse.click(first.x, first.y);
+        await expect.poll(async () => (await stored(page)).map(p => p.vertices.length)).toEqual([3]);
+        expectNear((await stored(page))[0]?.vertices, TRIANGLE);
+    });
+
     test('FR-004, FR-009 (changed 2026-12-03): the first Escape drops a draft and keeps the editor; the second closes it and the focus goes back', async ({
         page,
     }) => {
