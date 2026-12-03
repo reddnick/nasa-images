@@ -32,20 +32,39 @@ describe('env schema', () => {
         });
     });
 
-    it('review: in production, DATABASE_URL and CORS_ORIGINS must be set — no development defaults', () => {
+    it('review: in production, DATABASE_URL, CORS_ORIGINS and TRUST_PROXY must be set — no development defaults', () => {
         expect(() => parseEnv({ NODE_ENV: 'production' })).toThrow(
-            /DATABASE_URL: Required when NODE_ENV=production[\s\S]*CORS_ORIGINS: Required when NODE_ENV=production/,
+            /DATABASE_URL: Required when NODE_ENV=production[\s\S]*CORS_ORIGINS: Required when NODE_ENV=production[\s\S]*TRUST_PROXY: Required when NODE_ENV=production/,
         );
-        expect(() => parseEnv({ NODE_ENV: 'production', DATABASE_URL: '/var/lib/api/api.sqlite' })).toThrow(
-            /CORS_ORIGINS/,
-        );
+        expect(() =>
+            parseEnv({ NODE_ENV: 'production', DATABASE_URL: '/var/lib/api/api.sqlite', TRUST_PROXY: '1' }),
+        ).toThrow(/CORS_ORIGINS/);
         expect(
             parseEnv({
                 NODE_ENV: 'production',
                 DATABASE_URL: '/var/lib/api/api.sqlite',
                 CORS_ORIGINS: 'https://images.example',
+                TRUST_PROXY: '1',
             }),
-        ).toMatchObject({ DATABASE_URL: '/var/lib/api/api.sqlite', CORS_ORIGINS: ['https://images.example'] });
+        ).toMatchObject({
+            DATABASE_URL: '/var/lib/api/api.sqlite',
+            CORS_ORIGINS: ['https://images.example'],
+            TRUST_PROXY: 1,
+        });
+    });
+
+    it('security review: in production TRUST_PROXY must be written out — the per-source limits (FR-011) key on req.ip', () => {
+        const production = {
+            NODE_ENV: 'production',
+            DATABASE_URL: '/var/lib/api/api.sqlite',
+            CORS_ORIGINS: 'https://images.example',
+        };
+        expect(() => parseEnv(production)).toThrow(/TRUST_PROXY: Required when NODE_ENV=production/);
+        // A blank value is a forgotten one, not an explicit 0.
+        expect(() => parseEnv({ ...production, TRUST_PROXY: '' })).toThrow(/TRUST_PROXY/);
+        expect(() => parseEnv({ ...production, TRUST_PROXY: '  ' })).toThrow(/TRUST_PROXY/);
+        // 0 is a valid answer when written explicitly: no proxy in front of the API.
+        expect(parseEnv({ ...production, TRUST_PROXY: '0' })).toMatchObject({ TRUST_PROXY: 0 });
     });
 
     it('review: development and test keep the defaults', () => {
@@ -53,7 +72,14 @@ describe('env schema', () => {
             expect(parseEnv({ NODE_ENV })).toMatchObject({
                 DATABASE_URL: 'data/api.sqlite',
                 CORS_ORIGINS: ['http://localhost:4200'],
+                TRUST_PROXY: 0,
             });
+        }
+    });
+
+    it('refuses a TRUST_PROXY that is not a whole number of hops from 0 to 10', () => {
+        for (const TRUST_PROXY of ['-1', '11', '1.5', 'yes', '']) {
+            expect(() => parseEnv({ TRUST_PROXY }), TRUST_PROXY).toThrow(/TRUST_PROXY/);
         }
     });
 

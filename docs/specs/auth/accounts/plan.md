@@ -845,14 +845,16 @@ Read only in `src/config/` (`apps/api/CLAUDE.md`); validated at start-up.
 | `DATABASE_URL`          | api | SQLite file path, or `:memory:`                                                 | in production | `data/api.sqlite`       |
 | `CORS_ORIGINS`          | api | comma-separated web origins allowed with credentials                            | in production | `http://localhost:4200` |
 | `SESSION_COOKIE_SECURE` | api | `false` only for plain-HTTP local runs; also drops the `__Host-` prefix         | no            | `true`                  |
-| `TRUST_PROXY`           | api | number of proxy hops whose `X-Forwarded-For` is trusted for the source (FR-011) | no            | `0`                     |
+| `TRUST_PROXY`           | api | number of proxy hops whose `X-Forwarded-For` is trusted for the source (FR-011) | in production | `0`                     |
 | `API_PROXY_TARGET`      | web | dev server only (`proxy.conf.mjs`): where `/api` is forwarded                   | no            | `http://localhost:3000` |
 
 The web app's account base URL is `environment.accountApiBaseUrl`
 (`/api/v1`, relative — same origin), read only through
-`ACCOUNT_API_BASE_URL`. `apps/api/data/` is git-ignored. With `NODE_ENV=production` the API refuses to start unless `DATABASE_URL` and `CORS_ORIGINS` are set — the defaults are for development and test only. In production `CORS_ORIGINS` must name
-the deployed web origin and `TRUST_PROXY` the real hop count, or every
-client shares the proxy's address and its limits.
+`ACCOUNT_API_BASE_URL`. `apps/api/data/` is git-ignored. With `NODE_ENV=production` the API refuses to start unless `DATABASE_URL`, `CORS_ORIGINS` and `TRUST_PROXY` are set — the defaults are for development and test only; `TRUST_PROXY=0`
+is accepted when written out, a blank value is not. In production
+`CORS_ORIGINS` must name the deployed web origin and `TRUST_PROXY` the real
+hop count, or every client shares the proxy's address and its limits (too
+few hops), or forges its own through `X-Forwarded-For` (too many).
 
 ## Edge cases & security
 
@@ -989,6 +991,14 @@ Review fixes (2026-12-04):
   session sweeper.
 - **Production config:** with `NODE_ENV=production`, `DATABASE_URL` and
   `CORS_ORIGINS` have no defaults — the API refuses to start without them.
+
+Security review fixes (2026-12-04, branch `fix/auth-security-hardening`):
+
+- **`TRUST_PROXY` required in production** (owner: "TRUST_PROXY
+  required"): the per-source limits of FR-011 key on `req.ip`, which
+  Express derives from the trusted hop count; a defaulted `0` behind a proxy
+  would put every client in one window. It joins `DATABASE_URL` and
+  `CORS_ORIGINS` in the production-required set; `0` written out is valid.
 
 ## Related
 
