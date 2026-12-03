@@ -2,9 +2,19 @@
     <app-search-box
         [value]="input()"
         [maxLength]="maxLength"
+        [suggestions]="suggestions()"
         (valueChange)="onInput($event)"
         (arrowDown)="focusList()"
+        (suggestionPicked)="onSuggestionPicked($event)"
+        (suggestionRemoved)="onSuggestionRemoved($event)"
+        (panelToggled)="suggestionsOpen.set($event)"
     />
+
+    @if (historyCount() > 0) {
+        <div class="-mt-2 flex justify-end">
+            <button matButton type="button" (click)="onClearHistory()">Clear history</button>
+        </div>
+    }
 
     @switch (status()) {
         @case ('loading') {
@@ -33,7 +43,9 @@
             />
         }
         @default {
-            <app-async-state kind="hint" [title]="hintTitle()" [message]="hintMessage()" />
+            @if (!suggestionsOpen()) {
+                <app-async-state kind="hint" [title]="hintTitle()" [message]="hintMessage()" />
+            }
         }
     }
 </section>

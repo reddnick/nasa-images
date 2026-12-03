@@ -1,10 +1,12 @@
 import { inject } from '@angular/core';
+import { MatDialog } from '@angular/material/dialog';
 import { Actions, createEffect, ofType, rootEffectsInit } from '@ngrx/effects';
 import { concatLatestFrom } from '@ngrx/operators';
 import { Store } from '@ngrx/store';
-import { debounceTime, filter, map, tap } from 'rxjs';
+import { debounceTime, exhaustMap, filter, map, tap } from 'rxjs';
 
 import { HISTORY_CONFIG, HistoryConfig } from '../../../core/config/history-config.token';
+import { openConfirm } from '../../../shared';
 import { HistoryStorage } from '../data/history-storage';
 
 import { historyActions } from './history.actions';
@@ -74,4 +76,32 @@ const persist = createEffect(
     { functional: true, dispatch: false },
 );
 
+/**
+ * FR-020: the whole history goes only after a yes. The dialog is opened
+ * here, not in the page (apps/web/CLAUDE.md: effects are the only place
+ * that calls a dialog); a second request while the question is open is
+ * ignored.
+ */
+const confirmClear = createEffect(
+    (actions$ = inject(Actions), dialog = inject(MatDialog)) => {
+        return actions$.pipe(
+            ofType(historyActions.clearRequested),
+            exhaustMap(() =>
+                openConfirm(dialog, {
+                    title: 'Clear the search history?',
+                    message: 'Every remembered phrase is forgotten on this device.',
+                    confirmLabel: 'Clear',
+                }),
+            ),
+            filter(confirmed => confirmed),
+            map(() => historyActions.cleared()),
+        );
+    },
+    { functional: true },
+);
+
+/** Registered at the root: the history must be restored before the first suggestion (FR-021). */
 export const historyEffects = { hydrate, remember, weigh, persist };
+
+/** Registered on the search route: keeps the dialog out of the initial bundle. */
+export const historyDialogEffects = { confirmClear };

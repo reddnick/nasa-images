@@ -1,7 +1,9 @@
 import { TestBed } from '@angular/core/testing';
+import { MatDialog } from '@angular/material/dialog';
 import { rootEffectsInit } from '@ngrx/effects';
 import { Store } from '@ngrx/store';
 import { MockStore, provideMockStore } from '@ngrx/store/testing';
+import { of } from 'rxjs';
 import { TestScheduler } from 'rxjs/testing';
 
 import { DEFAULT_HISTORY_CONFIG } from '../../../core/config/history-config.token';
@@ -9,7 +11,7 @@ import { HistoryStorage } from '../data/history-storage';
 import { RememberedQuery } from '../data/history.models';
 
 import { historyActions } from './history.actions';
-import { historyEffects } from './history.effects';
+import { historyDialogEffects, historyEffects } from './history.effects';
 import { selectAllEntries } from './history.selectors';
 import { searchActions } from './search.actions';
 import { selectPhrase } from './search.selectors';
@@ -101,6 +103,38 @@ describe('history effects', () => {
             expect(storage.save).toHaveBeenCalledTimes(1);
             expect(storage.save).toHaveBeenCalledWith([entry('moon'), entry('mars')]);
         });
+    });
+
+    it('FR-020: clearing the history asks first and clears only after a yes', () => {
+        const dialog = { open: vi.fn(() => ({ afterClosed: () => of(true) })) } as unknown as MatDialog;
+        scheduler.run(({ hot, expectObservable }) => {
+            const actions$ = hot('c', { c: historyActions.clearRequested() });
+            expectObservable(historyDialogEffects.confirmClear(actions$, dialog)).toBe('x', {
+                x: historyActions.cleared(),
+            });
+        });
+        expect(dialog.open).toHaveBeenCalledTimes(1);
+    });
+
+    it('FR-020: a no, Escape or the backdrop clears nothing', () => {
+        const dialog = { open: vi.fn(() => ({ afterClosed: () => of(undefined) })) } as unknown as MatDialog;
+        scheduler.run(({ hot, expectObservable }) => {
+            const actions$ = hot('c', { c: historyActions.clearRequested() });
+            expectObservable(historyDialogEffects.confirmClear(actions$, dialog)).toBe('');
+        });
+    });
+
+    it('FR-020: a second request while the question is open is ignored', () => {
+        const open = vi.fn();
+        scheduler.run(({ hot, cold, expectObservable }) => {
+            open.mockImplementation(() => ({ afterClosed: () => cold('--y|', { y: true }) }));
+            const actions$ = hot('c-c', { c: historyActions.clearRequested() });
+            expectObservable(historyDialogEffects.confirmClear(actions$, { open } as unknown as MatDialog)).toBe(
+                '--x',
+                { x: historyActions.cleared() },
+            );
+        });
+        expect(open).toHaveBeenCalledTimes(1);
     });
 
     it('FR-021: hydration itself is not written back', () => {
