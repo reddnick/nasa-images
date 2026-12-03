@@ -246,7 +246,14 @@ describe('render', () => {
 
     it('FR-031: a polygon being nudged is drawn from its working copy', () => {
         const vertices = translate(SQUARE, { x: 0, y: -3 });
-        const nudging: Interaction = { kind: 'nudging', id: 'a', vertices, rotation: 0.2 };
+        const nudging: Interaction = {
+            kind: 'nudging',
+            id: 'a',
+            vertices,
+            rotation: 0.2,
+            startVertices: SQUARE,
+            startRotation: 0,
+        };
         const ctx = draw({ polygons: [polygon('a'), polygon('b', { vertices: TRIANGLE })], interaction: nudging });
         expectPoints(ctx.fills[0]?.path?.points, worldVertices({ vertices, rotation: 0.2 }));
         expectPoints(ctx.fills[1]?.path?.points, TRIANGLE);

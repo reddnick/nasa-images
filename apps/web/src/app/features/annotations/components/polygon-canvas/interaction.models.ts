@@ -23,6 +23,9 @@ export type Interaction =
           readonly id: string;
           readonly vertices: readonly Vertex[];
           readonly rotation: number;
+          /** What the nudge started from: only its own changes are flushed, never a stale copy (e2e finding). */
+          readonly startVertices: readonly Vertex[];
+          readonly startRotation: number;
       };
 
 /** What is under a press, found by the canvas — the top-most polygon first (FR-018). */

@@ -72,6 +72,8 @@ function stepIdle(event: InteractionEvent, ctx: InteractionContext): Step {
         id: selected.id,
         vertices: selected.vertices,
         rotation: selected.rotation,
+        startVertices: selected.vertices,
+        startRotation: selected.rotation,
     };
     return stay(nudge(fresh, event, ctx) ?? IDLE);
 }
@@ -169,13 +171,17 @@ function nudge(state: Nudging, event: KeyEvent, ctx: InteractionContext): Nudgin
     return { ...state, rotation: state.rotation + turn * toRadians(degrees) };
 }
 
-/** The keys went up: whatever changed since they went down becomes a fact, in one go (FR-013, FR-031). */
+/**
+ * The keys went up: whatever changed since they went down becomes a fact,
+ * in one go (FR-013, FR-031). Compared with what this nudge started from,
+ * not with the polygon now in the context: a key pressed before the store
+ * caught up with the previous nudge must not send the old copy back.
+ */
 function flushNudge(state: Nudging, ctx: InteractionContext): Step {
-    const polygon = findPolygon(ctx, state.id);
-    if (!polygon) return stay(IDLE);
+    if (!findPolygon(ctx, state.id)) return stay(IDLE);
     const emit: Emit[] = [];
-    if (state.vertices !== polygon.vertices) emit.push({ type: 'moved', id: state.id, vertices: state.vertices });
-    if (state.rotation !== polygon.rotation) emit.push({ type: 'rotated', id: state.id, rotation: state.rotation });
+    if (state.vertices !== state.startVertices) emit.push({ type: 'moved', id: state.id, vertices: state.vertices });
+    if (state.rotation !== state.startRotation) emit.push({ type: 'rotated', id: state.id, rotation: state.rotation });
     return { state: IDLE, emit };
 }
 

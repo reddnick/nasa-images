@@ -372,6 +372,20 @@ describe('step — nudging with the keyboard', () => {
         ]);
     });
 
+    it('FR-031 (e2e finding): a turn that starts before the store caught up with a move never sends the old vertices back', () => {
+        const moved = run([key('ArrowRight', true), keyUp('ArrowRight')], ctx);
+        expect(moved.emits).toEqual([{ type: 'moved', id: 'a', vertices: translate(SQUARE, { x: 10, y: 0 }) }]);
+        // `]` arrives while the canvas still holds the old polygon; its keyup arrives after the store updated.
+        const turning = run([key(']')], ctx);
+        const caughtUp = context({
+            polygons: [polygon('a', { vertices: translate(SQUARE, { x: 10, y: 0 }) })],
+            selectedId: 'a',
+        });
+        const { emits } = run([keyUp(']')], caughtUp, turning.state);
+        expect(emits).toMatchObject([{ type: 'rotated', id: 'a' }]);
+        expect(emits.some(emit => emit.type === 'moved')).toBe(false);
+    });
+
     it('FR-019: a nudge past the image edge is clamped and an unmoved polygon emits nothing', () => {
         const atEdge = context({
             polygons: [polygon('a', { vertices: translate(SQUARE, { x: -100, y: 0 }) })],
