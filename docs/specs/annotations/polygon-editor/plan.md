@@ -4,7 +4,7 @@ tasks: ./tasks.md
 status: Implemented
 owner: '@reddnick'
 created: 2026-12-03
-updated: 2026-12-03
+updated: 2026-12-04
 related-adrs: [ADR-0001, ADR-0002, ADR-0003, ADR-0005]
 ---
 

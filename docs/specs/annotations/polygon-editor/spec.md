@@ -4,7 +4,7 @@ domain: annotations
 status: Implemented
 owner: '@reddnick'
 created: 2026-12-03
-updated: 2026-12-03
+updated: 2026-12-04
 plan: ./plan.md
 related-adrs: [ADR-0002, ADR-0003]
 supersedes: null

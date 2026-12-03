@@ -4,7 +4,7 @@ plan: ./plan.md
 status: Done
 owner: '@reddnick'
 created: 2026-12-03
-updated: 2026-12-03
+updated: 2026-12-04
 branch: feat/annotations-polygon-editor
 ---
 
@@ -75,6 +75,20 @@ carries its `.spec.ts`; the test is written first and names the FR.
 - [x] T271 — `pnpm verify` green: web unit 468/468, api 1/1 + e2e 1/1, web e2e 88/88, initial 380 kB raw / 102 kB, editor chunk 20 kB lazy · `pnpm verify` once at the end — web unit N/N, web e2e N/N, api unit N/N, build within budget (the dialog is a lazy chunk)
 - [x] T272 — 5dfc064 (web 476/476, e2e 88/88, `pnpm verify` green) · typescript-reviewer Approve (no CRITICAL/HIGH; LOW live angle readout → normalised); silent-failure-hunter CRITICAL `openViewer` died on a failed chunk or a throwing `dialog.open` → `catchError` with log + announcement, MEDIUM null 2D context → logged once, LOW `randomUUID` refusal → logged once; security-reviewer HIGH no per-image cap on load → top-of-stack cap in `toSnapshot`, MEDIUM `__proto__`-style ids → refused in the schema, LOW sub-pixel frame → `gte(1)` · `/review` — findings fixed or answered
 - [x] T273 — `.qa/reports/2026-12-03-2310-annotations-polygon-editor.md`: 5 BUG (2 Medium, 3 Low) fixed with tests first in ff4e353 (web unit 480/480, e2e 192/192 over two runs); 2 SPEC-GAP to the owner; re-test `.qa/reports/2026-12-03-2332-annotations-polygon-editor-retest.md`: the 5 BUG confirmed fixed, 2 new (Medium: Escape kept by a selection; Low: the hint did not name deleting) fixed with tests first in a157fdc (web unit 482/482, e2e 196/196 over two runs); second re-test `.qa/reports/2026-12-03-2356-annotations-polygon-editor-retest-2.md`: the 2 BUG confirmed fixed, 1 new (Medium: the rotation handle cut off near the top edge) fixed with tests first in 1a5aa48; the full suite then caught a keyboard-nudge race (e5d6c6b) and two test-isolation faults (58794ee); `pnpm verify` green: web unit 486/486, e2e 100/100, initial 380 kB; merged to `main` on the owner's go · `/qa docs/specs/annotations/polygon-editor/spec.md` — report path, BUGs fixed and re-tested
+
+## Change 2026-12-03 — QA SPEC-GAPs decided by the owner
+
+Owner, on SPEC-GAP 1 (`.qa/reports/2026-12-03-2310-annotations-polygon-editor.md`,
+preview-only dimensions): "Yes, take it from the preview". On SPEC-GAP 2 (Escape
+order, hint lifetime, a second click near the only vertex): "(1) keep,
+(2)(3) fix". Changed in the spec: FR-002, FR-004, FR-007, FR-009
+(User Story 1 scenario 4, User Story 2 scenarios 4, 5 and the new 9, Edge
+Cases). Branch: `fix/polygon-editor-spec-gaps`.
+
+- [x] T280 `SearchImage.aspect` from the chosen link, else the largest sized link of the item; the dialog reserves frame → `aspect` → 4:3; e2e fixture `sizedOnlyOnPreview` and a no-layout-shift scenario for a picture sized only on its preview, seen failing (figure resized on load) before the fix — FR-002 · `apps/web/src/app/features/search/data/search.models.ts`, `nasa-images.mapper.ts`, `apps/web/src/app/features/annotations/components/polygon-editor-dialog/`, `apps/web/e2e/fixtures/nasa.ts`, `apps/web/e2e/annotations.e2e-spec.ts` — bbc3952 (web mapper + dialog + effects 44/44; e2e annotations + search 58/58)
+- [x] T281 Escape order written into FR-004 / FR-009 (no code change; tests renamed to the dated FRs); a press near the first vertex closes only from three vertices, below that it adds a vertex; a refused close marks the draft `hinted` and the next added vertex emits `hint { text: null }` — FR-004, FR-007, FR-009 · `apps/web/src/app/features/annotations/components/polygon-canvas/interaction.ts`, `interaction.models.ts`, `polygon-canvas.component.ts`, `.spec.ts`s, `apps/web/e2e/annotations.e2e-spec.ts` — dc39c76 (web interaction + canvas + dialog 77/77; e2e annotations + search 60/60 on two runs)
+- [x] T282 Spec FRs marked `(changed 2026-12-03)`, plan § As built and § Interaction state machine, this section, HANDOFF Done — docs/CLAUDE.md rule 11 · web unit 491/491, `pnpm --filter web lint` and `typecheck` green
+- [ ] T283 QA re-test of the changed FRs (`/qa docs/specs/annotations/polygon-editor/spec.md`) — after the current QA run
 
 ## Open
 
