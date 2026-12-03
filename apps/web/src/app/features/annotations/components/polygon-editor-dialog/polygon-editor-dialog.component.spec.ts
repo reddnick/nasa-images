@@ -189,6 +189,16 @@ describe('PolygonEditorDialogComponent', () => {
         expect(toolbar().hasSelection()).toBe(false);
     });
 
+    it('FR-007 (changed 2026-12-03): when the editor takes its hint away, the hint line shows the actions again', async () => {
+        await render(OPENED);
+        await load();
+        canvas().hint.emit('A polygon needs at least three points');
+        await fixture.whenStable();
+        canvas().hint.emit(null);
+        await fixture.whenStable();
+        expect(toolbar().hint()).toBeNull();
+    });
+
     it("FR-011, FR-029: the editor's messages reach the hint line", async () => {
         await render(OPENED);
         await load();

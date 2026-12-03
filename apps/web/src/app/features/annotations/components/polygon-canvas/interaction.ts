@@ -114,14 +114,18 @@ function addVertex(state: Drawing, pt: Vertex, ctx: InteractionContext): Step {
 
     const { scale } = ctx.view; // the tolerances are display px, the draft is image px (FR-025)
     if (distance(pt, last) <= ctx.config.minVertexDistancePx / scale) return stay(state); // FR-008
-    if (distance(pt, first) <= ctx.config.closeTolerancePx / scale) return closeDraft(state); // FR-007
+    // FR-007 (changed 2026-12-03): the first vertex closes only a draft that could be a polygon; before
+    // three vertices a press near it is an ordinary point, so a second point may land close to the first.
+    const canClose = state.vertices.length >= MIN_POLYGON_VERTICES;
+    if (canClose && distance(pt, first) <= ctx.config.closeTolerancePx / scale) return closeDraft(state);
     if (state.vertices.length >= ctx.config.maxVertices) return { state, emit: [{ type: 'limit', limit: 'vertices' }] };
-    return stay({ kind: 'drawing', vertices: [...state.vertices, pt], pointer: pt });
+    const grown: Drawing = { kind: 'drawing', vertices: [...state.vertices, pt], pointer: pt };
+    return state.hinted ? { state: grown, emit: [{ type: 'hint', text: null }] } : stay(grown); // FR-007 (changed 2026-12-03)
 }
 
 function closeDraft(state: Drawing): Step {
     if (state.vertices.length < MIN_POLYGON_VERTICES)
-        return { state, emit: [{ type: 'hint', text: HINT_THREE_POINTS }] };
+        return { state: { ...state, hinted: true }, emit: [{ type: 'hint', text: HINT_THREE_POINTS }] };
     return { state: IDLE, emit: [{ type: 'drawn', vertices: state.vertices }] }; // FR-007, FR-013
 }
 

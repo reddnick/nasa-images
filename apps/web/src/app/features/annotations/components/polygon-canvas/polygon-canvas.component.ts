@@ -71,7 +71,8 @@ export class PolygonCanvasComponent {
     readonly polygonMoved = output<PolygonMove>();
     readonly polygonRotated = output<PolygonTurn>();
     readonly polygonRemoved = output<string>();
-    readonly hint = output<string>();
+    /** A message for the hint line; `null` when it no longer applies (FR-007, changed 2026-12-03). */
+    readonly hint = output<string | null>();
     readonly limitHit = output<'polygons' | 'vertices'>();
     /** Degrees of the selected polygon, live while it turns (FR-021); `null` without a selection. */
     readonly angleChange = output<number | null>();

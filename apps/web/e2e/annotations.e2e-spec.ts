@@ -202,7 +202,25 @@ test.describe('polygon editor', () => {
         await expect.poll(() => paintedAt(surface, centre(SQUARE))).toBeGreaterThan(0);
     });
 
-    test('FR-005, FR-009, FR-004: Escape drops a draft and keeps the editor; the next Escape closes it and the focus goes back', async ({
+    test('FR-007 (changed 2026-12-03): a second point near the only one is a point, and the three-points hint goes with the next point', async ({
+        page,
+    }) => {
+        await openSearch(page);
+        const surface = await openEditor(page);
+        const hint = dialog(page).getByTestId('hint');
+        const first = await onScreen(surface, TRIANGLE[0] ?? { x: 0, y: 0 });
+        await page.mouse.click(first.x, first.y);
+        await page.mouse.click(first.x + 6, first.y); // beyond the 4 px minimum, within the 8 px close tolerance
+        await expect(hint).not.toContainText('three points');
+        await page.keyboard.press('Enter');
+        await expect(hint).toContainText('A polygon needs at least three points');
+        await clickAt(page, surface, TRIANGLE[2] ?? { x: 0, y: 0 });
+        await expect(hint).not.toContainText('three points');
+        await page.mouse.click(first.x, first.y + 1);
+        await expect.poll(async () => (await stored(page)).map(p => p.vertices.length)).toEqual([3]);
+    });
+
+    test('FR-004, FR-009 (changed 2026-12-03): the first Escape drops a draft and keeps the editor; the second closes it and the focus goes back', async ({
         page,
     }) => {
         await openSearch(page);
