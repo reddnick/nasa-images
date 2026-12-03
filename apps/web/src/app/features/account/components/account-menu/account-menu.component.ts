@@ -1,5 +1,4 @@
 import { Component, computed, input, output } from '@angular/core';
-import { MatButton } from '@angular/material/button';
 import { MatMenu, MatMenuItem, MatMenuTrigger } from '@angular/material/menu';
 import { MatProgressSpinner } from '@angular/material/progress-spinner';
 import { RouterLink } from '@angular/router';
@@ -14,7 +13,7 @@ import { AccountHeader } from '../../state/account.selectors';
  */
 @Component({
     selector: 'app-account-menu',
-    imports: [MatButton, MatMenu, MatMenuItem, MatMenuTrigger, MatProgressSpinner, RouterLink],
+    imports: [MatMenu, MatMenuItem, MatMenuTrigger, MatProgressSpinner, RouterLink],
     templateUrl: './account-menu.component.html',
 })
 export class AccountMenuComponent {

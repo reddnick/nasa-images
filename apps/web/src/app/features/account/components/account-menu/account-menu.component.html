@@ -1,16 +1,16 @@
 @let state = header();
+<!-- A plain button: Material's label box does not shrink, and a long email must truncate at 360 px. -->
 <button
-    matButton
     type="button"
-    class="max-w-48 sm:max-w-64"
+    class="flex max-w-full min-w-0 items-center gap-2 rounded-md px-3 py-2 text-sm font-medium text-primary hover:bg-surface-container focus-visible:outline-2 focus-visible:outline-primary disabled:text-on-surface-variant sm:max-w-64"
     [matMenuTriggerFor]="menu"
     [attr.aria-label]="label()"
     [disabled]="state.status === 'checking'"
 >
     @if (state.status === 'checking') {
-        <mat-spinner diameter="16" aria-label="Checking sign-in" class="mr-2 inline-block align-middle" />
+        <mat-spinner diameter="16" aria-label="Checking sign-in" />
     }
-    <span class="block truncate">{{ text() }}</span>
+    <span class="truncate">{{ text() }}</span>
 </button>
 
 <mat-menu #menu="matMenu" xPosition="before">
