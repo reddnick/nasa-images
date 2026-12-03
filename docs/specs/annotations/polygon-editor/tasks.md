@@ -39,7 +39,7 @@ carries its `.spec.ts`; the test is written first and names the FR.
 ## Data
 
 - [x] T210 `annotation.models.ts` (`Vertex`, `Polygon`, `AnnotatedImage`, `Frame`), `annotations.schemas.ts` (`persistedAnnotationsSchema`, `zod/mini`, per-entry `catch(null)`, polygons with < 3 / > 50 vertices or an unknown image dropped), `AnnotationsStorage.load()` / `save()` + tests — FR-014, FR-016, FR-017 · plan «Data model» (Persisted shape) · `apps/web/src/app/features/annotations/data/annotation.models.ts`, `annotations.schemas.ts`, `annotations-storage.ts`, `.spec.ts` — 30cda02 (web 13/13)
-- [ ] T211 `geometry.ts` + tests: `centroid` (area centroid, mean fallback for ~0 area), `rotatePoint` / `worldVertices`, `bbox`, `translate`, `clampDelta`, `angleAt`, `snap`, `distance`, `pointInPolygon`, `toImage` / `toDisplay` — rotation keeps the centroid within 1e-9, a square stays a square at 37° on a 2:1 frame, clamp at each edge, round-trip at scales 0.25–3 — FR-018, FR-019, FR-020, FR-021, FR-022, FR-023, FR-024, FR-025, FR-026 · plan «Geometry» · `apps/web/src/app/features/annotations/data/geometry.ts`, `.spec.ts`
+- [x] T211 `geometry.ts` + tests: `centroid` (area centroid, mean fallback for ~0 area), `rotatePoint` / `worldVertices`, `bbox`, `translate`, `clampDelta`, `angleAt`, `snap`, `distance`, `pointInPolygon`, `toImage` / `toDisplay` — rotation keeps the centroid within 1e-9, a square stays a square at 37° on a 2:1 frame, clamp at each edge, round-trip at scales 0.25–3 — FR-018, FR-019, FR-020, FR-021, FR-022, FR-023, FR-024, FR-025, FR-026 · plan «Geometry» · `apps/web/src/app/features/annotations/data/geometry.ts`, `.spec.ts` — 4763eb2 (web 29/29)
 
 ## State
 
