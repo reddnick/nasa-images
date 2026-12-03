@@ -1,11 +1,11 @@
 ---
 spec: ./spec.md
 plan: ./plan.md
-status: Open
+status: In progress
 owner: '@reddnick'
 created: 2026-12-03
 updated: 2026-12-03
-branch: null
+branch: feat/annotations-polygon-editor
 ---
 
 # Tasks: Polygon Editor
@@ -33,7 +33,7 @@ carries its `.spec.ts`; the test is written first and names the FR.
 
 ## Core
 
-- [ ] T200 `ANNOTATIONS_CONFIG` + defaults (palette of 6 `{ fill, stroke }`, `maxPolygonsPerImage` 20, `maxVertices` 50, `closeTolerancePx` 8, `minVertexDistancePx` 4, `hitTolerancePx` 8, `handleOffsetPx` 40, `rotationSnapDeg` 15, nudge 1/10 px, rotate 1/15°, `fallbackAspect` 4/3, `persistDebounceMs` 250, `storageKey`) — FR-002, FR-007, FR-008, FR-010, FR-011, FR-021, FR-025, FR-031 · plan «Data model» · `apps/web/src/app/core/config/annotations-config.token.ts`
+- [x] T200 `ANNOTATIONS_CONFIG` + defaults (palette of 6 `{ fill, stroke }`, `maxPolygonsPerImage` 20, `maxVertices` 50, `closeTolerancePx` 8, `minVertexDistancePx` 4, `hitTolerancePx` 8, `handleOffsetPx` 40, `rotationSnapDeg` 15, nudge 1/10 px, rotate 1/15°, `fallbackAspect` 4/3, `persistDebounceMs` 250, `storageKey`) — FR-002, FR-007, FR-008, FR-010, FR-011, FR-021, FR-025, FR-031 · plan «Data model» · `apps/web/src/app/core/config/annotations-config.token.ts`, `.spec.ts` — feafec3 (web 7/7)
 - [ ] T201 `IdGenerator` (`crypto.randomUUID` behind a service) + tests — FR-013 · `apps/web/src/app/core/id/id-generator.ts`, `.spec.ts`
 
 ## Data
