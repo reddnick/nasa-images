@@ -10,7 +10,12 @@ export default defineConfig(
     { ignores: ['dist/**', '.angular/**', 'coverage/**'] },
     {
         files: ['**/*.ts'],
-        extends: [js.configs.recommended, tseslint.configs.recommendedTypeChecked, angular.configs.tsRecommended, prettier],
+        extends: [
+            js.configs.recommended,
+            tseslint.configs.recommendedTypeChecked,
+            angular.configs.tsRecommended,
+            prettier,
+        ],
         processor: angular.processInlineTemplates,
         languageOptions: {
             parserOptions: { projectService: true, tsconfigRootDir: import.meta.dirname },

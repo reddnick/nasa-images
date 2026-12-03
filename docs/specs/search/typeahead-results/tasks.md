@@ -1,11 +1,11 @@
 ---
 spec: ./spec.md
 plan: ./plan.md
-status: Open
+status: In progress
 owner: '@reddnick'
 created: 2026-12-03
 updated: 2026-12-03
-branch: null
+branch: feat/search-typeahead-results
 ---
 
 # Tasks: Typeahead Results

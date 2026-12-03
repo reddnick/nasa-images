@@ -55,7 +55,7 @@ results; clear the field and confirm the list returns to its initial state.
 5. **Given** the user types a phrase shorter than the minimum length,
    **When** they pause, **Then** no search is made and the page shows a
    short hint about the minimum length.
-6. **Given** the user types " Moon  " (with extra spaces and capitals),
+6. **Given** the user types " Moon " (with extra spaces and capitals),
    **When** results arrive, **Then** they are identical to the results of
    "moon", and switching between the two spellings does not trigger a
    second search.

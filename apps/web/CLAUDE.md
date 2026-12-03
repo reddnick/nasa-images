@@ -69,24 +69,24 @@ Route → Page → Store (NgRx) → Effects → Api → HttpClient
 
 ## Naming
 
-| Kind              | File                          | Class / symbol          |
-| ----------------- | ----------------------------- | ----------------------- |
-| Page              | `recipe-list.page.ts`         | `RecipeListPage`        |
-| Component         | `recipe-card.component.ts`    | `RecipeCardComponent`   |
-| Actions           | `recipe.actions.ts`           | `recipeActions`         |
-| Reducer / feature | `recipe.reducer.ts`           | `recipeFeature`, `recipeReducer`, `recipeAdapter` |
-| Selectors         | `recipe.selectors.ts`         | `selectRecipes`, `selectRecipeById` |
-| Effects           | `recipe.effects.ts`           | `recipeEffects` (object of `createEffect`s) |
-| Schemas           | `recipe.schemas.ts`           | `recipeDtoSchema`       |
-| Api               | `recipe.api.ts`               | `RecipeApi`             |
-| Models            | `recipe.models.ts`            | `Recipe`, `RecipeDto`   |
-| Mapper            | `recipe.mapper.ts`            | `toRecipe(dto)`         |
-| Routes            | `recipe.routes.ts`            | `RECIPE_ROUTES`         |
-| Guard             | `auth.guard.ts`               | `authGuard` (function)  |
-| Interceptor       | `error.interceptor.ts`        | `errorInterceptor`      |
-| Pipe / Directive  | `duration.pipe.ts`            | `DurationPipe`          |
-| Injection token   | `api-base-url.token.ts`       | `API_BASE_URL`          |
-| Component selector| —                             | `app-recipe-card`       |
+| Kind               | File                       | Class / symbol                                    |
+| ------------------ | -------------------------- | ------------------------------------------------- |
+| Page               | `recipe-list.page.ts`      | `RecipeListPage`                                  |
+| Component          | `recipe-card.component.ts` | `RecipeCardComponent`                             |
+| Actions            | `recipe.actions.ts`        | `recipeActions`                                   |
+| Reducer / feature  | `recipe.reducer.ts`        | `recipeFeature`, `recipeReducer`, `recipeAdapter` |
+| Selectors          | `recipe.selectors.ts`      | `selectRecipes`, `selectRecipeById`               |
+| Effects            | `recipe.effects.ts`        | `recipeEffects` (object of `createEffect`s)       |
+| Schemas            | `recipe.schemas.ts`        | `recipeDtoSchema`                                 |
+| Api                | `recipe.api.ts`            | `RecipeApi`                                       |
+| Models             | `recipe.models.ts`         | `Recipe`, `RecipeDto`                             |
+| Mapper             | `recipe.mapper.ts`         | `toRecipe(dto)`                                   |
+| Routes             | `recipe.routes.ts`         | `RECIPE_ROUTES`                                   |
+| Guard              | `auth.guard.ts`            | `authGuard` (function)                            |
+| Interceptor        | `error.interceptor.ts`     | `errorInterceptor`                                |
+| Pipe / Directive   | `duration.pipe.ts`         | `DurationPipe`                                    |
+| Injection token    | `api-base-url.token.ts`    | `API_BASE_URL`                                    |
+| Component selector | —                          | `app-recipe-card`                                 |
 
 The CLI is configured to generate these suffixes (`angular.json` →
 `schematics`, set by `scripts/bootstrap.sh`; ADR-0001). For the kinds the

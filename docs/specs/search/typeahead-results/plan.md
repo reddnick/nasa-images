@@ -55,49 +55,49 @@ No persisted data in this feature. In-memory models in
 
 ### `SearchResult` (one row)
 
-| Field          | Type                                          | Constraints                                            | FR             |
-| -------------- | --------------------------------------------- | ------------------------------------------------------ | -------------- |
-| `id`           | `string`                                      | NASA `nasa_id`, entity key                             | FR-008, FR-023 |
-| `title`        | `string`                                      | non-empty, from `data[0].title`                        | FR-022         |
-| `dateCreated`  | `string` (ISO 8601)                           | from `data[0].date_created`                            | FR-022         |
-| `center`       | `string \| null`                              | from `data[0].center`                                  | FR-022         |
-| `thumbnailUrl` | `string`                                      | `rel: "preview"` link, `encodeURI`-ed, host allow-list | FR-016, FR-022 |
+| Field          | Type                                                                     | Constraints                                                                                       | FR              |
+| -------------- | ------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------- | --------------- |
+| `id`           | `string`                                                                 | NASA `nasa_id`, entity key                                                                        | FR-008, FR-023  |
+| `title`        | `string`                                                                 | non-empty, from `data[0].title`                                                                   | FR-022          |
+| `dateCreated`  | `string` (ISO 8601)                                                      | from `data[0].date_created`                                                                       | FR-022          |
+| `center`       | `string \| null`                                                         | from `data[0].center`                                                                             | FR-022          |
+| `thumbnailUrl` | `string`                                                                 | `rel: "preview"` link, `encodeURI`-ed, host allow-list                                            | FR-016, FR-022  |
 | `image`        | `{ url: string; width: number \| null; height: number \| null } \| null` | best variant by preference `medium` → `large` → `small` → `orig`; dims from the link when present | FR-023 (viewer) |
 
 ### `SearchState` (NgRx feature `search`)
 
 ```ts
 type Tail =
-    | { kind: 'idle' }
-    | { kind: 'loading' }
-    | { kind: 'error'; error: AppError }
-    | { kind: 'end' }
-    | { kind: 'capped'; shown: number };
+  | { kind: 'idle' }
+  | { kind: 'loading' }
+  | { kind: 'error'; error: AppError }
+  | { kind: 'end' }
+  | { kind: 'capped'; shown: number };
 
 type SearchState =
-    | { status: 'idle' }
-    | { status: 'too-short'; phrase: string }
-    | { status: 'loading'; phrase: string }
-    | { status: 'error'; phrase: string; error: AppError }
-    | { status: 'empty'; phrase: string }
-    | {
-          status: 'ready';
-          phrase: string;
-          total: number;
-          results: EntityState<SearchResult>; // adapter, ids in source order
-          nextPage: number; // 1-based page of the next batch
-          tail: Tail;
-          scrollIndex: number; // FR-021
-      };
+  | { status: 'idle' }
+  | { status: 'too-short'; phrase: string }
+  | { status: 'loading'; phrase: string }
+  | { status: 'error'; phrase: string; error: AppError }
+  | { status: 'empty'; phrase: string }
+  | {
+      status: 'ready';
+      phrase: string;
+      total: number;
+      results: EntityState<SearchResult>; // adapter, ids in source order
+      nextPage: number; // 1-based page of the next batch
+      tail: Tail;
+      scrollIndex: number; // FR-021
+    };
 ```
 
-| Field         | Constraints                                                        | FR             |
-| ------------- | ------------------------------------------------------------------ | -------------- |
-| `phrase`      | normalised (`normalisePhrase`), 2–100 chars                        | FR-002, FR-004 |
-| `total`       | `metadata.total_hits`                                              | FR-010         |
-| `results`     | `createEntityAdapter<SearchResult>({ selectId: r => r.id, sortComparer: false })` — insertion order = source order; `addMany` ignores duplicate ids | FR-008 |
-| `nextPage`    | starts at 1; `tail` becomes `end` when `ids.length >= total`, `capped` when `(nextPage − 1) × 50 >= 10 000` | FR-009–FR-011 |
-| `scrollIndex` | last `scrolledIndexChange`, written on page destroy                | FR-021         |
+| Field         | Constraints                                                                                                                                         | FR             |
+| ------------- | --------------------------------------------------------------------------------------------------------------------------------------------------- | -------------- |
+| `phrase`      | normalised (`normalisePhrase`), 2–100 chars                                                                                                         | FR-002, FR-004 |
+| `total`       | `metadata.total_hits`                                                                                                                               | FR-010         |
+| `results`     | `createEntityAdapter<SearchResult>({ selectId: r => r.id, sortComparer: false })` — insertion order = source order; `addMany` ignores duplicate ids | FR-008         |
+| `nextPage`    | starts at 1; `tail` becomes `end` when `ids.length >= total`, `capped` when `(nextPage − 1) × 50 >= 10 000`                                         | FR-009–FR-011  |
+| `scrollIndex` | last `scrolledIndexChange`, written on page destroy                                                                                                 | FR-021         |
 
 Storage: in-memory NgRx feature state, registered on the lazy `search`
 route with `provideState(searchFeature)`; it outlives the page, which is
@@ -106,17 +106,17 @@ state in its own plan).
 
 `SEARCH_CONFIG` (`core/config/search-config.token.ts`):
 
-| Key                | Default                   | FR     |
-| ------------------ | ------------------------- | ------ |
-| `pauseMs`          | `300`                     | FR-003 |
-| `minLength`        | `2`                       | FR-004 |
-| `maxLength`        | `100`                     | FR-004 |
-| `batchSize`        | `50`                      | FR-008 |
-| `prefetchRows`     | `10`                      | FR-009 |
-| `browseCap`        | `10000`                   | FR-011 |
-| `cacheTtlMs`       | `300000`                  | FR-014 |
-| `cacheMaxGroups`   | `50`                      | FR-014 |
-| `retryDelaysMs`    | `[500, 1500]`             | FR-017 |
+| Key              | Default       | FR     |
+| ---------------- | ------------- | ------ |
+| `pauseMs`        | `300`         | FR-003 |
+| `minLength`      | `2`           | FR-004 |
+| `maxLength`      | `100`         | FR-004 |
+| `batchSize`      | `50`          | FR-008 |
+| `prefetchRows`   | `10`          | FR-009 |
+| `browseCap`      | `10000`       | FR-011 |
+| `cacheTtlMs`     | `300000`      | FR-014 |
+| `cacheMaxGroups` | `50`          | FR-014 |
+| `retryDelaysMs`  | `[500, 1500]` | FR-017 |
 
 ## API contract
 
@@ -132,12 +132,12 @@ reaches the store (root `CLAUDE.md` → "validate at every boundary").
 
 **Request** (query string, built by `NasaImagesApi.search(phrase, page)`):
 
-| Param        | Value                 | Notes                                         |
-| ------------ | --------------------- | --------------------------------------------- |
-| `q`          | normalised phrase     | URL-encoded                                   |
-| `media_type` | `image`               | still images only (spec Assumptions)          |
-| `page`       | `1…200`               | `page × page_size ≤ 10 000` or the API refuses |
-| `page_size`  | `50`                  | `SEARCH_CONFIG.batchSize`                     |
+| Param        | Value             | Notes                                          |
+| ------------ | ----------------- | ---------------------------------------------- |
+| `q`          | normalised phrase | URL-encoded                                    |
+| `media_type` | `image`           | still images only (spec Assumptions)           |
+| `page`       | `1…200`           | `page × page_size ≤ 10 000` or the API refuses |
+| `page_size`  | `50`              | `SEARCH_CONFIG.batchSize`                      |
 
 `HttpContext`: `CACHE_POLICY = { group: phrase, ttlMs: cacheTtlMs }`,
 `RETRY_POLICY = { delaysMs: retryDelaysMs }`.
@@ -151,11 +151,36 @@ reaches the store (root `CLAUDE.md` → "validate at every boundary").
     "metadata": { "total_hits": 20299 },
     "items": [
       {
-        "data": [{ "nasa_id": "PIA12235", "title": "Nearside of the Moon", "date_created": "2009-09-24T18:00:22Z", "center": "JPL" }],
+        "data": [
+          {
+            "nasa_id": "PIA12235",
+            "title": "Nearside of the Moon",
+            "date_created": "2009-09-24T18:00:22Z",
+            "center": "JPL"
+          }
+        ],
         "links": [
-          { "rel": "preview", "render": "image", "href": "https://images-assets.nasa.gov/image/PIA12235/PIA12235~thumb.jpg", "width": 640, "height": 640 },
-          { "rel": "alternate", "render": "image", "href": "https://images-assets.nasa.gov/image/PIA12235/PIA12235~medium.jpg", "width": 859, "height": 1280 },
-          { "rel": "canonical", "render": "image", "href": "https://images-assets.nasa.gov/image/PIA12235/PIA12235~orig.jpg", "width": 800, "height": 800 }
+          {
+            "rel": "preview",
+            "render": "image",
+            "href": "https://images-assets.nasa.gov/image/PIA12235/PIA12235~thumb.jpg",
+            "width": 640,
+            "height": 640
+          },
+          {
+            "rel": "alternate",
+            "render": "image",
+            "href": "https://images-assets.nasa.gov/image/PIA12235/PIA12235~medium.jpg",
+            "width": 859,
+            "height": 1280
+          },
+          {
+            "rel": "canonical",
+            "render": "image",
+            "href": "https://images-assets.nasa.gov/image/PIA12235/PIA12235~orig.jpg",
+            "width": 800,
+            "height": 800
+          }
         ]
       }
     ]
@@ -171,12 +196,12 @@ documented maximum.
 
 **Errors** (as the web app classifies them in `error.interceptor.ts`):
 
-| Source outcome                                  | `AppError.code`        | Retried (FR-017) | UI (FR-018)              |
-| ----------------------------------------------- | ---------------------- | ---------------- | ------------------------ |
-| network failure, status `0`                     | `network.offline`      | yes              | error / tail error       |
-| `429`, `5xx`                                    | `network.unavailable`  | yes              | error / tail error       |
-| `4xx` other (incl. the `{ reason }` cap answer) | `search.rejected`      | no               | error; cap is pre-empted by `tail: capped` so this only happens on a bug |
-| `200` but schema parse fails                    | `search.bad-response`  | no               | error                    |
+| Source outcome                                  | `AppError.code`       | Retried (FR-017) | UI (FR-018)                                                              |
+| ----------------------------------------------- | --------------------- | ---------------- | ------------------------------------------------------------------------ |
+| network failure, status `0`                     | `network.offline`     | yes              | error / tail error                                                       |
+| `429`, `5xx`                                    | `network.unavailable` | yes              | error / tail error                                                       |
+| `4xx` other (incl. the `{ reason }` cap answer) | `search.rejected`     | no               | error; cap is pre-empted by `tail: capped` so this only happens on a bug |
+| `200` but schema parse fails                    | `search.bad-response` | no               | error                                                                    |
 
 The exact status of the "Maximum number of search results have been
 displayed" answer is unverified; the effect never requests past the cap, so
@@ -185,9 +210,9 @@ table in the same commit.
 
 ## Web
 
-| Route     | Page         | Actions dispatched                                                                 | FR                     |
-| --------- | ------------ | ---------------------------------------------------------------------------------- | ---------------------- |
-| `/`       | —            | `redirectTo: 'search'`                                                             | —                      |
+| Route     | Page         | Actions dispatched                                                                      | FR            |
+| --------- | ------------ | --------------------------------------------------------------------------------------- | ------------- |
+| `/`       | —            | `redirectTo: 'search'`                                                                  | —             |
 | `/search` | `SearchPage` | `inputChanged`, `loadMore`, `retry`, `retryTail`, `resultActivated`, `scrollIndexSaved` | FR-001–FR-024 |
 
 The `search` route lazy-loads `SEARCH_ROUTES` with
@@ -197,19 +222,19 @@ The viewer of `annotations/polygon-editor` opens as a dialog over
 
 ### Actions (`search.actions.ts`, `createActionGroup({ source: 'Search' })`)
 
-| Action                                                       | Who                     | FR             |
-| ------------------------------------------------------------ | ----------------------- | -------------- |
-| `inputChanged({ raw })`                                      | `SearchBoxComponent`    | FR-001         |
-| `phraseSettled({ phrase })` — after normalise + pause + length rules | typeahead effect | FR-002–FR-004  |
-| `inputTooShort({ phrase })` / `inputCleared()`               | typeahead effect        | FR-004, FR-006 |
-| `searchRequested({ phrase })`                                | typeahead effect        | FR-005         |
-| `batchLoaded({ phrase, page, total, results })`              | load effect             | FR-008         |
-| `batchFailed({ phrase, page, error })`                       | load effect             | FR-017, FR-018 |
-| `loadMore()`                                                 | `ResultListComponent`   | FR-009         |
-| `retry()` / `retryTail()`                                    | page                    | FR-019         |
-| `searchSucceeded({ phrase, total, at })` / `searchEmpty({ phrase })` | report effect   | FR-007         |
-| `resultActivated({ id })`                                    | `ResultRowComponent` via list | FR-023   |
-| `scrollIndexSaved({ index })`                                | page, on destroy        | FR-021         |
+| Action                                                               | Who                           | FR             |
+| -------------------------------------------------------------------- | ----------------------------- | -------------- |
+| `inputChanged({ raw })`                                              | `SearchBoxComponent`          | FR-001         |
+| `phraseSettled({ phrase })` — after normalise + pause + length rules | typeahead effect              | FR-002–FR-004  |
+| `inputTooShort({ phrase })` / `inputCleared()`                       | typeahead effect              | FR-004, FR-006 |
+| `searchRequested({ phrase })`                                        | typeahead effect              | FR-005         |
+| `batchLoaded({ phrase, page, total, results })`                      | load effect                   | FR-008         |
+| `batchFailed({ phrase, page, error })`                               | load effect                   | FR-017, FR-018 |
+| `loadMore()`                                                         | `ResultListComponent`         | FR-009         |
+| `retry()` / `retryTail()`                                            | page                          | FR-019         |
+| `searchSucceeded({ phrase, total, at })` / `searchEmpty({ phrase })` | report effect                 | FR-007         |
+| `resultActivated({ id })`                                            | `ResultRowComponent` via list | FR-023         |
+| `scrollIndexSaved({ index })`                                        | page, on destroy              | FR-021         |
 
 ### Effects (`search.effects.ts`, functional)
 
@@ -227,7 +252,7 @@ The viewer of `annotations/polygon-editor` opens as a dialog over
    / `batchFailed`. Implemented as two effects sharing one helper so the
    operators stay honest.
 3. **report** — `batchLoaded` with `page === 1` → `total > 0 ?
-   searchSucceeded : searchEmpty`. Query history subscribes to
+searchSucceeded : searchEmpty`. Query history subscribes to
    `searchSucceeded` (its plan).
 4. **announce** — `batchLoaded`/`searchEmpty`/`batchFailed` →
    `LiveAnnouncer.announce(...)`, `{ dispatch: false }` (FR-027).
@@ -265,14 +290,14 @@ tail, status }`), `selectCounts` (`{ loaded, total }` for FR-010),
 
 ### Components
 
-| Component              | Kind           | Inputs / outputs                                                              | FR                     |
-| ---------------------- | -------------- | ----------------------------------------------------------------------------- | ---------------------- |
-| `SearchPage`           | routed container | reads selectors; dispatches; owns the `aria-live` region; restores `scrollIndex` on init via `viewChild(ResultListComponent)` | FR-018, FR-021, FR-027 |
-| `SearchBoxComponent`   | presentational | `value` model, `maxLength` input, `(valueChange)`, `(arrowDown)`; `p-iconfield` + `<input pInputText maxlength>` (PrimeNG); autofocus on init | FR-001, FR-004, FR-024 |
-| `ResultListComponent`  | presentational | `results`, `total`, `tail` inputs; `(loadMore)`, `(activate)`, `(scrollIndex)`, `(escape)`; `cdk-virtual-scroll-viewport [itemSize]="ROW_HEIGHT"`, `role="listbox"`, `tabindex="0"`, `aria-activedescendant`, `activeIndex` signal with Arrow/Home/End/Enter/Space handling, `scrollToIndex` keeps the active row visible; emits `loadMore` when `renderedRange.end >= ids.length − prefetchRows` | FR-009, FR-012, FR-013, FR-023, FR-024 |
-| `ResultRowComponent`   | presentational | `result`, `active` inputs; `role="option"`, fixed height, `<img ngSrc fill loading="lazy">` in a fixed box with `object-fit: cover`, `(error)` → placeholder; title, date (`DatePipe`), centre | FR-016, FR-022 |
-| `ListTailComponent`    | presentational | `tail`, `counts` inputs; `(retry)`; renders loading-more / end / capped / tail-error with "Try again" | FR-010, FR-011, FR-019 |
-| `AsyncStateComponent` (shared) | presentational | `kind: 'hint' \| 'loading' \| 'empty' \| 'error'`, `message`, `(retry)` | FR-018–FR-020 |
+| Component                      | Kind             | Inputs / outputs                                                                                                                                                                                                                                                                                                                                                                                  | FR                                     |
+| ------------------------------ | ---------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------- |
+| `SearchPage`                   | routed container | reads selectors; dispatches; owns the `aria-live` region; restores `scrollIndex` on init via `viewChild(ResultListComponent)`                                                                                                                                                                                                                                                                     | FR-018, FR-021, FR-027                 |
+| `SearchBoxComponent`           | presentational   | `value` model, `maxLength` input, `(valueChange)`, `(arrowDown)`; `p-iconfield` + `<input pInputText maxlength>` (PrimeNG); autofocus on init                                                                                                                                                                                                                                                     | FR-001, FR-004, FR-024                 |
+| `ResultListComponent`          | presentational   | `results`, `total`, `tail` inputs; `(loadMore)`, `(activate)`, `(scrollIndex)`, `(escape)`; `cdk-virtual-scroll-viewport [itemSize]="ROW_HEIGHT"`, `role="listbox"`, `tabindex="0"`, `aria-activedescendant`, `activeIndex` signal with Arrow/Home/End/Enter/Space handling, `scrollToIndex` keeps the active row visible; emits `loadMore` when `renderedRange.end >= ids.length − prefetchRows` | FR-009, FR-012, FR-013, FR-023, FR-024 |
+| `ResultRowComponent`           | presentational   | `result`, `active` inputs; `role="option"`, fixed height, `<img ngSrc fill loading="lazy">` in a fixed box with `object-fit: cover`, `(error)` → placeholder; title, date (`DatePipe`), centre                                                                                                                                                                                                    | FR-016, FR-022                         |
+| `ListTailComponent`            | presentational   | `tail`, `counts` inputs; `(retry)`; renders loading-more / end / capped / tail-error with "Try again"                                                                                                                                                                                                                                                                                             | FR-010, FR-011, FR-019                 |
+| `AsyncStateComponent` (shared) | presentational   | `kind: 'hint' \| 'loading' \| 'empty' \| 'error'`, `message`, `(retry)`                                                                                                                                                                                                                                                                                                                           | FR-018–FR-020                          |
 
 UI states on the page: hint (`idle`, `too-short`) · loading · error
 (retry) · empty · data (with tail states). Each state is one `@switch`
@@ -291,14 +316,14 @@ branch on `status()`.
 ### Styling (FR-025, FR-026)
 
 - `src/styles/styles.css`: `@import "tailwindcss"; @plugin
-  "tailwindcss-primeui";` then `@theme { --row-height: 88px;
-  --thumb-size: 72px; --z-sticky: 10; }` — project tokens as Tailwind theme
+"tailwindcss-primeui";` then `@theme { --row-height: 88px;
+--thumb-size: 72px; --z-sticky: 10; }` — project tokens as Tailwind theme
   variables; colours are never declared here, they come from the PrimeNG
   theme through the plugin's utilities (`bg-surface-0`, `text-color`,
   `text-muted-color`, `border-surface`, `dark:`).
 - `app.config.ts`: `providePrimeNG({ theme: { preset: Aura, options: {
-  darkModeSelector: 'system', cssLayer: { name: 'primeng', order:
-  'theme, base, primeng' } } }, ripple: false })` — the CSS layer order lets
+darkModeSelector: 'system', cssLayer: { name: 'primeng', order:
+'theme, base, primeng' } } }, ripple: false })` — the CSS layer order lets
   Tailwind utilities override component defaults without `!important`.
 - Templates use Tailwind utilities for layout (`grid grid-cols-[var(--thumb-size)_1fr] gap-3`);
   a component keeps an SCSS file only for `contain: strict`, grid areas
@@ -375,10 +400,10 @@ when the owner lifts the git decision.
 
 ## Configuration
 
-| Variable          | App | Description                                    | Required | Default                        |
-| ----------------- | --- | ---------------------------------------------- | -------- | ------------------------------ |
-| `nasaApiBaseUrl`  | web | `environment.ts` → `NASA_API_BASE_URL` token    | yes      | `https://images-api.nasa.gov`  |
-| Node              | —   | `.nvmrc` = 24; Angular 22 refuses Node 20       | yes      | —                              |
+| Variable         | App | Description                                  | Required | Default                       |
+| ---------------- | --- | -------------------------------------------- | -------- | ----------------------------- |
+| `nasaApiBaseUrl` | web | `environment.ts` → `NASA_API_BASE_URL` token | yes      | `https://images-api.nasa.gov` |
+| Node             | —   | `.nvmrc` = 24; Angular 22 refuses Node 20    | yes      | —                             |
 
 No secrets: the NASA API needs no key. Nothing is read from `process.env`
 in the web app.

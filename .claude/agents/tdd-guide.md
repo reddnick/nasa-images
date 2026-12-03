@@ -21,14 +21,14 @@ and the `testing-strategy` skill before writing anything.
 
 ## Where each test goes
 
-| What                          | Where / how                                                        |
-| ----------------------------- | ------------------------------------------------------------------ |
-| Nest service rule             | `<domain>.service.spec.ts`, fake repository, no Nest app           |
-| Nest endpoint contract        | `test/<domain>.e2e-spec.ts`, supertest on the real module          |
-| Angular store                 | `<domain>.store.spec.ts`, `HttpTestingController`                  |
-| Angular page states           | `<page>.page.spec.ts`, TestBed, assert what the user sees          |
-| Presentational component      | inputs → DOM, DOM events → outputs                                 |
-| Bug from QA                   | a failing test that reproduces the report, **before** the fix      |
+| What                     | Where / how                                                   |
+| ------------------------ | ------------------------------------------------------------- |
+| Nest service rule        | `<domain>.service.spec.ts`, fake repository, no Nest app      |
+| Nest endpoint contract   | `test/<domain>.e2e-spec.ts`, supertest on the real module     |
+| Angular store            | `<domain>.store.spec.ts`, `HttpTestingController`             |
+| Angular page states      | `<page>.page.spec.ts`, TestBed, assert what the user sees     |
+| Presentational component | inputs → DOM, DOM events → outputs                            |
+| Bug from QA              | a failing test that reproduces the report, **before** the fix |
 
 ## Edge cases to cover when the spec lists them
 

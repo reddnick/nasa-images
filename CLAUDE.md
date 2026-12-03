@@ -29,11 +29,11 @@ applies everywhere — do not copy its content down, link to it.
 
 ## Tech stack
 
-| Part       | Stack                                                                       |
-| ---------- | --------------------------------------------------------------------------- |
-| `apps/web` | Angular 22+ (standalone, signals, zoneless, OnPush), SCSS, Vitest           |
-| `apps/api` | NestJS 12+ (ESM), Zod via Standard Schema, Swagger on `/docs`, Vitest      |
-| Tooling    | pnpm workspaces, TypeScript strict, ESLint flat config, Prettier            |
+| Part       | Stack                                                                 |
+| ---------- | --------------------------------------------------------------------- |
+| `apps/web` | Angular 22+ (standalone, signals, zoneless, OnPush), SCSS, Vitest     |
+| `apps/api` | NestJS 12+ (ESM), Zod via Standard Schema, Swagger on `/docs`, Vitest |
+| Tooling    | pnpm workspaces, TypeScript strict, ESLint flat config, Prettier      |
 
 Node version: `.nvmrc`. Package manager: **pnpm only** — never npm or yarn.
 
@@ -93,16 +93,16 @@ The full rules for `docs/` (statuses, frontmatter, FR traceability) are in
 
 ## Naming
 
-| Kind               | Pattern                         | Example                          |
-| ------------------ | ------------------------------- | -------------------------------- |
-| Folders and files  | `kebab-case`                    | `recipe-detail/`                 |
-| Classes, types     | `PascalCase`                    | `RecipeStore`, `RecipeView`      |
-| Functions, vars    | `camelCase`                     | `loadRecipes`, `isLoading`       |
-| Constants          | `UPPER_SNAKE_CASE`              | `MAX_PAGE_SIZE`                  |
-| Booleans           | `is/has/can/should` prefix      | `hasNextPage`                    |
-| File type suffixes | `<name>.<type>.ts`              | `recipe-card.component.ts`       |
-| Tests              | next to the file, `.spec.ts`    | `recipe.store.spec.ts`           |
-| e2e tests          | `apps/api/test/*.e2e-spec.ts`   | `recipes.e2e-spec.ts`            |
+| Kind               | Pattern                       | Example                     |
+| ------------------ | ----------------------------- | --------------------------- |
+| Folders and files  | `kebab-case`                  | `recipe-detail/`            |
+| Classes, types     | `PascalCase`                  | `RecipeStore`, `RecipeView` |
+| Functions, vars    | `camelCase`                   | `loadRecipes`, `isLoading`  |
+| Constants          | `UPPER_SNAKE_CASE`            | `MAX_PAGE_SIZE`             |
+| Booleans           | `is/has/can/should` prefix    | `hasNextPage`               |
+| File type suffixes | `<name>.<type>.ts`            | `recipe-card.component.ts`  |
+| Tests              | next to the file, `.spec.ts`  | `recipe.store.spec.ts`      |
+| e2e tests          | `apps/api/test/*.e2e-spec.ts` | `recipes.e2e-spec.ts`       |
 
 App-specific suffixes (`.page.ts`, `.store.ts`, `.schemas.ts`, `.view.ts`…)
 are listed in each app's `CLAUDE.md`. Why we keep type suffixes even though
@@ -133,7 +133,7 @@ to its checkbox in `tasks.md`:
 
 - Branch per feature: `feat/<domain>-<feature>`, `fix/<short-name>`.
 - **Conventional Commits, in English**: `feat(recipes): list with pagination`.
-  Scope = domain. Body says *why*, not what.
+  Scope = domain. Body says _why_, not what.
 - Small commits: one task from `tasks.md` ≈ one commit.
 - No AI co-author trailers in commit messages.
 - Commit or push only when the owner asks; never force-push a shared branch.
@@ -157,12 +157,12 @@ to its checkbox in `tasks.md`:
 
 **Agents** (`.claude/agents/`):
 
-| Agent                   | When                                                         |
-| ----------------------- | ------------------------------------------------------------ |
-| `typescript-reviewer`   | every diff before a PR (`/review` runs it)                   |
-| `silent-failure-hunter` | every diff with error handling, HTTP or async code           |
-| `security-reviewer`     | auth, user input, file upload, secrets                       |
-| `tdd-guide`             | starting a feature or a bugfix — writes the failing test     |
+| Agent                   | When                                                           |
+| ----------------------- | -------------------------------------------------------------- |
+| `typescript-reviewer`   | every diff before a PR (`/review` runs it)                     |
+| `silent-failure-hunter` | every diff with error handling, HTTP or async code             |
+| `security-reviewer`     | auth, user input, file upload, secrets                         |
+| `tdd-guide`             | starting a feature or a bugfix — writes the failing test       |
 | `qa-tester`             | **only via `/qa <spec>`** — black-box, sees the spec, not code |
 
 **Skills** (`.claude/skills/`): `spec-author`, `plan-author`, `adr-author`,

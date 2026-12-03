@@ -5,12 +5,12 @@ live in the root `CLAUDE.md` and the apps' `CLAUDE.md` — not here.
 
 ## Where each kind of doc goes
 
-| Need                                            | Location                                 | Template                                   |
-| ----------------------------------------------- | ---------------------------------------- | ------------------------------------------ |
-| Feature WHAT/WHY (stories, FRs, success)        | `specs/<domain>/<feature>/spec.md`       | [`templates/spec.md`](templates/spec.md)   |
-| Feature HOW (API, data, files, edge cases)      | `specs/<domain>/<feature>/plan.md`       | [`templates/plan.md`](templates/plan.md)   |
-| Feature checklist (left, done, where it landed) | `specs/<domain>/<feature>/tasks.md`      | [`templates/tasks.md`](templates/tasks.md) |
-| Architectural decision ("X over Y")             | `adr/NNNN-<kebab-title>.md`              | [`templates/adr.md`](templates/adr.md)     |
+| Need                                            | Location                            | Template                                   |
+| ----------------------------------------------- | ----------------------------------- | ------------------------------------------ |
+| Feature WHAT/WHY (stories, FRs, success)        | `specs/<domain>/<feature>/spec.md`  | [`templates/spec.md`](templates/spec.md)   |
+| Feature HOW (API, data, files, edge cases)      | `specs/<domain>/<feature>/plan.md`  | [`templates/plan.md`](templates/plan.md)   |
+| Feature checklist (left, done, where it landed) | `specs/<domain>/<feature>/tasks.md` | [`templates/tasks.md`](templates/tasks.md) |
+| Architectural decision ("X over Y")             | `adr/NNNN-<kebab-title>.md`         | [`templates/adr.md`](templates/adr.md)     |
 
 Indexes: [`specs/README.md`](specs/README.md) (every feature, its status) and
 [`adr/README.md`](adr/README.md) (every ADR).

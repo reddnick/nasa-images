@@ -47,29 +47,29 @@ Key decisions:
   (selector memoisation, FR-024); ranking a hundred entries per keystroke is
   microseconds and needs no action traffic.
 - **All-words matching, no partials** (FR-008, FR-009): every typed word
-  must prefix a *distinct* word of the phrase; a tiny backtracking matcher
+  must prefix a _distinct_ word of the phrase; a tiny backtracking matcher
   handles the "mo mo" edge case.
 
 ## Data model
 
 ### `RememberedQuery` (entity, `features/search/data/history.models.ts`)
 
-| Field            | Type             | Constraints                                        | FR             |
-| ---------------- | ---------------- | -------------------------------------------------- | -------------- |
-| `phrase`         | `string`         | entity id; normalised (`normalisePhrase`), 2–100   | FR-002, FR-005 |
-| `words`          | `string[]`       | `splitWords(phrase)`, computed on insert           | FR-005, FR-008 |
-| `firstUsedAt`    | `number` (epoch ms) | set on insert                                   | FR-005         |
-| `lastUsedAt`     | `number`         | updated on every use; LRU key                      | FR-002, FR-004 |
-| `useCount`       | `number`         | ≥ 1; +1 per remembered search                      | FR-002, FR-010 |
-| `openCount`      | `number`         | ≥ 0; +1 per image opened from this phrase          | FR-006, FR-010 |
-| `lastMatchCount` | `number`         | ≥ 0; `total` of the last completed search          | FR-005         |
+| Field            | Type                | Constraints                                      | FR             |
+| ---------------- | ------------------- | ------------------------------------------------ | -------------- |
+| `phrase`         | `string`            | entity id; normalised (`normalisePhrase`), 2–100 | FR-002, FR-005 |
+| `words`          | `string[]`          | `splitWords(phrase)`, computed on insert         | FR-005, FR-008 |
+| `firstUsedAt`    | `number` (epoch ms) | set on insert                                    | FR-005         |
+| `lastUsedAt`     | `number`            | updated on every use; LRU key                    | FR-002, FR-004 |
+| `useCount`       | `number`            | ≥ 1; +1 per remembered search                    | FR-002, FR-010 |
+| `openCount`      | `number`            | ≥ 0; +1 per image opened from this phrase        | FR-006, FR-010 |
+| `lastMatchCount` | `number`            | ≥ 0; `total` of the last completed search        | FR-005         |
 
 ### `HistoryState` (NgRx feature `history`)
 
 ```ts
 interface HistoryState extends EntityState<RememberedQuery> {
-    hydrated: boolean; // false until `hydrated` — suggestions wait for it
-    lastRemembered: { phrase: string; at: number } | null; // FR-003
+  hydrated: boolean; // false until `hydrated` — suggestions wait for it
+  lastRemembered: { phrase: string; at: number } | null; // FR-003
 }
 ```
 
@@ -79,7 +79,20 @@ sortComparer: false })`; ordering is done in selectors (by `lastUsedAt`).
 ### Persisted shape (`history.schemas.ts`, key `nasa-search.history.v1`)
 
 ```json
-{ "version": 1, "entries": [ { "phrase": "moon landing", "words": ["moon", "landing"], "firstUsedAt": 1764763200000, "lastUsedAt": 1764766800000, "useCount": 3, "openCount": 1, "lastMatchCount": 412 } ] }
+{
+  "version": 1,
+  "entries": [
+    {
+      "phrase": "moon landing",
+      "words": ["moon", "landing"],
+      "firstUsedAt": 1764763200000,
+      "lastUsedAt": 1764766800000,
+      "useCount": 3,
+      "openCount": 1,
+      "lastMatchCount": 412
+    }
+  ]
+}
 ```
 
 Zod: `persistedHistorySchema = z.object({ version: z.literal(1), entries:
@@ -89,13 +102,13 @@ recomputed on load, never trusted.
 
 `HISTORY_CONFIG` (`core/config/history-config.token.ts`):
 
-| Key                | Default                   | FR     |
-| ------------------ | ------------------------- | ------ |
-| `maxEntries`       | `100`                     | FR-004 |
-| `maxSuggestions`   | `8`                       | FR-007, FR-011 |
-| `prefixWindowMs`   | `10000`                   | FR-003 |
-| `persistDebounceMs`| `250`                     | FR-021 |
-| `storageKey`       | `'nasa-search.history.v1'`| FR-021 |
+| Key                 | Default                    | FR             |
+| ------------------- | -------------------------- | -------------- |
+| `maxEntries`        | `100`                      | FR-004         |
+| `maxSuggestions`    | `8`                        | FR-007, FR-011 |
+| `prefixWindowMs`    | `10000`                    | FR-003         |
+| `persistDebounceMs` | `250`                      | FR-021         |
+| `storageKey`        | `'nasa-search.history.v1'` | FR-021         |
 
 Storage: `localStorage` of the browser profile, through
 `core/storage/browser-storage.ts` (`BrowserStorage`: `get`, `set`, `remove`,
@@ -118,13 +131,13 @@ No new route. The feature extends the `/search` page and `app.config.ts`.
 
 ### Actions (`history.actions.ts`, `createActionGroup({ source: 'History' })`)
 
-| Action                                            | Who                        | FR             |
-| ------------------------------------------------- | -------------------------- | -------------- |
-| `hydrated({ entries })`                           | hydrate effect             | FR-021, FR-022 |
-| `remembered({ phrase, matchCount, at })`          | remember effect            | FR-001, FR-002 |
-| `imageOpened({ phrase, at })`                     | weigh effect               | FR-006         |
-| `removed({ phrase })`                             | page ← search box          | FR-019         |
-| `cleared()`                                       | page, after confirm        | FR-020         |
+| Action                                   | Who                 | FR             |
+| ---------------------------------------- | ------------------- | -------------- |
+| `hydrated({ entries })`                  | hydrate effect      | FR-021, FR-022 |
+| `remembered({ phrase, matchCount, at })` | remember effect     | FR-001, FR-002 |
+| `imageOpened({ phrase, at })`            | weigh effect        | FR-006         |
+| `removed({ phrase })`                    | page ← search box   | FR-019         |
+| `cleared()`                              | page, after confirm | FR-020         |
 
 ### Effects (`history.effects.ts`, functional; registered at root)
 
@@ -135,7 +148,7 @@ No new route. The feature extends the `/search` page and `app.config.ts`.
    `batchFailed` are not listened to (FR-001).
 3. **weigh** — `ofType(searchActions.resultActivated)` →
    `concatLatestFrom(() => store.select(selectPhrase))` → `filter(phrase
-   is remembered)` → `imageOpened({ phrase, at })` (FR-006).
+is remembered)` → `imageOpened({ phrase, at })` (FR-006).
 4. **persist** — `ofType(remembered, imageOpened, removed, cleared)` →
    `debounceTime(persistDebounceMs)` → `concatLatestFrom(selectAllEntries)`
    → `HistoryStorage.save(entries)`, `{ dispatch: false }` (FR-021).
@@ -147,12 +160,12 @@ No new route. The feature extends the `/search` page and `app.config.ts`.
   `lastUsedAt: at`, `lastMatchCount` (FR-002).
 - `remembered` when new:
   1. prefix rule (FR-003): if `lastRemembered` exists, `phrase.startsWith(
-     lastRemembered.phrase)`, `at − lastRemembered.at < prefixWindowMs`
+lastRemembered.phrase)`, `at − lastRemembered.at < prefixWindowMs`
      and that entry's `useCount === 1` → `removeOne(lastRemembered.phrase)`;
   2. `addOne` with `words: splitWords(phrase)`, counts `1 / 0`;
   3. LRU cap (FR-004): while `ids.length > maxEntries` → remove the entry
      with the smallest `lastUsedAt` (never the one just added).
-  Then `lastRemembered = { phrase, at }` in both branches.
+     Then `lastRemembered = { phrase, at }` in both branches.
 - `imageOpened` → `updateOne`: `openCount + 1`, `lastUsedAt: at`.
 - `removed` → `removeOne`; `cleared` → `removeAll`. Both reset
   `lastRemembered` if it pointed at a removed entry.
@@ -162,30 +175,30 @@ No new route. The feature extends the `/search` page and `app.config.ts`.
 - `selectHistoryHydrated`, `selectAllEntries` (adapter).
 - `selectEntriesByRecency` — sorted by `lastUsedAt` desc (FR-011).
 - `selectWordIndex` — `readonly IndexEntry[]` where `IndexEntry = { phrase,
-  words, weight: useCount + openCount, lastUsedAt }`; memoised, so it is
+words, weight: useCount + openCount, lastUsedAt }`; memoised, so it is
   rebuilt only when entries change (FR-024).
 - `selectHistoryCount` — for the "Clear history" button visibility.
 
 ### Suggestion engine (`features/search/data/suggest.ts`, pure)
 
-| Function                                  | Behaviour                                                                                      | FR             |
-| ----------------------------------------- | ---------------------------------------------------------------------------------------------- | -------------- |
-| `splitWords(text)`                        | lower-case, split on `/[^\p{L}\p{N}]+/u`, drop empties                                         | FR-008         |
-| `matchWords(typed, words)`                | returns `{ wordIndex, prefixLength }[]` assigning each typed word to a distinct phrase word it prefixes (backtracking; ≤ 10 × 10), or `null` | FR-008, FR-009 |
-| `rankSuggestions(a, b, typedPhrase)`      | exact `phrase === typedPhrase` first, then `weight` desc, then `lastUsedAt` desc                 | FR-010         |
-| `suggest(index, typedRaw, config)`        | `typed = normalisePhrase(typedRaw)`; no words → first `maxSuggestions` of index by recency (FR-011); else filter by `matchWords`, exclude `phrase === typed` (FR-012), sort, slice | FR-007, FR-009–FR-012 |
-| `segments(phrase, match)`                 | `{ text, matched }[]` for rendering `<mark>` without `innerHTML`                                | FR-013         |
+| Function                             | Behaviour                                                                                                                                                                          | FR                    |
+| ------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------- |
+| `splitWords(text)`                   | lower-case, split on `/[^\p{L}\p{N}]+/u`, drop empties                                                                                                                             | FR-008                |
+| `matchWords(typed, words)`           | returns `{ wordIndex, prefixLength }[]` assigning each typed word to a distinct phrase word it prefixes (backtracking; ≤ 10 × 10), or `null`                                       | FR-008, FR-009        |
+| `rankSuggestions(a, b, typedPhrase)` | exact `phrase === typedPhrase` first, then `weight` desc, then `lastUsedAt` desc                                                                                                   | FR-010                |
+| `suggest(index, typedRaw, config)`   | `typed = normalisePhrase(typedRaw)`; no words → first `maxSuggestions` of index by recency (FR-011); else filter by `matchWords`, exclude `phrase === typed` (FR-012), sort, slice | FR-007, FR-009–FR-012 |
+| `segments(phrase, match)`            | `{ text, matched }[]` for rendering `<mark>` without `innerHTML`                                                                                                                   | FR-013                |
 
 Result type: `Suggestion = { phrase; segments; weight }`.
 
 ### Components
 
-| Component / change                | Kind           | Inputs / outputs                                                                                     | FR                      |
-| --------------------------------- | -------------- | ---------------------------------------------------------------------------------------------------- | ----------------------- |
-| `SearchPage` (changed)            | container      | `typed = signal('')` from the box; `index = store.selectSignal(selectWordIndex)`; `suggestions = computed(() => suggest(index(), typed(), cfg))`; handles `suggestionPicked` → `searchActions.inputChanged({ raw, immediate: true })`; `suggestionRemoved` → `historyActions.removed`; "Clear history" button (visible when `selectHistoryCount() > 0`) → `ConfirmationService.confirm({ header, message, accept })` → `historyActions.cleared` | FR-014, FR-017, FR-019, FR-020 |
-| `SearchBoxComponent` (changed)    | presentational | `+ suggestions: Suggestion[]` input; `+ suggestionPicked(phrase)`, `suggestionRemoved(phrase)` outputs; `<p-autocomplete>` (`[suggestions]`, `[minLength]="0"`, `[completeOnFocus]="true"`, `optionLabel="phrase"`, `[forceSelection]="false"`) with its `item` template rendering `SuggestionComponent`; panel opens on focus and whenever `suggestions().length > 0`; `(onSelect)` → `suggestionPicked`; Shift+Delete on the active option → `suggestionRemoved`; Arrow Down emits the existing `arrowDown` only when `overlayVisible` is false or there are no suggestions | FR-007, FR-011, FR-013–FR-016, FR-018 |
-| `SuggestionComponent` (new)       | presentational | `suggestion` input; renders `segments` with `<mark>`; a "remove" icon button with `aria-label="Remove '<phrase>' from history"` that stops propagation; `removed` output | FR-013, FR-019 |
-| `p-confirmdialog` + `ConfirmationService` (PrimeNG) | shell-level | one `<p-confirmdialog>` in `AppComponent`, `ConfirmationService` provided in `app.config.ts`; callers pass `{ header, message, acceptLabel, accept }`                                | FR-020                  |
+| Component / change                                  | Kind           | Inputs / outputs                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              | FR                                    |
+| --------------------------------------------------- | -------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------- |
+| `SearchPage` (changed)                              | container      | `typed = signal('')` from the box; `index = store.selectSignal(selectWordIndex)`; `suggestions = computed(() => suggest(index(), typed(), cfg))`; handles `suggestionPicked` → `searchActions.inputChanged({ raw, immediate: true })`; `suggestionRemoved` → `historyActions.removed`; "Clear history" button (visible when `selectHistoryCount() > 0`) → `ConfirmationService.confirm({ header, message, accept })` → `historyActions.cleared`                                                                                                                               | FR-014, FR-017, FR-019, FR-020        |
+| `SearchBoxComponent` (changed)                      | presentational | `+ suggestions: Suggestion[]` input; `+ suggestionPicked(phrase)`, `suggestionRemoved(phrase)` outputs; `<p-autocomplete>` (`[suggestions]`, `[minLength]="0"`, `[completeOnFocus]="true"`, `optionLabel="phrase"`, `[forceSelection]="false"`) with its `item` template rendering `SuggestionComponent`; panel opens on focus and whenever `suggestions().length > 0`; `(onSelect)` → `suggestionPicked`; Shift+Delete on the active option → `suggestionRemoved`; Arrow Down emits the existing `arrowDown` only when `overlayVisible` is false or there are no suggestions | FR-007, FR-011, FR-013–FR-016, FR-018 |
+| `SuggestionComponent` (new)                         | presentational | `suggestion` input; renders `segments` with `<mark>`; a "remove" icon button with `aria-label="Remove '<phrase>' from history"` that stops propagation; `removed` output                                                                                                                                                                                                                                                                                                                                                                                                      | FR-013, FR-019                        |
+| `p-confirmdialog` + `ConfirmationService` (PrimeNG) | shell-level    | one `<p-confirmdialog>` in `AppComponent`, `ConfirmationService` provided in `app.config.ts`; callers pass `{ header, message, acceptLabel, accept }`                                                                                                                                                                                                                                                                                                                                                                                                                         | FR-020                                |
 
 Accessibility (FR-018): `p-autocomplete` provides `role="combobox"` /
 `aria-expanded` / `aria-activedescendant` on the input and `role="listbox"`
@@ -239,9 +252,9 @@ Depends on `search/typeahead-results` being implemented first: `searchActions`
 
 ## Configuration
 
-| Variable                     | App | Description                              | Required | Default                   |
-| ---------------------------- | --- | ---------------------------------------- | -------- | ------------------------- |
-| `HISTORY_CONFIG.storageKey`  | web | `localStorage` key, versioned            | yes      | `nasa-search.history.v1`  |
+| Variable                    | App | Description                   | Required | Default                  |
+| --------------------------- | --- | ----------------------------- | -------- | ------------------------ |
+| `HISTORY_CONFIG.storageKey` | web | `localStorage` key, versioned | yes      | `nasa-search.history.v1` |
 
 No environment variables, no secrets.
 
@@ -252,8 +265,8 @@ No environment variables, no secrets.
   `hydrated` uses `setAll`, so an entry remembered in the first 50 ms would
   be overwritten — the `hydrate` effect runs synchronously on
   `rootEffectsInit`, before any search can complete (a search needs 300 ms
-  + network), so this cannot happen in practice; a reducer test pins the
-  `setAll` semantics anyway.
+  - network), so this cannot happen in practice; a reducer test pins the
+    `setAll` semantics anyway.
 - **Storage unavailable** (private mode, quota, disabled): `BrowserStorage`
   returns `null` / `false`; the app runs in-memory; nothing is shown to the
   user (FR-022).
@@ -289,7 +302,7 @@ No environment variables, no secrets.
     current phrase excluded, segments with correct ranges, limit 8.
   - `history.reducer.spec.ts` — FR-001–FR-006: insert, update on repeat,
     prefix replacement inside / outside the window and for `useCount > 1`,
-    LRU eviction at 101 (least recently *used*), `imageOpened` weight,
+    LRU eviction at 101 (least recently _used_), `imageOpened` weight,
     `removed`, `cleared`, `hydrated` `setAll`.
   - `history.selectors.spec.ts` — FR-010, FR-011, FR-024: recency order,
     index memoisation (same reference when entries unchanged).

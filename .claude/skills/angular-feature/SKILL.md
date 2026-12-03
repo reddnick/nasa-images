@@ -27,22 +27,22 @@ Before creating a UI piece, look in `shared/ui/` — reuse beats a near-copy.
 ```ts
 // data/recipe.models.ts
 export interface RecipeDto {
-    readonly id: string;
-    readonly title: string;
-    readonly createdAt: string;
+  readonly id: string;
+  readonly title: string;
+  readonly createdAt: string;
 }
 
 export interface Recipe {
-    readonly id: string;
-    readonly title: string;
-    readonly createdAt: Date;
+  readonly id: string;
+  readonly title: string;
+  readonly createdAt: Date;
 }
 ```
 
 ```ts
 // data/recipe.mapper.ts
 export function toRecipe(dto: RecipeDto): Recipe {
-    return { id: dto.id, title: dto.title, createdAt: new Date(dto.createdAt) };
+  return { id: dto.id, title: dto.title, createdAt: new Date(dto.createdAt) };
 }
 ```
 
@@ -52,11 +52,11 @@ export function toRecipe(dto: RecipeDto): Recipe {
 // data/recipe.api.ts
 @Injectable({ providedIn: 'root' })
 export class RecipeApi {
-    private readonly http = inject(HttpClient);
+  private readonly http = inject(HttpClient);
 
-    list(): Observable<Recipe[]> {
-        return this.http.get<ApiEnvelope<RecipeDto[]>>('/recipes').pipe(map(res => res.data.map(toRecipe)));
-    }
+  list(): Observable<Recipe[]> {
+    return this.http.get<ApiEnvelope<RecipeDto[]>>('/recipes').pipe(map(res => res.data.map(toRecipe)));
+  }
 }
 ```
 
@@ -69,32 +69,32 @@ Relative URLs; `core/http/api-base-url.interceptor.ts` prefixes
 ```ts
 // state/recipe.store.ts
 export type RecipeListState =
-    | { readonly status: 'loading' }
-    | { readonly status: 'error'; readonly error: AppError }
-    | { readonly status: 'ready'; readonly items: readonly Recipe[] };
+  | { readonly status: 'loading' }
+  | { readonly status: 'error'; readonly error: AppError }
+  | { readonly status: 'ready'; readonly items: readonly Recipe[] };
 
 @Injectable()
 export class RecipeStore {
-    private readonly api = inject(RecipeApi);
-    private readonly state = signal<RecipeListState>({ status: 'loading' });
-    private requestId = 0;
+  private readonly api = inject(RecipeApi);
+  private readonly state = signal<RecipeListState>({ status: 'loading' });
+  private requestId = 0;
 
-    readonly view = this.state.asReadonly();
-    readonly count = computed(() => {
-        const state = this.state();
-        return state.status === 'ready' ? state.items.length : 0;
-    });
+  readonly view = this.state.asReadonly();
+  readonly count = computed(() => {
+    const state = this.state();
+    return state.status === 'ready' ? state.items.length : 0;
+  });
 
-    async load(): Promise<void> {
-        const id = ++this.requestId; // a slow older response must not overwrite a newer one
-        this.state.set({ status: 'loading' });
-        try {
-            const items = await firstValueFrom(this.api.list());
-            if (id === this.requestId) this.state.set({ status: 'ready', items });
-        } catch (error) {
-            if (id === this.requestId) this.state.set({ status: 'error', error: toAppError(error) });
-        }
+  async load(): Promise<void> {
+    const id = ++this.requestId; // a slow older response must not overwrite a newer one
+    this.state.set({ status: 'loading' });
+    try {
+      const items = await firstValueFrom(this.api.list());
+      if (id === this.requestId) this.state.set({ status: 'ready', items });
+    } catch (error) {
+      if (id === this.requestId) this.state.set({ status: 'error', error: toAppError(error) });
     }
+  }
 }
 ```
 
@@ -111,41 +111,40 @@ export class RecipeStore {
 ```ts
 // pages/recipe-list/recipe-list.page.ts
 @Component({
-    selector: 'app-recipe-list-page',
-    imports: [RecipeCardComponent, SpinnerComponent, ErrorStateComponent, EmptyStateComponent],
-    providers: [RecipeStore],
-    templateUrl: './recipe-list.page.html',
-    styleUrl: './recipe-list.page.scss',
+  selector: 'app-recipe-list-page',
+  imports: [RecipeCardComponent, SpinnerComponent, ErrorStateComponent, EmptyStateComponent],
+  providers: [RecipeStore],
+  templateUrl: './recipe-list.page.html',
+  styleUrl: './recipe-list.page.scss',
 })
 export class RecipeListPage implements OnInit {
-    protected readonly store = inject(RecipeStore);
-    private readonly router = inject(Router);
+  protected readonly store = inject(RecipeStore);
+  private readonly router = inject(Router);
 
-    ngOnInit(): void {
-        void this.store.load();
-    }
+  ngOnInit(): void {
+    void this.store.load();
+  }
 
-    protected open(id: string): void {
-        void this.router.navigate(['/recipes', id]);
-    }
+  protected open(id: string): void {
+    void this.router.navigate(['/recipes', id]);
+  }
 }
 ```
 
 ```html
 <!-- pages/recipe-list/recipe-list.page.html -->
-@let view = store.view();
-@if (view.status === 'loading') {
-    <app-spinner label="Loading recipes" />
+@let view = store.view(); @if (view.status === 'loading') {
+<app-spinner label="Loading recipes" />
 } @else if (view.status === 'error') {
-    <app-error-state [message]="view.error.message" (retry)="store.load()" />
+<app-error-state [message]="view.error.message" (retry)="store.load()" />
 } @else if (view.items.length === 0) {
-    <app-empty-state title="No recipes yet" />
+<app-empty-state title="No recipes yet" />
 } @else {
-    <ul class="recipe-list">
-        @for (recipe of view.items; track recipe.id) {
-            <li><app-recipe-card [recipe]="recipe" (open)="open($event)" /></li>
-        }
-    </ul>
+<ul class="recipe-list">
+  @for (recipe of view.items; track recipe.id) {
+  <li><app-recipe-card [recipe]="recipe" (open)="open($event)" /></li>
+  }
+</ul>
 }
 ```
 
@@ -153,19 +152,19 @@ export class RecipeListPage implements OnInit {
 
 ```ts
 @Component({
-    selector: 'app-recipe-card',
-    imports: [DatePipe],
-    template: `
-        <button type="button" class="card" (click)="open.emit(recipe().id)">
-            <h3>{{ recipe().title }}</h3>
-            <time [attr.datetime]="recipe().createdAt.toISOString()">{{ recipe().createdAt | date }}</time>
-        </button>
-    `,
-    styleUrl: './recipe-card.component.scss',
+  selector: 'app-recipe-card',
+  imports: [DatePipe],
+  template: `
+    <button type="button" class="card" (click)="open.emit(recipe().id)">
+      <h3>{{ recipe().title }}</h3>
+      <time [attr.datetime]="recipe().createdAt.toISOString()">{{ recipe().createdAt | date }}</time>
+    </button>
+  `,
+  styleUrl: './recipe-card.component.scss',
 })
 export class RecipeCardComponent {
-    readonly recipe = input.required<Recipe>();
-    readonly open = output<string>();
+  readonly recipe = input.required<Recipe>();
+  readonly open = output<string>();
 }
 ```
 

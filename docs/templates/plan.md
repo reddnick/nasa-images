@@ -23,11 +23,11 @@ decisions (linking ADRs).
 
 ### `<Entity>`
 
-| Field       | Type       | Constraints                 | FR     |
-| ----------- | ---------- | --------------------------- | ------ |
-| `id`        | `uuid`     | generated                   | —      |
-| `<field>`   | `<type>`   | `<required, max length …>`  | FR-00N |
-| `createdAt` | `datetime` | set on create               | —      |
+| Field       | Type       | Constraints                | FR     |
+| ----------- | ---------- | -------------------------- | ------ |
+| `id`        | `uuid`     | generated                  | —      |
+| `<field>`   | `<type>`   | `<required, max length …>` | FR-00N |
+| `createdAt` | `datetime` | set on create              | —      |
 
 Storage: <in-memory repository / Postgres via … — and the ADR if it is a choice>.
 
@@ -41,9 +41,9 @@ Base: `/api/v1`. Envelope: `{ data }` / `{ error: { code, message, details? } }`
 
 **Request** (`<schemaName>` in `<domain>.schemas.ts`):
 
-| Field     | Type     | Required | Validation         |
-| --------- | -------- | -------- | ------------------ |
-| `<field>` | `string` | yes      | 1–120 chars, trim  |
+| Field     | Type     | Required | Validation        |
+| --------- | -------- | -------- | ----------------- |
+| `<field>` | `string` | yes      | 1–120 chars, trim |
 
 **Response `2xx`:**
 
@@ -53,18 +53,18 @@ Base: `/api/v1`. Envelope: `{ data }` / `{ error: { code, message, details? } }`
 
 **Errors:**
 
-| Status | Code                     | When                    |
-| ------ | ------------------------ | ----------------------- |
-| 422    | `validation.failed`      | body fails the schema   |
-| 404    | `<domain>.not-found`     | unknown id              |
+| Status | Code                 | When                  |
+| ------ | -------------------- | --------------------- |
+| 422    | `validation.failed`  | body fails the schema |
+| 404    | `<domain>.not-found` | unknown id            |
 
 _(Repeat per endpoint.)_
 
 ## Web
 
-| Route              | Page                | Store method(s)        | FR     |
-| ------------------ | ------------------- | ---------------------- | ------ |
-| `/<path>`          | `<Name>Page`        | `load()`, `create()`   | FR-00N |
+| Route     | Page         | Store method(s)      | FR     |
+| --------- | ------------ | -------------------- | ------ |
+| `/<path>` | `<Name>Page` | `load()`, `create()` | FR-00N |
 
 State shape (one discriminated union per async view):
 
@@ -89,8 +89,8 @@ apps/web/src/app/features/<domain>/{data,state,pages,components}/...
 
 ## Configuration
 
-| Variable   | App | Description | Required | Default |
-| ---------- | --- | ----------- | -------- | ------- |
+| Variable | App | Description | Required | Default |
+| -------- | --- | ----------- | -------- | ------- |
 
 ## Edge cases & security
 
