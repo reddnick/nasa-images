@@ -66,8 +66,8 @@ carries its `.spec.ts`; the test is written first and names the FR.
 
 ## Docs
 
-- [x] T260 — <docs> · README feature row and a "polygon editor" paragraph (image pixels + frame as the coordinate system, rotation around the centroid, transient state outside the store); plan § As built; `docs/specs/README.md` row — `README.md`, `docs/specs/annotations/polygon-editor/plan.md`
-- [x] T261 — <docs> (MatDialog restores focus to the result listbox, which holds the focus for the rows — e2e FR-004 and SC-007) · `HANDOFF.md`: decisions, deviations, known issues, environment traps; verify whether `MatDialog` restores focus to the row (plan «Keyboard and focus»)
+- [x] T260 — 6fd12e1 · README feature row and a "polygon editor" paragraph (image pixels + frame as the coordinate system, rotation around the centroid, transient state outside the store); plan § As built; `docs/specs/README.md` row — `README.md`, `docs/specs/annotations/polygon-editor/plan.md`
+- [x] T261 — 6fd12e1 (MatDialog restores focus to the result listbox, which holds the focus for the rows — e2e FR-004 and SC-007) · `HANDOFF.md`: decisions, deviations, known issues, environment traps; verify whether `MatDialog` restores focus to the row (plan «Keyboard and focus»)
 
 ## Verification
 
