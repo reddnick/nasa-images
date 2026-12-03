@@ -31,6 +31,12 @@ src/
         └── index.ts           # public API: routes + what other features may use
 ```
 
+Dependencies point down — `features → shared → core` — and a domain
+reaches another domain only through its `index.ts`. ESLint enforces it
+(`import-x/no-restricted-paths` in `eslint.config.mjs`): when you add a
+domain, add its zone there (`target: './features/<new>'`, `from:
+'./features'`, `except: ['./<new>', './<other>/index.ts', …]`).
+
 ## Layers
 
 ```
@@ -141,20 +147,27 @@ ng g guard core/auth/auth --functional                  # auth.guard.ts
 
 ## Styles
 
-- **PrimeNG + Tailwind** (ADR-0004). Components come from PrimeNG, imported
-  one by one (`import { Button } from 'primeng/button'`); layout and
-  spacing are Tailwind utilities in the template. Colours come from the
-  PrimeNG theme (Aura) through `tailwindcss-primeui` utilities
-  (`bg-surface-0`, `text-primary`, `text-muted-color`, `dark:`) — no
-  hardcoded hex anywhere, no `--p-*` variables read by hand.
+- **Angular Material + Tailwind** (ADR-0005). Components come from
+  Angular Material, imported one by one (`MatButton`, `MatInput`,
+  `MatFormField`, `MatProgressSpinner`, `MatDialog`…); layout and spacing
+  are Tailwind utilities in the template. Colours come from the Material 3
+  theme in `src/styles.scss` (palettes generated from Aura's seeds, emerald
+  - slate, `theme-type: color-scheme`) and reach templates through the
+    `@theme inline` tokens that map Tailwind names onto `--mat-sys-*`
+    variables: `bg-surface`, `bg-surface-container`, `text-on-surface`,
+    `text-on-surface-variant`, `border-outline-variant`, `bg-primary`,
+    `bg-secondary-container`. No hardcoded hex anywhere, no `--mat-sys-*`
+    read by hand in components.
+- Aura's look is reproduced with `mat.*-overrides` mixins in
+  `src/styles.scss` (6 px radii, thin outlines, density 0) — one file,
+  never per component.
+- Icons are inline SVG in the template (`aria-hidden="true"`); no icon
+  font and no network request for an icon.
 - Project tokens (row height, thumbnail size, z-indices) are `@theme`
-  variables in `src/styles/styles.css`, used as `h-[var(--row-height)]`.
+  variables in `src/styles.css`, used as `h-[var(--row-height)]`.
 - A component has an SCSS file only for what utilities cannot express
   (`contain`, grid areas, canvas sizing). `prettier-plugin-tailwindcss`
   orders classes; do not hand-sort them.
-- PrimeNG is used in styled mode; no unstyled mode, no PrimeFlex, no
-  PrimeNG `pt` pass-through for styling where a Tailwind class on the host
-  does the job.
 - Mobile-first; the layout works at 360 px without horizontal scroll.
 - No `::ng-deep`. No inline `style=""` in templates.
 

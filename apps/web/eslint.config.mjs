@@ -2,7 +2,7 @@ import js from '@eslint/js';
 import ngrx from '@ngrx/eslint-plugin';
 import angular from 'angular-eslint';
 import prettier from 'eslint-config-prettier';
-import importX from 'eslint-plugin-import-x';
+import importX, { createNodeResolver } from 'eslint-plugin-import-x';
 import unusedImports from 'eslint-plugin-unused-imports';
 import { defineConfig } from 'eslint/config';
 import tseslint from 'typescript-eslint';
@@ -22,6 +22,10 @@ export default defineConfig(
             parserOptions: { projectService: true, tsconfigRootDir: import.meta.dirname },
         },
         plugins: { 'import-x': importX, 'unused-imports': unusedImports },
+        settings: {
+            // Without a resolver import-x cannot follow extension-less TypeScript imports and silently skips path rules.
+            'import-x/resolver-next': [createNodeResolver({ extensions: ['.ts', '.mts', '.js', '.mjs'] })],
+        },
         rules: {
             // Selectors and class names (ADR-0001: pages end in `Page`, the rest in `Component`).
             '@angular-eslint/component-selector': ['error', { type: 'element', prefix: 'app', style: 'kebab-case' }],
@@ -47,6 +51,25 @@ export default defineConfig(
                     groups: ['builtin', 'external', 'internal', 'parent', 'sibling', 'index'],
                     'newlines-between': 'always',
                     alphabetize: { order: 'asc', caseInsensitive: true },
+                },
+            ],
+            // Root CLAUDE.md → Architecture rules 1–2: dependencies point down (features → shared → core),
+            // and a domain reaches another domain only through its index.ts. One zone per domain.
+            'import-x/no-restricted-paths': [
+                'error',
+                {
+                    basePath: './src/app',
+                    zones: [
+                        { target: './core', from: './features', message: 'core must not depend on a feature.' },
+                        { target: './core', from: './shared', message: 'core must not depend on shared.' },
+                        { target: './shared', from: './features', message: 'shared must not depend on a feature.' },
+                        {
+                            target: './features/search',
+                            from: './features',
+                            except: ['./search'],
+                            message: 'Another domain is imported only through its index.ts.',
+                        },
+                    ],
                 },
             ],
             'unused-imports/no-unused-imports': 'error',

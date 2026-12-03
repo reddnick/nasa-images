@@ -5,7 +5,7 @@ status: Draft
 owner: '@reddnick'
 created: 2026-12-03
 updated: 2026-12-03
-related-adrs: [ADR-0001, ADR-0002, ADR-0004]
+related-adrs: [ADR-0001, ADR-0002, ADR-0005]
 ---
 
 # Plan: Query History
@@ -29,8 +29,8 @@ talk to `localStorage` through a small storage service (FR-021, FR-022).
 Suggestions are **not** store state: a memoised selector exposes a word
 index (FR-024), and the search page combines it with the typed text in a
 `computed` through pure functions in `data/suggest.ts` (FR-007–FR-013,
-FR-023). The suggestion panel is PrimeNG's `p-autocomplete` inside the
-existing `SearchBoxComponent` (ADR-0004) (FR-014–FR-018); picking a
+FR-023). The suggestion panel is Angular Material's `mat-autocomplete` inside the
+existing `SearchBoxComponent` (ADR-0005) (FR-014–FR-018); picking a
 suggestion dispatches the typeahead's `inputChanged` with `immediate: true`
 so the search starts without the pause (FR-014, FR-017). Removal and
 clearing go through the store (FR-019, FR-020) with a shared confirm dialog.
@@ -193,14 +193,14 @@ Result type: `Suggestion = { phrase; segments; weight }`.
 
 ### Components
 
-| Component / change                                  | Kind           | Inputs / outputs                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              | FR                                    |
-| --------------------------------------------------- | -------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------- |
-| `SearchPage` (changed)                              | container      | `typed = signal('')` from the box; `index = store.selectSignal(selectWordIndex)`; `suggestions = computed(() => suggest(index(), typed(), cfg))`; handles `suggestionPicked` → `searchActions.inputChanged({ raw, immediate: true })`; `suggestionRemoved` → `historyActions.removed`; "Clear history" button (visible when `selectHistoryCount() > 0`) → `ConfirmationService.confirm({ header, message, accept })` → `historyActions.cleared`                                                                                                                               | FR-014, FR-017, FR-019, FR-020        |
-| `SearchBoxComponent` (changed)                      | presentational | `+ suggestions: Suggestion[]` input; `+ suggestionPicked(phrase)`, `suggestionRemoved(phrase)` outputs; `<p-autocomplete>` (`[suggestions]`, `[minLength]="0"`, `[completeOnFocus]="true"`, `optionLabel="phrase"`, `[forceSelection]="false"`) with its `item` template rendering `SuggestionComponent`; panel opens on focus and whenever `suggestions().length > 0`; `(onSelect)` → `suggestionPicked`; Shift+Delete on the active option → `suggestionRemoved`; Arrow Down emits the existing `arrowDown` only when `overlayVisible` is false or there are no suggestions | FR-007, FR-011, FR-013–FR-016, FR-018 |
-| `SuggestionComponent` (new)                         | presentational | `suggestion` input; renders `segments` with `<mark>`; a "remove" icon button with `aria-label="Remove '<phrase>' from history"` that stops propagation; `removed` output                                                                                                                                                                                                                                                                                                                                                                                                      | FR-013, FR-019                        |
-| `p-confirmdialog` + `ConfirmationService` (PrimeNG) | shell-level    | one `<p-confirmdialog>` in `AppComponent`, `ConfirmationService` provided in `app.config.ts`; callers pass `{ header, message, acceptLabel, accept }`                                                                                                                                                                                                                                                                                                                                                                                                                         | FR-020                                |
+| Component / change                | Kind           | Inputs / outputs                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          | FR                                    |
+| --------------------------------- | -------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------- |
+| `SearchPage` (changed)            | container      | `typed = signal('')` from the box; `index = store.selectSignal(selectWordIndex)`; `suggestions = computed(() => suggest(index(), typed(), cfg))`; handles `suggestionPicked` → `searchActions.inputChanged({ raw, immediate: true })`; `suggestionRemoved` → `historyActions.removed`; "Clear history" button (visible when `selectHistoryCount() > 0`) → `ConfirmDialogComponent` (`MatDialog`) → `historyActions.cleared`                                                                                                                                               | FR-014, FR-017, FR-019, FR-020        |
+| `SearchBoxComponent` (changed)    | presentational | `+ suggestions: Suggestion[]` input; `+ suggestionPicked(phrase)`, `suggestionRemoved(phrase)` outputs; `<input matInput [matAutocomplete]="panel">` + `<mat-autocomplete #panel>` with one `<mat-option>` per suggestion rendering `SuggestionComponent`; panel opens on focus and whenever `suggestions().length > 0`; `(optionSelected)` → `suggestionPicked`; Shift+Delete on the active option → `suggestionRemoved`; Arrow Down emits the existing `arrowDown` only when the panel is closed (`MatAutocompleteTrigger.panelOpen` false) or there are no suggestions | FR-007, FR-011, FR-013–FR-016, FR-018 |
+| `SuggestionComponent` (new)       | presentational | `suggestion` input; renders `segments` with `<mark>`; a "remove" icon button with `aria-label="Remove '<phrase>' from history"` that stops propagation; `removed` output                                                                                                                                                                                                                                                                                                                                                                                                  | FR-013, FR-019                        |
+| `ConfirmDialogComponent` (shared) | presentational | opened with `MatDialog`, `MAT_DIALOG_DATA { title, message, confirmLabel }`; returns `boolean`                                                                                                                                                                                                                                                                                                                                                                                                                                                                            | FR-020                                |
 
-Accessibility (FR-018): `p-autocomplete` provides `role="combobox"` /
+Accessibility (FR-018): `mat-autocomplete` provides `role="combobox"` /
 `aria-expanded` / `aria-activedescendant` on the input and `role="listbox"`
 on the panel; the box announces "N suggestions" through `LiveAnnouncer`
 when the count changes (throttled to one announcement per change, not per
@@ -225,7 +225,7 @@ apps/web/src/app/
 ├── core/
 │   ├── config/history-config.token.ts              # HISTORY_CONFIG + DEFAULT_HISTORY_CONFIG
 │   └── storage/browser-storage.ts (+ .spec.ts)     # safe localStorage wrapper (shared with annotations)
-├── app.component.{ts,html} (+ .spec.ts)              # + <p-confirmdialog>; ConfirmationService in app.config.ts
+├── shared/ui/confirm-dialog/confirm-dialog.component.{ts,html,scss} (+ .spec.ts)
 └── features/search/
     ├── index.ts                                    # + historyFeature, historyEffects (for app.config), RememberedQuery
     ├── data/
@@ -319,7 +319,7 @@ No environment variables, no secrets.
   - `search.page.spec.ts` (extended) — FR-014, FR-017, FR-019, FR-020:
     pick dispatches `inputChanged` with `immediate`, remove dispatches
     `removed`, clear asks for confirmation then dispatches `cleared`.
-  - `app.component.spec.ts` (extended) — FR-020: the confirm dialog renders and `accept` runs.
+  - `confirm-dialog.component.spec.ts` — FR-020.
 - **e2e (Playwright, `apps/web/e2e/history.e2e-spec.ts`, NASA mocked):**
   SC-001 (moon / xqzv / mars / moon → two entries, "moon" ×2, read from
   `localStorage`), SC-002 ("land moo" → "moon landing" first), SC-004
@@ -335,6 +335,6 @@ No environment variables, no secrets.
 - Spec: [./spec.md](./spec.md) · Tasks: [./tasks.md](./tasks.md)
 - ADRs: [ADR-0001](../../../adr/0001-file-names-keep-type-suffixes.md),
   [ADR-0002](../../../adr/0002-ngrx-store-over-signal-store.md),
-  [ADR-0004](../../../adr/0004-primeng-tailwind-over-angular-material.md)
+  [ADR-0005](../../../adr/0005-angular-material-over-primeng-after-licence-change.md)
 - Upstream plan: [`search/typeahead-results`](../typeahead-results/plan.md)
 - Downstream: `sync/user-data` (tier 2) reuses `persistedHistorySchema`

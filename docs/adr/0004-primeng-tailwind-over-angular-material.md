@@ -1,12 +1,16 @@
 ---
 id: ADR-0004
 title: PrimeNG and Tailwind Over Angular Material
-status: Proposed
+status: Superseded by ADR-0005
 date: 2026-12-03
 deciders: ['@reddnick']
 ---
 
 # ADR-0004: PrimeNG and Tailwind Over Angular Material
+
+> **Superseded by [ADR-0005](0005-angular-material-over-primeng-after-licence-change.md)
+> on 2026-12-03.** PrimeNG 22 turned out to require a PrimeUI licence key
+> (the MIT era ended with 21.1.10); the reference must stay MIT.
 
 ## Context
 

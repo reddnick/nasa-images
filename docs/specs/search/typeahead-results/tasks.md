@@ -82,6 +82,20 @@ FR in its `it(...)`.
 - [x] T072 `/review` — d90c746 · typescript-reviewer, silent-failure-hunter, security-reviewer on `main...HEAD`: 0 CRITICAL; HIGH (cache × retry duplicate) disproved by `interceptors.integration.spec.ts`; MEDIUM dropped-items logging → `AppLogger` in the API; MEDIUM `'error' in action` → `action.type`; LOW announce `.catch`, `isAppError` without cast, template-rule wording, `SEARCH_CONFIG` note in plan; `createFeature` deviation answered (documented in plan + CLAUDE.md); FR-026 test added — unit 164/164, e2e 28/28 after fixes
 - [ ] T073 `/qa docs/specs/search/typeahead-results/spec.md` — report path, BUGs fixed and re-tested
 
+## 2026-12-03 — UI kit change after implementation (ADR-0005)
+
+Owner, on seeing the "Invalid PrimeUI License" banner: "B, we move to
+Angular Material, but make it look good, close to the Aura theme, I liked
+it". PrimeNG 22 is not MIT (ADR-0005); the four PrimeNG-based
+pieces and the theme are redone with Angular Material, themed after Aura.
+Spec unchanged (no FR changes); plan § As built updated.
+
+- [ ] T080 Theme: `src/styles.scss` with `mat.theme()` on the generated Aura-seed palettes (`src/styles/_theme-colors.scss`), `theme-type: color-scheme`, Inter/system typography, density 0, `mat.button-overrides` / `mat.form-field-overrides` for 6 px radii; `src/styles.css` `@theme inline` mapping Tailwind colour names onto `--mat-sys-*`; remove `tailwindcss-primeui`, `primeicons` — FR-025, FR-026 · `apps/web/src/styles.{scss,css}`, `angular.json` styles
+- [ ] T081 Components on Material: `AsyncStateComponent` (`matButton="outlined"`, `mat-spinner`), `SearchBoxComponent` (`mat-form-field` outline + `matInput`, inline SVG search icon), `ListTailComponent` (`mat-spinner`), `ResultRowComponent` (inline SVG placeholder), `AppComponent` / templates: semantic utilities (`bg-surface`, `text-on-surface`, `text-on-surface-variant`, `border-outline-variant`, `bg-secondary-container`) — FR-016, FR-018, FR-019, FR-022, FR-024 · the four component folders, `app.component.html`
+- [ ] T082 Remove PrimeNG: `providePrimeNG`, `core/theme/aura.preset.ts`, packages `primeng`, `@primeuix/themes`, `primeicons`, `tailwindcss-primeui`; `pnpm verify` green — plan § As built · `app.config.ts`, `package.json`
+- [ ] T084 Domain boundaries as lint: `import-x/no-restricted-paths` zones (`core` ↛ `features`/`shared`, `shared` ↛ `features`, `features/<a>` → `features/<b>` only via `index.ts`), one zone per domain documented in `apps/web/CLAUDE.md` — root CLAUDE.md → Architecture rule 2 · `apps/web/eslint.config.mjs`, `apps/web/CLAUDE.md`
+- [ ] T083 Re-measure and document: bundle sizes, Lighthouse, perf run; README stack + performance tables; plan § As built; `HANDOFF.md`; ADR-0005 → `Accepted` on merge — SC-001, SC-004, SC-007 · `README.md`, `docs/specs/search/typeahead-results/plan.md`
+
 ## Open
 
 - [x] Git — lifted by the owner on 2026-12-03 ("we drop git"); `git init -b main` done, first commit comes with T001.

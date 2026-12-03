@@ -5,7 +5,7 @@ status: Draft
 owner: '@reddnick'
 created: 2026-12-03
 updated: 2026-12-03
-related-adrs: [ADR-0001, ADR-0002, ADR-0003, ADR-0004]
+related-adrs: [ADR-0001, ADR-0002, ADR-0003, ADR-0005]
 ---
 
 # Plan: Polygon Editor
@@ -16,7 +16,7 @@ related-adrs: [ADR-0001, ADR-0002, ADR-0003, ADR-0004]
 
 ## Summary
 
-The viewer is a PrimeNG DynamicDialog (ADR-0004) opened by an effect of a new NgRx feature
+The viewer is a Material dialog (`MatDialog`, ADR-0005) opened by an effect of a new NgRx feature
 `annotations` (`features/annotations/`, ADR-0002) when the search feature
 dispatches `resultActivated` (FR-001). The photo is an `<img>` sized by its
 known proportions (FR-002); a transparent `<canvas>` covers it and draws
@@ -47,7 +47,7 @@ Key decisions:
   the draft, the drag offset, the selection and the hover live in signals
   of the canvas component; the store sees one action per finished gesture.
 - **The dialog component is lazy-loaded** by the effect
-  (`import()` before `DialogService.open`), so canvas code is not in the initial
+  (`import()` before `MatDialog.open`), so canvas code is not in the initial
   bundle of the search page.
 
 ## Data model
@@ -159,7 +159,7 @@ storage key and shape above are the only contract; `sync/user-data`
 
 ## Web
 
-No new route: the viewer is a PrimeNG `DynamicDialog` over `/search` (FR-001, FR-004).
+No new route: the viewer is a `MatDialog` over `/search` (FR-001, FR-004).
 Feature state and effects are registered at the root (`app.config.ts`) so
 hydration happens at start-up and the dialog can open from any route later.
 
@@ -181,15 +181,14 @@ hydration happens at start-up and the dialog can open from any route later.
 1. **openViewer** — `ofType(searchActions.resultActivated)` →
    `concatLatestFrom(({ id }) => store.select(selectResultById(id)))` →
    `exhaustMap` (one dialog at a time) → `from(import('…/polygon-editor-
-dialog.component'))` → `dialogService.open(PolygonEditorDialogComponent,
-{ data: { result }, header: result.title, modal: true, closable: false,
-dismissableMask: true, closeOnEscape: true, focusOnShow: true,
-focusTrap: true, width: 'min(96vw, 1200px)', styleClass:
-'app-polygon-editor' })` (PrimeNG `DialogService`, ADR-0004) → `map(() =>
+dialog.component'))` → `dialog.open(PolygonEditorDialogComponent, { data: { result },
+maxWidth: '96vw', width: 'min(96vw, 1200px)', panelClass:
+'app-polygon-editor', restoreFocus: true, autoFocus: 'first-tabbable' })`
+   (`MatDialog`, ADR-0005) → `map(() =>
 viewerOpened({ image: fromResult(result) }))` where `fromResult` builds
    `{ id, frameWidth, frameHeight }` from `result.image` dims, or `{ id }`
    when unknown (FR-001, FR-002). The effect returns `viewerOpened`; the
-   dialog's `ref.onClose` is not needed by the store.
+   dialog's `afterClosed` is not needed by the store.
 2. **hydrate** — `ofType(rootEffectsInit)` → `AnnotationsStorage.load()` →
    `hydrated`.
 3. **persist** — `ofType(polygonAdded, polygonMoved, polygonRotated,
@@ -283,37 +282,35 @@ store updates are immutable, so a new polygon object means a new path
 
 ### Components
 
-| Component                                                        | Kind             | Inputs / outputs                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       | FR                                                           |
-| ---------------------------------------------------------------- | ---------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------ |
-| `PolygonEditorDialogComponent`                                   | container (lazy) | `DynamicDialogConfig.data { result }` and `DynamicDialogRef`; reads `selectImage`, `selectPolygonsForImage`, `selectPolygonCount`; `imageStatus`, `attempt`, `selectedId`, `angle`, `hint` signals; `<img ngSrc fill priority (load)="onLoad" (error)="onError">` in a `figure` with `aspect-ratio` from the frame or `fallbackAspect` and `max-height: 80vh`; `<app-polygon-canvas>` over it; overlays for loading / error + "Try again" (`attempt++` → `?r=n` on the URL); toolbar: hint, angle readout (`aria-live="polite"`), count (`aria-live`), "Delete selected", "Remove all" (→ `ConfirmationService.confirm` → `imageCleared`); close button last in DOM, top-right by CSS; `LiveAnnouncer` on count change | FR-001–FR-005, FR-011, FR-027, FR-029, FR-032                |
-| `PolygonCanvasComponent`                                         | presentational   | `polygons`, `frame`, `selectedId` (model), `palette`, `config` inputs; `polygonDrawn`, `polygonMoved`, `polygonRotated`, `hint`, `limitHit` outputs; host `<canvas tabindex="0" role="application" aria-label>` with `touch-action: none`; `ResizeObserver` → `displaySize`; `devicePixelRatio` scaling; Pointer Events with `setPointerCapture`; keydown/keyup; rAF scheduler (`dirty` flag, one frame per change)                                                                                                                                                                                                                                                                                                    | FR-006–FR-009, FR-012, FR-018–FR-026, FR-028, FR-030, FR-031 |
-| `EditorToolbarComponent`                                         | presentational   | `count`, `angle`, `hint`, `hasSelection` inputs; `deleteSelected`, `removeAll` outputs                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 | FR-027, FR-029                                               |
-| `p-confirmdialog` + `ConfirmationService` (PrimeNG, shell-level) | —                | from the history plan                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  | FR-027                                                       |
+| Component                         | Kind             | Inputs / outputs                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     | FR                                                           |
+| --------------------------------- | ---------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------ |
+| `PolygonEditorDialogComponent`    | container (lazy) | `MAT_DIALOG_DATA { result }` and `MatDialogRef`; reads `selectImage`, `selectPolygonsForImage`, `selectPolygonCount`; `imageStatus`, `attempt`, `selectedId`, `angle`, `hint` signals; `<img ngSrc fill priority (load)="onLoad" (error)="onError">` in a `figure` with `aspect-ratio` from the frame or `fallbackAspect` and `max-height: 80vh`; `<app-polygon-canvas>` over it; overlays for loading / error + "Try again" (`attempt++` → `?r=n` on the URL); toolbar: hint, angle readout (`aria-live="polite"`), count (`aria-live`), "Delete selected", "Remove all" (→ `ConfirmDialogComponent` via `MatDialog` → `imageCleared`); close button last in DOM, top-right by CSS; `LiveAnnouncer` on count change | FR-001–FR-005, FR-011, FR-027, FR-029, FR-032                |
+| `PolygonCanvasComponent`          | presentational   | `polygons`, `frame`, `selectedId` (model), `palette`, `config` inputs; `polygonDrawn`, `polygonMoved`, `polygonRotated`, `hint`, `limitHit` outputs; host `<canvas tabindex="0" role="application" aria-label>` with `touch-action: none`; `ResizeObserver` → `displaySize`; `devicePixelRatio` scaling; Pointer Events with `setPointerCapture`; keydown/keyup; rAF scheduler (`dirty` flag, one frame per change)                                                                                                                                                                                                                                                                                                  | FR-006–FR-009, FR-012, FR-018–FR-026, FR-028, FR-030, FR-031 |
+| `EditorToolbarComponent`          | presentational   | `count`, `angle`, `hint`, `hasSelection` inputs; `deleteSelected`, `removeAll` outputs                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               | FR-027, FR-029                                               |
+| `ConfirmDialogComponent` (shared) | presentational   | from the history plan                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                | FR-027                                                       |
 
 UI states of the dialog: image loading (reserved area + spinner) · image
 error (retry; polygons still drawn over the reserved area) · ready. Tail
 feedback: hint line, angle readout while rotating, limit notice (FR-011).
 
-Keyboard and focus (FR-004, FR-031, FR-032): PrimeNG's DynamicDialog traps
-focus (`focusTrap`), closes on Escape (`closeOnEscape`) and on the mask
-(`dismissableMask`). Focus restoration to the row is verified at
-implementation: if the dialog does not restore it, the `openViewer` effect
-records `inject(DOCUMENT).activeElement` before opening and `ref.onClose`
-focuses it (ADR-0004). `closable: false` removes PrimeNG's header close
-icon so the dialog's own close button can be last in the Tab order: canvas
-→ delete → remove all → close. Escape on the canvas while drawing discards
-the draft and does **not** close the dialog (`stopPropagation` only in that
-case — FR-005, FR-009); with no draft, Escape bubbles and closes.
+Keyboard and focus (FR-004, FR-031, FR-032): `MatDialog` traps focus,
+closes on Escape and on the backdrop, and restores focus to the row
+(`restoreFocus: true`). The dialog has no header close icon of its own, so
+the close button can be last in the Tab order: canvas → delete → remove all
+→ close. Escape on the canvas while drawing discards the draft and does
+**not** close the dialog (`stopPropagation` only in that case — FR-005,
+FR-009); with no draft, Escape bubbles and closes.
 
 Touch (FR-030): Pointer Events cover mouse, pen and touch; `touch-action:
 none` on the canvas stops scrolling; the rotation handle is 14 px wide for
 fingers; no pinch gestures.
 
-Styling: the dialog uses the Aura surface tokens through
-`tailwindcss-primeui` utilities (`bg-surface-0 dark:bg-surface-900`); the
-canvas colours are the palette (programmatic, not CSS); when
-`prefers-reduced-motion` matches, the effect passes `transitionOptions:
-'0ms'` in the dialog config so it opens and closes without animation.
+Styling: the dialog uses the Material surface tokens through the
+` inline` utilities (`bg-surface`, `text-on-surface`); the canvas
+colours are the palette (programmatic, not CSS); when
+`prefers-reduced-motion` matches, the effect passes
+`enterAnimationDuration: 0` and `exitAnimationDuration: 0` in the dialog
+config so it opens and closes without animation.
 
 ## File structure
 
@@ -460,7 +457,7 @@ No environment variables, no secrets.
 - ADRs: [ADR-0001](../../../adr/0001-file-names-keep-type-suffixes.md),
   [ADR-0002](../../../adr/0002-ngrx-store-over-signal-store.md),
   [ADR-0003](../../../adr/0003-nasa-images-over-other-public-apis.md),
-  [ADR-0004](../../../adr/0004-primeng-tailwind-over-angular-material.md)
+  [ADR-0005](../../../adr/0005-angular-material-over-primeng-after-licence-change.md)
 - Upstream plans: [`search/typeahead-results`](../../search/typeahead-results/plan.md),
   [`search/query-history`](../../search/query-history/plan.md) (shared
   `BrowserStorage`, the confirm dialog)
