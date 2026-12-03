@@ -1,5 +1,6 @@
 import { openDatabase } from '../../src/database/database.js';
 import { AccountRepository } from '../../src/modules/auth/account.repository.js';
+import { AccountService } from '../../src/modules/auth/account.service.js';
 import { CredentialCheck } from '../../src/modules/auth/credential-check.js';
 import { AttemptLimiter } from '../../src/modules/auth/limits/attempt-limiter.js';
 import { PasswordHasher, type ScryptCost } from '../../src/modules/auth/passwords/password-hasher.js';
@@ -19,6 +20,7 @@ export interface AuthKit {
     readonly limiter: AttemptLimiter;
     readonly credentials: CredentialCheck;
     readonly sessionService: SessionService;
+    readonly accountService: AccountService;
 }
 
 /** The auth building blocks wired by hand on a fresh in-memory database — for unit tests. */
@@ -32,7 +34,8 @@ export async function createAuthKit(): Promise<AuthKit> {
     const credentials = new CredentialCheck(hasher, limiter, accounts);
     await credentials.onModuleInit();
     const sessionService = new SessionService(accounts, sessions, credentials, limiter, clock);
-    return { clock, accounts, sessions, hasher, limiter, credentials, sessionService };
+    const accountService = new AccountService(accounts, sessions, sessionService, credentials, hasher, limiter, clock);
+    return { clock, accounts, sessions, hasher, limiter, credentials, sessionService, accountService };
 }
 
 /** Resolves to the error a promise rejects with, or fails the test if it resolves. */
