@@ -52,7 +52,7 @@ FR in its `it(...)`.
 
 - [x] T030 — f63ea2b (web 20/20; `createSearchReducer(config)` + `createFeatureSelector` instead of `createFeature`, which cannot type a union) · `search.actions.ts` + `search.reducer.ts` + tests: every transition of the union, stale `batchLoaded` ignored, `end` / `capped`, duplicate ids, `scrollIndexSaved` — FR-004, FR-005, FR-006, FR-008, FR-009, FR-010, FR-011, FR-021 · `apps/web/src/app/features/search/state/search.actions.ts`, `search.reducer.ts`, `.spec.ts`
 - [x] T031 — df9cf8a (web 8/8) · `search.selectors.ts` + tests: results order, counts, `selectLoadRequest`, `selectScrollIndex` — FR-010, FR-021 · `apps/web/src/app/features/search/state/search.selectors.ts`, `.spec.ts`
-- [ ] T032 `search.effects.ts` + marble tests: typeahead (one request for a 10-char burst, `immediate` bypasses the pause, previous request abandoned), load (`switchMap` on phrase, `exhaustMap` on `loadMore`, no request while tail is loading), report (`searchSucceeded` only on page 1 with `total > 0`), announce — FR-001, FR-003, FR-005, FR-007, FR-009, FR-027 · `apps/web/src/app/features/search/state/search.effects.ts`, `.spec.ts`
+- [x] T032 — 313666d (web 18/18; `@ngrx/operators` added for `concatLatestFrom`) · `search.effects.ts` + marble tests: typeahead (one request for a 10-char burst, `immediate` bypasses the pause, previous request abandoned), load (`switchMap` on phrase, `exhaustMap` on `loadMore`, no request while tail is loading), report (`searchSucceeded` only on page 1 with `total > 0`), announce — FR-001, FR-003, FR-005, FR-007, FR-009, FR-027 · `apps/web/src/app/features/search/state/search.effects.ts`, `.spec.ts`
 
 ## UI
 
