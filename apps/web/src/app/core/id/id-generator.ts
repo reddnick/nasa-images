@@ -1,6 +1,8 @@
 import { DOCUMENT } from '@angular/common';
 import { inject, Injectable } from '@angular/core';
 
+import { AppLogger } from '../logging/app-logger';
+
 /**
  * Stable identities for what the app stores (polygons, FR-013):
  * `crypto.randomUUID()` of the window behind `DOCUMENT` — no globals. When
@@ -11,13 +13,19 @@ import { inject, Injectable } from '@angular/core';
 @Injectable({ providedIn: 'root' })
 export class IdGenerator {
     private readonly crypto: Crypto | null = inject(DOCUMENT).defaultView?.crypto ?? null;
+    private readonly logger = inject(AppLogger);
     private fallbackCount = 0;
+    private warned = false;
 
     next(): string {
         try {
             if (typeof this.crypto?.randomUUID === 'function') return this.crypto.randomUUID();
-        } catch {
-            // The engine refused: the session-local id below is just as good for a local store.
+        } catch (error: unknown) {
+            // The session-local id below is just as good for a local store; a refusal is still worth one line.
+            if (!this.warned) {
+                this.warned = true;
+                this.logger.warn('crypto.randomUUID refused; using session-local ids', { error });
+            }
         }
         return this.nextFallbackId();
     }

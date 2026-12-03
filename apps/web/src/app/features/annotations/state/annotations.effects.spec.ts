@@ -3,10 +3,11 @@ import { TestBed } from '@angular/core/testing';
 import { MatDialog, MatDialogConfig } from '@angular/material/dialog';
 import { Store } from '@ngrx/store';
 import { MockStore, provideMockStore } from '@ngrx/store/testing';
-import { NEVER, Observable, of } from 'rxjs';
+import { NEVER, Observable, of, throwError } from 'rxjs';
 import { TestScheduler } from 'rxjs/testing';
 
 import { DEFAULT_ANNOTATIONS_CONFIG } from '../../../core/config/annotations-config.token';
+import { AppLogger } from '../../../core/logging/app-logger';
 import { searchActions, SearchResult } from '../../search';
 import { AnnotatedImage, Polygon } from '../data/annotation.models';
 import { AnnotationsSnapshot, AnnotationsStorage } from '../data/annotations-storage';
@@ -39,6 +40,9 @@ const result = (id: string, width: number | null, height: number | null): Search
     thumbnailUrl: null,
     image: { url: `https://images-assets.nasa.gov/image/${id}/${id}~medium.jpg`, width, height },
 });
+
+const QUIET = { warn: () => undefined, error: () => undefined } as unknown as AppLogger;
+const SILENT = { announce: (): Promise<void> => Promise.resolve() };
 
 @Component({ template: '' })
 class FakeEditorComponent {}
@@ -143,7 +147,15 @@ describe('annotations effects', () => {
         scheduler.run(({ hot, expectObservable }) => {
             const actions$ = hot('-a', { a: searchActions.resultActivated({ id: 'PIA1' }) });
             expectObservable(
-                annotationsEffects.openViewer(actions$, dialog, () => of(FakeEditorComponent), false, find),
+                annotationsEffects.openViewer(
+                    actions$,
+                    dialog,
+                    () => of(FakeEditorComponent),
+                    false,
+                    find,
+                    QUIET,
+                    SILENT,
+                ),
             ).toBe('-v', {
                 v: annotationsActions.viewerOpened({ image: { id: 'PIA1', frameWidth: 640, frameHeight: 480 } }),
             });
@@ -170,7 +182,15 @@ describe('annotations effects', () => {
                 image: { id: 'PIA1', frameWidth: 640, frameHeight: 480 },
             });
             expectObservable(
-                annotationsEffects.openViewer(actions$, dialog, () => of(FakeEditorComponent), false, find),
+                annotationsEffects.openViewer(
+                    actions$,
+                    dialog,
+                    () => of(FakeEditorComponent),
+                    false,
+                    find,
+                    QUIET,
+                    SILENT,
+                ),
             ).toBe('-v-----v', { v: opened });
             scheduler.flush();
             expect(calls).toHaveLength(2);
@@ -187,7 +207,15 @@ describe('annotations effects', () => {
                 a: searchActions.resultActivated({ id: 'PIA2' }),
             });
             expectObservable(
-                annotationsEffects.openViewer(actions$, dialog, () => of(FakeEditorComponent), false, find),
+                annotationsEffects.openViewer(
+                    actions$,
+                    dialog,
+                    () => of(FakeEditorComponent),
+                    false,
+                    find,
+                    QUIET,
+                    SILENT,
+                ),
             ).toBe('---v', { v: annotationsActions.viewerOpened({ image: { id: 'PIA2' } }) });
         });
         expect(calls).toHaveLength(1);
@@ -199,7 +227,15 @@ describe('annotations effects', () => {
         scheduler.run(({ hot, expectObservable }) => {
             const actions$ = hot('-a', { a: searchActions.resultActivated({ id: 'PIA1' }) });
             expectObservable(
-                annotationsEffects.openViewer(actions$, dialog, () => of(FakeEditorComponent), true, find),
+                annotationsEffects.openViewer(
+                    actions$,
+                    dialog,
+                    () => of(FakeEditorComponent),
+                    true,
+                    find,
+                    QUIET,
+                    SILENT,
+                ),
             ).toBe('-v', {
                 v: annotationsActions.viewerOpened({ image: { id: 'PIA1', frameWidth: 640, frameHeight: 480 } }),
             });
@@ -217,5 +253,48 @@ describe('annotations effects', () => {
             });
             expectObservable(annotationsEffects.confirmClear(actions$, no)).toBe('');
         });
+    });
+
+    it('FR-001 (review): an editor that cannot open is logged and announced, and the next activation still opens it', () => {
+        const find = (): Observable<SearchResult | null> => of(result('PIA1', 640, 480));
+        const logger = { warn: vi.fn(), error: vi.fn() } as unknown as AppLogger;
+        const announce = vi.fn((): Promise<void> => Promise.resolve());
+        let attempts = 0;
+        const load = (): Observable<typeof FakeEditorComponent> =>
+            attempts++ === 0 ? throwError(() => new Error('ChunkLoadError')) : of(FakeEditorComponent);
+        const { dialog, calls } = fakeDialog(() => NEVER);
+        scheduler.run(({ hot, expectObservable }) => {
+            const actions$ = hot('-a-a', { a: searchActions.resultActivated({ id: 'PIA1' }) });
+            expectObservable(
+                annotationsEffects.openViewer(actions$, dialog, load, false, find, logger, { announce }),
+            ).toBe('---v', {
+                v: annotationsActions.viewerOpened({ image: { id: 'PIA1', frameWidth: 640, frameHeight: 480 } }),
+            });
+        });
+        expect(calls).toHaveLength(1);
+        expect(logger.warn).toHaveBeenCalledWith(
+            expect.stringMatching(/editor/i),
+            expect.objectContaining({ id: 'PIA1' }),
+        );
+        expect(announce).toHaveBeenCalledWith(expect.stringMatching(/could not open/i));
+    });
+
+    it('FR-001 (review): a dialog that throws on opening does not end the effect either', () => {
+        const find = (): Observable<SearchResult | null> => of(result('PIA1', 640, 480));
+        const logger = { warn: vi.fn(), error: vi.fn() } as unknown as AppLogger;
+        const throwing = {
+            open: () => {
+                throw new Error('no overlay container');
+            },
+        } as unknown as MatDialog;
+        scheduler.run(({ hot, expectObservable }) => {
+            const actions$ = hot('-a-a', { a: searchActions.resultActivated({ id: 'PIA1' }) });
+            expectObservable(
+                annotationsEffects.openViewer(actions$, throwing, () => of(FakeEditorComponent), false, find, logger, {
+                    announce: () => Promise.resolve(),
+                }),
+            ).toBe('');
+        });
+        expect(logger.warn).toHaveBeenCalledTimes(2);
     });
 });

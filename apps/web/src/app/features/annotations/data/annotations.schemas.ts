@@ -14,15 +14,25 @@ import { MIN_POLYGON_VERTICES } from './annotation.models';
  */
 export const vertexSchema = z.object({ x: z.number(), y: z.number() });
 
+/** Names of `Object.prototype`: as entity keys they would rewire the entity map instead of adding to it (review). */
+const RESERVED_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
+
+/** An identity that is safe as an entity key: non-empty and not an object-prototype name. */
+const entityId = z.string().check(
+    z.minLength(1),
+    z.refine(id => !RESERVED_KEYS.has(id)),
+);
+
 export const persistedImageSchema = z.object({
-    id: z.string().check(z.minLength(1)),
-    frameWidth: z.number().check(z.positive()),
-    frameHeight: z.number().check(z.positive()),
+    id: entityId,
+    // At least one pixel: a near-zero frame would make the display scale infinite (review).
+    frameWidth: z.number().check(z.gte(1)),
+    frameHeight: z.number().check(z.gte(1)),
 });
 
 export const persistedPolygonSchema = z.object({
-    id: z.string().check(z.minLength(1)),
-    imageId: z.string().check(z.minLength(1)),
+    id: entityId,
+    imageId: entityId,
     vertices: z.readonly(
         z
             .array(vertexSchema)

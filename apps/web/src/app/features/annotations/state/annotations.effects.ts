@@ -1,3 +1,4 @@
+import { LiveAnnouncer } from '@angular/cdk/a11y';
 import { DOCUMENT } from '@angular/common';
 import { inject, Type } from '@angular/core';
 import { MatDialog, MatDialogConfig } from '@angular/material/dialog';
@@ -5,8 +6,10 @@ import { Actions, createEffect, ofType } from '@ngrx/effects';
 import { concatLatestFrom } from '@ngrx/operators';
 import { Store } from '@ngrx/store';
 import {
+    catchError,
     concat,
     debounce,
+    EMPTY,
     defer,
     exhaustMap,
     filter,
@@ -24,6 +27,7 @@ import {
 
 import { ANNOTATIONS_CONFIG, AnnotationsConfig } from '../../../core/config/annotations-config.token';
 import { PAGE_LEAVE } from '../../../core/lifecycle/page-leave.token';
+import { AppLogger } from '../../../core/logging/app-logger';
 import { openConfirm } from '../../../shared';
 import { searchActions, SearchResult, selectResultById } from '../../search';
 import { AnnotatedImage } from '../data/annotation.models';
@@ -122,6 +126,8 @@ const openViewer = createEffect(
         load: () => Promise<Type<unknown>> | Observable<Type<unknown>> = loadEditor,
         reducedMotion: boolean = prefersReducedMotion(),
         findResult: (id: string) => Observable<SearchResult | null> = resultsIn(inject<Store>(Store)),
+        logger: AppLogger = inject(AppLogger),
+        announcer: Pick<LiveAnnouncer, 'announce'> = inject(LiveAnnouncer),
     ) => {
         return actions$.pipe(
             ofType(searchActions.resultActivated),
@@ -147,6 +153,15 @@ const openViewer = createEffect(
                             of(annotationsActions.viewerOpened({ image: imageOf(result) })),
                             ref.afterClosed().pipe(ignoreElements()),
                         );
+                    }),
+                    // A chunk that will not load (a new deploy, offline) or a dialog that throws must not end
+                    // the effect: the click is answered, logged, and the next one tries again (review).
+                    catchError((error: unknown) => {
+                        logger.warn('The image editor could not open', { id: result.id, error });
+                        announcer
+                            .announce('The image editor could not open. Try again.')
+                            .catch((announceError: unknown) => logger.warn('Announcement failed', { announceError }));
+                        return EMPTY;
                     }),
                 ),
             ),

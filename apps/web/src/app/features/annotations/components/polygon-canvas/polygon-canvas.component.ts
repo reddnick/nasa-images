@@ -16,8 +16,9 @@ import {
 } from '@angular/core';
 
 import { AnnotationsConfig, DEFAULT_ANNOTATIONS_CONFIG } from '../../../../core/config/annotations-config.token';
+import { AppLogger } from '../../../../core/logging/app-logger';
 import { Frame, Polygon, Vertex } from '../../data/annotation.models';
-import { toImage, View } from '../../data/geometry';
+import { normaliseAngle, toImage, View } from '../../data/geometry';
 
 import { PolygonPath, PolygonPaths, render } from './canvas-renderer';
 import { hitTest } from './hit-test';
@@ -84,6 +85,8 @@ export class PolygonCanvasComponent {
     private readonly surface = viewChild.required<ElementRef<HTMLCanvasElement>>('surface');
     private readonly destroyRef = inject(DestroyRef);
     private readonly window = inject(DOCUMENT).defaultView;
+    private readonly logger = inject(AppLogger);
+    private contextMissingReported = false;
     private readonly interaction = signal<Interaction>(IDLE);
     private readonly displaySize = signal<{ readonly width: number; readonly height: number } | null>(null);
     private readonly dpr = signal(1);
@@ -99,9 +102,11 @@ export class PolygonCanvasComponent {
 
     private readonly angle = computed((): number | null => {
         const now = this.interaction();
-        if (now.kind === 'rotating' || now.kind === 'nudging') return (now.rotation * 180) / Math.PI;
+        // The live rotation is normalised only when it is stored; the readout is normalised always (review).
+        const degrees = (radians: number): number => (normaliseAngle(radians) * 180) / Math.PI;
+        if (now.kind === 'rotating' || now.kind === 'nudging') return degrees(now.rotation);
         const selected = this.polygons().find(polygon => polygon.id === this.selectedId());
-        return selected ? (selected.rotation * 180) / Math.PI : null;
+        return selected ? degrees(selected.rotation) : null;
     });
 
     constructor() {
@@ -252,8 +257,16 @@ export class PolygonCanvasComponent {
     private draw(): void {
         const view = this.view();
         const size = this.displaySize();
+        if (!view || !size) return;
         const context = this.canvas.getContext('2d');
-        if (!view || !size || !context) return;
+        if (!context) {
+            // Too many live contexts or a GPU problem: say so once instead of a silently blank editor (review).
+            if (!this.contextMissingReported) {
+                this.contextMissingReported = true;
+                this.logger.warn('The polygon canvas has no 2D context; polygons cannot be drawn', {});
+            }
+            return;
+        }
         const dpr = this.dpr();
         const width = Math.round(size.width * dpr);
         const height = Math.round(size.height * dpr);

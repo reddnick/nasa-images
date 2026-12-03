@@ -1,6 +1,7 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 
 import { DEFAULT_ANNOTATIONS_CONFIG } from '../../../../core/config/annotations-config.token';
+import { AppLogger } from '../../../../core/logging/app-logger';
 import { Frame, Polygon, Vertex } from '../../data/annotation.models';
 
 import { PolygonCanvasComponent } from './polygon-canvas.component';
@@ -68,6 +69,8 @@ describe('PolygonCanvasComponent', () => {
     let context: FakeContext;
     let resize: (width: number, height: number) => void;
     let frames: FrameRequestCallback[];
+    let logger: { warn: ReturnType<typeof vi.fn>; error: ReturnType<typeof vi.fn> };
+    let contextAvailable = true;
 
     function point(type: string, x: number, y: number, init: MouseEventInit = {}): MouseEvent {
         const event = new MouseEvent(type, { clientX: x, clientY: y, bubbles: true, cancelable: true, ...init });
@@ -113,9 +116,15 @@ describe('PolygonCanvasComponent', () => {
         vi.stubGlobal('Path2D', FakePath);
         vi.stubGlobal('devicePixelRatio', dpr);
         vi.stubGlobal('requestAnimationFrame', (callback: FrameRequestCallback) => frames.push(callback));
-        vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(context as never);
+        vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockImplementation(
+            () => (contextAvailable ? context : null) as never,
+        );
 
-        await TestBed.configureTestingModule({ imports: [PolygonCanvasComponent] }).compileComponents();
+        logger = { warn: vi.fn(), error: vi.fn() };
+        await TestBed.configureTestingModule({
+            imports: [PolygonCanvasComponent],
+            providers: [{ provide: AppLogger, useValue: logger }],
+        }).compileComponents();
         fixture = TestBed.createComponent(PolygonCanvasComponent);
         fixture.componentRef.setInput('polygons', polygons);
         fixture.componentRef.setInput('frame', FRAME);
@@ -132,6 +141,7 @@ describe('PolygonCanvasComponent', () => {
     }
 
     afterEach(() => {
+        contextAvailable = true;
         vi.unstubAllGlobals();
         vi.restoreAllMocks();
     });
@@ -312,5 +322,26 @@ describe('PolygonCanvasComponent', () => {
         fixture.componentInstance.limitHit.subscribe(limit => limits.push(limit));
         press(350, 250);
         expect(limits).toEqual(['polygons']);
+    });
+
+    it('FR-028 (review): a canvas the browser gives no 2D context is reported once, not drawn blank in silence', async () => {
+        contextAvailable = false;
+        await render([POLYGON]);
+        flushFrames();
+        point('pointerdown', 150, 150);
+        await fixture.whenStable();
+        flushFrames();
+        expect(logger.warn).toHaveBeenCalledTimes(1);
+        expect(logger.warn).toHaveBeenCalledWith(expect.stringMatching(/2D context/i), expect.anything());
+    });
+
+    it('FR-021 (review): the live angle stays within (-180°, 180°] however far a polygon is turned', async () => {
+        await render([POLYGON]);
+        const angles: (number | null)[] = [];
+        fixture.componentInstance.angleChange.subscribe(angle => angles.push(angle));
+        press(150, 150);
+        for (let i = 0; i < 13; i++) key('keydown', ']', { shiftKey: true }); // 13 × 15° = 195°
+        await fixture.whenStable();
+        expect(angles.at(-1)).toBeCloseTo(-165, 9);
     });
 });

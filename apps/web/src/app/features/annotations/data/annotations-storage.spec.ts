@@ -178,4 +178,32 @@ describe('AnnotationsStorage', () => {
         changes$.next();
         expect(changed).toHaveBeenCalledTimes(1);
     });
+
+    it('FR-011, FR-017 (review): an image over the polygon limit keeps its top polygons; the rest is dropped and counted', () => {
+        const many = Array.from({ length: DEFAULT_ANNOTATIONS_CONFIG.maxPolygonsPerImage + 5 }, (_, i) =>
+            polygon({ id: `p${i}`, order: i }),
+        );
+        store({ version: 1, images: [IMAGE], polygons: many });
+        const loaded = storage.load().polygons;
+        expect(loaded).toHaveLength(DEFAULT_ANNOTATIONS_CONFIG.maxPolygonsPerImage);
+        expect(loaded.map(p => p.order)).not.toContain(0);
+        expect(loaded.map(p => p.order)).toContain(DEFAULT_ANNOTATIONS_CONFIG.maxPolygonsPerImage + 4);
+        expect(logger.warn).toHaveBeenCalled();
+    });
+
+    it('FR-017 (review): ids that are object-prototype names are refused, so they never become entity keys', () => {
+        store({
+            version: 1,
+            images: [IMAGE, { ...IMAGE, id: '__proto__' }, { ...IMAGE, id: 'constructor' }],
+            polygons: [polygon(), polygon({ id: '__proto__' }), polygon({ id: 'x', imageId: 'prototype' })],
+        });
+        const snapshot = storage.load();
+        expect(snapshot.images.map(i => i.id)).toEqual([IMAGE.id]);
+        expect(snapshot.polygons.map(p => p.id)).toEqual(['p1']);
+    });
+
+    it('FR-017 (review): a frame under one pixel is refused, so the scale can never become infinite', () => {
+        store({ version: 1, images: [{ ...IMAGE, frameWidth: 1e-9 }], polygons: [polygon()] });
+        expect(storage.load()).toEqual({ images: [], polygons: [] });
+    });
 });

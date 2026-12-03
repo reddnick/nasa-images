@@ -42,7 +42,7 @@ export class AnnotationsStorage {
             return EMPTY_SNAPSHOT;
         }
 
-        const { snapshot, dropped } = toSnapshot(parsed.data);
+        const { snapshot, dropped } = toSnapshot(parsed.data, this.config.maxPolygonsPerImage);
         if (dropped > 0) this.logger.warn('Dropped stored annotations that could not be read', { dropped });
         return snapshot;
     }
@@ -78,13 +78,27 @@ function parseJson(raw: string): unknown {
     }
 }
 
-/** Keeps the readable entries; a polygon also needs its image to be there (FR-017). */
-function toSnapshot(persisted: PersistedAnnotations): { snapshot: AnnotationsSnapshot; dropped: number } {
+/**
+ * Keeps the readable entries; a polygon also needs its image to be there
+ * (FR-017). An image never holds more than the per-image limit (FR-011),
+ * whatever the document says — a tampered profile must not freeze the
+ * editor (review, 2026-12-03); the top of each stack is kept.
+ */
+function toSnapshot(
+    persisted: PersistedAnnotations,
+    maxPerImage: number,
+): { snapshot: AnnotationsSnapshot; dropped: number } {
     const images = persisted.images.filter(image => image !== null);
     const knownImages = new Set(images.map(image => image.id));
-    const polygons = persisted.polygons
+    const readable = persisted.polygons
         .filter(polygon => polygon !== null)
         .filter(polygon => knownImages.has(polygon.imageId));
+    const byImage = new Map<string, Polygon[]>();
+    for (const polygon of readable) byImage.set(polygon.imageId, [...(byImage.get(polygon.imageId) ?? []), polygon]);
+    const kept = new Set(
+        [...byImage.values()].flatMap(stack => [...stack].sort((a, b) => b.order - a.order).slice(0, maxPerImage)),
+    );
+    const polygons = readable.filter(polygon => kept.has(polygon));
     const dropped = persisted.images.length - images.length + persisted.polygons.length - polygons.length;
     return { snapshot: { images, polygons }, dropped };
 }
