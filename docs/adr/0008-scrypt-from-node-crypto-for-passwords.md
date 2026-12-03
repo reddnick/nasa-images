@@ -1,7 +1,7 @@
 ---
 id: ADR-0008
 title: scrypt from node:crypto for passwords
-status: Proposed
+status: Accepted
 date: 2026-12-03
 deciders: ['@reddnick']
 ---

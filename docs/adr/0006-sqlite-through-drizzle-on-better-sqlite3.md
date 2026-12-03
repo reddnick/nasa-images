@@ -1,7 +1,7 @@
 ---
 id: ADR-0006
 title: SQLite through Drizzle on better-sqlite3
-status: Proposed
+status: Accepted
 date: 2026-12-03
 deciders: ['@reddnick']
 ---

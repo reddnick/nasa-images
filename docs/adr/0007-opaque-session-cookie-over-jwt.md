@@ -1,7 +1,7 @@
 ---
 id: ADR-0007
 title: Opaque session cookie over JWT
-status: Proposed
+status: Accepted
 date: 2026-12-03
 deciders: ['@reddnick']
 ---
