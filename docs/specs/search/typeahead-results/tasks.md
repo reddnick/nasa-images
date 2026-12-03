@@ -4,7 +4,7 @@ plan: ./plan.md
 status: Done
 owner: '@reddnick'
 created: 2026-12-03
-updated: 2026-12-03
+updated: 2026-12-04
 branch: feat/search-typeahead-results
 ---
 
@@ -95,6 +95,14 @@ Spec unchanged (no FR changes); plan § As built updated.
 - [x] T082 — b3ff6db · Remove PrimeNG: `providePrimeNG`, `core/theme/aura.preset.ts`, packages `primeng`, `@primeuix/themes`, `primeicons`, `tailwindcss-primeui`; `pnpm verify` green — plan § As built · `app.config.ts`, `package.json`
 - [x] T084 — ea18548 (violator from `core` caught, own-domain deep import allowed) · Domain boundaries as lint: `import-x/no-restricted-paths` zones (`core` ↛ `features`/`shared`, `shared` ↛ `features`, `features/<a>` → `features/<b>` only via `index.ts`), one zone per domain documented in `apps/web/CLAUDE.md` — root CLAUDE.md → Architecture rule 2 · `apps/web/eslint.config.mjs`, `apps/web/CLAUDE.md`
 - [x] T083 — (docs commit) initial 373 kB raw / 100 kB transfer, lazy search-page 199 kB / 37 kB, data 44 kB / 14 kB; Lighthouse mobile 100/100/100, FCP/LCP 0.6 s, TBT 60 ms, CLS 0; perf 2/2: p95 17.3 ms, max 17.8 ms, 10 nodes, first results 842 ms · Re-measure and document: bundle sizes, Lighthouse, perf run; README stack + performance tables; plan § As built; `HANDOFF.md`; ADR-0005 → `Accepted` on merge — SC-001, SC-004, SC-007 · `README.md`, `docs/specs/search/typeahead-results/plan.md`
+
+## 2026-12-03 — FR-004 minimum counts letters and digits only
+
+Owner, on the QA re-test SPEC-GAP (`a!` searched — punctuation counted
+toward the two-character minimum): "Only letters and digits". Changed in the
+spec: FR-004 and an Edge Case. Branch: `fix/polygon-editor-spec-gaps`.
+
+- [ ] T090 — not committed yet (web unit 495/495; e2e annotations + search 62/62; lint, typecheck green) · `isTooShort` counts `\p{L}\p{N}` only; the typeahead effect and the history load use it; `normalisePhrase` unchanged; e2e "a!" shows the minimum hint and sends no request, seen failing before the fix — FR-004, FR-022 · `apps/web/src/app/features/search/data/phrase.ts`, `history-storage.ts`, `state/search.effects.ts`, their `.spec.ts`, `apps/web/e2e/search.e2e-spec.ts`
 
 ## Open
 

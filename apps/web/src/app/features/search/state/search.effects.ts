@@ -21,7 +21,7 @@ import { SEARCH_CONFIG, SearchConfig } from '../../../core/config/search-config.
 import { toAppError, withoutCause } from '../../../core/error/app-error';
 import { AppLogger } from '../../../core/logging/app-logger';
 import { NasaImagesApi } from '../data/nasa-images.api';
-import { normalisePhrase } from '../data/phrase';
+import { isTooShort, normalisePhrase } from '../data/phrase';
 
 import { searchActions } from './search.actions';
 import { selectLoadRequest, selectPhrase } from './search.selectors';
@@ -42,7 +42,7 @@ const typeahead = createEffect(
             distinctUntilChanged((previous, current) => previous.phrase === current.phrase),
             map(({ phrase }): Action => {
                 if (phrase === '') return searchActions.inputCleared();
-                if (phrase.length < config.minLength) return searchActions.inputTooShort({ phrase });
+                if (isTooShort(phrase, config.minLength)) return searchActions.inputTooShort({ phrase });
                 return searchActions.searchRequested({ phrase });
             }),
         );

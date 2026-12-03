@@ -1,4 +1,4 @@
-import { normalisePhrase } from './phrase';
+import { isTooShort, normalisePhrase } from './phrase';
 
 describe('normalisePhrase', () => {
     it('FR-002: trims leading and trailing whitespace', () => {
@@ -35,5 +35,16 @@ describe('normalisePhrase', () => {
 
     it('FR-002: keeps punctuation and non-ASCII letters, lower-cased', () => {
         expect(normalisePhrase('Apollo-11 Ünïcode')).toBe('apollo-11 ünïcode');
+    });
+});
+
+describe('isTooShort', () => {
+    it('FR-004 (changed 2026-12-03): only letters and digits count toward the minimum', () => {
+        for (const phrase of ['a!', '?x', 'a', '-1', 'x 🌕']) expect(isTooShort(phrase, 2)).toBe(true);
+        for (const phrase of ['mo', '3d', 'a b', 'οκ', 'c&d']) expect(isTooShort(phrase, 2)).toBe(false);
+    });
+
+    it('FR-004 (changed 2026-12-03): the phrase itself keeps its punctuation — it is still the identity of the search', () => {
+        expect(normalisePhrase(' A! ')).toBe('a!');
     });
 });

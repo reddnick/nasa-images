@@ -9,7 +9,7 @@ import { BrowserStorage } from '../../../core/storage/browser-storage';
 import { keepMostRecentlyUsed } from './history-cap';
 import { RememberedQuery } from './history.models';
 import { persistedHistorySchema } from './history.schemas';
-import { normalisePhrase } from './phrase';
+import { isTooShort, normalisePhrase } from './phrase';
 import { splitWords } from './words';
 
 /**
@@ -51,7 +51,7 @@ export class HistoryStorage {
         for (const entry of parsed.data.entries) {
             if (entry === null) continue;
             const phrase = normalisePhrase(entry.phrase, this.searchConfig.maxLength);
-            if (phrase.length < this.searchConfig.minLength) continue;
+            if (isTooShort(phrase, this.searchConfig.minLength)) continue;
             const known = merged.get(phrase);
             const newer = known === undefined || entry.lastUsedAt > known.lastUsedAt;
             merged.set(phrase, {
