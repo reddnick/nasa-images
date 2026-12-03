@@ -10,14 +10,15 @@ import { providePrimeNG } from 'primeng/config';
 import { routes } from './app.routes';
 import { cacheInterceptor } from './core/http/cache.interceptor';
 import { errorInterceptor } from './core/http/error.interceptor';
+import { retryInterceptor } from './core/http/retry.interceptor';
 
 export const appConfig: ApplicationConfig = {
     providers: [
         provideBrowserGlobalErrorListeners(),
         provideRouter(routes),
         // `withFetch` lets an abandoned request (switchMap on a new phrase) really abort — FR-005.
-        // Order = outermost first: the cache sees AppErrors because `error` runs innermost.
-        provideHttpClient(withFetch(), withInterceptors([cacheInterceptor, errorInterceptor])),
+        // Order = outermost first: retry re-runs cache + error; both see AppErrors because `error` runs innermost.
+        provideHttpClient(withFetch(), withInterceptors([retryInterceptor, cacheInterceptor, errorInterceptor])),
         // Feature state registers itself on its route (ADR-0002); the root store only carries the checks.
         provideStore(
             {},
