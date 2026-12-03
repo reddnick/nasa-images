@@ -100,7 +100,7 @@ in the spec: FR-007 (User Story 2 scenarios 4 and 9, Edge Cases). Branch:
 
 - [x] T290 With exactly two vertices a press within the close tolerance of the first goes to `closeDraft` (no vertex, `hinted`, three-points hint); one vertex unchanged, three and more close unchanged; unit tests seen failing first, the 2026-12-03 test that added a third vertex there replaced; e2e scenario — FR-007 · `apps/web/src/app/features/annotations/components/polygon-canvas/interaction.ts`, `interaction.spec.ts`, `apps/web/e2e/annotations.e2e-spec.ts`, spec FR-007, plan § Interaction state machine, § Edge cases, § As built — 971dc21 (web interaction 45/45, seen failing 2/45 first; whole web suite 500/500; e2e annotations 38/38; `pnpm --filter web lint` and `typecheck` green)
 - [x] T292 FR-005 had no test that names it (docs-hygiene audit: an earlier rename dropped it from the Escape test's title) — e2e: one polygon closed, a second started with two points, the viewer closed with its close button (not Escape), reopened: storage and painted pixels show only the closed polygon — FR-005 · `apps/web/e2e/annotations.e2e-spec.ts` — 041a99f (e2e annotations 40/40; FR-005 and FR-007 2026-12-04 scenarios 12/12 with `--repeat-each 3`; `pnpm --filter web lint` and `typecheck` green)
-- [ ] T291 QA re-test of FR-007, FR-020 and FR-029 (`/qa docs/specs/annotations/polygon-editor/spec.md`) — after the current QA run
+- [x] T291 QA re-test of FR-007, FR-020 and FR-029 — `.qa/reports/2026-12-04-0124-annotations-polygon-editor-retest-4.md` at 83c6bf1: FR-007, FR-020, FR-029 confirmed; 1 BUG (Low, limit hint) fixed by T295; 1 SPEC-GAP to the owner
 
 ## Change 2026-12-04 — QA re-test 3 spec gaps
 
@@ -110,6 +110,14 @@ FR-029, Edge Cases. Branch: `fix/polygon-editor-zero-area`.
 
 - [x] T293 A polygon with no area turns around the vertex mean on images of any size: the zero-area test in `centroid` becomes relative to the sum of the shoelace terms; unit tests for a 42-point there-and-back zigzag on a 4000×3000 image (seen failing: centre at y = -585) and a thin real trapezoid — 56107be · annotations unit 189/189, web lint and typecheck green
 - [x] T294 Spec FR-020 (handle below the centre without room above; zero-area centre), FR-029 (a limit hint takes the action hint's place), Edge Cases; plan § Edge cases; HANDOFF Decisions and Done — this commit
+
+## Change 2026-12-04 — QA re-test 4
+
+Branch: `fix/polygon-editor-limit-hint`.
+
+- [x] T295 [BUG · Low] the limit hint followed the last refused press: no text at 20 polygons, and "at most 20 polygons" stayed after Remove all. The dialog derives the polygon-limit text from the count; the vertex limit shows on the 50th vertex and leaves with the draft — 94a938b · unit tests seen failing (5), annotations unit 196/196, web lint and typecheck green
+- [x] T296 Plan § Edge cases «Limits», this section, HANDOFF Done — this commit
+- [ ] T297 QA re-test of FR-011 and FR-029 (`/qa docs/specs/annotations/polygon-editor/spec.md --retest .qa/reports/2026-12-04-0124-annotations-polygon-editor-retest-4.md`)
 
 ## Open
 
