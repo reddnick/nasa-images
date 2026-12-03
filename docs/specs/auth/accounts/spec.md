@@ -6,7 +6,7 @@ owner: '@reddnick'
 created: 2026-12-03
 updated: 2026-12-03
 plan: ./plan.md
-related-adrs: []
+related-adrs: [ADR-0006, ADR-0007, ADR-0008]
 supersedes: null
 ---
 
@@ -490,9 +490,11 @@ Decisions.
 
 ## Related
 
-- Plan: [./plan.md](./plan.md) (not yet written)
+- Plan: [./plan.md](./plan.md) (API half; the web half is to come)
 - Privacy policy: [./privacy-policy.md](./privacy-policy.md)
-- ADRs: backend shape and storage — to come (`HANDOFF.md` → Decisions,
-  2026-12-03)
+- ADRs: [ADR-0006](../../../adr/0006-sqlite-through-drizzle-on-better-sqlite3.md)
+  storage, [ADR-0007](../../../adr/0007-opaque-session-cookie-over-jwt.md)
+  sessions, [ADR-0008](../../../adr/0008-scrypt-from-node-crypto-for-passwords.md)
+  password hashing; the backend shape (option A) — to come
 - Downstream: [`sync/user-data`](../../sync/user-data/spec.md) (FR-002,
   FR-017, FR-018, FR-021, FR-023, FR-024)
