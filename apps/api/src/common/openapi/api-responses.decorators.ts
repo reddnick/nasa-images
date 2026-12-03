@@ -1,11 +1,14 @@
-import { applyDecorators, HttpStatus, Type } from '@nestjs/common';
+import { applyDecorators, HttpStatus } from '@nestjs/common';
 import { ApiExtraModels, ApiResponse, getSchemaPath } from '@nestjs/swagger';
 
 import { CommonErrorCode } from '../errors/error-codes.js';
 
 /** Documents a `{ data: <model> }` success response. */
 export function ApiDataResponse(
-    model: Type<unknown>,
+    // Views keep their constructor private (`View.from(entity)`), so `Type<T>`
+    // does not fit; Swagger only needs the class itself.
+    // eslint-disable-next-line @typescript-eslint/no-unsafe-function-type
+    model: Function,
     options: { readonly status?: HttpStatus; readonly description?: string } = {},
 ): MethodDecorator & ClassDecorator {
     return applyDecorators(

@@ -12,3 +12,14 @@ export interface StartedSession {
     readonly account: AccountEntity;
     readonly cookieValue: string;
 }
+
+/** Contexts attached by `SessionGuard`, keyed by the request object — no field added to it. */
+const contexts = new WeakMap<object, AuthContext>();
+
+export function attachAuthContext(request: object, context: AuthContext): void {
+    contexts.set(request, context);
+}
+
+export function authContextOf(request: object): AuthContext | undefined {
+    return contexts.get(request);
+}

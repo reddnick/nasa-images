@@ -6,7 +6,9 @@ import { Test } from '@nestjs/testing';
 import { AppModule } from '../../src/app.module.js';
 import { configureApp } from '../../src/app.setup.js';
 import { Clock } from '../../src/common/clock/clock.js';
+import { PASSWORD_HASH_COST } from '../../src/modules/auth/index.js';
 
+import { TEST_HASH_COST } from './auth-kit.js';
 import { FakeClock } from './fake-clock.js';
 
 export interface TestApp {
@@ -25,6 +27,8 @@ export async function createTestApp(): Promise<TestApp> {
     const moduleRef = await Test.createTestingModule({ imports: [AppModule] })
         .overrideProvider(Clock)
         .useValue(clock)
+        .overrideProvider(PASSWORD_HASH_COST)
+        .useValue(TEST_HASH_COST)
         .compile();
     const app = moduleRef.createNestApplication<NestExpressApplication>({ logger: ['error', 'warn'] });
     configureApp(app);
