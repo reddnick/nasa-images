@@ -11,7 +11,7 @@ changelog; git already has one. When a section passes ~300 lines, move it to
 
 ## Now
 
-- Branch: `feat/annotations-polygon-editor` — code complete (T200–T251): web unit 468/468, e2e 88/88 on desktop + Pixel 7, initial 380 kB, editor chunk 20 kB, perf SC-004 p95 17.8 ms; `pnpm verify` green; `/review` done; `/qa` found 5 BUG, fixed (ff4e353); next: QA re-test, then merge (owner: "yes, after QA fix and merge into main"); pure modules, state (T220–T223) done; next: T232 canvas component, T240 toolbar, T241 dialog + `openViewer`, e2e, perf, docs
+- Branch: `feat/annotations-polygon-editor` — code complete (T200–T251): web unit 468/468, e2e 88/88 on desktop + Pixel 7, initial 380 kB, editor chunk 20 kB, perf SC-004 p95 17.8 ms; `pnpm verify` green; `/review` done; `/qa` found 5 BUG, fixed (ff4e353); the re-test found 2 more, fixed (a157fdc); next: second QA re-test, then merge (owner: "yes, after QA fix and merge into main"); pure modules, state (T220–T223) done; next: T232 canvas component, T240 toolbar, T241 dialog + `openViewer`, e2e, perf, docs
 
 ## Decisions
 
