@@ -324,6 +324,9 @@ importers:
       '@ngrx/entity':
         specifier: ^22.0.1
         version: 22.0.1(@angular/core@22.3.2(@angular/compiler@22.3.2)(rxjs@7.8.2))(@ngrx/store@22.0.1(@angular/core@22.3.2(@angular/compiler@22.3.2)(rxjs@7.8.2))(rxjs@7.8.2))(rxjs@7.8.2)
+      '@ngrx/operators':
+        specifier: ^22.0.1
+        version: 22.0.1(rxjs@7.8.2)
       '@ngrx/store':
         specifier: ^22.0.1
         version: 22.0.1(@angular/core@22.3.2(@angular/compiler@22.3.2)(rxjs@7.8.2))(rxjs@7.8.2)
@@ -1605,6 +1608,11 @@ packages:
       eslint: ^9.0.0 || ^10.0.0
       typescript: '*'
       typescript-eslint: ^8.0.0
+
+  '@ngrx/operators@22.0.1':
+    resolution: {integrity: sha512-UyF1ESIKX8sClhXCz4/B+YhC4Baa4sZ4O0neHzMwdqFxvXg4P19AT6+RQ5lNCuwmYt/aH1dZuHr+EBaQSRFNyQ==}
+    peerDependencies:
+      rxjs: ^6.5.3 || ^7.4.0
 
   '@ngrx/store-devtools@22.0.1':
     resolution: {integrity: sha512-mnsz+k0+07dUvThTehbKvlV8lyVWRRy6GTQuo30EW+40PSBvUkdcqhb8u63K2zIdV43SjsZOWEjDSjMJJSCCmg==}
@@ -6131,6 +6139,11 @@ snapshots:
       eslint: 10.16.0(jiti@2.7.0)(supports-color@8.1.1)
       typescript: 6.0.3
       typescript-eslint: 8.74.0(eslint@10.16.0(jiti@2.7.0)(supports-color@8.1.1))(supports-color@8.1.1)(typescript@6.0.3)
+
+  '@ngrx/operators@22.0.1(rxjs@7.8.2)':
+    dependencies:
+      rxjs: 7.8.2
+      tslib: 2.9.1
 
   '@ngrx/store-devtools@22.0.1(@angular/core@22.3.2(@angular/compiler@22.3.2)(rxjs@7.8.2))(@ngrx/store@22.0.1(@angular/core@22.3.2(@angular/compiler@22.3.2)(rxjs@7.8.2))(rxjs@7.8.2))(rxjs@7.8.2)':
     dependencies:

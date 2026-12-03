@@ -23,6 +23,7 @@
     "@angular/router": "^22.3.0",
     "@ngrx/effects": "^22.0.1",
     "@ngrx/entity": "^22.0.1",
+    "@ngrx/operators": "^22.0.1",
     "@ngrx/store": "^22.0.1",
     "@ngrx/store-devtools": "^22.0.1",
     "@primeuix/themes": "^3.1.1",

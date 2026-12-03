@@ -44,9 +44,9 @@ export function createAppError(
     return {
         code,
         message: MESSAGES[code],
-        status: details.status,
         retryable: code === 'network.offline' || code === 'network.unavailable',
-        cause: details.cause,
+        ...(details.status === undefined ? {} : { status: details.status }),
+        ...(details.cause === undefined ? {} : { cause: details.cause }),
     };
 }
 
@@ -64,4 +64,14 @@ export function isAppError(value: unknown): value is AppError {
 /** For `catchError` in effects: anything that is not already an `AppError` becomes `unknown`. */
 export function toAppError(error: unknown): AppError {
     return isAppError(error) ? error : createAppError('unknown', { cause: error });
+}
+
+/**
+ * The `cause` is a class instance (HttpErrorResponse, ZodError) and must not
+ * enter an action or the store (ADR-0002: serialisable only). Effects log it
+ * and dispatch the rest.
+ */
+export function withoutCause(error: AppError): AppError {
+    const { cause: _cause, ...serialisable } = error;
+    return serialisable;
 }
