@@ -36,6 +36,13 @@ describe('ConfirmDialogComponent', () => {
         expect(buttons().map(b => b.textContent?.trim())).toEqual(['Cancel', 'Clear']);
     });
 
+    it('FR-020 (changed 2026-12-03): the dialog starts on the choice that changes nothing', async () => {
+        await render({ title: 'Clear the history?', confirmLabel: 'Clear' });
+        const [cancel, confirm] = buttons();
+        expect(cancel?.hasAttribute('cdkfocusinitial')).toBe(true);
+        expect(confirm?.hasAttribute('cdkfocusinitial')).toBe(false);
+    });
+
     it('FR-020: confirming closes with true, cancelling with false', async () => {
         await render({ title: 'Sure?' });
         const [cancel, confirm] = buttons();

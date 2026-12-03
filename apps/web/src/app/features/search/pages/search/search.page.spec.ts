@@ -251,6 +251,16 @@ describe('SearchPage', () => {
             expect(dispatched).toEqual([historyActions.clearRequested()]);
         });
 
+        it('FR-020 (changed 2026-12-03): once the history is cleared, the focus returns to the search field', async () => {
+            await render(initialSearchState, HISTORY);
+            clearButton()?.focus();
+            expect(document.activeElement).toBe(clearButton());
+            store.setState({ [SEARCH_FEATURE_KEY]: initialSearchState, [HISTORY_FEATURE_KEY]: initialHistoryState });
+            await settle();
+            expect(clearButton()).toBeUndefined();
+            expect(document.activeElement).toBe(host.querySelector('input'));
+        });
+
         it('FR-018 (history): the minimum-length hint stays out of the way while the panel is open', async () => {
             await render(reduce(searchActions.inputTooShort({ phrase: 'm' })), HISTORY);
             expect(options().length).toBeGreaterThan(0);

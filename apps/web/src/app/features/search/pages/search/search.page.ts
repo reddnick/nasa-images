@@ -1,4 +1,4 @@
-import { Component, computed, DestroyRef, inject, signal, viewChild } from '@angular/core';
+import { Component, computed, DestroyRef, effect, inject, signal, untracked, viewChild } from '@angular/core';
 import { MatButton } from '@angular/material/button';
 import { Store } from '@ngrx/store';
 
@@ -82,6 +82,14 @@ export class SearchPage {
     protected readonly errorMessage = computed(() => this.error()?.message ?? '');
 
     constructor() {
+        // FR-020 (changed 2026-12-03): the "Clear history" button goes with the last phrase; the focus
+        // must not fall to the page body, so it returns to the field.
+        let hadHistory = this.historyCount() > 0;
+        effect(() => {
+            const hasHistory = this.historyCount() > 0;
+            if (hadHistory && !hasHistory) untracked(() => this.box()?.focus());
+            hadHistory = hasHistory;
+        });
         inject(DestroyRef).onDestroy(() => {
             if (this.status() === 'ready') {
                 this.store.dispatch(searchActions.scrollIndexSaved({ index: this.lastScrollIndex }));

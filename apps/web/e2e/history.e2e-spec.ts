@@ -268,11 +268,39 @@ test.describe('query history', () => {
         await page.keyboard.press('Enter');
         const dialog = page.getByRole('dialog');
         await expect(dialog).toBeVisible();
+        // FR-020 (changed 2026-12-03): the dialog starts on Cancel; Tab reaches Clear.
+        await expect(dialog.getByRole('button', { name: 'Cancel' })).toBeFocused();
+        await page.keyboard.press('Tab');
         await expect(dialog.getByRole('button', { name: 'Clear' })).toBeFocused();
         await page.keyboard.press('Enter');
         await expect(dialog).toBeHidden();
         await expect(clearButton(page)).toBeHidden();
+        await expect(field(page)).toBeFocused();
         await expect.poll(() => stored(page)).toEqual([]);
+    });
+
+    test('FR-020 (changed 2026-12-03): Enter right after "Clear history" keeps the history, and focus goes back to the button', async ({
+        page,
+    }) => {
+        await openSearch(page, SEEDED);
+        await clearButton(page).focus();
+        await page.keyboard.press('Enter');
+        const dialog = page.getByRole('dialog');
+        await expect(dialog.getByRole('button', { name: 'Cancel' })).toBeFocused();
+        await page.keyboard.press('Enter');
+        await expect(dialog).toBeHidden();
+        await expect(clearButton(page)).toBeFocused();
+        expect((await stored(page)).map(e => e.phrase)).toEqual(SEEDED.map(e => e.phrase));
+    });
+
+    test('FR-020 (changed 2026-12-03): after clearing with the pointer, the focus is back in the search field', async ({
+        page,
+    }) => {
+        await openSearch(page, SEEDED);
+        await clearButton(page).click();
+        await page.getByRole('dialog').getByRole('button', { name: 'Clear' }).click();
+        await expect(page.getByRole('dialog')).toBeHidden();
+        await expect(field(page)).toBeFocused();
     });
 
     test('FR-020: cancelling the confirmation keeps the history', async ({ page }) => {

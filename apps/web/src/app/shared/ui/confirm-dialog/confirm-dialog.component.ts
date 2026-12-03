@@ -19,6 +19,8 @@ export interface ConfirmDialogData {
 
 /**
  * One question, two answers (query history FR-020, polygon editor FR-027).
+ * The dialog starts on Cancel (FR-020, changed 2026-12-03): Enter right away
+ * must never run the destructive choice.
  * Opened through `openConfirm`; resolves to `true` only on the confirming
  * button — closing with Escape or the backdrop is a "no".
  */
