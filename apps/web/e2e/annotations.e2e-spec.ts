@@ -185,6 +185,16 @@ test.describe('polygon editor', () => {
         await expect(page.getByRole('listbox', { name: /results/i })).toBeFocused();
     });
 
+    test('QA re-test BUG-1 (FR-004): Escape closes the viewer even while a polygon is selected', async ({ page }) => {
+        await openSearch(page, seeded());
+        const surface = await openEditor(page);
+        await clickAt(page, surface, centre(SQUARE));
+        await expect(dialog(page).getByRole('button', { name: 'Delete selected' })).toBeEnabled();
+        await page.keyboard.press('Escape');
+        await expect(dialog(page)).toBeHidden();
+        await expect(page.getByRole('listbox', { name: /results/i })).toBeFocused();
+    });
+
     test('SC-002, SC-006: closing, reopening and reloading keep every vertex where it was left', async ({ page }) => {
         await openSearch(page);
         let surface = await openEditor(page);

@@ -268,6 +268,17 @@ describe('PolygonCanvasComponent', () => {
         expect(outside).toHaveBeenCalledTimes(1);
     });
 
+    it('QA re-test BUG-1 (FR-004): with a polygon selected and no draft, Escape reaches the dialog, which closes', async () => {
+        await render([POLYGON]);
+        const outside = vi.fn();
+        (fixture.nativeElement as HTMLElement).parentElement?.addEventListener('keydown', outside);
+        press(150, 150);
+        expect(fixture.componentInstance.selectedId()).toBe('p1');
+        const escape = key('keydown', 'Escape');
+        expect(escape.defaultPrevented).toBe(false);
+        expect(outside).toHaveBeenCalledTimes(1);
+    });
+
     it('FR-030: a cancelled touch drops the gesture without reporting anything', async () => {
         await render([POLYGON]);
         const moved = vi.fn();

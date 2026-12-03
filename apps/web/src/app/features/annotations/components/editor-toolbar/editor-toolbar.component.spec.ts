@@ -30,6 +30,13 @@ describe('EditorToolbarComponent', () => {
         expect(host.querySelector('[data-testid="hint"]')?.className).toContain('basis-full');
     });
 
+    it('QA re-test BUG-2 (FR-029): the hint names every action — add points, close, move, rotate, delete', async () => {
+        await render({});
+        const hint = host.querySelector('[data-testid="hint"]')?.textContent ?? '';
+        for (const action of [/add points/i, /close/i, /drag to move/i, /rotate/i, /delete/i])
+            expect(hint).toMatch(action);
+    });
+
     it('FR-029: a short hint of the actions shows by default; a message from the editor replaces it', async () => {
         await render({});
         expect(host.querySelector('[data-testid="hint"]')?.textContent).toMatch(/click.*point/i);

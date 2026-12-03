@@ -163,13 +163,14 @@ export class PolygonCanvasComponent {
     }
 
     /**
-     * Escape belongs to the editor while there is a draft or a selection
-     * (FR-005, FR-009: discard, then deselect); otherwise it reaches the
-     * dialog, which closes. Editing keys never scroll the page.
+     * Escape belongs to the editor only while a gesture is under way — a
+     * draft above all (FR-005, FR-009); otherwise it reaches the dialog,
+     * which closes, a selection included (FR-004, QA re-test 2026-12-03).
+     * Editing keys never scroll the page.
      */
     protected onKeyDown(event: KeyboardEvent): void {
         if (this.selectWithKeyboard(event)) return;
-        const busy = this.interaction().kind !== 'idle' || this.selectedId() !== null;
+        const busy = this.interaction().kind !== 'idle';
         if (event.key === 'Escape' && busy) {
             event.preventDefault();
             event.stopPropagation();
