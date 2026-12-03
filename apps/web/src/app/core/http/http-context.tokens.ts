@@ -18,3 +18,10 @@ export interface RetryPolicy {
 }
 
 export const RETRY_POLICY = new HttpContextToken<RetryPolicy | null>(() => null);
+
+/**
+ * Whether a `401 auth.session-expired` / `auth.account-deleted` on this request is reported to
+ * `SessionEvents` (auth/accounts, sync FR-017/FR-024). On by default; the start-up session check
+ * turns it off because its own effect already handles the answer.
+ */
+export const REPORTS_SESSION_LOSS = new HttpContextToken<boolean>(() => true);

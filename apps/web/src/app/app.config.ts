@@ -8,6 +8,7 @@ import { routes } from './app.routes';
 import { cacheInterceptor } from './core/http/cache.interceptor';
 import { errorInterceptor } from './core/http/error.interceptor';
 import { retryInterceptor } from './core/http/retry.interceptor';
+import { sessionInterceptor } from './core/http/session.interceptor';
 
 export const appConfig: ApplicationConfig = {
     providers: [
@@ -15,7 +16,11 @@ export const appConfig: ApplicationConfig = {
         provideRouter(routes),
         // `withFetch` lets an abandoned request (switchMap on a new phrase) really abort — FR-005.
         // Order = outermost first: retry re-runs cache + error; both see AppErrors because `error` runs innermost.
-        provideHttpClient(withFetch(), withInterceptors([retryInterceptor, cacheInterceptor, errorInterceptor])),
+        // `session` sits just outside `error`, so it reports a lost session from mapped AppErrors (auth/accounts).
+        provideHttpClient(
+            withFetch(),
+            withInterceptors([retryInterceptor, cacheInterceptor, sessionInterceptor, errorInterceptor]),
+        ),
         // Feature state registers itself on its route (ADR-0002); the root store only carries the checks.
         provideStore(
             {},
