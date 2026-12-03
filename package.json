@@ -10,7 +10,7 @@
     "lint": "pnpm -r --if-present run lint && eslint .",
     "typecheck": "pnpm -r --if-present run typecheck",
     "test": "pnpm -r --if-present run test",
-    "test:e2e": "pnpm -r --if-present run test:e2e",
+    "test:e2e": "pnpm -r --workspace-concurrency=1 --if-present run test:e2e",
     "build": "pnpm -r --if-present run build",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
