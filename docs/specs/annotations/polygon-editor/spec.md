@@ -272,7 +272,8 @@ bracket keys.
   and shows the three-points hint (changed 2026-12-04); with one vertex it
   adds a vertex like any other click (changed 2026-12-03).
 - Vertices are placed in a line (collinear) or the outline crosses itself
-  → allowed; the polygon closes as drawn.
+  → allowed; the polygon closes as drawn, and one with no area turns
+  around the mean of its vertices (FR-020).
 - A polygon is dragged entirely outside the image → prevented by User
   Story 3 scenario 3; a rotation that would push a vertex outside the image
   is allowed, as the centre stays inside.
@@ -366,8 +367,12 @@ bracket keys.
 **Rotating**
 
 - **FR-020**: A selected polygon MUST show a rotation handle above its
-  centre; dragging the handle MUST turn the polygon around its centre,
-  defined as the centre of its area, following the pointer's angle.
+  centre, or below its centre when there is no room for the handle above
+  it inside the image (changed 2026-12-04); dragging the handle MUST turn
+  the polygon around its centre, defined as the centre of its area,
+  following the pointer's angle. A polygon with no area (collinear
+  vertices, or an outline whose crossing parts cancel out) turns around
+  the mean of its vertices (changed 2026-12-04).
 - **FR-021**: During rotation the current angle MUST be shown; holding
   Shift MUST snap the angle to multiples of 15°.
 - **FR-022**: Rotation MUST NOT distort the polygon on images of any
@@ -401,6 +406,9 @@ bracket keys.
   and crisply on high-density displays.
 - **FR-029**: The viewer MUST show a short hint of the available actions
   (add points, close, move, rotate, delete) that does not cover the image.
+  A hint about a limit or a refused close (FR-007, FR-011) takes the place
+  of the action hint until it clears; the actions stay in the image's
+  accessible name (changed 2026-12-04).
 - **FR-030**: Touch MUST work for every pointer action, and the page MUST
   NOT scroll while a finger is on the image.
 - **FR-031**: A selected polygon SHOULD be movable with the arrow keys (one
