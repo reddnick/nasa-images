@@ -59,7 +59,7 @@ FR in its `it(...)`.
 - [x] T040 — f466ce0 (web 5/5) · Shared `AsyncStateComponent` + tests: hint / loading / empty / error with retry — FR-018, FR-019, FR-020 · `apps/web/src/app/shared/ui/async-state/`, `shared/index.ts`
 - [x] T041 — 45c01b3 (web 7/7) · `SearchBoxComponent` + tests: emits on input, `maxlength`, autofocus, Arrow Down output — FR-001, FR-004, FR-024 · `apps/web/src/app/features/search/components/search-box/`
 - [x] T042 — d949fc6 (web 8/8) · `ResultRowComponent` + tests: fixed height, `ngSrc fill` lazy thumbnail in a fixed box, placeholder on error, title / date / centre — FR-012, FR-016, FR-022 · `apps/web/src/app/features/search/components/result-row/`
-- [ ] T043 `ListTailComponent` + tests: loading-more / end / capped / tail-error with retry, counts — FR-010, FR-011, FR-019 · `apps/web/src/app/features/search/components/list-tail/`
+- [x] T043 — c33062b (web 7/7) · `ListTailComponent` + tests: loading-more / end / capped / tail-error with retry, counts — FR-010, FR-011, FR-019 · `apps/web/src/app/features/search/components/list-tail/`
 - [ ] T044 `ResultListComponent` + tests: CDK viewport with fixed `itemSize`, `loadMore` at the prefetch threshold, listbox keyboard model with `aria-activedescendant`, Enter / Space activate, Escape output — FR-009, FR-013, FR-023, FR-024 · `apps/web/src/app/features/search/components/result-list/`
 - [ ] T045 `SearchPage` + tests (`provideMockStore`), `search.routes.ts` with `provideState` / `provideEffects`, `features/search/index.ts`: every page state, retry dispatches, live region, scroll restore on init, 360 px layout — FR-018, FR-019, FR-020, FR-021, FR-025, FR-027 · plan «Web» · `apps/web/src/app/features/search/pages/search/`, `search.routes.ts`, `index.ts`
 
