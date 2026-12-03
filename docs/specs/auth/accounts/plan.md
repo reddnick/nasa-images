@@ -799,7 +799,7 @@ apps/api/
 │   │   ├── filters/global-exception.filter.ts (+ .spec.ts)
 │   │   ├── interceptors/response.interceptor.ts
 │   │   └── openapi/api-responses.decorators.ts
-│   ├── database/{database.module.ts, database.ts}
+│   ├── database/{database.module.ts, database.ts (+ .spec.ts)}
 │   └── modules/
 │       ├── health/{health.module.ts, health.controller.ts, index.ts}
 │       └── auth/
@@ -894,6 +894,10 @@ few hops), or forges its own through `X-Forwarded-For` (too many).
   sweep (which sweeper, error class) at `error`; a malformed session cookie
   at `debug`, without its value; unexpected errors by class, `code` and
   stack frames.
+- **Database file:** a file-backed database (and its WAL and shared-memory
+  files) is readable and writable by its owner only (`0600`) — it holds
+  password and session hashes; `openDatabase` creates the file with that
+  mode before SQLite opens it and tightens one left wider by an older run.
 - **Never logged or returned** (FR-018, FR-024): passwords (any of them),
   password hashes, session tokens and cookies, emails, source addresses,
   request bodies, and driver error **messages** (SQLite and Drizzle
@@ -999,6 +1003,10 @@ Security review fixes (2026-12-04, branch `fix/auth-security-hardening`):
   Express derives from the trusted hop count; a defaulted `0` behind a proxy
   would put every client in one window. It joins `DATABASE_URL` and
   `CORS_ORIGINS` in the production-required set; `0` written out is valid.
+- **Database file `0600`** (owner: "Mode 600 on the DB file"): the file was
+  created with the umask default (usually world-readable `0644`), exposing
+  password and session hashes to any local user; see «Edge cases &
+  security».
 
 ## Related
 
