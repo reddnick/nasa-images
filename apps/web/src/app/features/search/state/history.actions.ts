@@ -13,8 +13,11 @@ export const historyActions = createActionGroup({
         /** An image was opened from the current phrase (FR-006). */
         'Image Opened': props<{ phrase: string; at: number }>(),
         Removed: props<{ phrase: string }>(),
-        /** A remembered phrase searched again and found nothing: kept, match count zero (spec Edge Cases). */
-        'Matches Lost': props<{ phrase: string }>(),
+        /**
+         * A remembered phrase searched again and found nothing: kept, match count zero (spec Edge
+         * Cases); `used` when the user chose it from the suggestions (FR-014, changed 2026-12-03).
+         */
+        'Matches Lost': props<{ phrase: string; at: number; used: boolean }>(),
         /** The user pressed "Clear history"; the confirmClear effect asks before `cleared` (FR-020). */
         'Clear Requested': emptyProps(),
         Cleared: emptyProps(),

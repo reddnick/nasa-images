@@ -111,11 +111,15 @@ export function createHistoryReducer(
         }),
 
         // Spec Edge Cases: the source stopped matching — the record stays, its use count untouched.
-        on(historyActions.matchesLost, (state, { phrase }): HistoryState =>
-            state.entities[phrase]
-                ? historyAdapter.updateOne({ id: phrase, changes: { lastMatchCount: 0 } }, state)
-                : state,
-        ),
+        on(historyActions.matchesLost, (state, { phrase, at, used }): HistoryState => {
+            const existing = state.entities[phrase];
+            if (!existing) return state;
+            // FR-014 (changed 2026-12-03): a chosen phrase is a use even when it finds nothing.
+            const changes = used
+                ? { lastMatchCount: 0, useCount: existing.useCount + 1, lastUsedAt: at }
+                : { lastMatchCount: 0 };
+            return historyAdapter.updateOne({ id: phrase, changes }, state);
+        }),
 
         on(historyActions.removed, (state, { phrase }): HistoryState =>
             historyAdapter.removeOne(phrase, {

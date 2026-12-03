@@ -207,6 +207,17 @@ test.describe('query history', () => {
             .toEqual([['zzqx frumble', 2, 0]]);
     });
 
+    test('FR-014 (changed 2026-12-03): choosing a phrase that now finds nothing counts as a use; typing it does not', async ({
+        page,
+    }) => {
+        await openSearch(page, [entry('zzqx frumble', T0, 2)]);
+        await suggestions(page).filter({ hasText: 'zzqx frumble' }).click();
+        await expect(page.getByText('No results for “zzqx frumble”')).toBeVisible();
+        await expect
+            .poll(async () => (await stored(page)).map(e => [e.phrase, e.useCount, e.lastMatchCount]))
+            .toEqual([['zzqx frumble', 3, 0]]);
+    });
+
     test('QA re-test BUG-1 (FR-021): a remove followed at once by a reload stays removed', async ({ page }) => {
         await openSearch(page, SEEDED);
         await expect(suggestions(page)).toHaveCount(3);

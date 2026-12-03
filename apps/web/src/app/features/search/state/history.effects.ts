@@ -3,12 +3,26 @@ import { MatDialog } from '@angular/material/dialog';
 import { Actions, createEffect, ofType } from '@ngrx/effects';
 import { concatLatestFrom } from '@ngrx/operators';
 import { Store } from '@ngrx/store';
-import { debounce, defer, exhaustMap, filter, map, merge, Observable, of, tap, timer } from 'rxjs';
+import {
+    debounce,
+    defer,
+    exhaustMap,
+    filter,
+    map,
+    merge,
+    Observable,
+    of,
+    startWith,
+    tap,
+    timer,
+    withLatestFrom,
+} from 'rxjs';
 
 import { HISTORY_CONFIG, HistoryConfig } from '../../../core/config/history-config.token';
 import { PAGE_LEAVE } from '../../../core/lifecycle/page-leave.token';
 import { openConfirm } from '../../../shared';
 import { HistoryStorage } from '../data/history-storage';
+import { normalisePhrase } from '../data/phrase';
 
 import { historyActions } from './history.actions';
 import { selectAllEntries } from './history.selectors';
@@ -54,16 +68,24 @@ const remember = createEffect(
 
 /**
  * Spec Edge Cases (QA BUG-3): a remembered phrase that now finds nothing is
- * kept with a match count of zero. An empty search is still not a use
- * (FR-001), and phrases that were never remembered are not touched.
+ * kept with a match count of zero. Phrases that were never remembered are
+ * not touched. FR-014 (changed 2026-12-03): when that search came from a
+ * suggestion the user chose — the last input was an immediate one for the
+ * same phrase — it is a use; a phrase typed by hand is not (FR-001).
  */
 const unmatched = createEffect(
     (actions$ = inject(Actions), store = inject(Store)) => {
+        const lastPicked$ = actions$.pipe(
+            ofType(searchActions.inputChanged),
+            map(({ raw, immediate }) => (immediate ? normalisePhrase(raw) : null)),
+            startWith(null),
+        );
         return actions$.pipe(
             ofType(searchActions.searchEmpty),
+            withLatestFrom(lastPicked$),
             concatLatestFrom(() => store.select(selectAllEntries)),
-            filter(([{ phrase }, entries]) => entries.some(entry => entry.phrase === phrase)),
-            map(([{ phrase }]) => historyActions.matchesLost({ phrase })),
+            filter(([[{ phrase }], entries]) => entries.some(entry => entry.phrase === phrase)),
+            map(([[{ phrase, at }, picked]]) => historyActions.matchesLost({ phrase, at, used: picked === phrase })),
         );
     },
     { functional: true },

@@ -84,6 +84,10 @@ Owner's answers to the gaps of `.qa/reports/2026-12-03-2024-search-query-history
 - [x] T174 — 30b8265 (web 288/288, e2e history 76/76 run twice) · FR-025 (added): another tab's change re-hydrates the open page — `BrowserStorage.changes`, `sync` effect + tests, e2e with two pages
 - [x] T175 — `pnpm verify` green before the review fix (web unit 288/288, e2e 66/66, initial 377 kB); /review of `147e900..HEAD`: HIGH focus effect firing on any empty history → fixed in 7abefc8 (focus only after a clear this page raised), LOW storageArea → fixed in 7abefc8; HIGH sync × pending persist race → answered: it is the spec's stated limit (two tabs changing the history within a quarter of a second), not fixable without merge-with-tombstones; `pnpm verify` green after it (web unit 290/290, e2e 66/66, initial 377 kB); /qa re-test 3 `.qa/reports/2026-12-03-2133-search-query-history-retest-3.md`: 0 BUG, every changed FR confirmed; merged to `main` on 2026-12-03 · `pnpm verify`, `/review` of the delta, `/qa --retest`, merge to `main`
 
+## 2026-12-03 — a chosen phrase that finds nothing (owner: "count a pick as a use")
+
+- [x] T180 — a817633 (web reducer + effects 34/34, e2e history 40/40) · FR-014 (changed): a pick whose search finds nothing raises the use count and last-used time; typed phrases do not — `matchesLost({ phrase, at, used })`, the `unmatched` effect knows the pick, reducer + tests, e2e
+
 ## Open
 
 - Resolved · `search/typeahead-results` merged to `main` on 2026-12-03.
