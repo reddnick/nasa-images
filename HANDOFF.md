@@ -11,7 +11,7 @@ changelog; git already has one. When a section passes ~300 lines, move it to
 
 ## Now
 
-- Branch: `feat/annotations-polygon-editor` — code complete (T200–T251): web unit 468/468, e2e 88/88 on desktop + Pixel 7, initial 380 kB, editor chunk 20 kB, perf SC-004 p95 17.8 ms; `pnpm verify` green; next: T272 `/review`, T273 `/qa docs/specs/annotations/polygon-editor/spec.md`, then merge; pure modules, state (T220–T223) done; next: T232 canvas component, T240 toolbar, T241 dialog + `openViewer`, e2e, perf, docs
+- Branch: `feat/annotations-polygon-editor` — code complete (T200–T251): web unit 468/468, e2e 88/88 on desktop + Pixel 7, initial 380 kB, editor chunk 20 kB, perf SC-004 p95 17.8 ms; `pnpm verify` green; `/review` done; `/qa` found 5 BUG, fixed (ff4e353); next: QA re-test, then merge (owner: "yes, after QA fix and merge into main"); pure modules, state (T220–T223) done; next: T232 canvas component, T240 toolbar, T241 dialog + `openViewer`, e2e, perf, docs
 
 ## Decisions
 
@@ -65,6 +65,7 @@ What is knowingly not done or not right, and what it would take.
 - `scripts/bootstrap.sh` no longer runs `git init`; its closing message still says "First commit: git add -A && git commit …" — impact: none now that git exists — fix: wording
 - FR-011 (browse cap message) is covered by reducer and component unit tests only — impact: no browser test of the cap — fix: an e2e would need 200 mocked pages, or a test-time `SEARCH_CONFIG` override through the environment
 - Query history FR-025: two tabs that change the history within the same 250 ms debounce window — the last writer wins and the other change is lost (review HIGH answered, 2026-12-03; the spec's Assumptions state the limit) — impact: none for one person — fix: a merge with tombstones for removals, if tier 2 sync ever needs it
+- Polygon editor QA SPEC-GAPs (2026-12-03, `.qa/reports/2026-12-03-2310-annotations-polygon-editor.md`): (1) about 2 in 400 NASA results carry dimensions only on the preview link; the viewer reserves 4:3 for them and the area changes size when the picture loads — fix: owner decides whether preview dimensions count as "known" (FR-002); taking the aspect from any link is a small change in the search mapper; (2) Escape with a draft only discards the draft (a second Escape closes), a refused-close hint stays until the draft closes, and a second click 4–8 px from the only vertex is a close attempt — all follow the FRs literally; fix: owner confirms or changes the wording
 - Query history: emoji count as word separators (QA SPEC-GAP, 2026-12-03; left as is — the spec's assumption treats symbols like punctuation) — impact: "🚀 launch" is found by "la", never by the emoji — fix: none planned
 - QA re-test SPEC-GAP (2026-12-03): FR-004 does not say whether punctuation counts toward the 2-character minimum — `a!` searches today (the source answers 8 299 hits) — impact: a rare odd search — fix: owner decides; counting only letters and digits is a one-line change in `normalisePhrase`
 - QA SPEC-GAPs (2026-12-03): FR-007 has no user-visible surface (by design — query history consumes it); "leave the page and come back" (FR-021) has no in-app meaning while there is one route — impact: none for users — fix: revisit the wording when a second route exists

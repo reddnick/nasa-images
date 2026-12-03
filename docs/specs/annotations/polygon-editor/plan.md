@@ -462,6 +462,7 @@ Differences from the plan above, recorded as the code landed (docs/CLAUDE.md rul
 - `PolygonCanvasComponent` is `app-polygon-canvas` with an inner `<canvas>` (an attribute selector on `canvas` gets a `div` host under `TestBed`); `touch-action: none` lives in its SCSS (template style bindings are lint-forbidden); hit-testing is a pure `hit-test.ts`; the canvas focuses with `preventScroll`.
 - Keyboard selection (SC-007 needs "a polygon selected … with the keyboard alone", which no key did): Enter or Space in idle picks the next polygon from the top of the stack, Shift goes back.
 - `EditorToolbarComponent`: the count is plain text (the dialog announces it once); the angle slot is always rendered; the hint takes its own line below `sm`.
+- QA (2026-12-03, `.qa/reports/2026-12-03-2310-annotations-polygon-editor.md`): the figure's width is `min(100%, (100dvh − chrome) × aspect)` with a measured chrome (192 px from `sm`, 248 px below) instead of an 80vh cap, and the dialog is `96vw` wide; below 360 px the pane is full-screen (global rule in `styles.scss`); the dialog returns focus to the canvas (`PolygonCanvasComponent.focus()`) after Delete selected, a confirmed Remove all and Try again; a clicked result row becomes the listbox's active row (search feature), so focus returns to it.
 - e2e: the NASA fixture serves the `~medium` picture as a generated 400×300 PNG; positions are taken after the dialog's opening animation; SC-008 counts layout shifts after opening (opening itself blocks page scroll).
 
 ## Related
