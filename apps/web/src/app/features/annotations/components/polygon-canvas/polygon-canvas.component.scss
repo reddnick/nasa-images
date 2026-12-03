@@ -1,0 +1,15 @@
+// The canvas covers the picture exactly; its backing store is sized in code (devicePixelRatio, FR-028).
+:host {
+    position: absolute;
+    inset: 0;
+    display: block;
+}
+
+canvas {
+    display: block;
+    width: 100%;
+    height: 100%;
+    outline: none;
+    // FR-030: a finger on the picture draws or drags; the page never scrolls under it.
+    touch-action: none;
+}

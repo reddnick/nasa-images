@@ -1,0 +1,251 @@
+import { DOCUMENT } from '@angular/common';
+import {
+    afterNextRender,
+    Component,
+    computed,
+    DestroyRef,
+    effect,
+    ElementRef,
+    inject,
+    input,
+    model,
+    output,
+    signal,
+    untracked,
+    viewChild,
+} from '@angular/core';
+
+import { AnnotationsConfig, DEFAULT_ANNOTATIONS_CONFIG } from '../../../../core/config/annotations-config.token';
+import { Frame, Polygon, Vertex } from '../../data/annotation.models';
+import { toImage, View } from '../../data/geometry';
+
+import { PolygonPath, PolygonPaths, render } from './canvas-renderer';
+import { hitTest } from './hit-test';
+import { Emit, IDLE, Interaction, InteractionContext, InteractionEvent, step } from './interaction';
+
+export interface PolygonMove {
+    readonly id: string;
+    readonly vertices: readonly Vertex[];
+}
+
+export interface PolygonTurn {
+    readonly id: string;
+    readonly rotation: number;
+}
+
+/** Without `Path2D` (no browser) nothing is drawn, but nothing throws either. */
+const NO_PATH: PolygonPath = { moveTo: () => undefined, lineTo: () => undefined, closePath: () => undefined };
+const NUDGE_KEYS = new Set(['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', '[', ']', 'Delete', 'Backspace']);
+
+/**
+ * The drawing surface over the picture (plan § Components): converts
+ * pointer and key events into the pure state machine's events, hit-tests in
+ * image pixels, and draws one frame per change. The draft, the drag, the
+ * rotation and the keyboard nudge live here as signals; only a finished
+ * gesture leaves as an output (ADR-0002, FR-013).
+ */
+@Component({
+    selector: 'app-polygon-canvas',
+    templateUrl: './polygon-canvas.component.html',
+    styleUrl: './polygon-canvas.component.scss',
+    // Events of the inner <canvas> bubble here; Escape stopped here never reaches the dialog.
+    host: {
+        '(pointerdown)': 'onPointerDown($event)',
+        '(pointermove)': 'onPointerMove($event)',
+        '(pointerup)': 'onPointerUp()',
+        '(pointercancel)': 'feed({ type: "cancel" })',
+        '(dblclick)': 'feed({ type: "doubleClick" })',
+        '(keydown)': 'onKeyDown($event)',
+        '(keyup)': 'onKeyUp($event)',
+    },
+})
+export class PolygonCanvasComponent {
+    /** The image's polygons, bottom to top. */
+    readonly polygons = input.required<readonly Polygon[]>();
+    readonly frame = input.required<Frame>();
+    readonly config = input<AnnotationsConfig>(DEFAULT_ANNOTATIONS_CONFIG);
+    readonly selectedId = model<string | null>(null);
+
+    readonly polygonDrawn = output<readonly Vertex[]>();
+    readonly polygonMoved = output<PolygonMove>();
+    readonly polygonRotated = output<PolygonTurn>();
+    readonly polygonRemoved = output<string>();
+    readonly hint = output<string>();
+    readonly limitHit = output<'polygons' | 'vertices'>();
+    /** Degrees of the selected polygon, live while it turns (FR-021); `null` without a selection. */
+    readonly angleChange = output<number | null>();
+
+    protected readonly label =
+        'Polygon editor. Click to add points, click the first point or press Enter to close. ' +
+        'Select a polygon to drag it, turn it with its handle, move it with the arrow keys, ' +
+        'rotate it with [ and ], remove it with Delete.';
+
+    private readonly surface = viewChild.required<ElementRef<HTMLCanvasElement>>('surface');
+    private readonly destroyRef = inject(DestroyRef);
+    private readonly window = inject(DOCUMENT).defaultView;
+    private readonly interaction = signal<Interaction>(IDLE);
+    private readonly displaySize = signal<{ readonly width: number; readonly height: number } | null>(null);
+    private readonly dpr = signal(1);
+    private readonly paths = new PolygonPaths(() => (typeof Path2D === 'function' ? new Path2D() : NO_PATH));
+    private frameRequested = false;
+
+    /** One uniform scale from image pixels to the screen (FR-022, FR-023); `null` until the canvas has a size. */
+    private readonly view = computed((): View | null => {
+        const size = this.displaySize();
+        if (!size || size.width <= 0) return null;
+        return { scale: size.width / this.frame().width, offsetX: 0, offsetY: 0 };
+    });
+
+    private readonly angle = computed((): number | null => {
+        const now = this.interaction();
+        if (now.kind === 'rotating' || now.kind === 'nudging') return (now.rotation * 180) / Math.PI;
+        const selected = this.polygons().find(polygon => polygon.id === this.selectedId());
+        return selected ? (selected.rotation * 180) / Math.PI : null;
+    });
+
+    constructor() {
+        afterNextRender(() => {
+            const observer = new ResizeObserver(([entry]) => {
+                if (!entry) return;
+                this.dpr.set(this.window?.devicePixelRatio ?? 1);
+                this.displaySize.set({ width: entry.contentRect.width, height: entry.contentRect.height });
+            });
+            observer.observe(this.canvas);
+            this.destroyRef.onDestroy(() => observer.disconnect());
+        });
+
+        // FR-028: any change asks for one frame; several changes before it share it.
+        effect(() => {
+            this.polygons();
+            this.interaction();
+            this.selectedId();
+            this.view();
+            this.dpr();
+            untracked(() => this.requestFrame());
+        });
+
+        effect(() => {
+            const angle = this.angle();
+            untracked(() => this.angleChange.emit(angle));
+        });
+    }
+
+    protected onPointerDown(event: PointerEvent): void {
+        const view = this.view();
+        if (!view) return;
+        this.canvas.focus();
+        if (typeof event.pointerId === 'number') this.canvas.setPointerCapture?.(event.pointerId);
+        const pt = this.toImage(event, view);
+        const hit = hitTest(pt, this.polygons(), this.selectedId(), view, this.config());
+        this.feed({ type: 'pointerDown', pt, hit });
+    }
+
+    protected onPointerMove(event: PointerEvent): void {
+        const view = this.view();
+        if (!view || this.interaction().kind === 'idle') return;
+        this.feed({ type: 'pointerMove', pt: this.toImage(event, view), shift: event.shiftKey });
+    }
+
+    protected onPointerUp(): void {
+        this.feed({ type: 'pointerUp' });
+    }
+
+    /**
+     * Escape belongs to the editor while there is a draft or a selection
+     * (FR-005, FR-009: discard, then deselect); otherwise it reaches the
+     * dialog, which closes. Editing keys never scroll the page.
+     */
+    protected onKeyDown(event: KeyboardEvent): void {
+        const busy = this.interaction().kind !== 'idle' || this.selectedId() !== null;
+        if (event.key === 'Escape' && busy) {
+            event.preventDefault();
+            event.stopPropagation();
+        }
+        if (this.selectedId() !== null && NUDGE_KEYS.has(event.key)) event.preventDefault();
+        this.feed({ type: 'key', key: event.key, shift: event.shiftKey });
+    }
+
+    protected onKeyUp(event: KeyboardEvent): void {
+        this.feed({ type: 'keyUp', key: event.key });
+    }
+
+    protected feed(event: InteractionEvent): void {
+        const context = this.context();
+        if (!context) return;
+        const next = step(this.interaction(), event, context);
+        this.interaction.set(next.state);
+        for (const fact of next.emit) this.announce(fact);
+    }
+
+    private get canvas(): HTMLCanvasElement {
+        return this.surface().nativeElement;
+    }
+
+    private context(): InteractionContext | null {
+        const view = this.view();
+        if (!view) return null;
+        return {
+            config: this.config(),
+            view,
+            polygons: this.polygons(),
+            frame: this.frame(),
+            selectedId: this.selectedId(),
+        };
+    }
+
+    private announce(fact: Emit): void {
+        switch (fact.type) {
+            case 'drawn':
+                return this.polygonDrawn.emit(fact.vertices);
+            case 'moved':
+                return this.polygonMoved.emit({ id: fact.id, vertices: fact.vertices });
+            case 'rotated':
+                return this.polygonRotated.emit({ id: fact.id, rotation: fact.rotation });
+            case 'select':
+                return this.selectedId.set(fact.id);
+            case 'remove':
+                this.selectedId.set(null);
+                return this.polygonRemoved.emit(fact.id);
+            case 'hint':
+                return this.hint.emit(fact.text);
+            case 'limit':
+                return this.limitHit.emit(fact.limit);
+        }
+    }
+
+    private toImage(event: MouseEvent, view: View): Vertex {
+        const rect = this.canvas.getBoundingClientRect();
+        return toImage({ x: event.clientX - rect.left, y: event.clientY - rect.top }, view);
+    }
+
+    private requestFrame(): void {
+        if (this.frameRequested || !this.window) return;
+        this.frameRequested = true;
+        this.window.requestAnimationFrame(() => {
+            this.frameRequested = false;
+            this.draw();
+        });
+    }
+
+    private draw(): void {
+        const view = this.view();
+        const size = this.displaySize();
+        const context = this.canvas.getContext('2d');
+        if (!view || !size || !context) return;
+        const dpr = this.dpr();
+        const width = Math.round(size.width * dpr);
+        const height = Math.round(size.height * dpr);
+        if (this.canvas.width !== width) this.canvas.width = width;
+        if (this.canvas.height !== height) this.canvas.height = height;
+        render(context, {
+            polygons: this.polygons(),
+            paths: this.paths,
+            interaction: this.interaction(),
+            selectedId: this.selectedId(),
+            view,
+            size,
+            dpr,
+            config: this.config(),
+        });
+    }
+}

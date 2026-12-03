@@ -1,0 +1,284 @@
+import { ComponentFixture, TestBed } from '@angular/core/testing';
+
+import { DEFAULT_ANNOTATIONS_CONFIG } from '../../../../core/config/annotations-config.token';
+import { Frame, Polygon, Vertex } from '../../data/annotation.models';
+
+import { PolygonCanvasComponent } from './polygon-canvas.component';
+
+const FRAME: Frame = { width: 400, height: 300 };
+const SQUARE: readonly Vertex[] = [
+    { x: 100, y: 100 },
+    { x: 200, y: 100 },
+    { x: 200, y: 200 },
+    { x: 100, y: 200 },
+];
+const POLYGON: Polygon = {
+    id: 'p1',
+    imageId: 'A',
+    vertices: SQUARE,
+    rotation: 0,
+    colorIndex: 0,
+    order: 0,
+    createdAt: 0,
+};
+
+class FakeContext {
+    readonly calls: string[] = [];
+    fillStyle = '';
+    strokeStyle = '';
+    lineWidth = 1;
+    setTransform(...args: number[]): void {
+        this.calls.push(`setTransform(${args.join(',')})`);
+    }
+    clearRect(): void {
+        this.calls.push('clearRect');
+    }
+    setLineDash(): void {
+        this.calls.push('setLineDash');
+    }
+    beginPath(): void {
+        this.calls.push('beginPath');
+    }
+    arc(): void {
+        this.calls.push('arc');
+    }
+    fill(): void {
+        this.calls.push(`fill ${String(this.fillStyle)}`);
+    }
+    stroke(): void {
+        this.calls.push('stroke');
+    }
+}
+
+class FakePath {
+    moveTo(): void {
+        return undefined;
+    }
+    lineTo(): void {
+        return undefined;
+    }
+    closePath(): void {
+        return undefined;
+    }
+}
+
+describe('PolygonCanvasComponent', () => {
+    let fixture: ComponentFixture<PolygonCanvasComponent>;
+    let canvas: HTMLCanvasElement;
+    let context: FakeContext;
+    let resize: (width: number, height: number) => void;
+    let frames: FrameRequestCallback[];
+
+    function point(type: string, x: number, y: number, init: MouseEventInit = {}): MouseEvent {
+        const event = new MouseEvent(type, { clientX: x, clientY: y, bubbles: true, cancelable: true, ...init });
+        canvas.dispatchEvent(event);
+        return event;
+    }
+    const press = (x: number, y: number): void => {
+        point('pointerdown', x, y);
+        point('pointerup', x, y);
+    };
+    function key(type: 'keydown' | 'keyup', name: string, init: KeyboardEventInit = {}): KeyboardEvent {
+        const event = new KeyboardEvent(type, { key: name, bubbles: true, cancelable: true, ...init });
+        canvas.dispatchEvent(event);
+        return event;
+    }
+    function flushFrames(): void {
+        const pending = frames.splice(0);
+        for (const frame of pending) frame(0);
+    }
+
+    async function render(
+        polygons: readonly Polygon[] = [],
+        size = { width: 400, height: 300 },
+        dpr = 1,
+    ): Promise<void> {
+        frames = [];
+        context = new FakeContext();
+        let observed: ResizeObserverCallback | null = null;
+        vi.stubGlobal(
+            'ResizeObserver',
+            class {
+                constructor(callback: ResizeObserverCallback) {
+                    observed = callback;
+                }
+                observe(): void {
+                    return undefined;
+                }
+                disconnect(): void {
+                    return undefined;
+                }
+            },
+        );
+        vi.stubGlobal('Path2D', FakePath);
+        vi.stubGlobal('devicePixelRatio', dpr);
+        vi.stubGlobal('requestAnimationFrame', (callback: FrameRequestCallback) => frames.push(callback));
+        vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(context as never);
+
+        await TestBed.configureTestingModule({ imports: [PolygonCanvasComponent] }).compileComponents();
+        fixture = TestBed.createComponent(PolygonCanvasComponent);
+        fixture.componentRef.setInput('polygons', polygons);
+        fixture.componentRef.setInput('frame', FRAME);
+        fixture.componentRef.setInput('config', DEFAULT_ANNOTATIONS_CONFIG);
+        await fixture.whenStable();
+        const surface = (fixture.nativeElement as HTMLElement).querySelector('canvas');
+        if (!surface) throw new Error('no canvas rendered');
+        canvas = surface;
+        resize = (width, height): void => {
+            observed?.([{ contentRect: { width, height } } as ResizeObserverEntry], {} as ResizeObserver);
+        };
+        resize(size.width, size.height);
+        await fixture.whenStable();
+    }
+
+    afterEach(() => {
+        vi.unstubAllGlobals();
+        vi.restoreAllMocks();
+    });
+
+    it('FR-030, FR-032: the canvas is a focusable application region (touch-action is computed CSS — checked in the e2e)', async () => {
+        await render();
+        expect(canvas.tagName).toBe('CANVAS');
+        expect(canvas.getAttribute('tabindex')).toBe('0');
+        expect(canvas.getAttribute('role')).toBe('application');
+        expect(canvas.getAttribute('aria-label')).toMatch(/polygon/i);
+    });
+
+    it('FR-006, FR-007: clicks add points and a click on the first point closes the polygon', async () => {
+        await render();
+        const drawn: (readonly Vertex[])[] = [];
+        fixture.componentInstance.polygonDrawn.subscribe(vertices => drawn.push(vertices));
+        press(10, 10);
+        press(100, 10);
+        press(50, 80);
+        press(12, 11);
+        expect(drawn).toEqual([
+            [
+                { x: 10, y: 10 },
+                { x: 100, y: 10 },
+                { x: 50, y: 80 },
+            ],
+        ]);
+    });
+
+    it('FR-023, FR-024: points are recorded in image pixels whatever the displayed size', async () => {
+        await render([], { width: 800, height: 600 });
+        const drawn: (readonly Vertex[])[] = [];
+        fixture.componentInstance.polygonDrawn.subscribe(vertices => drawn.push(vertices));
+        press(20, 20);
+        press(200, 20);
+        press(100, 160);
+        key('keydown', 'Enter');
+        expect(drawn).toEqual([
+            [
+                { x: 10, y: 10 },
+                { x: 100, y: 10 },
+                { x: 50, y: 80 },
+            ],
+        ]);
+    });
+
+    it('FR-018, FR-026: pressing a polygon selects it; dragging moves it and reports the move on release', async () => {
+        await render([POLYGON]);
+        const moved: { id: string; vertices: readonly Vertex[] }[] = [];
+        fixture.componentInstance.polygonMoved.subscribe(move => moved.push(move));
+        point('pointerdown', 150, 150);
+        expect(fixture.componentInstance.selectedId()).toBe('p1');
+        point('pointermove', 170, 140);
+        expect(moved).toEqual([]);
+        point('pointerup', 170, 140);
+        expect(moved).toEqual([{ id: 'p1', vertices: SQUARE.map(v => ({ x: v.x + 20, y: v.y - 10 })) }]);
+    });
+
+    it('FR-026, FR-027: Delete removes the selected polygon; a press on empty space clears the selection', async () => {
+        await render([POLYGON]);
+        const removed: string[] = [];
+        fixture.componentInstance.polygonRemoved.subscribe(id => removed.push(id));
+        press(150, 150);
+        const event = key('keydown', 'Delete');
+        expect(removed).toEqual(['p1']);
+        expect(event.defaultPrevented).toBe(true);
+        point('pointerdown', 350, 280);
+        expect(fixture.componentInstance.selectedId()).toBeNull();
+    });
+
+    it('FR-031: an arrow key nudges the selected polygon and the move is reported when the key is released', async () => {
+        await render([POLYGON]);
+        const moved: { id: string; vertices: readonly Vertex[] }[] = [];
+        fixture.componentInstance.polygonMoved.subscribe(move => moved.push(move));
+        press(150, 150);
+        const down = key('keydown', 'ArrowRight', { shiftKey: true });
+        expect(down.defaultPrevented).toBe(true);
+        key('keyup', 'ArrowRight');
+        expect(moved).toEqual([{ id: 'p1', vertices: SQUARE.map(v => ({ x: v.x + 10, y: v.y })) }]);
+    });
+
+    it('FR-005, FR-009: Escape while drawing discards the draft and stays inside the editor; otherwise it reaches the dialog', async () => {
+        await render();
+        const outside = vi.fn();
+        (fixture.nativeElement as HTMLElement).parentElement?.addEventListener('keydown', outside);
+        press(10, 10);
+        press(100, 10);
+        const first = key('keydown', 'Escape');
+        expect(first.defaultPrevented).toBe(true);
+        expect(outside).not.toHaveBeenCalled();
+        key('keydown', 'Escape');
+        expect(outside).toHaveBeenCalledTimes(1);
+    });
+
+    it('FR-030: a cancelled touch drops the gesture without reporting anything', async () => {
+        await render([POLYGON]);
+        const moved = vi.fn();
+        fixture.componentInstance.polygonMoved.subscribe(moved);
+        point('pointerdown', 150, 150);
+        point('pointermove', 170, 170);
+        point('pointercancel', 170, 170);
+        point('pointerup', 170, 170);
+        expect(moved).not.toHaveBeenCalled();
+    });
+
+    it('FR-021: the angle is reported while a polygon is selected', async () => {
+        await render([{ ...POLYGON, rotation: Math.PI / 2 }]);
+        const angles: (number | null)[] = [];
+        fixture.componentInstance.angleChange.subscribe(angle => angles.push(angle));
+        press(150, 150);
+        await fixture.whenStable();
+        expect(angles.at(-1)).toBeCloseTo(90, 9);
+        point('pointerdown', 380, 280);
+        await fixture.whenStable();
+        expect(angles.at(-1)).toBeNull();
+    });
+
+    it('FR-028: drawing happens once per animation frame, sharp on a high-density display', async () => {
+        await render([POLYGON], { width: 400, height: 300 }, 2);
+        flushFrames();
+        const draws = (): number => context.calls.filter(call => call.startsWith('setTransform')).length;
+        expect(draws()).toBe(1);
+        expect(canvas.width).toBe(800);
+        expect(canvas.height).toBe(600);
+        expect(context.calls[0]).toBe('setTransform(2,0,0,2,0,0)');
+        expect(context.calls.filter(call => call.startsWith('fill ')).length).toBeGreaterThan(0);
+
+        context.calls.length = 0;
+        point('pointerdown', 150, 150);
+        point('pointermove', 160, 150);
+        point('pointermove', 170, 150);
+        await fixture.whenStable();
+        flushFrames();
+        expect(draws()).toBe(1);
+    });
+
+    it('FR-011: a press on empty space at the polygon limit reports the limit instead of starting a draft', async () => {
+        const full = Array.from({ length: DEFAULT_ANNOTATIONS_CONFIG.maxPolygonsPerImage }, (_, i) => ({
+            ...POLYGON,
+            id: `p${i}`,
+            order: i,
+            vertices: SQUARE.map(v => ({ x: v.x / 10, y: v.y / 10 })),
+        }));
+        await render(full);
+        const limits: string[] = [];
+        fixture.componentInstance.limitHit.subscribe(limit => limits.push(limit));
+        press(350, 250);
+        expect(limits).toEqual(['polygons']);
+    });
+});
