@@ -4,7 +4,7 @@ domain: search
 status: Implemented
 owner: '@reddnick'
 created: 2026-12-03
-updated: 2026-12-03
+updated: 2026-12-04
 plan: ./plan.md
 related-adrs: [ADR-0002, ADR-0003, ADR-0005]
 supersedes: null
@@ -187,6 +187,8 @@ only; run an automated accessibility audit on the page with results shown.
 
 - The phrase is only spaces or punctuation → treated as empty (initial
   state), no search.
+- The phrase has punctuation but fewer than 2 letters or digits ("a!") →
+  too short: the minimum hint, no search (FR-004, changed 2026-12-03).
 - The phrase reaches the maximum length of 100 characters → the field stops
   accepting input and says why.
 - The source returns a total count that later shrinks or grows between
@@ -218,9 +220,11 @@ only; run an automated accessibility audit on the page with results shown.
 - **FR-003**: A search MUST start only after the user has stopped typing for
   the pause threshold of 300 ms; keystrokes within the threshold MUST NOT
   produce requests.
-- **FR-004**: A phrase shorter than 2 characters MUST NOT trigger a search;
-  the page MUST show a hint stating the minimum. A phrase MUST NOT exceed
-  100 characters.
+- **FR-004** _(changed 2026-12-03)_: A phrase with fewer than 2 letters or
+  digits MUST NOT trigger a search — spaces and punctuation do not count
+  toward the minimum, so "a!" and "?x" are too short while "mo" and "3d"
+  are not; the page MUST show a hint stating the minimum. A phrase MUST NOT
+  exceed 100 characters.
 - **FR-005**: The results on screen MUST always belong to the current
   phrase. When the phrase changes, the previous search MUST be abandoned
   and its late answer discarded.

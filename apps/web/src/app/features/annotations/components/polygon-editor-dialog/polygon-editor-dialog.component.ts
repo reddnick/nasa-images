@@ -78,10 +78,13 @@ export class PolygonEditorDialogComponent {
         return known?.width && known.height ? { width: known.width, height: known.height } : null;
     });
 
-    /** FR-002: the reserved area's proportions; 4:3 until anything better is known. */
+    /**
+     * FR-002 (changed 2026-12-03): the reserved area's proportions — the frame's, else whatever link of the
+     * result had dimensions (preview dimensions count as known), else 4:3 until the picture tells.
+     */
     protected readonly aspect = computed(() => {
         const frame = this.frame();
-        return frame ? frame.width / frame.height : this.config.fallbackAspect;
+        return frame ? frame.width / frame.height : (this.result.image?.aspect ?? this.config.fallbackAspect);
     });
 
     /** One source per attempt, so "Try again" builds a fresh `<img>` with a cache-busting query (FR-003). */

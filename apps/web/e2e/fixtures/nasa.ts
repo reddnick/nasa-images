@@ -17,6 +17,11 @@ export interface PhraseFixture {
     readonly delayMs?: number;
     /** The viewer picture's size for this phrase's results; `VIEWER_IMAGE` when absent. */
     readonly image?: { readonly width: number; readonly height: number };
+    /**
+     * As about 2 in 400 real items: the `~medium` link carries no width/height and only the preview is
+     * sized — at half the picture's size, so with its proportions (FR-002, owner decision 2026-12-03).
+     */
+    readonly sizedOnlyOnPreview?: boolean;
 }
 
 export interface NasaMock {
@@ -40,8 +45,13 @@ const PIXEL = Buffer.from(
     'base64',
 );
 
-function item(phrase: string, index: number, image: { width: number; height: number } = VIEWER_IMAGE): NasaItem {
+function item(phrase: string, index: number, fixture: PhraseFixture): NasaItem {
     const id = `${phrase.replace(/\s+/g, '-')}-${index}`;
+    const image = fixture.image ?? VIEWER_IMAGE;
+    const preview = fixture.sizedOnlyOnPreview
+        ? { width: Math.round(image.width / 2), height: Math.round(image.height / 2) }
+        : { width: 640, height: 480 };
+    const medium = fixture.sizedOnlyOnPreview ? {} : { width: image.width, height: image.height };
     return {
         data: [
             {
@@ -52,14 +62,8 @@ function item(phrase: string, index: number, image: { width: number; height: num
             },
         ],
         links: [
-            { href: `${ASSETS}/${id}/${id}~thumb.jpg`, rel: 'preview', render: 'image', width: 640, height: 480 },
-            {
-                href: `${ASSETS}/${id}/${id}~medium.jpg`,
-                rel: 'alternate',
-                render: 'image',
-                width: image.width,
-                height: image.height,
-            },
+            { href: `${ASSETS}/${id}/${id}~thumb.jpg`, rel: 'preview', render: 'image', ...preview },
+            { href: `${ASSETS}/${id}/${id}~medium.jpg`, rel: 'alternate', render: 'image', ...medium },
         ],
     };
 }
@@ -107,7 +111,7 @@ export async function mockNasa(page: Page, phrases: Record<string, PhraseFixture
 
         const first = (pageNumber - 1) * PAGE_SIZE;
         const count = Math.max(0, Math.min(PAGE_SIZE, fixture.total - first));
-        const items = Array.from({ length: count }, (_, i) => item(phrase, first + i, fixture.image));
+        const items = Array.from({ length: count }, (_, i) => item(phrase, first + i, fixture));
         await route.fulfill({
             status: 200,
             contentType: 'application/json',

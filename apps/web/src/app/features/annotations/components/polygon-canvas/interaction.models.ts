@@ -9,7 +9,13 @@ import { View } from '../../data/geometry';
  */
 export type Interaction =
     | { readonly kind: 'idle' }
-    | { readonly kind: 'drawing'; readonly vertices: readonly Vertex[]; readonly pointer: Vertex | null }
+    | {
+          readonly kind: 'drawing';
+          readonly vertices: readonly Vertex[];
+          readonly pointer: Vertex | null;
+          /** A refused close showed the three-points hint; the next vertex takes it away (FR-007, changed 2026-12-03). */
+          readonly hinted?: true;
+      }
     | { readonly kind: 'dragging'; readonly id: string; readonly grab: Vertex; readonly delta: Vertex }
     | {
           readonly kind: 'rotating';
@@ -48,7 +54,8 @@ export type Emit =
     | { readonly type: 'rotated'; readonly id: string; readonly rotation: number }
     | { readonly type: 'select'; readonly id: string | null }
     | { readonly type: 'remove'; readonly id: string }
-    | { readonly type: 'hint'; readonly text: string }
+    /** `null` takes the hint away (FR-007, changed 2026-12-03). */
+    | { readonly type: 'hint'; readonly text: string | null }
     | { readonly type: 'limit'; readonly limit: 'polygons' | 'vertices' };
 
 /** What a transition may read: the limits, the view, the polygons of the image, its frame and the selection. */

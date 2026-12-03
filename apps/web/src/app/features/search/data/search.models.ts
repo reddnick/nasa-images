@@ -1,8 +1,14 @@
 /** A sized image of the library, as the viewer needs it (FR-023). Dimensions are null when the source did not say. */
 export interface SearchImage {
     readonly url: string;
+    /** The pixel size of `url` itself — the editor's frame before the picture loads; null when its link has none. */
     readonly width: number | null;
     readonly height: number | null;
+    /**
+     * Width ÷ height of the picture: from `url`'s own link, else from any other link of the item that has
+     * dimensions (often only the preview does); null when no link says. Reserves the viewer's area (FR-002).
+     */
+    readonly aspect: number | null;
 }
 
 /** One row of the result list (FR-022) — the app's model, never the NASA DTO. */

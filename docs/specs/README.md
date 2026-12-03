@@ -3,11 +3,11 @@
 Every feature lives in `specs/<domain>/<feature>/` with `spec.md`,
 `plan.md` and `tasks.md`. Rules: [`../CLAUDE.md`](../CLAUDE.md).
 
-| Domain      | Feature                                               | Spec        | Plan                                              | Tasks                                       | Updated    |
-| ----------- | ----------------------------------------------------- | ----------- | ------------------------------------------------- | ------------------------------------------- | ---------- |
-| search      | [typeahead-results](search/typeahead-results/spec.md) | Implemented | [Implemented](search/typeahead-results/plan.md)   | [Done](search/typeahead-results/tasks.md)   | 2026-12-03 |
-| search      | [query-history](search/query-history/spec.md)         | Implemented | [Implemented](search/query-history/plan.md)       | [Done](search/query-history/tasks.md)       | 2026-12-03 |
-| annotations | [polygon-editor](annotations/polygon-editor/spec.md)  | Implemented | [Implemented](annotations/polygon-editor/plan.md) | [Done](annotations/polygon-editor/tasks.md) | 2026-12-03 |
+| Domain      | Feature                                               | Spec        | Plan                                              | Tasks                                              | Updated    |
+| ----------- | ----------------------------------------------------- | ----------- | ------------------------------------------------- | -------------------------------------------------- | ---------- |
+| search      | [typeahead-results](search/typeahead-results/spec.md) | Implemented | [Implemented](search/typeahead-results/plan.md)   | [Done](search/typeahead-results/tasks.md)          | 2026-12-03 |
+| search      | [query-history](search/query-history/spec.md)         | Implemented | [Implemented](search/query-history/plan.md)       | [Done](search/query-history/tasks.md)              | 2026-12-03 |
+| annotations | [polygon-editor](annotations/polygon-editor/spec.md)  | Implemented | [Implemented](annotations/polygon-editor/plan.md) | [In progress](annotations/polygon-editor/tasks.md) | 2026-12-04 |
 
 <!-- Row example:
 | recipe | [list](recipe/list/spec.md) | Approved | Draft | Open | 2026-12-03 |
