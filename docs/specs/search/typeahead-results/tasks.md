@@ -38,7 +38,7 @@ FR in its `it(...)`.
 ## Core HTTP
 
 - [x] T010 — e6dc3e2 (web 12/12) · `AppError` + `error.interceptor.ts` + tests: every row of the plan's error table — FR-018 · `apps/web/src/app/core/error/app-error.ts`, `core/http/error.interceptor.ts`, `.spec.ts`
-- [ ] T011 `lru-cache.ts` + tests: grouped LRU with TTL, 51st group evicts the least recently used — FR-014 · `apps/web/src/app/core/http/lru-cache.ts`, `.spec.ts`
+- [x] T011 — 90407d4 (web 7/7) · `lru-cache.ts` + tests: grouped LRU with TTL, 51st group evicts the least recently used — FR-014 · `apps/web/src/app/core/http/lru-cache.ts`, `.spec.ts`
 - [ ] T012 `http-context.tokens.ts` + `cache.interceptor.ts` + tests: GET with `CACHE_POLICY` only, hit within TTL, miss after, in-flight sharing — FR-014, FR-015 · `apps/web/src/app/core/http/http-context.tokens.ts`, `core/http/cache.interceptor.ts`, `.spec.ts`
 - [ ] T013 `retry.interceptor.ts` + tests (fake timers): 0/429/5xx retried at 500 ms then 1 500 ms, 4xx not, gives up after 2 — FR-017 · `apps/web/src/app/core/http/retry.interceptor.ts`, `.spec.ts`
 

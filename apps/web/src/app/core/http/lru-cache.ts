@@ -53,13 +53,14 @@ export class GroupedLruCache<T> {
         return entry !== undefined && entry.expiresAt > this.now();
     }
 
-    set(group: string, key: string, value: T): void {
+    /** Stores a value; `ttlMs` overrides the cache-wide TTL for this entry only. */
+    set(group: string, key: string, value: T, ttlMs: number = this.ttlMs): void {
         let entries = this.touch(group);
         if (!entries) {
             entries = new Map<string, Entry<T>>();
             this.groups.set(group, entries);
         }
-        entries.set(key, { value, expiresAt: this.now() + this.ttlMs });
+        entries.set(key, { value, expiresAt: this.now() + ttlMs });
         this.evict();
     }
 

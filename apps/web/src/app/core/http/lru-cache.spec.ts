@@ -63,6 +63,14 @@ describe('GroupedLruCache', () => {
         expect(cache.get('moon', 'page=2')).toBe('two');
     });
 
+    it('FR-014: a per-entry TTL overrides the cache-wide one', () => {
+        cache.set('moon', 'page=1', 'long', 5_000);
+        now += 4_999;
+        expect(cache.get('moon', 'page=1')).toBe('long');
+        now += 1;
+        expect(cache.get('moon', 'page=1')).toBeUndefined();
+    });
+
     it('FR-014: delete removes one entry or a whole group; clear removes everything', () => {
         cache.set('a', 'k1', '1');
         cache.set('a', 'k2', '2');
