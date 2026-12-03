@@ -6,7 +6,7 @@ owner: '@reddnick'
 created: 2026-12-03
 updated: 2026-12-03
 plan: ./plan.md
-related-adrs: [ADR-0002, ADR-0003]
+related-adrs: [ADR-0002, ADR-0003, ADR-0005]
 supersedes: null
 ---
 

@@ -5,7 +5,7 @@ status: Implemented
 owner: '@reddnick'
 created: 2026-12-03
 updated: 2026-12-03
-related-adrs: [ADR-0001, ADR-0002, ADR-0003, ADR-0004]
+related-adrs: [ADR-0001, ADR-0002, ADR-0003, ADR-0005]
 ---
 
 # Plan: Typeahead Results
@@ -509,6 +509,9 @@ Differences from the tree above, recorded as the code landed (docs/CLAUDE.md rul
 - `core/logging/app-logger.ts` is the only console writer: the API warns when NASA items are dropped (phrase, page, count — no payload), the announce effect logs a failed announcement. Review finding, 2026-12-03.
 - `SEARCH_CONFIG` has no production override on purpose: `DEFAULT_SEARCH_CONFIG` holds the agreed values; tests shrink them.
 - `core/http/interceptors.integration.spec.ts` proves two de-duplicated callers retry a failed shared request once (review finding, 2026-12-03).
+- 2026-12-03, ADR-0005: PrimeNG replaced by Angular Material themed after Aura (`src/styles.scss` + generated `src/styles/_theme-colors.scss`; Tailwind colour names mapped onto `--mat-sys-*` in `src/styles.css`); `core/theme/aura.preset.ts` and the PrimeNG packages are gone; icons are inline SVG. Initial bundle 373 kB raw / 100 kB transfer; Lighthouse mobile 100/100/100; scrolling 2 000 rows p95 17.3 ms.
+- 2026-12-03, QA fixes (`.qa/reports/2026-12-03-1743-search-typeahead-results.md`): `cache.interceptor.ts` uses `share` with `resetOnRefCountZero: () => timer(0)` so a same-tick resubscribe joins the in-flight request (FR-015); the typeahead clears immediately and `loadFirstPage` takes until `inputCleared` (FR-006); `normalisePhrase` returns `''` for punctuation-only input; `ListTailComponent` is a fixed-height bar (FR-018); `ResultListComponent.enterFromField()` activates row 0 (FR-024) and the prefetch counts from the last visible row via `measureScrollOffset` + `getViewportSize` (FR-009); `SearchBoxComponent` shows a `mat-hint` at the limit (FR-004); `searchEmpty` carries `at`. SC-005 corrected to 21 requests.
+- Domain boundaries are lint zones (`import-x/no-restricted-paths`, T084).
 - Measured: initial 489 kB raw / 131 kB transfer; Lighthouse mobile 97 / 100 / 100; first results ≈ 835 ms with a 150 ms mocked round-trip; scrolling 2 000 rows p95 17.5 ms (vsync-bound, no dropped frame), 10 row nodes rendered. The cap (FR-011) is unit-tested only: an e2e would need 200 mocked pages.
 
 ## Related

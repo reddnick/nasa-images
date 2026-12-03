@@ -11,8 +11,8 @@ changelog; git already has one. When a section passes ~300 lines, move it to
 
 ## Now
 
-- Branch: `feat/search-typeahead-results` — `search/typeahead-results` implemented (T001–T052, T060–T062 done; 159 unit, 26 e2e, 2 perf), verification (T070–T073) in progress; ADR-0002/0003/0004 Proposed until merge
-- Next step: `pnpm verify`, `/review`, `/qa docs/specs/search/typeahead-results/spec.md`, then merge to `main` and `/new-tasks` for `search/query-history`
+- Branch: `feat/search-typeahead-results` — implemented and reviewed; moved to Angular Material (ADR-0005) after the PrimeNG licence finding; 8 QA bugs fixed (171 unit, 28 e2e, 2 perf); ADR-0002/0003/0005 Proposed until merge
+- Next step: QA re-test (`/qa … --retest .qa/reports/2026-12-03-1743-search-typeahead-results.md`), then merge to `main` and `/new-tasks` for `search/query-history`
 
 ## Decisions
 
@@ -56,7 +56,8 @@ What is knowingly not done or not right, and what it would take.
 - Capacitor postponed (owner: "postponing for now", 2026-12-03) — impact: none for the browser reference — fix: separate feature later, needs Xcode / Android Studio
 - `scripts/bootstrap.sh` no longer runs `git init`; its closing message still says "First commit: git add -A && git commit …" — impact: none now that git exists — fix: wording
 - FR-011 (browse cap message) is covered by reducer and component unit tests only — impact: no browser test of the cap — fix: an e2e would need 200 mocked pages, or a test-time `SEARCH_CONFIG` override through the environment
-- The Aura preset is trimmed to button, iconfield, inputtext and progressspinner (`core/theme/aura.preset.ts`) — impact: a new PrimeNG component renders unstyled until its tokens are added there (query history needs `autocomplete`, the polygon editor `dialog` and `confirmdialog`) — fix: add the entry in the task that introduces the component
+- QA SPEC-GAPs (2026-12-03): FR-007 has no user-visible surface (by design — query history consumes it); "leave the page and come back" (FR-021) has no in-app meaning while there is one route — impact: none for users — fix: revisit the wording when a second route exists
+- The Material theme "resembles Aura" (emerald primary, slate surfaces, 6 px corners); Material's component shapes still read as Material — impact: cosmetic — fix: further `mat.*-overrides` in `src/styles.scss` if the owner wants it closer
 - SC-004 is measured with `requestAnimationFrame` deltas, which are vsync-bound (16.7 ms at 60 Hz) — impact: the spec's literal "95 % under 16 ms" cannot be read from that method; the perf test asserts no dropped frame (max < 33 ms) and p95 < 20 ms, measured p95 17.4 ms — fix: a long-animation-frame observer if a stricter reading is ever needed
 
 ## Environment traps
@@ -74,7 +75,10 @@ Something that cost time and will cost it again.
 - A Playwright upgrade needs its own browser build (`chromium_headless_shell-1255` for 1.65) — `pnpm --filter web exec playwright install chromium` once per version
 - NgRx 22: `createEntityAdapter<T>({ selectId: r => r.id })` leaves `r` implicitly `any` — annotate the parameter; `createFeature` cannot type a union state — use `createReducer` + `createFeatureSelector`; `inject(Actions)` is `Actions<any>` — do not annotate the effect's default parameters or `no-unsafe-assignment` fires
 - `page.evaluate(fn, a, b)` takes one argument — wrap several in an object
+- Installing a package while `/qa` runs against `pnpm dev:web` makes Vite reload the tab mid-test (the QA report's "spontaneous reload" at 17:27 was `pnpm add @angular/material`) — do not touch `node_modules` or imported files while QA runs
+- PrimeNG ≥ 22 is not MIT: `LICENSE.md` in the package is the PrimeUI License and `primeng-license.mjs` shows a banner without a key — check the licence file of a UI library, not npm's `license` field (it said "SEE LICENSE IN LICENSE.md" for the MIT versions too)
+- The `@angular/material:theme-color` schematic takes kebab-case flags and joins `--directory` without a slash (`src/styles_theme-colors.scss`) — move the file
 
 ## Done
 
-- 2026-12-03 — `search/typeahead-results` — `d67b3aa..HEAD` on `feat/search-typeahead-results` — the data chunk went from 444 kB to 34 kB raw by switching to `zod/mini`, and the initial bundle lost 92 kB by composing the Aura preset from the four components in use; Lighthouse mobile 97/100/100 on the production build
+- 2026-12-03 — `search/typeahead-results` — `d67b3aa..HEAD` on `feat/search-typeahead-results` — the data chunk went from 444 kB to 34 kB raw by switching to `zod/mini`; the PrimeNG → Material move (ADR-0005, after the licence banner) took the initial bundle from 489 to 373 kB raw; Lighthouse mobile 100/100/100; the first `/qa` found 8 bugs, all fixed with tests first (the High one — a same-tick resubscribe aborting an in-flight request — was invisible to unit tests that exercised the interceptors in isolation)

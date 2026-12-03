@@ -26,29 +26,30 @@ pnpm --filter web test:e2e    # browser tests (Playwright, NASA mocked, desktop 
 pnpm --filter web perf        # measurements: scroll frames, time to first results (production build)
 ```
 
-No API key and no backend are needed: the web app talks to
-`images-api.nasa.gov` directly ([ADR-0003](docs/adr/0003-nasa-images-over-other-public-apis.md)).
+No API key, no backend and no licence key are needed: the web app talks to
+`images-api.nasa.gov` directly ([ADR-0003](docs/adr/0003-nasa-images-over-other-public-apis.md))
+and every dependency is MIT.
 
 ## Stack
 
-| Part        | Choice                                                                                               | Why                                                                                  |
-| ----------- | ---------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------ |
-| Framework   | Angular 22 — standalone, zoneless, signals, OnPush                                                   | the assignment                                                                       |
-| State       | NgRx Store, Effects, Entity ([ADR-0002](docs/adr/0002-ngrx-store-over-signal-store.md))              | the assignment asks for actions, effects, reducers, selectors and the entity adapter |
-| UI          | PrimeNG 22 (Aura) + Tailwind 4 ([ADR-0004](docs/adr/0004-primeng-tailwind-over-angular-material.md)) | the owner's choice of look; CDK stays for virtual scroll and accessibility helpers   |
-| Data source | NASA Image and Video Library ([ADR-0003](docs/adr/0003-nasa-images-over-other-public-apis.md))       | no key, CORS, totals and page-based batches, image dimensions                        |
-| Validation  | Zod (`zod/mini`) at the API boundary                                                                 | one malformed item never fails a batch; the classic build is 20× larger              |
-| Tests       | Vitest + Angular TestBed, Playwright, axe                                                            | every FR has a test that names it                                                    |
+| Part        | Choice                                                                                                                              | Why                                                                                  |
+| ----------- | ----------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------ |
+| Framework   | Angular 22 — standalone, zoneless, signals, OnPush                                                                                  | the assignment                                                                       |
+| State       | NgRx Store, Effects, Entity ([ADR-0002](docs/adr/0002-ngrx-store-over-signal-store.md))                                             | the assignment asks for actions, effects, reducers, selectors and the entity adapter |
+| UI          | Angular Material 3 themed after Aura + Tailwind 4 ([ADR-0005](docs/adr/0005-angular-material-over-primeng-after-licence-change.md)) | MIT; the owner liked Aura's look; CDK for virtual scroll and accessibility helpers   |
+| Data source | NASA Image and Video Library ([ADR-0003](docs/adr/0003-nasa-images-over-other-public-apis.md))                                      | no key, CORS, totals and page-based batches, image dimensions                        |
+| Validation  | Zod (`zod/mini`) at the API boundary                                                                                                | one malformed item never fails a batch; the classic build is 20× larger              |
+| Tests       | Vitest + Angular TestBed, Playwright, axe                                                                                           | every FR has a test that names it                                                    |
 
 ## What is built
 
 Tier 1 — the assignment, no backend:
 
-| Feature                                                                       | State                                                          |
-| ----------------------------------------------------------------------------- | -------------------------------------------------------------- |
-| [`search/typeahead-results`](docs/specs/search/typeahead-results/spec.md)     | implemented — 159 unit tests, 26 browser tests, measured below |
-| [`search/query-history`](docs/specs/search/query-history/spec.md)             | spec and plan approved, next                                   |
-| [`annotations/polygon-editor`](docs/specs/annotations/polygon-editor/spec.md) | spec and plan approved, after query history                    |
+| Feature                                                                       | State                                                                     |
+| ----------------------------------------------------------------------------- | ------------------------------------------------------------------------- |
+| [`search/typeahead-results`](docs/specs/search/typeahead-results/spec.md)     | implemented — 171 unit tests, 28 browser tests, QA-tested, measured below |
+| [`search/query-history`](docs/specs/search/query-history/spec.md)             | spec and plan approved, next                                              |
+| [`annotations/polygon-editor`](docs/specs/annotations/polygon-editor/spec.md) | spec and plan approved, after query history                               |
 
 Tier 2 (accounts and per-user sync through `apps/api`) and tier 3 (PWA,
 URL sync, image proxy, deploy) follow; the order is in `HANDOFF.md`.
@@ -74,12 +75,12 @@ URL sync, image proxy, deploy) follow; the order is in `HANDOFF.md`.
 
 | Measure                                                | Result                                                                            |
 | ------------------------------------------------------ | --------------------------------------------------------------------------------- |
-| Initial bundle                                         | 489 kB raw / 131 kB transfer (budget: warn 600, error 700)                        |
-| Lazy chunks                                            | search page 139 kB raw / 30 kB; data layer 34 kB / 11 kB                          |
-| Lighthouse mobile, `/search`                           | performance 97 · accessibility 100 · best practices 100                           |
-| FCP / LCP / TBT / CLS (simulated mobile)               | 1.6 s / 2.5 s / 30 ms / 0                                                         |
-| First results after the user stops typing (150 ms API) | ≈ 835 ms (300 ms pause + round-trip + render) — SC-001 < 1 s                      |
-| Scrolling 2 000 loaded rows (`pnpm --filter web perf`) | p50 16.6 ms, p95 17.5 ms, max 22.6 ms — no dropped frame; 10 row nodes in the DOM |
+| Initial bundle                                         | 373 kB raw / 100 kB transfer (budget: warn 600, error 700)                        |
+| Lazy chunks                                            | search page 199 kB raw / 37 kB; data layer 44 kB / 14 kB                          |
+| Lighthouse mobile, `/search`                           | performance 100 · accessibility 100 · best practices 100                          |
+| FCP / LCP / TBT / CLS (simulated mobile)               | 0.6 s / 0.6 s / 60 ms / 0                                                         |
+| First results after the user stops typing (150 ms API) | ≈ 840 ms (300 ms pause + round-trip + render) — SC-001 < 1 s                      |
+| Scrolling 2 000 loaded rows (`pnpm --filter web perf`) | p50 16.7 ms, p95 17.3 ms, max 17.8 ms — no dropped frame; 10 row nodes in the DOM |
 | Requests for a 10-character burst                      | 1 (e2e SC-002)                                                                    |
 | Requests down to row 1 000                             | 21 — 20 batches plus the prefetch FR-009 requires, none twice (e2e SC-005)        |
 
@@ -87,9 +88,10 @@ Frame times come from `requestAnimationFrame` deltas and are bound by the
 60 Hz refresh (16.7 ms); a dropped frame would show as ≥ 33 ms.
 
 Two measured cuts worth copying: `zod/mini` instead of the chainable Zod
-build took the data chunk from 444 kB to 34 kB raw, and an Aura preset
-composed only of the components in use (`core/theme/aura.preset.ts`) took
-92 kB off the initial bundle.
+build took the data chunk from 444 kB to 34 kB raw, and moving from PrimeNG
+(whose preset carries tokens for every component) to a Material theme
+generated from two seed colours took the initial bundle from 489 kB to
+373 kB raw.
 
 ## Layout and conventions
 
@@ -97,6 +99,7 @@ The rules of the repository are in [`CLAUDE.md`](CLAUDE.md) (everywhere),
 [`apps/web/CLAUDE.md`](apps/web/CLAUDE.md) and
 [`apps/api/CLAUDE.md`](apps/api/CLAUDE.md) (per app) and
 [`docs/CLAUDE.md`](docs/CLAUDE.md) (documents). In short: domain-driven
-folders with one public `index.ts` each, thin routes and controllers, every
+folders with one public `index.ts` each (enforced by ESLint import zones),
+thin routes and controllers, every
 async view with loading / error / empty states, FR-named tests, spec → plan
 → tasks → implement → verify → review → QA for every feature.
