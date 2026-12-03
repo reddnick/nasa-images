@@ -22,6 +22,12 @@ export interface PolygonEditorData {
 
 type ImageStatus = 'loading' | 'ready' | 'error';
 
+/** One `<img>` per attempt: the attempt is its key, so a new attempt builds a new element. */
+interface ImageSource {
+    readonly attempt: number;
+    readonly src: string;
+}
+
 /**
  * The viewer and editor of one image (plan § Components), opened by the
  * openViewer effect. The picture is a plain `<img>` (NASA assets send no
@@ -87,12 +93,16 @@ export class PolygonEditorDialogComponent {
         return frame ? frame.width / frame.height : (this.result.image?.aspect ?? this.config.fallbackAspect);
     });
 
-    /** One source per attempt, so "Try again" builds a fresh `<img>` with a cache-busting query (FR-003). */
-    protected readonly sources = computed((): readonly string[] => {
+    /**
+     * One source per attempt, so "Try again" builds a fresh `<img>` with a cache-busting query (FR-003).
+     * The template tracks the attempt, not the URL: tracking the URL by identity re-created the whole
+     * list on purpose but tripped Angular's NG0956 dev warning on every retry.
+     */
+    protected readonly sources = computed((): readonly ImageSource[] => {
         const url = this.result.image?.url;
         if (!url) return [];
         const attempt = this.attempt();
-        return [attempt === 0 ? url : `${url}${url.includes('?') ? '&' : '?'}r=${attempt}`];
+        return [{ attempt, src: attempt === 0 ? url : `${url}${url.includes('?') ? '&' : '?'}r=${attempt}` }];
     });
 
     constructor() {
