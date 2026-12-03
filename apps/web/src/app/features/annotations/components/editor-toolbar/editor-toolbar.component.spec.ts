@@ -25,6 +25,11 @@ describe('EditorToolbarComponent', () => {
     const button = (name: RegExp): HTMLButtonElement | undefined =>
         Array.from(host.querySelectorAll('button')).find(b => name.test(b.textContent ?? ''));
 
+    it('FR-029 (e2e finding): the hint takes a whole line on a narrow screen instead of being squeezed', async () => {
+        await render({});
+        expect(host.querySelector('[data-testid="hint"]')?.className).toContain('basis-full');
+    });
+
     it('FR-029: a short hint of the actions shows by default; a message from the editor replaces it', async () => {
         await render({});
         expect(host.querySelector('[data-testid="hint"]')?.textContent).toMatch(/click.*point/i);
@@ -48,7 +53,8 @@ describe('EditorToolbarComponent', () => {
         expect(angle?.getAttribute('aria-live')).toBe('polite');
         fixture.componentRef.setInput('angle', null);
         await fixture.whenStable();
-        expect(host.querySelector('[data-testid="angle"]')).toBeNull();
+        // The slot stays, empty, so a selection never changes the toolbar's height (e2e finding, Pixel 7).
+        expect(host.querySelector('[data-testid="angle"]')?.textContent?.trim()).toBe('');
     });
 
     it('FR-027: delete works only with a selection, remove all only with polygons; each reports its intent', async () => {

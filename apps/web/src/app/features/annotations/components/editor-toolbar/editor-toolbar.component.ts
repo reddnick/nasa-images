@@ -31,7 +31,7 @@ export class EditorToolbarComponent {
     protected readonly angleLabel = computed(() => {
         const angle = this.angle();
         // `+ 0` turns a rounded -0 into 0, so the readout never shows "-0°".
-        return angle === null ? null : `${Math.round(angle) + 0}°`;
+        return angle === null ? '' : `${Math.round(angle) + 0}°`;
     });
     protected readonly isEmpty = computed(() => this.count() === 0);
     protected readonly isDeleteDisabled = computed(() => !this.hasSelection());

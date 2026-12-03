@@ -138,6 +138,8 @@ const openViewer = createEffect(
                             panelClass: 'app-polygon-editor',
                             restoreFocus: true,
                             autoFocus: 'first-tabbable',
+                            // Anchored to the top: a change of the toolbar's height never moves the picture.
+                            position: { top: '24px' },
                             ...(reducedMotion ? { enterAnimationDuration: 0, exitAnimationDuration: 0 } : {}),
                         };
                         const ref = dialog.open(component, config);

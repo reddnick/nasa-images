@@ -144,6 +144,13 @@ describe('PolygonCanvasComponent', () => {
         expect(canvas.getAttribute('aria-label')).toMatch(/polygon/i);
     });
 
+    it('FR-030 (e2e finding): a press focuses the canvas without scrolling the page under the finger', async () => {
+        await render();
+        const focus = vi.spyOn(canvas, 'focus');
+        press(10, 10);
+        expect(focus).toHaveBeenCalledWith({ preventScroll: true });
+    });
+
     it('FR-006, FR-007: clicks add points and a click on the first point closes the polygon', async () => {
         await render();
         const drawn: (readonly Vertex[])[] = [];
@@ -200,6 +207,31 @@ describe('PolygonCanvasComponent', () => {
         expect(event.defaultPrevented).toBe(true);
         point('pointerdown', 350, 280);
         expect(fixture.componentInstance.selectedId()).toBeNull();
+    });
+
+    it('SC-007 (as built): Enter or Space picks polygons from the top of the stack with the keyboard alone; Shift goes back', async () => {
+        await render([POLYGON, { ...POLYGON, id: 'p2', order: 1 }]);
+        const selected = (): string | null => fixture.componentInstance.selectedId();
+        expect(key('keydown', ' ').defaultPrevented).toBe(true);
+        expect(selected()).toBe('p2');
+        key('keydown', 'Enter');
+        expect(selected()).toBe('p1');
+        key('keydown', ' ');
+        expect(selected()).toBe('p2');
+        key('keydown', ' ', { shiftKey: true });
+        expect(selected()).toBe('p1');
+    });
+
+    it('SC-007: with no polygons, or while drawing, Enter and Space are left to the draft', async () => {
+        await render();
+        const drawn = vi.fn();
+        fixture.componentInstance.polygonDrawn.subscribe(drawn);
+        expect(key('keydown', ' ').defaultPrevented).toBe(false);
+        press(10, 10);
+        press(100, 10);
+        press(50, 80);
+        key('keydown', 'Enter');
+        expect(drawn).toHaveBeenCalledTimes(1);
     });
 
     it('FR-031: an arrow key nudges the selected polygon and the move is reported when the key is released', async () => {

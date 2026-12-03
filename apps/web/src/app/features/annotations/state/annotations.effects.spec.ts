@@ -155,6 +155,8 @@ describe('annotations effects', () => {
             panelClass: 'app-polygon-editor',
             restoreFocus: true,
             autoFocus: 'first-tabbable',
+            // Anchored to the top: a change of the toolbar's height never moves the picture (e2e finding).
+            position: { top: '24px' },
         });
         expect(calls[0]?.config.enterAnimationDuration).toBeUndefined();
     });

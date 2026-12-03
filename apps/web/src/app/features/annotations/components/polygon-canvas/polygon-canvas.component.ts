@@ -77,7 +77,8 @@ export class PolygonCanvasComponent {
 
     protected readonly label =
         'Polygon editor. Click to add points, click the first point or press Enter to close. ' +
-        'Select a polygon to drag it, turn it with its handle, move it with the arrow keys, ' +
+        'Select a polygon with a click, or with Enter or Space; drag it, turn it with its handle, ' +
+        'move it with the arrow keys, ' +
         'rotate it with [ and ], remove it with Delete.';
 
     private readonly surface = viewChild.required<ElementRef<HTMLCanvasElement>>('surface');
@@ -133,7 +134,8 @@ export class PolygonCanvasComponent {
     protected onPointerDown(event: PointerEvent): void {
         const view = this.view();
         if (!view) return;
-        this.canvas.focus();
+        // Mobile browsers scroll the visual viewport to a focused element; under a finger that moves the picture.
+        this.canvas.focus({ preventScroll: true });
         if (typeof event.pointerId === 'number') this.canvas.setPointerCapture?.(event.pointerId);
         const pt = this.toImage(event, view);
         const hit = hitTest(pt, this.polygons(), this.selectedId(), view, this.config());
@@ -156,6 +158,7 @@ export class PolygonCanvasComponent {
      * dialog, which closes. Editing keys never scroll the page.
      */
     protected onKeyDown(event: KeyboardEvent): void {
+        if (this.selectWithKeyboard(event)) return;
         const busy = this.interaction().kind !== 'idle' || this.selectedId() !== null;
         if (event.key === 'Escape' && busy) {
             event.preventDefault();
@@ -163,6 +166,25 @@ export class PolygonCanvasComponent {
         }
         if (this.selectedId() !== null && NUDGE_KEYS.has(event.key)) event.preventDefault();
         this.feed({ type: 'key', key: event.key, shift: event.shiftKey });
+    }
+
+    /**
+     * SC-007 (as built): with no gesture under way, Enter or Space selects
+     * the next polygon from the top of the stack (Shift: the previous one),
+     * so a polygon can be chosen with the keyboard alone. While drawing,
+     * Enter still closes the draft (FR-007).
+     */
+    private selectWithKeyboard(event: KeyboardEvent): boolean {
+        const polygons = this.polygons();
+        if (this.interaction().kind !== 'idle' || polygons.length === 0) return false;
+        if (event.key !== ' ' && event.key !== 'Enter') return false;
+        event.preventDefault();
+        const current = polygons.findIndex(polygon => polygon.id === this.selectedId());
+        const direction = event.shiftKey ? 1 : -1; // the stack's top is the last element
+        const start = current === -1 ? (event.shiftKey ? -1 : polygons.length) : current;
+        const next = (start + direction + polygons.length) % polygons.length;
+        this.selectedId.set(polygons[next]?.id ?? null);
+        return true;
     }
 
     protected onKeyUp(event: KeyboardEvent): void {

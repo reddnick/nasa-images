@@ -1,8 +1,10 @@
-<p data-testid="hint" class="min-w-0 flex-1 text-sm text-on-surface-variant">{{ hintText() }}</p>
+<!-- The hint takes a whole line on a narrow screen and shares it from `sm` up (e2e finding, Pixel 7). -->
+<p data-testid="hint" class="min-w-0 basis-full text-sm text-on-surface-variant sm:flex-1 sm:basis-0">
+    {{ hintText() }}
+</p>
 <span data-testid="count" class="text-sm">{{ countLabel() }}</span>
-@if (angleLabel(); as label) {
-    <span data-testid="angle" aria-live="polite" class="text-sm tabular-nums">{{ label }}</span>
-}
+<!-- Always there, empty without a selection, so selecting never changes the toolbar's height. -->
+<span data-testid="angle" aria-live="polite" class="min-w-[4ch] text-sm tabular-nums">{{ angleLabel() }}</span>
 <div class="flex gap-2">
     <button matButton type="button" [disabled]="isDeleteDisabled()" (click)="deleteSelected.emit()">
         Delete selected
