@@ -134,9 +134,23 @@ describe('history reducer', () => {
 
     it('QA BUG-3 (Edge Cases): a remembered phrase that now finds nothing keeps its record with a match count of zero', () => {
         const before = reduce(remember('zzqx frumble', T0, 7), remember('zzqx frumble', T0 + 20_000, 7));
-        const after = reducer(before, historyActions.matchesLost({ phrase: 'zzqx frumble' }));
+        const after = reducer(
+            before,
+            historyActions.matchesLost({ phrase: 'zzqx frumble', at: T0 + 30_000, used: false }),
+        );
         expect(entry(after, 'zzqx frumble')).toEqual({ ...entry(before, 'zzqx frumble'), lastMatchCount: 0 });
-        expect(reducer(after, historyActions.matchesLost({ phrase: 'not remembered' }))).toBe(after);
+        expect(
+            reducer(after, historyActions.matchesLost({ phrase: 'not remembered', at: T0 + 30_000, used: true })),
+        ).toBe(after);
+    });
+
+    it('FR-014 (changed 2026-12-03): a chosen phrase that now finds nothing still counts as a use', () => {
+        const before = reduce(remember('zzqx frumble', T0, 7));
+        const after = reducer(
+            before,
+            historyActions.matchesLost({ phrase: 'zzqx frumble', at: T0 + 30_000, used: true }),
+        );
+        expect(entry(after, 'zzqx frumble')).toMatchObject({ useCount: 2, lastUsedAt: T0 + 30_000, lastMatchCount: 0 });
     });
 
     it('FR-019, FR-020: a phrase can be removed and the whole history cleared', () => {

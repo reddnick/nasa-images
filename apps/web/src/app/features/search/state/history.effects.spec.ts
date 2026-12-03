@@ -110,7 +110,23 @@ describe('history effects', () => {
                 b: searchActions.searchEmpty({ phrase: 'xqzv', at: T0 }),
             });
             expectObservable(historyEffects.unmatched(actions$, store as Store)).toBe('m', {
-                m: historyActions.matchesLost({ phrase: 'zzqx frumble' }),
+                m: historyActions.matchesLost({ phrase: 'zzqx frumble', at: T0, used: false }),
+            });
+        });
+    });
+
+    it('FR-014 (changed 2026-12-03): the empty search of a phrase the user just chose is a use; a typed one, or a later one, is not', () => {
+        store.overrideSelector(selectAllEntries, [entry('zzqx frumble')]);
+        scheduler.run(({ hot, expectObservable }) => {
+            const actions$ = hot('-p-e-t-f', {
+                p: searchActions.inputChanged({ raw: '  ZZQX  frumble ', immediate: true }),
+                e: searchActions.searchEmpty({ phrase: 'zzqx frumble', at: T0 }),
+                t: searchActions.inputChanged({ raw: 'zzqx frumble', immediate: false }),
+                f: searchActions.searchEmpty({ phrase: 'zzqx frumble', at: T0 + 5 }),
+            });
+            expectObservable(historyEffects.unmatched(actions$, store as Store)).toBe('---u---n', {
+                u: historyActions.matchesLost({ phrase: 'zzqx frumble', at: T0, used: true }),
+                n: historyActions.matchesLost({ phrase: 'zzqx frumble', at: T0 + 5, used: false }),
             });
         });
     });
@@ -119,7 +135,7 @@ describe('history effects', () => {
         store.overrideSelector(selectAllEntries, [entry('moon')]);
         const storage = { load: vi.fn(() => []), save: vi.fn() } as unknown as HistoryStorage;
         scheduler.run(({ hot, flush }) => {
-            const actions$ = hot('a', { a: historyActions.matchesLost({ phrase: 'moon' }) });
+            const actions$ = hot('a', { a: historyActions.matchesLost({ phrase: 'moon', at: T0, used: false }) });
             historyEffects.persist(actions$, store as Store, storage, DEFAULT_HISTORY_CONFIG, NEVER).subscribe();
             flush();
         });
