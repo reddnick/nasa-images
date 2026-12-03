@@ -2,7 +2,8 @@ import { Routes } from '@angular/router';
 import { provideEffects } from '@ngrx/effects';
 import { provideState } from '@ngrx/store';
 
-import { historyDialogEffects } from './state/history.effects';
+import { historyEffects } from './state/history.effects';
+import { HISTORY_FEATURE_KEY, historyReducer } from './state/history.reducer';
 import { searchEffects } from './state/search.effects';
 import { SEARCH_FEATURE_KEY, searchReducer } from './state/search.reducer';
 
@@ -12,7 +13,8 @@ export const SEARCH_ROUTES: Routes = [
         path: '',
         providers: [
             provideState(SEARCH_FEATURE_KEY, searchReducer),
-            provideEffects(searchEffects, historyDialogEffects),
+            provideState(HISTORY_FEATURE_KEY, historyReducer),
+            provideEffects(searchEffects, historyEffects),
         ],
         loadComponent: () => import('./pages/search/search.page').then(m => m.SearchPage),
     },

@@ -63,12 +63,12 @@ Order: Core → Data → State → UI → e2e. Every code task carries its
 
 ## Docs
 
-- [ ] T150 README feature row and a short "query history" paragraph; plan § As built; `docs/specs/README.md` row — `README.md`, `docs/specs/search/query-history/plan.md`
-- [ ] T151 `HANDOFF.md`: decisions, deviations, known issues, environment traps
+- [x] T150 — 4c0e44d · README feature row and a short "query history" paragraph; plan § As built; `docs/specs/README.md` row — `README.md`, `docs/specs/search/query-history/plan.md`
+- [x] T151 — 4c0e44d · `HANDOFF.md`: decisions, deviations, known issues, environment traps
 
 ## Verification
 
-- [ ] T160 Targeted tests of the touched files (counts on each task above)
+- [x] T160 — counts on each task above; whole web suite 256/256 (27 files) after T140 · Targeted tests of the touched files
 - [ ] T161 `pnpm verify` once at the end — web unit N/N, web e2e N/N, api unit N/N, build within budget
 - [ ] T162 `/review` — findings fixed or answered
 - [ ] T163 `/qa docs/specs/search/query-history/spec.md` — report path, BUGs fixed and re-tested

@@ -1,6 +1,5 @@
 import { TestBed } from '@angular/core/testing';
 import { MatDialog } from '@angular/material/dialog';
-import { rootEffectsInit } from '@ngrx/effects';
 import { Store } from '@ngrx/store';
 import { MockStore, provideMockStore } from '@ngrx/store/testing';
 import { of } from 'rxjs';
@@ -11,7 +10,7 @@ import { HistoryStorage } from '../data/history-storage';
 import { RememberedQuery } from '../data/history.models';
 
 import { historyActions } from './history.actions';
-import { historyDialogEffects, historyEffects } from './history.effects';
+import { historyEffects } from './history.effects';
 import { selectAllEntries } from './history.selectors';
 import { searchActions } from './search.actions';
 import { selectPhrase } from './search.selectors';
@@ -37,14 +36,20 @@ describe('history effects', () => {
         store = TestBed.inject(MockStore);
     });
 
-    it('FR-021: at start-up the history is restored from storage', () => {
+    it('FR-021: the history is restored from storage the moment the effects start, once', () => {
         const storage = { load: vi.fn(() => [entry('moon')]), save: vi.fn() } as unknown as HistoryStorage;
-        scheduler.run(({ hot, expectObservable }) => {
-            const actions$ = hot('i', { i: rootEffectsInit() });
-            expectObservable(historyEffects.hydrate(actions$, storage)).toBe('h', {
+        scheduler.run(({ expectObservable }) => {
+            expectObservable(historyEffects.hydrate(storage)).toBe('(h|)', {
                 h: historyActions.hydrated({ entries: [entry('moon')] }),
             });
         });
+        expect(storage.load).toHaveBeenCalledTimes(1);
+    });
+
+    it('FR-021: storage is read on subscription, not when the effect is built', () => {
+        const storage = { load: vi.fn(() => []), save: vi.fn() } as unknown as HistoryStorage;
+        historyEffects.hydrate(storage);
+        expect(storage.load).not.toHaveBeenCalled();
     });
 
     it('FR-001: a search that succeeded is remembered; empty and failed searches are not', () => {
@@ -109,7 +114,7 @@ describe('history effects', () => {
         const dialog = { open: vi.fn(() => ({ afterClosed: () => of(true) })) } as unknown as MatDialog;
         scheduler.run(({ hot, expectObservable }) => {
             const actions$ = hot('c', { c: historyActions.clearRequested() });
-            expectObservable(historyDialogEffects.confirmClear(actions$, dialog)).toBe('x', {
+            expectObservable(historyEffects.confirmClear(actions$, dialog)).toBe('x', {
                 x: historyActions.cleared(),
             });
         });
@@ -120,7 +125,7 @@ describe('history effects', () => {
         const dialog = { open: vi.fn(() => ({ afterClosed: () => of(undefined) })) } as unknown as MatDialog;
         scheduler.run(({ hot, expectObservable }) => {
             const actions$ = hot('c', { c: historyActions.clearRequested() });
-            expectObservable(historyDialogEffects.confirmClear(actions$, dialog)).toBe('');
+            expectObservable(historyEffects.confirmClear(actions$, dialog)).toBe('');
         });
     });
 
@@ -129,10 +134,9 @@ describe('history effects', () => {
         scheduler.run(({ hot, cold, expectObservable }) => {
             open.mockImplementation(() => ({ afterClosed: () => cold('--y|', { y: true }) }));
             const actions$ = hot('c-c', { c: historyActions.clearRequested() });
-            expectObservable(historyDialogEffects.confirmClear(actions$, { open } as unknown as MatDialog)).toBe(
-                '--x',
-                { x: historyActions.cleared() },
-            );
+            expectObservable(historyEffects.confirmClear(actions$, { open } as unknown as MatDialog)).toBe('--x', {
+                x: historyActions.cleared(),
+            });
         });
         expect(open).toHaveBeenCalledTimes(1);
     });

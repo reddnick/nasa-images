@@ -1,9 +1,9 @@
 import { inject } from '@angular/core';
 import { MatDialog } from '@angular/material/dialog';
-import { Actions, createEffect, ofType, rootEffectsInit } from '@ngrx/effects';
+import { Actions, createEffect, ofType } from '@ngrx/effects';
 import { concatLatestFrom } from '@ngrx/operators';
 import { Store } from '@ngrx/store';
-import { debounceTime, exhaustMap, filter, map, tap } from 'rxjs';
+import { debounceTime, defer, exhaustMap, filter, map, of, tap } from 'rxjs';
 
 import { HISTORY_CONFIG, HistoryConfig } from '../../../core/config/history-config.token';
 import { openConfirm } from '../../../shared';
@@ -15,16 +15,14 @@ import { searchActions } from './search.actions';
 import { selectPhrase } from './search.selectors';
 
 /**
- * FR-021: the history is restored once, when the root effects start — an
- * explicit action, visible in DevTools, instead of a meta-reducer reading
- * storage on the side.
+ * FR-021: the history is restored once, the moment the effects of the
+ * search route start — before the page renders — as an explicit action,
+ * visible in DevTools, instead of a meta-reducer reading storage on the
+ * side. Deferred so that storage is read on subscription, not at import.
  */
 const hydrate = createEffect(
-    (actions$ = inject(Actions), storage: HistoryStorage = inject(HistoryStorage)) => {
-        return actions$.pipe(
-            ofType(rootEffectsInit),
-            map(() => historyActions.hydrated({ entries: storage.load() })),
-        );
+    (storage: HistoryStorage = inject(HistoryStorage)) => {
+        return defer(() => of(historyActions.hydrated({ entries: storage.load() })));
     },
     { functional: true },
 );
@@ -100,8 +98,10 @@ const confirmClear = createEffect(
     { functional: true },
 );
 
-/** Registered at the root: the history must be restored before the first suggestion (FR-021). */
-export const historyEffects = { hydrate, remember, weigh, persist };
-
-/** Registered on the search route: keeps the dialog out of the initial bundle. */
-export const historyDialogEffects = { confirmClear };
+/**
+ * Registered on the search route next to the typeahead's effects (ADR-0002):
+ * the route's injector is created before the page, so the history is
+ * restored before the first keystroke (FR-021), and nothing of the history
+ * — storage, schema, dialog — reaches the initial bundle.
+ */
+export const historyEffects = { hydrate, remember, weigh, persist, confirmClear };

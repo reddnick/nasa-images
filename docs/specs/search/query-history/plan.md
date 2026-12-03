@@ -17,9 +17,10 @@ related-adrs: [ADR-0001, ADR-0002, ADR-0005]
 ## Summary
 
 Query history is a second NgRx feature inside the `search` domain
-(`features/search/state/history.*`, ADR-0002), registered at the **root**
-because it is app-wide and must be hydrated from storage before the first
-keystroke (FR-021). Remembered phrases are an `@ngrx/entity` collection
+(`features/search/state/history.*`, ADR-0002), registered on the **search
+route** next to the typeahead's state — the route's injector exists before
+the page renders, so the history is hydrated from storage before the first
+keystroke (FR-021) while nothing of it reaches the initial bundle. Remembered phrases are an `@ngrx/entity` collection
 keyed by the normalised phrase (FR-001, FR-002); the reducer enforces the
 prefix-replacement rule and the LRU cap (FR-003, FR-004). Three effects
 feed and drain it: `remember` listens to `searchActions.searchSucceeded`
@@ -37,11 +38,15 @@ clearing go through the store (FR-019, FR-020) with a shared confirm dialog.
 
 Key decisions:
 
-- **Root registration + explicit hydration action.** History state and
-  effects are provided in `app.config.ts`; `hydrate` reacts to
-  `rootEffectsInit` and dispatches `hydrated`, so the restore is visible in
-  DevTools and testable, unlike a meta-reducer that reads storage on the
-  side.
+- **Route registration + explicit hydration action.** History state and
+  effects are provided in `search.routes.ts` with the typeahead's; `hydrate`
+  emits `hydrated` the moment the route's effects start (a deferred
+  one-shot — `rootEffectsInit` never reaches route-level effects), so the
+  restore is visible in DevTools and testable, unlike a meta-reducer that
+  reads storage on the side. Root registration was the first choice; it
+  dragged the whole `features/search` graph (routes, effects, API, Zod,
+  `MatDialog`) into the initial bundle through `app.config.ts` → +229 kB
+  raw, over the warn budget (see HANDOFF → Deviations, 2026-12-03).
 - **Suggestions computed in the component, index in the store.** The
   index (`words` per entry) is recomputed only when entries change
   (selector memoisation, FR-024); ranking a hundred entries per keystroke is
@@ -140,10 +145,11 @@ No new route. The feature extends the `/search` page and `app.config.ts`.
 | `clearRequested()`                       | page ("Clear history" button)    | FR-020         |
 | `cleared()`                              | confirmClear effect, after a yes | FR-020         |
 
-### Effects (`history.effects.ts`, functional; registered at root)
+### Effects (`history.effects.ts`, functional; registered on the search route)
 
-1. **hydrate** — `ofType(rootEffectsInit)` → `HistoryStorage.load()` →
-   `hydrated({ entries })`.
+1. **hydrate** — `defer(() => of(hydrated({ entries: HistoryStorage.load() })))`:
+   one emission when the route's effects start, storage read on
+   subscription.
 2. **remember** — `ofType(searchActions.searchSucceeded)` →
    `remembered({ phrase, matchCount: total, at })`. `searchEmpty` and
    `batchFailed` are not listened to (FR-001).
@@ -154,10 +160,9 @@ is remembered)` → `imageOpened({ phrase, at })` (FR-006).
    `debounceTime(persistDebounceMs)` → `concatLatestFrom(selectAllEntries)`
    → `HistoryStorage.save(entries)`, `{ dispatch: false }` (FR-021).
 5. **confirmClear** — `ofType(clearRequested)` → `exhaustMap(openConfirm(MatDialog, …))`
-   → `filter(yes)` → `cleared()` (FR-020). Exported as `historyDialogEffects`
-   and registered on the search route, not at the root, so the dialog stays
-   out of the initial bundle. The page never opens the dialog itself
-   (`apps/web/CLAUDE.md`: effects are the only place that calls a dialog).
+   → `filter(yes)` → `cleared()` (FR-020). The page never opens the dialog
+   itself (`apps/web/CLAUDE.md`: effects are the only place that calls a
+   dialog).
 
 ### Reducer rules (`history.reducer.ts`, `createHistoryFeature(config)`)
 
@@ -269,8 +274,8 @@ No environment variables, no secrets.
 - **Hydration before use.** `selectWordIndex` returns `[]` until
   `hydrated`; `remembered` before hydration is still applied, and
   `hydrated` uses `setAll`, so an entry remembered in the first 50 ms would
-  be overwritten — the `hydrate` effect runs synchronously on
-  `rootEffectsInit`, before any search can complete (a search needs 300 ms
+  be overwritten — the `hydrate` effect emits synchronously when the
+  route's effects start, before any search can complete (a search needs 300 ms
   - network), so this cannot happen in practice; a reducer test pins the
     `setAll` semantics anyway.
 - **Storage unavailable** (private mode, quota, disabled): `BrowserStorage`
@@ -341,7 +346,8 @@ No environment variables, no secrets.
 Differences from the tree above, recorded as the code landed (docs/CLAUDE.md rule 10):
 
 - `history.reducer.ts`: `createHistoryReducer(config)` + `createFeatureSelector`, like the search reducer; no `createFeature`.
-- `historyActions.clearRequested()` + the `confirmClear` effect (`historyDialogEffects`, registered on the search route) replace the page opening the dialog — see HANDOFF → Deviations.
+- `historyActions.clearRequested()` + the `confirmClear` effect replace the page opening the dialog — see HANDOFF → Deviations.
+- History state and effects are registered on the search route, not at the root (`pnpm verify` showed the root registration pulling the whole domain into the initial bundle: 602 kB raw, over the 600 kB warn budget); `hydrate` is a deferred one-shot instead of `ofType(rootEffectsInit)`.
 - `SearchBoxComponent` gained a `panelToggled(boolean)` output; the page hides the hint while the panel is open through it.
 - Arrow Down is decided on the box's host element after the autocomplete trigger ran (`event.defaultPrevented`), not by reading `panelOpen` before — the trigger re-attaches a closed panel on Arrow Down, so the order of the two listeners would otherwise matter.
 - The "remove" control inside an option is a titled, `aria-hidden` hit area, not a button (axe `nested-interactive`); the panel's label names Shift+Delete.
