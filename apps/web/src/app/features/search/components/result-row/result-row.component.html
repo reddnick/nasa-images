@@ -1,0 +1,25 @@
+<div
+    class="relative h-[var(--thumb-size)] w-[var(--thumb-size)] overflow-hidden rounded bg-surface-100 dark:bg-surface-800"
+>
+    @if (thumbnail(); as url) {
+        <img [ngSrc]="url" fill alt="" loading="lazy" class="object-cover" (error)="failed.set(true)" />
+    } @else {
+        <div
+            data-testid="thumbnail-placeholder"
+            aria-hidden="true"
+            class="flex h-full w-full items-center justify-center text-muted-color"
+        >
+            <i class="pi pi-image text-2xl"></i>
+        </div>
+    }
+</div>
+
+<div class="min-w-0">
+    <p class="line-clamp-2 font-medium text-color">{{ result().title }}</p>
+    <p class="truncate text-sm text-muted-color">
+        <time [attr.datetime]="result().dateCreated">{{ result().dateCreated | date: 'mediumDate' }}</time>
+        @if (result().center; as center) {
+            <span data-testid="center"> · {{ center }}</span>
+        }
+    </p>
+</div>
