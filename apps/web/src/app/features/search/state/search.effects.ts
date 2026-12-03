@@ -52,8 +52,9 @@ const typeahead = createEffect(
 
 /**
  * Page 1 of a new phrase. `switchMap` abandons the previous phrase's
- * request — with fetch, it is really aborted (FR-005) — and clearing the
- * field abandons it too (FR-006).
+ * request — with fetch, it is really aborted (FR-005) — and so do clearing
+ * the field (FR-006) and shortening it below the minimum (QA re-test,
+ * 2026-12-03).
  */
 const loadFirstPage = createEffect(
     (actions$ = inject(Actions), api: NasaImagesApi = inject(NasaImagesApi)) => {
@@ -65,7 +66,7 @@ const loadFirstPage = createEffect(
                     catchError((error: unknown) =>
                         of(searchActions.batchFailed({ phrase, page: 1, error: withoutCause(toAppError(error)) })),
                     ),
-                    takeUntil(actions$.pipe(ofType(searchActions.inputCleared))),
+                    takeUntil(actions$.pipe(ofType(searchActions.inputCleared, searchActions.inputTooShort))),
                 ),
             ),
         );
@@ -103,7 +104,15 @@ const loadNextPage = createEffect(
                             }),
                         ),
                     ),
-                    takeUntil(actions$.pipe(ofType(searchActions.searchRequested, searchActions.inputCleared))),
+                    takeUntil(
+                        actions$.pipe(
+                            ofType(
+                                searchActions.searchRequested,
+                                searchActions.inputCleared,
+                                searchActions.inputTooShort,
+                            ),
+                        ),
+                    ),
                 ),
             ),
         );
@@ -150,10 +159,11 @@ function announcementFor(action: Announced): string {
         : `${batch.total.toLocaleString('en-US')} results for "${batch.phrase}".`;
 }
 
-/** FR-027: phrase, count and failure announced once per search; later pages stay quiet. */
+/** FR-027: phrase, count and failure announced once per search, only for the phrase still in the field; later pages stay quiet. */
 const announce = createEffect(
     (
         actions$ = inject(Actions),
+        store = inject(Store),
         announcer: LiveAnnouncer = inject(LiveAnnouncer),
         logger: AppLogger = inject(AppLogger),
     ) => {
@@ -162,7 +172,13 @@ const announce = createEffect(
             filter((action: Announced) =>
                 action.type === searchActions.batchLoaded.type ? action.batch.page === 1 : action.page === 1,
             ),
-            tap(action => {
+            concatLatestFrom(() => store.select(selectPhrase)),
+            // A late answer for a phrase the user has left is not announced (QA re-test, 2026-12-03).
+            filter(
+                ([action, phrase]) =>
+                    (action.type === searchActions.batchLoaded.type ? action.batch.phrase : action.phrase) === phrase,
+            ),
+            tap(([action]) => {
                 announcer.announce(announcementFor(action)).catch((error: unknown) => {
                     logger.error('Announcement failed', { action: action.type, error });
                 });

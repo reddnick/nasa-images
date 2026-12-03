@@ -136,6 +136,19 @@ describe('search effects', () => {
             });
         });
 
+        it('FR-005: shortening the phrase below the minimum abandons the page-1 request in flight (QA re-test)', () => {
+            scheduler.run(({ hot, cold, expectObservable, expectSubscriptions }) => {
+                const moon = cold('----b|', { b: batch('oberon', 1, 5) });
+                const api = { search: vi.fn(() => moon) } as unknown as NasaImagesApi;
+                const actions$ = hot('a-t', {
+                    a: searchActions.searchRequested({ phrase: 'oberon' }),
+                    t: searchActions.inputTooShort({ phrase: 'o' }),
+                });
+                expectObservable(searchEffects.loadFirstPage(actions$, api)).toBe('');
+                expectSubscriptions(moon.subscriptions).toBe('^-!');
+            });
+        });
+
         it('FR-018: a failure becomes batchFailed for that phrase and page, without the cause', () => {
             scheduler.run(({ hot, expectObservable }) => {
                 const error = createAppError('network.unavailable', { status: 503, cause: new Error('raw') });
@@ -280,38 +293,73 @@ describe('search effects', () => {
     });
 
     describe('announce', () => {
+        let store: MockStore;
+        const announcer = (): LiveAnnouncer =>
+            ({ announce: vi.fn(() => Promise.resolve()) }) as unknown as LiveAnnouncer;
+        const logger = (): AppLogger => ({ warn: vi.fn(), error: vi.fn() });
+        const spokenBy = (a: LiveAnnouncer): string[] =>
+            (a.announce as ReturnType<typeof vi.fn>).mock.calls.map(call => String(call[0]));
+
+        beforeEach(() => {
+            TestBed.configureTestingModule({ providers: [provideMockStore()] });
+            store = TestBed.inject(MockStore);
+            store.overrideSelector(selectPhrase, 'moon');
+        });
+
         it('FR-027: the first page and its failure are announced once; later pages are not', () => {
-            const announcer = { announce: vi.fn(() => Promise.resolve()) } as unknown as LiveAnnouncer;
+            const a = announcer();
             const error = createAppError('network.offline', { status: 0 });
             const actions$: Observable<Action> = of(
                 searchActions.batchLoaded({ batch: batch('moon', 1, 20_299) }),
                 searchActions.batchLoaded({ batch: batch('moon', 2, 20_299) }),
-                searchActions.batchLoaded({ batch: batch('xqzv', 1, 0) }),
                 searchActions.batchFailed({ phrase: 'moon', page: 1, error }),
                 searchActions.batchFailed({ phrase: 'moon', page: 2, error }),
             );
-            const logger = { warn: vi.fn(), error: vi.fn() } as unknown as AppLogger;
-            searchEffects.announce(actions$, announcer, logger).subscribe();
-            const spoken = (announcer.announce as ReturnType<typeof vi.fn>).mock.calls.map(call => String(call[0]));
-            expect(spoken).toHaveLength(3);
+            searchEffects.announce(actions$, store as Store, a, logger()).subscribe();
+            const spoken = spokenBy(a);
+            expect(spoken).toHaveLength(2);
             expect(spoken[0]).toMatch(/20[\s,  ]?299/);
             expect(spoken[0]).toContain('moon');
-            expect(spoken[1]).toMatch(/no results/i);
-            expect(spoken[2]).toContain(error.message);
+            expect(spoken[1]).toContain(error.message);
+        });
+
+        it('FR-027: no matches is announced as such', () => {
+            store.overrideSelector(selectPhrase, 'xqzv');
+            store.refreshState();
+            const a = announcer();
+            searchEffects
+                .announce(of(searchActions.batchLoaded({ batch: batch('xqzv', 1, 0) })), store as Store, a, logger())
+                .subscribe();
+            expect(spokenBy(a)[0]).toMatch(/no results/i);
+        });
+
+        it('FR-005: a late answer for a phrase the user has left is not announced (QA re-test)', () => {
+            store.overrideSelector(selectPhrase, 'o');
+            store.refreshState();
+            const a = announcer();
+            searchEffects
+                .announce(of(searchActions.batchLoaded({ batch: batch('oberon', 1, 5) })), store as Store, a, logger())
+                .subscribe();
+            expect(spokenBy(a)).toEqual([]);
         });
 
         it('FR-027: a failed announcement is logged with the action, never thrown', async () => {
-            const announcer = {
+            const failing = {
                 announce: vi.fn(() => Promise.reject(new Error('no live region'))),
             } as unknown as LiveAnnouncer;
-            const logger = { warn: vi.fn(), error: vi.fn() } as unknown as AppLogger;
+            const log = logger();
             const error = createAppError('network.offline', { status: 0 });
             searchEffects
-                .announce(of(searchActions.batchFailed({ phrase: 'moon', page: 1, error })), announcer, logger)
+                .announce(
+                    of(searchActions.batchFailed({ phrase: 'moon', page: 1, error })),
+                    store as Store,
+                    failing,
+                    log,
+                )
                 .subscribe();
             await Promise.resolve();
             await Promise.resolve();
-            expect(logger.error).toHaveBeenCalledWith(
+            expect(log.error).toHaveBeenCalledWith(
                 'Announcement failed',
                 expect.objectContaining({ action: searchActions.batchFailed.type }),
             );

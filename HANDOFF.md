@@ -11,8 +11,8 @@ changelog; git already has one. When a section passes ~300 lines, move it to
 
 ## Now
 
-- Branch: `feat/search-typeahead-results` — implemented and reviewed; moved to Angular Material (ADR-0005) after the PrimeNG licence finding; 8 QA bugs fixed (171 unit, 28 e2e, 2 perf); ADR-0002/0003/0005 Proposed until merge
-- Next step: QA re-test (`/qa … --retest .qa/reports/2026-12-03-1743-search-typeahead-results.md`), then merge to `main` and `/new-tasks` for `search/query-history`
+- Branch: `feat/search-typeahead-results` — done: implemented, reviewed, QA-tested twice (8 + 1 bugs, all fixed with tests first), on Angular Material (ADR-0005); 176 unit, 28 e2e, 2 perf; task lists for the next two features written
+- Next step: owner merges to `main` (ADR-0002/0003/0005 → Accepted), then `/implement docs/specs/search/query-history/tasks.md`
 
 ## Decisions
 
@@ -56,6 +56,7 @@ What is knowingly not done or not right, and what it would take.
 - Capacitor postponed (owner: "postponing for now", 2026-12-03) — impact: none for the browser reference — fix: separate feature later, needs Xcode / Android Studio
 - `scripts/bootstrap.sh` no longer runs `git init`; its closing message still says "First commit: git add -A && git commit …" — impact: none now that git exists — fix: wording
 - FR-011 (browse cap message) is covered by reducer and component unit tests only — impact: no browser test of the cap — fix: an e2e would need 200 mocked pages, or a test-time `SEARCH_CONFIG` override through the environment
+- QA re-test SPEC-GAP (2026-12-03): FR-004 does not say whether punctuation counts toward the 2-character minimum — `a!` searches today (the source answers 8 299 hits) — impact: a rare odd search — fix: owner decides; counting only letters and digits is a one-line change in `normalisePhrase`
 - QA SPEC-GAPs (2026-12-03): FR-007 has no user-visible surface (by design — query history consumes it); "leave the page and come back" (FR-021) has no in-app meaning while there is one route — impact: none for users — fix: revisit the wording when a second route exists
 - The Material theme "resembles Aura" (emerald primary, slate surfaces, 6 px corners); Material's component shapes still read as Material — impact: cosmetic — fix: further `mat.*-overrides` in `src/styles.scss` if the owner wants it closer
 - SC-004 is measured with `requestAnimationFrame` deltas, which are vsync-bound (16.7 ms at 60 Hz) — impact: the spec's literal "95 % under 16 ms" cannot be read from that method; the perf test asserts no dropped frame (max < 33 ms) and p95 < 20 ms, measured p95 17.4 ms — fix: a long-animation-frame observer if a stricter reading is ever needed

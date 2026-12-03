@@ -88,10 +88,12 @@ export function createSearchReducer(
             }
 
             if (batch.page === 1) return state;
+            const results = searchAdapter.addMany([...batch.results], state.results);
             const next: ReadySearchState = {
                 ...state,
-                results: searchAdapter.addMany([...batch.results], state.results),
-                total: batch.total,
+                results,
+                // The latest count wins, but never below what is already on screen (QA re-test, 2026-12-03).
+                total: Math.max(batch.total, results.ids.length),
                 nextPage: batch.page + 1,
             };
             // A page with no rows while the total says more exist would loop forever — end instead (FR-010).

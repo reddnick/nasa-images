@@ -345,12 +345,18 @@ apps/web/
 ├── package.json                                   # + primeng @primeuix/themes primeicons @angular/cdk @ngrx/{store,effects,entity,store-devtools} zod; dev: tailwindcss @tailwindcss/postcss tailwindcss-primeui prettier-plugin-tailwindcss @ngrx/eslint-plugin @playwright/test
 ├── eslint.config.mjs                              # + @ngrx/eslint-plugin recommended
 ├── playwright.config.ts                           # e2e against `ng serve`, NASA mocked with page.route
-├── .postcssrc.json                                # { "plugins": { "@tailwindcss/postcss": {} } }
+├── playwright.perf.config.ts                      # measurements against the production configuration
+├── e2e/perf/scrolling.perf-spec.ts                # frame timing, time to first results
+├── e2e/fixtures/nasa.ts                          # deterministic NASA mock
+├── .postcssrc.json                                # { "plugins": { "/postcss": {} } }
 ├── e2e/search.e2e-spec.ts
 └── src/
     ├── index.html                                 # <link rel="preconnect"> to images-api.nasa.gov and images-assets.nasa.gov
     ├── environments/environment.ts                # nasaApiBaseUrl (also environment.development.ts)
-    ├── styles/styles.css                          # @import "tailwindcss"; @plugin "tailwindcss-primeui"; @theme tokens; resets
+    ├── styles.scss                                # Material 3 theme after Aura (ADR-0005): mat.theme + overrides
+    ├── styles/_theme-colors.scss                  # generated palettes (emerald primary, slate neutrals)
+    ├── styles.css                                 #  "tailwindcss";  tokens;  inline → --mat-sys-*
+    ├── test-setup.ts                              # jsdom stubs: Element.scrollTo, ResizeObserver
     └── app/
         ├── app.config.ts                          # provideZonelessChangeDetection (default), provideRouter, provideHttpClient(withFetch(), withInterceptors([retry, cache, error])), provideStore({}, { runtimeChecks }), provideEffects(), provideStoreDevtools({ maxAge: 50, logOnly: !isDevMode() }), SEARCH_CONFIG, NASA_API_BASE_URL, providePrimeNG(Aura, darkModeSelector: 'system', ripple: false)
         ├── app.routes.ts                          # '' → 'search', 'search' → loadChildren SEARCH_ROUTES
@@ -362,6 +368,8 @@ apps/web/
         │   └── http/
         │       ├── http-context.tokens.ts         # CACHE_POLICY, RETRY_POLICY HttpContextTokens
         │       ├── lru-cache.ts (+ .spec.ts)      # grouped LRU with TTL — pure, no Angular
+│       ├── http-cache.ts                  # HttpResponseCache: the LRU + the in-flight map
+│       ├── interceptors.integration.spec.ts # retry → cache → error as wired, two callers
         │       ├── cache.interceptor.ts (+ .spec.ts)   # FR-014, FR-015: GET only, group LRU, in-flight share
         │       ├── retry.interceptor.ts (+ .spec.ts)   # FR-017: retry on 0/429/5xx with delays
         │       └── error.interceptor.ts (+ .spec.ts)   # HttpErrorResponse → AppError
@@ -512,6 +520,7 @@ Differences from the tree above, recorded as the code landed (docs/CLAUDE.md rul
 - 2026-12-03, ADR-0005: PrimeNG replaced by Angular Material themed after Aura (`src/styles.scss` + generated `src/styles/_theme-colors.scss`; Tailwind colour names mapped onto `--mat-sys-*` in `src/styles.css`); `core/theme/aura.preset.ts` and the PrimeNG packages are gone; icons are inline SVG. Initial bundle 373 kB raw / 100 kB transfer; Lighthouse mobile 100/100/100; scrolling 2 000 rows p95 17.3 ms.
 - 2026-12-03, QA fixes (`.qa/reports/2026-12-03-1743-search-typeahead-results.md`): `cache.interceptor.ts` uses `share` with `resetOnRefCountZero: () => timer(0)` so a same-tick resubscribe joins the in-flight request (FR-015); the typeahead clears immediately and `loadFirstPage` takes until `inputCleared` (FR-006); `normalisePhrase` returns `''` for punctuation-only input; `ListTailComponent` is a fixed-height bar (FR-018); `ResultListComponent.enterFromField()` activates row 0 (FR-024) and the prefetch counts from the last visible row via `measureScrollOffset` + `getViewportSize` (FR-009); `SearchBoxComponent` shows a `mat-hint` at the limit (FR-004); `searchEmpty` carries `at`. SC-005 corrected to 21 requests.
 - Domain boundaries are lint zones (`import-x/no-restricted-paths`, T084).
+- QA re-test (`.qa/reports/2026-12-03-1815-search-typeahead-results-retest.md`): `loadFirstPage` and `loadNextPage` also take until `inputTooShort`; `announce` gates on `selectPhrase`; the reducer keeps `total >= loaded`. Open spec questions recorded in HANDOFF: whether punctuation counts toward the 2-character minimum (`a!` searches today).
 - Measured: initial 489 kB raw / 131 kB transfer; Lighthouse mobile 97 / 100 / 100; first results ≈ 835 ms with a 150 ms mocked round-trip; scrolling 2 000 rows p95 17.5 ms (vsync-bound, no dropped frame), 10 row nodes rendered. The cap (FR-011) is unit-tested only: an e2e would need 200 mocked pages.
 
 ## Related

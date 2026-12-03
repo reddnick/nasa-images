@@ -128,6 +128,16 @@ describe('search reducer', () => {
         expect(state).toMatchObject({ total: 9 });
     });
 
+    it('FR-010: a source count below the rows already loaded is raised to the loaded rows (QA re-test)', () => {
+        const state = reduce(
+            searchActions.searchRequested({ phrase: 'moon' }),
+            searchActions.batchLoaded({ batch: batch('moon', 1, 10, ['a', 'b']) }),
+            searchActions.loadMore(),
+            searchActions.batchLoaded({ batch: batch('moon', 2, 1, ['c', 'd']) }),
+        );
+        expect(state).toMatchObject({ total: 4, tail: { kind: 'end' } });
+    });
+
     it('FR-011: the tail is capped when the next page would pass the browse cap', () => {
         const state = reduce(
             searchActions.searchRequested({ phrase: 'moon' }),

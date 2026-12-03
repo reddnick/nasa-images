@@ -16,7 +16,7 @@ branch: null
 >
 > **Ticking:** `[x]` only with evidence after it — a commit hash for code,
 > test counts for tests. Example:
-> `- [x] T211 geometry.ts + tests — FR-020 · apps/web/src/app/features/annotations/data/geometry.ts — a1b2c3d (web 18/18)`
+> `- [x] T211 geometry.ts + tests — FR-020 · apps/web/src/app/features/annotations/data/geometry.ts — <hash> (web 18/18)`
 
 From the spec's FRs: a row opens its image in a dialog; polygons are drawn
 on a canvas, kept in the store, moved by drag and drop, rotated around their

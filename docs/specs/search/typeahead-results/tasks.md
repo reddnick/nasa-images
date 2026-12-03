@@ -1,7 +1,7 @@
 ---
 spec: ./spec.md
 plan: ./plan.md
-status: In progress
+status: Done
 owner: '@reddnick'
 created: 2026-12-03
 updated: 2026-12-03
@@ -16,7 +16,7 @@ branch: feat/search-typeahead-results
 >
 > **Ticking:** `[x]` only with evidence after it — a commit hash for code,
 > test counts for tests. Example:
-> `- [x] T020 normalisePhrase + tests — FR-002 · apps/web/src/app/features/search/data/phrase.ts — a1b2c3d (web 6/6)`
+> `- [x] T020 normalisePhrase + tests — FR-002 · apps/web/src/app/features/search/data/phrase.ts — <hash> (web 6/6)`
 
 From the spec's FRs — a typeahead search whose results render in a virtual
 scroller with batch-based pagination — and the owner's "focus on
@@ -80,7 +80,7 @@ FR in its `it(...)`.
 - [x] T070 Targeted tests of the touched files — run per task with `pnpm --filter web exec ng test --include '**/<file>.spec.ts'` (counts on each task above; 159/159 together)
 - [x] T071 `pnpm verify` once at the end — green on 2026-12-03 after b16a944: format ✓, lint ✓, typecheck ✓, web unit 159/159, web e2e 26/26 (chromium + Pixel 7), api unit 1/1, api e2e 1/1, build initial 489 kB raw / 131 kB transfer (budget warn 600 kB)
 - [x] T072 `/review` — d90c746 · typescript-reviewer, silent-failure-hunter, security-reviewer on `main...HEAD`: 0 CRITICAL; HIGH (cache × retry duplicate) disproved by `interceptors.integration.spec.ts`; MEDIUM dropped-items logging → `AppLogger` in the API; MEDIUM `'error' in action` → `action.type`; LOW announce `.catch`, `isAppError` without cast, template-rule wording, `SEARCH_CONFIG` note in plan; `createFeature` deviation answered (documented in plan + CLAUDE.md); FR-026 test added — unit 164/164, e2e 28/28 after fixes
-- [ ] T073 `/qa docs/specs/search/typeahead-results/spec.md` — report path, BUGs fixed and re-tested
+- [x] T073 `/qa docs/specs/search/typeahead-results/spec.md` — `.qa/reports/2026-12-03-1743-search-typeahead-results.md` (8 BUG: 1 high, 4 medium, 3 low — all fixed, tests first) and re-test `.qa/reports/2026-12-03-1815-search-typeahead-results-retest.md` (all 8 closed; 1 new medium — a too-short phrase did not abort the in-flight request — fixed in the next commit with `takeUntil(inputTooShort)`, announcements gated on the current phrase, total never below the loaded rows; SPEC-GAPs recorded in HANDOFF)
 
 ## 2026-12-03 — UI kit change after implementation (ADR-0005)
 
@@ -98,7 +98,7 @@ Spec unchanged (no FR changes); plan § As built updated.
 
 ## Open
 
-- [x] Git — lifted by the owner on 2026-12-03 ("we drop git"); `git init -b main` done, first commit comes with T001.
-- [x] Package name — `nasa-image-search` (owner: "OK", 2026-12-03).
-- [ ] Local toolchain: Node 24 (`nvm install 24`) and pnpm ≥ 10 (the workspace file uses `allowBuilds`); currently Node 20.10 / pnpm 9.12. — owner installs Node 24 ("I'll install it myself"); pnpm still to bump.
-- [x] UI kit — PrimeNG + Tailwind, Aura preset (owner: "yes, do the ADR and the plan edits, the Aura preset", 2026-12-03); ADR-0004 written, the three plans and `apps/web/CLAUDE.md` updated.
+- Resolved · Git — lifted by the owner on 2026-12-03 ("we drop git"); `git init -b main` done, first commit comes with T001.
+- Resolved · Package name — `nasa-image-search` (owner: "OK", 2026-12-03).
+- Resolved · Local toolchain: Node 24.18 and pnpm 12.26 in place since T001.
+- Resolved · UI kit — PrimeNG + Tailwind, Aura preset (owner: "yes, do the ADR and the plan edits, the Aura preset", 2026-12-03); ADR-0004 written, the three plans and `apps/web/CLAUDE.md` updated.

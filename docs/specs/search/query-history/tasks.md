@@ -16,7 +16,7 @@ branch: null
 >
 > **Ticking:** `[x]` only with evidence after it — a commit hash for code,
 > test counts for tests. Example:
-> `- [x] T112 suggest.ts + tests — FR-008 · apps/web/src/app/features/search/data/suggest.ts — a1b2c3d (web 14/14)`
+> `- [x] T112 suggest.ts + tests — FR-008 · apps/web/src/app/features/search/data/suggest.ts — <hash> (web 14/14)`
 
 From the spec's FRs and ADR-0002: only meaningful typeahead queries (those
 that returned results) are saved in the NgRx store through the entity
