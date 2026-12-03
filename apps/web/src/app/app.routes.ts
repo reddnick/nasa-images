@@ -14,4 +14,7 @@ export const routes: Routes = [
                 ],
             ),
     },
+    // auth/accounts: the forms and the account page; the privacy policy has its own short path (FR-023).
+    { path: 'account', loadChildren: () => import('./features/account').then(m => m.ACCOUNT_ROUTES) },
+    { path: 'privacy', loadChildren: () => import('./features/account').then(m => m.PRIVACY_ROUTES) },
 ];

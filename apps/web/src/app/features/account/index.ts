@@ -14,6 +14,7 @@ import { accountFeature } from './state/account.reducer';
  */
 export const ACCOUNT_PROVIDERS: EnvironmentProviders[] = [provideState(accountFeature), provideEffects(accountEffects)];
 
+export { ACCOUNT_ROUTES, PRIVACY_ROUTES } from './account.routes';
 export { AccountMenuComponent } from './components/account-menu/account-menu.component';
 export type { Account } from './data/account.models';
 export { accountActions } from './state/account.actions';
