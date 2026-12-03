@@ -11,8 +11,9 @@ changelog; git already has one. When a section passes ~300 lines, move it to
 
 ## Now
 
-- Branch: `feat/search-query-history` — `search/query-history` starting (`/implement`); `search/typeahead-results` merged to `main` on 2026-12-03
-- Next step: T100 `BrowserStorage`, then the data layer of the history feature
+- Branch: `feat/search-query-history` — `search/query-history` code complete (T100–T140, web unit 256/256, e2e 46/46 on desktop + Pixel 7); `search/typeahead-results` merged to `main` on 2026-12-03
+- Next step: T161 `pnpm verify`, T162 `/review`, T163 `/qa docs/specs/search/query-history/spec.md`; then merge to `main`
+- In parallel: `feat/annotations-polygon-editor` (worktree `.claude/worktrees/agent-a1cd5cecd942d7b70`) holds the pure modules of the polygon editor — T200, T201, T210, T211, T230, T231, web 110/110 — branched from `3ccfcad` (needs `BrowserStorage`), rebases onto `main` once query-history lands; its commits were made with `--no-verify` because the git hooks run under the shell's Node 20 (prettier and commitlint were run by hand); remaining: T220–T222 state, T240–T243 UI, e2e, docs
 
 ## Decisions
 
@@ -48,6 +49,7 @@ Deliberate departures from a `plan.md`, with the reason.
 
 - 2026-12-03 · `docs/specs/search/typeahead-results/plan.md` § File structure (`angular.json` budgets) — initial budget raised from warn 400 kB / error 500 kB to warn 600 kB / error 700 kB raw. Measured right after T003, before any feature code: 480 kB raw / 112 kB transfer, of which the Aura preset is 114 kB (tokens for every PrimeNG component), `@primeuix/styled` 22 kB, `@primeui/license-manager` 17 kB. The old numbers would have failed the build on the first PrimeNG component. Transfer size stays the reported metric; trimming the preset to used components is a T052 measurement.
 - 2026-12-03 · `docs/specs/search/query-history/plan.md` § Actions / Effects / Components — the page no longer opens `ConfirmDialogComponent` itself: it dispatches a new `historyActions.clearRequested()` and the `confirmClear` effect (`historyDialogEffects`, registered on the search route) opens the dialog and dispatches `cleared` on a yes. Reason: `apps/web/CLAUDE.md` makes effects the only place that calls a dialog and forbids `subscribe` in pages; the route-level registration keeps `MatDialog` out of the initial bundle. Plan updated in the same commit.
+- 2026-12-03 · `docs/specs/annotations/polygon-editor/plan.md` (pure modules, branch `feat/annotations-polygon-editor`, reported by the parallel subagent; plan not yet updated) — `interaction.ts` types moved to `interaction.models.ts` (re-exported); the event union gained `keyUp { key }` (nudging flushes on key-up) and `limit` carries `'polygons' | 'vertices'` (FR-011 says which limit); Idle + Escape with a selection emits `select null`, `pointercancel` discards a draft in every state; `Scene` has no separate draft/palette — the draft is `interaction.kind === 'drawing'`, the palette is `config.palette`, `size` added for `clearRect`; `PolygonPaths` (`WeakMap` cache) invalidates on scale **and** offsets; `annotations.schemas.ts` wraps arrays in `z.readonly(...)`; `MIN_POLYGON_VERTICES = 3` in `annotation.models.ts`; `geometry.ts` exports `toRadians`, `Frame = { width, height }`; T200 got a spec of its own (FR-002 was cited by no other task).
 
 ## Known issues & debts
 
@@ -61,6 +63,8 @@ What is knowingly not done or not right, and what it would take.
 - QA re-test SPEC-GAP (2026-12-03): FR-004 does not say whether punctuation counts toward the 2-character minimum — `a!` searches today (the source answers 8 299 hits) — impact: a rare odd search — fix: owner decides; counting only letters and digits is a one-line change in `normalisePhrase`
 - QA SPEC-GAPs (2026-12-03): FR-007 has no user-visible surface (by design — query history consumes it); "leave the page and come back" (FR-021) has no in-app meaning while there is one route — impact: none for users — fix: revisit the wording when a second route exists
 - The Material theme "resembles Aura" (emerald primary, slate surfaces, 6 px corners); Material's component shapes still read as Material — impact: cosmetic — fix: further `mat.*-overrides` in `src/styles.scss` if the owner wants it closer
+- Query history: removing one suggestion is a pointer hit area or Shift+Delete on the highlighted option; the shortcut is named only in the suggestion panel's `aria-label` (2026-12-03) — impact: keyboard users without a screen reader have no visible affordance — fix: a one-line hint under the panel or in the empty-field hint, if QA or the owner asks
+- Polygon editor pure modules (branch `feat/annotations-polygon-editor`, 2026-12-03): the subagent's plan deviations are recorded under Deviations below from its report, not yet written into `docs/specs/annotations/polygon-editor/plan.md` — impact: plan drift until the UI tasks land — fix: § As built when the feature is implemented
 - SC-004 is measured with `requestAnimationFrame` deltas, which are vsync-bound (16.7 ms at 60 Hz) — impact: the spec's literal "95 % under 16 ms" cannot be read from that method; the perf test asserts no dropped frame (max < 33 ms) and p95 < 20 ms, measured p95 17.4 ms — fix: a long-animation-frame observer if a stricter reading is ever needed
 
 ## Environment traps
@@ -68,6 +72,10 @@ What is knowingly not done or not right, and what it would take.
 Something that cost time and will cost it again.
 
 - Local `node -v` is 20.10.0 while `.nvmrc` says 24 and `engines` says ≥22.22 — Angular 22 will refuse to install/build — run `nvm install 24 && nvm use` before scaffolding
+- Git hooks (`simple-git-hooks` → lint-staged, commitlint) are spawned by git with the shell's default Node 20 and crash on `util.styleText` (2026-12-03, seen from a subagent worktree where `PATH=` prefixes before `git` are refused) — `source ~/.nvm/nvm.sh && nvm use` in the same shell before `git commit`; a commit made with `--no-verify` must be followed by `prettier --check` and `commitlint --edit` by hand
+- `mat-autocomplete` turns the input into `role="combobox"`: Playwright `getByRole('searchbox')` stops matching the search field the moment the panel is attached (2026-12-03) — query `combobox`
+- Playwright `page.addInitScript` runs on **every** navigation, including `page.reload()`: a seeding script must check the key is absent, or the reload silently resets what the test just persisted (2026-12-03)
+- axe `nested-interactive` flags any natively focusable element inside `role="option"` even with `tabindex="-1"` and `aria-hidden="true"` (2026-12-03) — a pointer hit area inside an option must be a non-focusable element
 - NASA image assets (`images-assets.nasa.gov`) send no `Access-Control-Allow-Origin` — drawing them into a canvas taints it — render the photo as `<img>` and keep the canvas as a transparent overlay for polygons only
 - NASA search API refuses to page past 10 000 results (`page × page_size > 10000` → `{"reason":"Maximum number of search results have been displayed…"}`) — cap batch pagination at `min(total_hits, 10000)`
 - NASA asset `href`s may contain spaces (6 of 100 sampled) — pass them through `encodeURI` before use
@@ -84,4 +92,5 @@ Something that cost time and will cost it again.
 
 ## Done
 
+- 2026-12-03 — `search/query-history` — `3ccfcad..57f402f` on `feat/search-query-history` — 85 unit tests and 10 e2e scenarios (× 2 devices) added; the e2e run found two product bugs before QA did: the suggestion panel covered the "Clear history" button placed under the field, and axe flags any focusable control inside a `role=option` (`nested-interactive`), even with `tabindex="-1"` — the remove control became a titled hit area with Shift+Delete as the accessible path; verification (`pnpm verify`, `/review`, `/qa`) still to run
 - 2026-12-03 — `search/typeahead-results` — `d67b3aa..HEAD` on `feat/search-typeahead-results` — the data chunk went from 444 kB to 34 kB raw by switching to `zod/mini`; the PrimeNG → Material move (ADR-0005, after the licence banner) took the initial bundle from 489 to 373 kB raw; Lighthouse mobile 100/100/100; the first `/qa` found 8 bugs, all fixed with tests first (the High one — a same-tick resubscribe aborting an in-flight request — was invisible to unit tests that exercised the interceptors in isolation)

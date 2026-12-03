@@ -48,7 +48,7 @@ Tier 1 — the assignment, no backend:
 | Feature                                                                       | State                                                                     |
 | ----------------------------------------------------------------------------- | ------------------------------------------------------------------------- |
 | [`search/typeahead-results`](docs/specs/search/typeahead-results/spec.md)     | implemented — 171 unit tests, 28 browser tests, QA-tested, measured below |
-| [`search/query-history`](docs/specs/search/query-history/spec.md)             | spec and plan approved, next                                              |
+| [`search/query-history`](docs/specs/search/query-history/spec.md)             | implemented — 85 unit tests, 20 browser tests, QA next                    |
 | [`annotations/polygon-editor`](docs/specs/annotations/polygon-editor/spec.md) | spec and plan approved, after query history                               |
 
 Tier 2 (accounts and per-user sync through `apps/api`) and tier 3 (PWA,
@@ -70,6 +70,29 @@ URL sync, image proxy, deploy) follow; the order is in `HANDOFF.md`.
 - **Virtual list** on the CDK viewport with fixed-height rows; the viewport
   is the listbox and points at the active row with `aria-activedescendant`,
   so recycled row nodes never lose the keyboard.
+
+### How the query history is built
+
+- **Only meaningful queries**: the history listens to `searchSucceeded` —
+  a phrase enters it when a search completed with matches, never while
+  typing. A phrase that merely extends the one just remembered within 10 s
+  ("moo" → "moon") replaces it, so half-typed words do not pile up.
+- **Entity collection** (`@ngrx/entity`, keyed by the normalised phrase)
+  with use count, opened-image count and last use; 100 entries, least
+  recently _used_ evicted; written to `localStorage` once per 250 ms burst
+  and validated with Zod on the way back in — one corrupt entry is dropped,
+  not the history.
+- **Word breakdown** (`suggest.ts`, pure): phrases are split into words
+  once in a memoised selector; every typed word must prefix a distinct
+  phrase word, in any order ("ro ma" → "mars rover"); exact match first,
+  then weight, then recency; the matched parts come back as segments for
+  `<mark>`. 100 entries × 20 keystrokes stay well under 50 ms per call.
+- **Combobox** on Angular Material's autocomplete around the same field:
+  the panel owns Arrow Up/Down, Enter and Escape while it shows something,
+  Arrow Down still reaches the results when it does not; Shift+Delete
+  forgets the highlighted phrase; a pick searches at once with no pause.
+  Clearing everything goes through a confirm dialog opened by an effect,
+  never by the page.
 
 ## Performance (measured 2026-12-03, production build)
 

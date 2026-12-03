@@ -1,7 +1,7 @@
 ---
 spec: ./spec.md
 tasks: ./tasks.md
-status: Approved
+status: Implemented
 owner: '@reddnick'
 created: 2026-12-03
 updated: 2026-12-03
@@ -335,6 +335,19 @@ No environment variables, no secrets.
 - **Performance (SC-003):** a unit benchmark in `suggest.spec.ts` with 100
   entries × 20 keystrokes asserts < 50 ms per call on CI hardware.
 - **Manual / QA:** `/qa docs/specs/search/query-history/spec.md`
+
+## As built (2026-12-03)
+
+Differences from the tree above, recorded as the code landed (docs/CLAUDE.md rule 10):
+
+- `history.reducer.ts`: `createHistoryReducer(config)` + `createFeatureSelector`, like the search reducer; no `createFeature`.
+- `historyActions.clearRequested()` + the `confirmClear` effect (`historyDialogEffects`, registered on the search route) replace the page opening the dialog — see HANDOFF → Deviations.
+- `SearchBoxComponent` gained a `panelToggled(boolean)` output; the page hides the hint while the panel is open through it.
+- Arrow Down is decided on the box's host element after the autocomplete trigger ran (`event.defaultPrevented`), not by reading `panelOpen` before — the trigger re-attaches a closed panel on Arrow Down, so the order of the two listeners would otherwise matter.
+- The "remove" control inside an option is a titled, `aria-hidden` hit area, not a button (axe `nested-interactive`); the panel's label names Shift+Delete.
+- The "Clear history" button sits beside the field (icon-only below `sm`), because the panel covered it when it sat below.
+- `e2e/history.e2e-spec.ts` seeds `localStorage` through `addInitScript` only when the key is absent (the script re-runs on reload); SC-006 is measured inside the page with a `PerformanceObserver` from the click to the request start (< 100 ms; the pause would add 300).
+- The field's role is `combobox` now (`mat-autocomplete`), so the typeahead's e2e locators moved from `searchbox` to `combobox`.
 
 ## Related
 
