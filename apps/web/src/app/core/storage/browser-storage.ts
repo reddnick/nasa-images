@@ -69,7 +69,7 @@ export class BrowserStorage {
     changes(key: string): Observable<void> {
         if (!this.view) return NEVER;
         return fromEvent<StorageEvent>(this.view, 'storage').pipe(
-            filter(event => event.key === key || event.key === null),
+            filter(event => event.storageArea === this.storage && (event.key === key || event.key === null)),
             map((): void => undefined),
         );
     }

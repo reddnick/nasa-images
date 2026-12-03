@@ -68,10 +68,19 @@ describe('BrowserStorage', () => {
         const storage = configure(window);
         const changed = vi.fn();
         const subscription = storage.changes('k').subscribe(changed);
-        window.dispatchEvent(new StorageEvent('storage', { key: 'k' }));
-        window.dispatchEvent(new StorageEvent('storage', { key: 'other' }));
-        window.dispatchEvent(new StorageEvent('storage', { key: null }));
+        window.dispatchEvent(new StorageEvent('storage', { key: 'k', storageArea: localStorage }));
+        window.dispatchEvent(new StorageEvent('storage', { key: 'other', storageArea: localStorage }));
+        window.dispatchEvent(new StorageEvent('storage', { key: null, storageArea: localStorage }));
         expect(changed).toHaveBeenCalledTimes(2);
+        subscription.unsubscribe();
+    });
+
+    it('FR-025 (review): a session-storage change under the same key is not a change of the saved history', () => {
+        const storage = configure(window);
+        const changed = vi.fn();
+        const subscription = storage.changes('k').subscribe(changed);
+        window.dispatchEvent(new StorageEvent('storage', { key: 'k', storageArea: sessionStorage }));
+        expect(changed).not.toHaveBeenCalled();
         subscription.unsubscribe();
     });
 

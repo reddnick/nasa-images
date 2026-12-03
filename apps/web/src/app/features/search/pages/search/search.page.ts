@@ -61,6 +61,8 @@ export class SearchPage {
     /** FR-021: read once when the page is created; the list scrolls there and leaving saves the newest value. */
     protected readonly restoreIndex = this.store.selectSignal(selectScrollIndex)();
     private lastScrollIndex = this.restoreIndex;
+    /** FR-020: set when this page raised a clear; the focus returns to the field once the history is empty. */
+    private clearAsked = false;
 
     /** FR-021: the field shows the phrase the user left with. */
     protected readonly input = signal(this.phrase());
@@ -83,12 +85,12 @@ export class SearchPage {
 
     constructor() {
         // FR-020 (changed 2026-12-03): the "Clear history" button goes with the last phrase; the focus
-        // must not fall to the page body, so it returns to the field.
-        let hadHistory = this.historyCount() > 0;
+        // must not fall to the page body, so it returns to the field — only after a clear this page
+        // asked for. A history emptied by another tab (FR-025) leaves the focus where it is (review).
         effect(() => {
-            const hasHistory = this.historyCount() > 0;
-            if (hadHistory && !hasHistory) untracked(() => this.box()?.focus());
-            hadHistory = hasHistory;
+            if (this.historyCount() > 0 || !this.clearAsked) return;
+            this.clearAsked = false;
+            untracked(() => this.box()?.focus());
         });
         inject(DestroyRef).onDestroy(() => {
             if (this.status() === 'ready') {
@@ -114,6 +116,7 @@ export class SearchPage {
 
     /** FR-020: the confirmation is the confirmClear effect's business. */
     protected onClearHistory(): void {
+        this.clearAsked = true;
         this.store.dispatch(historyActions.clearRequested());
     }
 
