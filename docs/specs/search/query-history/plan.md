@@ -1,0 +1,327 @@
+---
+spec: ./spec.md
+tasks: ./tasks.md
+status: Draft
+owner: '@reddnick'
+created: 2026-12-03
+updated: 2026-12-03
+related-adrs: [ADR-0001, ADR-0002, ADR-0004]
+---
+
+# Plan: Query History
+
+> **Purpose:** the technical mapping of [./spec.md](./spec.md) onto the
+> code — **HOW**. Every section cites the FRs it satisfies. Updated in the
+> same commit when the code diverges from it.
+
+## Summary
+
+Query history is a second NgRx feature inside the `search` domain
+(`features/search/state/history.*`, ADR-0002), registered at the **root**
+because it is app-wide and must be hydrated from storage before the first
+keystroke (FR-021). Remembered phrases are an `@ngrx/entity` collection
+keyed by the normalised phrase (FR-001, FR-002); the reducer enforces the
+prefix-replacement rule and the LRU cap (FR-003, FR-004). Three effects
+feed and drain it: `remember` listens to `searchActions.searchSucceeded`
+from the typeahead feature (FR-001, FR-007 of that spec), `weigh` listens
+to `searchActions.resultActivated` (FR-006), and `persist` / `hydrate`
+talk to `localStorage` through a small storage service (FR-021, FR-022).
+Suggestions are **not** store state: a memoised selector exposes a word
+index (FR-024), and the search page combines it with the typed text in a
+`computed` through pure functions in `data/suggest.ts` (FR-007–FR-013,
+FR-023). The suggestion panel is PrimeNG's `p-autocomplete` inside the
+existing `SearchBoxComponent` (ADR-0004) (FR-014–FR-018); picking a
+suggestion dispatches the typeahead's `inputChanged` with `immediate: true`
+so the search starts without the pause (FR-014, FR-017). Removal and
+clearing go through the store (FR-019, FR-020) with a shared confirm dialog.
+
+Key decisions:
+
+- **Root registration + explicit hydration action.** History state and
+  effects are provided in `app.config.ts`; `hydrate` reacts to
+  `rootEffectsInit` and dispatches `hydrated`, so the restore is visible in
+  DevTools and testable, unlike a meta-reducer that reads storage on the
+  side.
+- **Suggestions computed in the component, index in the store.** The
+  index (`words` per entry) is recomputed only when entries change
+  (selector memoisation, FR-024); ranking a hundred entries per keystroke is
+  microseconds and needs no action traffic.
+- **All-words matching, no partials** (FR-008, FR-009): every typed word
+  must prefix a *distinct* word of the phrase; a tiny backtracking matcher
+  handles the "mo mo" edge case.
+
+## Data model
+
+### `RememberedQuery` (entity, `features/search/data/history.models.ts`)
+
+| Field            | Type             | Constraints                                        | FR             |
+| ---------------- | ---------------- | -------------------------------------------------- | -------------- |
+| `phrase`         | `string`         | entity id; normalised (`normalisePhrase`), 2–100   | FR-002, FR-005 |
+| `words`          | `string[]`       | `splitWords(phrase)`, computed on insert           | FR-005, FR-008 |
+| `firstUsedAt`    | `number` (epoch ms) | set on insert                                   | FR-005         |
+| `lastUsedAt`     | `number`         | updated on every use; LRU key                      | FR-002, FR-004 |
+| `useCount`       | `number`         | ≥ 1; +1 per remembered search                      | FR-002, FR-010 |
+| `openCount`      | `number`         | ≥ 0; +1 per image opened from this phrase          | FR-006, FR-010 |
+| `lastMatchCount` | `number`         | ≥ 0; `total` of the last completed search          | FR-005         |
+
+### `HistoryState` (NgRx feature `history`)
+
+```ts
+interface HistoryState extends EntityState<RememberedQuery> {
+    hydrated: boolean; // false until `hydrated` — suggestions wait for it
+    lastRemembered: { phrase: string; at: number } | null; // FR-003
+}
+```
+
+Adapter: `createEntityAdapter<RememberedQuery>({ selectId: q => q.phrase,
+sortComparer: false })`; ordering is done in selectors (by `lastUsedAt`).
+
+### Persisted shape (`history.schemas.ts`, key `nasa-search.history.v1`)
+
+```json
+{ "version": 1, "entries": [ { "phrase": "moon landing", "words": ["moon", "landing"], "firstUsedAt": 1764763200000, "lastUsedAt": 1764766800000, "useCount": 3, "openCount": 1, "lastMatchCount": 412 } ] }
+```
+
+Zod: `persistedHistorySchema = z.object({ version: z.literal(1), entries:
+z.array(rememberedQuerySchema.catch(null)) })` — an invalid entry is
+dropped on its own, an invalid envelope yields `[]` (FR-022). `words` is
+recomputed on load, never trusted.
+
+`HISTORY_CONFIG` (`core/config/history-config.token.ts`):
+
+| Key                | Default                   | FR     |
+| ------------------ | ------------------------- | ------ |
+| `maxEntries`       | `100`                     | FR-004 |
+| `maxSuggestions`   | `8`                       | FR-007, FR-011 |
+| `prefixWindowMs`   | `10000`                   | FR-003 |
+| `persistDebounceMs`| `250`                     | FR-021 |
+| `storageKey`       | `'nasa-search.history.v1'`| FR-021 |
+
+Storage: `localStorage` of the browser profile, through
+`core/storage/browser-storage.ts` (`BrowserStorage`: `get`, `set`, `remove`,
+`isAvailable`; `inject(DOCUMENT).defaultView?.localStorage`, every call in
+`try/catch` — private mode, quota and `SecurityError` degrade to in-memory
+only). Shared with `annotations/polygon-editor`. Not an ADR: the spec fixes
+"local to the browser", and `localStorage` is the only synchronous option
+that is ready before the first keystroke; IndexedDB would force an async
+hydration gate for ~10 kB of data.
+
+## API contract
+
+None — no `apps/api` endpoint in tier 1. The only external contract is the
+storage key and shape above; `sync/user-data` (tier 2) will add endpoints
+and reuse `persistedHistorySchema` as its payload.
+
+## Web
+
+No new route. The feature extends the `/search` page and `app.config.ts`.
+
+### Actions (`history.actions.ts`, `createActionGroup({ source: 'History' })`)
+
+| Action                                            | Who                        | FR             |
+| ------------------------------------------------- | -------------------------- | -------------- |
+| `hydrated({ entries })`                           | hydrate effect             | FR-021, FR-022 |
+| `remembered({ phrase, matchCount, at })`          | remember effect            | FR-001, FR-002 |
+| `imageOpened({ phrase, at })`                     | weigh effect               | FR-006         |
+| `removed({ phrase })`                             | page ← search box          | FR-019         |
+| `cleared()`                                       | page, after confirm        | FR-020         |
+
+### Effects (`history.effects.ts`, functional; registered at root)
+
+1. **hydrate** — `ofType(rootEffectsInit)` → `HistoryStorage.load()` →
+   `hydrated({ entries })`.
+2. **remember** — `ofType(searchActions.searchSucceeded)` →
+   `remembered({ phrase, matchCount: total, at })`. `searchEmpty` and
+   `batchFailed` are not listened to (FR-001).
+3. **weigh** — `ofType(searchActions.resultActivated)` →
+   `concatLatestFrom(() => store.select(selectPhrase))` → `filter(phrase
+   is remembered)` → `imageOpened({ phrase, at })` (FR-006).
+4. **persist** — `ofType(remembered, imageOpened, removed, cleared)` →
+   `debounceTime(persistDebounceMs)` → `concatLatestFrom(selectAllEntries)`
+   → `HistoryStorage.save(entries)`, `{ dispatch: false }` (FR-021).
+
+### Reducer rules (`history.reducer.ts`, `createHistoryFeature(config)`)
+
+- `hydrated` → `adapter.setAll(entries)`, `hydrated: true`.
+- `remembered` when the phrase exists → `updateOne`: `useCount + 1`,
+  `lastUsedAt: at`, `lastMatchCount` (FR-002).
+- `remembered` when new:
+  1. prefix rule (FR-003): if `lastRemembered` exists, `phrase.startsWith(
+     lastRemembered.phrase)`, `at − lastRemembered.at < prefixWindowMs`
+     and that entry's `useCount === 1` → `removeOne(lastRemembered.phrase)`;
+  2. `addOne` with `words: splitWords(phrase)`, counts `1 / 0`;
+  3. LRU cap (FR-004): while `ids.length > maxEntries` → remove the entry
+     with the smallest `lastUsedAt` (never the one just added).
+  Then `lastRemembered = { phrase, at }` in both branches.
+- `imageOpened` → `updateOne`: `openCount + 1`, `lastUsedAt: at`.
+- `removed` → `removeOne`; `cleared` → `removeAll`. Both reset
+  `lastRemembered` if it pointed at a removed entry.
+
+### Selectors (`history.selectors.ts`)
+
+- `selectHistoryHydrated`, `selectAllEntries` (adapter).
+- `selectEntriesByRecency` — sorted by `lastUsedAt` desc (FR-011).
+- `selectWordIndex` — `readonly IndexEntry[]` where `IndexEntry = { phrase,
+  words, weight: useCount + openCount, lastUsedAt }`; memoised, so it is
+  rebuilt only when entries change (FR-024).
+- `selectHistoryCount` — for the "Clear history" button visibility.
+
+### Suggestion engine (`features/search/data/suggest.ts`, pure)
+
+| Function                                  | Behaviour                                                                                      | FR             |
+| ----------------------------------------- | ---------------------------------------------------------------------------------------------- | -------------- |
+| `splitWords(text)`                        | lower-case, split on `/[^\p{L}\p{N}]+/u`, drop empties                                         | FR-008         |
+| `matchWords(typed, words)`                | returns `{ wordIndex, prefixLength }[]` assigning each typed word to a distinct phrase word it prefixes (backtracking; ≤ 10 × 10), or `null` | FR-008, FR-009 |
+| `rankSuggestions(a, b, typedPhrase)`      | exact `phrase === typedPhrase` first, then `weight` desc, then `lastUsedAt` desc                 | FR-010         |
+| `suggest(index, typedRaw, config)`        | `typed = normalisePhrase(typedRaw)`; no words → first `maxSuggestions` of index by recency (FR-011); else filter by `matchWords`, exclude `phrase === typed` (FR-012), sort, slice | FR-007, FR-009–FR-012 |
+| `segments(phrase, match)`                 | `{ text, matched }[]` for rendering `<mark>` without `innerHTML`                                | FR-013         |
+
+Result type: `Suggestion = { phrase; segments; weight }`.
+
+### Components
+
+| Component / change                | Kind           | Inputs / outputs                                                                                     | FR                      |
+| --------------------------------- | -------------- | ---------------------------------------------------------------------------------------------------- | ----------------------- |
+| `SearchPage` (changed)            | container      | `typed = signal('')` from the box; `index = store.selectSignal(selectWordIndex)`; `suggestions = computed(() => suggest(index(), typed(), cfg))`; handles `suggestionPicked` → `searchActions.inputChanged({ raw, immediate: true })`; `suggestionRemoved` → `historyActions.removed`; "Clear history" button (visible when `selectHistoryCount() > 0`) → `ConfirmationService.confirm({ header, message, accept })` → `historyActions.cleared` | FR-014, FR-017, FR-019, FR-020 |
+| `SearchBoxComponent` (changed)    | presentational | `+ suggestions: Suggestion[]` input; `+ suggestionPicked(phrase)`, `suggestionRemoved(phrase)` outputs; `<p-autocomplete>` (`[suggestions]`, `[minLength]="0"`, `[completeOnFocus]="true"`, `optionLabel="phrase"`, `[forceSelection]="false"`) with its `item` template rendering `SuggestionComponent`; panel opens on focus and whenever `suggestions().length > 0`; `(onSelect)` → `suggestionPicked`; Shift+Delete on the active option → `suggestionRemoved`; Arrow Down emits the existing `arrowDown` only when `overlayVisible` is false or there are no suggestions | FR-007, FR-011, FR-013–FR-016, FR-018 |
+| `SuggestionComponent` (new)       | presentational | `suggestion` input; renders `segments` with `<mark>`; a "remove" icon button with `aria-label="Remove '<phrase>' from history"` that stops propagation; `removed` output | FR-013, FR-019 |
+| `p-confirmdialog` + `ConfirmationService` (PrimeNG) | shell-level | one `<p-confirmdialog>` in `AppComponent`, `ConfirmationService` provided in `app.config.ts`; callers pass `{ header, message, acceptLabel, accept }`                                | FR-020                  |
+
+Accessibility (FR-018): `p-autocomplete` provides `role="combobox"` /
+`aria-expanded` / `aria-activedescendant` on the input and `role="listbox"`
+on the panel; the box announces "N suggestions" through `LiveAnnouncer`
+when the count changes (throttled to one announcement per change, not per
+keystroke when the count is unchanged).
+
+Keyboard (FR-015, FR-016): handled by the autocomplete — Arrow Up/Down
+move the active option, Enter selects, Escape closes without changing the
+input, blur closes. The typeahead's Arrow-Down-into-results keeps working
+when the panel is closed (see the box above).
+
+UI states: the panel is simply absent when there are no suggestions; the
+page's "minimum length" hint is hidden while the panel is open (spec Edge
+Cases). No loading or error state — the data is local and synchronous.
+
+## File structure
+
+Files that appear or change — the PR breakdown unit:
+
+```
+apps/web/src/app/
+├── app.config.ts                                   # + provideState(historyFeature), provideEffects(historyEffects), HISTORY_CONFIG
+├── core/
+│   ├── config/history-config.token.ts              # HISTORY_CONFIG + DEFAULT_HISTORY_CONFIG
+│   └── storage/browser-storage.ts (+ .spec.ts)     # safe localStorage wrapper (shared with annotations)
+├── app.component.{ts,html} (+ .spec.ts)              # + <p-confirmdialog>; ConfirmationService in app.config.ts
+└── features/search/
+    ├── index.ts                                    # + historyFeature, historyEffects (for app.config), RememberedQuery
+    ├── data/
+    │   ├── history.models.ts                       # RememberedQuery, IndexEntry, Suggestion
+    │   ├── history.schemas.ts                      # persistedHistorySchema (Zod)
+    │   ├── history-storage.ts (+ .spec.ts)         # load(): RememberedQuery[]; save(entries)
+    │   ├── words.ts (+ .spec.ts)                   # splitWords
+    │   └── suggest.ts (+ .spec.ts)                 # matchWords, rankSuggestions, suggest, segments
+    ├── state/
+    │   ├── history.actions.ts
+    │   ├── history.reducer.ts (+ .spec.ts)         # createHistoryFeature(config), adapter
+    │   ├── history.selectors.ts (+ .spec.ts)
+    │   └── history.effects.ts (+ .spec.ts)
+    ├── pages/search/search.page.{ts,html,scss} (+ .spec.ts)   # changed: suggestions, clear history
+    └── components/
+        ├── search-box/search-box.component.{ts,html,scss} (+ .spec.ts)   # changed: autocomplete panel
+        └── suggestion/suggestion.component.{ts,html,scss} (+ .spec.ts)
+apps/web/e2e/history.e2e-spec.ts
+```
+
+Depends on `search/typeahead-results` being implemented first: `searchActions`
+(`searchSucceeded`, `resultActivated`, `inputChanged` with `immediate`),
+`selectPhrase`, `normalisePhrase`, `SearchBoxComponent`, `SearchPage`.
+
+## Configuration
+
+| Variable                     | App | Description                              | Required | Default                   |
+| ---------------------------- | --- | ---------------------------------------- | -------- | ------------------------- |
+| `HISTORY_CONFIG.storageKey`  | web | `localStorage` key, versioned            | yes      | `nasa-search.history.v1`  |
+
+No environment variables, no secrets.
+
+## Edge cases & security
+
+- **Hydration before use.** `selectWordIndex` returns `[]` until
+  `hydrated`; `remembered` before hydration is still applied, and
+  `hydrated` uses `setAll`, so an entry remembered in the first 50 ms would
+  be overwritten — the `hydrate` effect runs synchronously on
+  `rootEffectsInit`, before any search can complete (a search needs 300 ms
+  + network), so this cannot happen in practice; a reducer test pins the
+  `setAll` semantics anyway.
+- **Storage unavailable** (private mode, quota, disabled): `BrowserStorage`
+  returns `null` / `false`; the app runs in-memory; nothing is shown to the
+  user (FR-022).
+- **Corrupted payload**: envelope invalid → `[]`; entry invalid → that
+  entry dropped; a `version !== 1` → `[]` (a future migration replaces
+  this).
+- **Two tabs**: last writer wins at the 250 ms debounce; no merge (spec Out
+  of Scope). The `storage` event is not listened to.
+- **Late success**: `searchSucceeded` for phrase A arriving after the user
+  typed B is still remembered — A did produce results.
+- **Prefix rule across reload**: `lastRemembered` is not persisted, so the
+  rule only applies within a session (acceptable: the window is 10 s).
+- **Phrase bounds**: phrases come from the typeahead already normalised and
+  capped at 100; the Zod schema repeats `min(2).max(100)` on load.
+- **"mo mo"** (spec Edge Cases): `matchWords` assigns distinct words, so
+  "moon" does not match and "moon mode" does.
+- **Remove control inside an option**: the button stops `click`
+  propagation and is `tabindex="-1"` (the option is the focusable unit);
+  Shift+Delete is the keyboard path (FR-019).
+- **XSS**: phrases are user-typed strings rendered through interpolation and
+  `<mark>` segments; no `innerHTML`; `aria-label`s are built by
+  interpolation too.
+- **Logging**: a storage failure is reported once through the global
+  `ErrorHandler` at `warn` level in development; nothing leaves the browser.
+
+## Verification
+
+- **Unit (Vitest):**
+  - `words.spec.ts` — FR-008: splitting, punctuation as separator, case.
+  - `suggest.spec.ts` — FR-007–FR-013: any-order match ("ro ma" →
+    "mars rover"), distinct-word rule ("mo mo"), partial match excluded,
+    exact phrase first then weight then recency, empty typed → recent 8,
+    current phrase excluded, segments with correct ranges, limit 8.
+  - `history.reducer.spec.ts` — FR-001–FR-006: insert, update on repeat,
+    prefix replacement inside / outside the window and for `useCount > 1`,
+    LRU eviction at 101 (least recently *used*), `imageOpened` weight,
+    `removed`, `cleared`, `hydrated` `setAll`.
+  - `history.selectors.spec.ts` — FR-010, FR-011, FR-024: recency order,
+    index memoisation (same reference when entries unchanged).
+  - `history.effects.spec.ts` (marbles) — FR-001, FR-006, FR-021: remember
+    only on `searchSucceeded`, weigh only when the phrase is remembered,
+    persist debounced to one write for a burst, hydrate on init.
+  - `history-storage.spec.ts`, `browser-storage.spec.ts` — FR-021, FR-022:
+    round-trip, corrupted JSON, invalid entry dropped, storage throwing.
+  - `search-box.component.spec.ts` (extended) — FR-013–FR-016, FR-018:
+    panel renders suggestions with `<mark>`, Enter picks, Escape closes
+    and keeps the input, Shift+Delete removes, Arrow Down with closed panel
+    emits `arrowDown`, live announcement on count change.
+  - `suggestion.component.spec.ts` — FR-013, FR-019.
+  - `search.page.spec.ts` (extended) — FR-014, FR-017, FR-019, FR-020:
+    pick dispatches `inputChanged` with `immediate`, remove dispatches
+    `removed`, clear asks for confirmation then dispatches `cleared`.
+  - `app.component.spec.ts` (extended) — FR-020: the confirm dialog renders and `accept` runs.
+- **e2e (Playwright, `apps/web/e2e/history.e2e-spec.ts`, NASA mocked):**
+  SC-001 (moon / xqzv / mars / moon → two entries, "moon" ×2, read from
+  `localStorage`), SC-002 ("land moo" → "moon landing" first), SC-004
+  (reload keeps entries and order), SC-005 (no duplicates after pick /
+  remove / reload), SC-006 (pick → results without the pause: request
+  within 100 ms), SC-007 (keyboard-only pick, remove, clear; axe scan).
+- **Performance (SC-003):** a unit benchmark in `suggest.spec.ts` with 100
+  entries × 20 keystrokes asserts < 50 ms per call on CI hardware.
+- **Manual / QA:** `/qa docs/specs/search/query-history/spec.md`
+
+## Related
+
+- Spec: [./spec.md](./spec.md) · Tasks: [./tasks.md](./tasks.md)
+- ADRs: [ADR-0001](../../../adr/0001-file-names-keep-type-suffixes.md),
+  [ADR-0002](../../../adr/0002-ngrx-store-over-signal-store.md),
+  [ADR-0004](../../../adr/0004-primeng-tailwind-over-angular-material.md)
+- Upstream plan: [`search/typeahead-results`](../typeahead-results/plan.md)
+- Downstream: `sync/user-data` (tier 2) reuses `persistedHistorySchema`

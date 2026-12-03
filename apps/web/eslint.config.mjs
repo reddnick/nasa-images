@@ -1,0 +1,81 @@
+import js from '@eslint/js';
+import angular from 'angular-eslint';
+import prettier from 'eslint-config-prettier';
+import importX from 'eslint-plugin-import-x';
+import unusedImports from 'eslint-plugin-unused-imports';
+import { defineConfig } from 'eslint/config';
+import tseslint from 'typescript-eslint';
+
+export default defineConfig(
+    { ignores: ['dist/**', '.angular/**', 'coverage/**'] },
+    {
+        files: ['**/*.ts'],
+        extends: [js.configs.recommended, tseslint.configs.recommendedTypeChecked, angular.configs.tsRecommended, prettier],
+        processor: angular.processInlineTemplates,
+        languageOptions: {
+            parserOptions: { projectService: true, tsconfigRootDir: import.meta.dirname },
+        },
+        plugins: { 'import-x': importX, 'unused-imports': unusedImports },
+        rules: {
+            // Selectors and class names (ADR-0001: pages end in `Page`, the rest in `Component`).
+            '@angular-eslint/component-selector': ['error', { type: 'element', prefix: 'app', style: 'kebab-case' }],
+            '@angular-eslint/directive-selector': ['error', { type: 'attribute', prefix: 'app', style: 'camelCase' }],
+            '@angular-eslint/component-class-suffix': ['error', { suffixes: ['Component', 'Page'] }],
+            '@angular-eslint/directive-class-suffix': ['error', { suffixes: ['Directive'] }],
+
+            // Modern Angular only: OnPush, signals, function APIs, inject().
+            // OnPush is the default since v22: never opt out (`Eager`), never restate it.
+            '@angular-eslint/prefer-on-push-component-change-detection': ['error', { allowExplicitOnPush: false }],
+            '@angular-eslint/prefer-standalone': 'error',
+            '@angular-eslint/prefer-signals': 'error',
+            '@angular-eslint/prefer-inject': 'error',
+            '@angular-eslint/prefer-output-readonly': 'error',
+            '@angular-eslint/no-uncalled-signals': 'error',
+            '@angular-eslint/no-implicit-take-until-destroyed': 'error',
+            '@angular-eslint/use-lifecycle-interface': 'error',
+            '@angular-eslint/no-global-document': 'error',
+
+            'import-x/order': [
+                'error',
+                {
+                    groups: ['builtin', 'external', 'internal', 'parent', 'sibling', 'index'],
+                    'newlines-between': 'always',
+                    alphabetize: { order: 'asc', caseInsensitive: true },
+                },
+            ],
+            'unused-imports/no-unused-imports': 'error',
+            '@typescript-eslint/no-unused-vars': ['error', { argsIgnorePattern: '^_', varsIgnorePattern: '^_' }],
+            '@typescript-eslint/no-explicit-any': 'error',
+            '@typescript-eslint/explicit-function-return-type': [
+                'error',
+                { allowExpressions: true, allowTypedFunctionExpressions: true, allowHigherOrderFunctions: true },
+            ],
+            'no-shadow': 'off',
+            '@typescript-eslint/no-shadow': 'error',
+            eqeqeq: ['error', 'always'],
+            'no-console': ['error', { allow: ['warn', 'error'] }],
+        },
+    },
+    {
+        files: ['**/*.spec.ts'],
+        rules: {
+            '@typescript-eslint/no-unsafe-assignment': 'off',
+            '@typescript-eslint/no-unsafe-member-access': 'off',
+            '@typescript-eslint/unbound-method': 'off',
+        },
+    },
+    {
+        files: ['**/*.html'],
+        extends: [angular.configs.templateRecommended, angular.configs.templateAccessibility],
+        rules: {
+            '@angular-eslint/template/prefer-control-flow': 'error',
+            '@angular-eslint/template/prefer-self-closing-tags': 'error',
+            '@angular-eslint/template/prefer-ngsrc': 'error',
+            '@angular-eslint/template/button-has-type': 'error',
+            '@angular-eslint/template/eqeqeq': 'error',
+            '@angular-eslint/template/no-any': 'error',
+            '@angular-eslint/template/no-inline-styles': 'error',
+            '@angular-eslint/template/cyclomatic-complexity': ['warn', { maxComplexity: 10 }],
+        },
+    },
+);

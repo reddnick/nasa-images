@@ -1,0 +1,90 @@
+---
+spec: ./spec.md
+plan: ./plan.md
+status: Open
+owner: '@reddnick'
+created: 2026-12-03
+updated: 2026-12-03
+branch: null
+---
+
+# Tasks: Typeahead Results
+
+> **Purpose:** the checklist — what is left, what is done, where it landed.
+> Not the WHAT (spec) and not the HOW (plan): a task names an FR or a plan
+> section and the files it touches, nothing more.
+>
+> **Ticking:** `[x]` only with evidence after it — a commit hash for code,
+> test counts for tests. Example:
+> `- [x] T020 normalisePhrase + tests — FR-002 · apps/web/src/app/features/search/data/phrase.ts — a1b2c3d (web 6/6)`
+
+From the spec's FRs — a typeahead search whose results render in a virtual
+scroller with batch-based pagination — and the owner's "focus on
+performance" (2026-12-03). For the user: type a phrase, see NASA images as
+you type, scroll through tens of thousands of them smoothly, open one.
+First feature of tier 1; `search/query-history` and
+`annotations/polygon-editor` build on its actions and components.
+
+Order matters: Foundation → Core HTTP → Data → State → UI → e2e. Every
+code task carries its `.spec.ts`; the test is written first and names the
+FR in its `it(...)`.
+
+## Foundation
+
+- [ ] T001 Bootstrap both apps on Node 24 (`nvm use`, `bash scripts/bootstrap.sh --name nasa-image-search`), first commit `chore: bootstrap from starter kit`, `pnpm verify` green on the bare scaffold — plan «File structure» (preceding step) · `apps/web/`, `apps/api/`, `package.json`
+- [ ] T002 Dependencies and tooling: `primeng`, `@primeuix/themes`, `primeicons`, `@angular/cdk`, `@ngrx/{store,effects,entity,store-devtools}`, `zod`; dev `tailwindcss`, `@tailwindcss/postcss`, `tailwindcss-primeui`, `prettier-plugin-tailwindcss`, `@ngrx/eslint-plugin`, `@playwright/test`; `apps/web/.postcssrc.json`; Tailwind plugin in `.prettierrc` (ADR-0004); `@ngrx/eslint-plugin` in `apps/web/eslint.config.mjs`; budgets in `angular.json` — plan «File structure» · `apps/web/package.json`, `apps/web/eslint.config.mjs`, `apps/web/angular.json`, `apps/web/.postcssrc.json`, `.prettierrc`
+- [ ] T003 App shell and config: `app.config.ts` (`withFetch()`, `provideStore` with `runtimeChecks`, `provideEffects`, `provideStoreDevtools`), `app.routes.ts` (`''` → `search`), `app.component` header, `NASA_API_BASE_URL`, `SEARCH_CONFIG` + `DEFAULT_SEARCH_CONFIG`, `environment.ts`, `index.html` preconnects, `providePrimeNG` (Aura, `darkModeSelector: 'system'`, `ripple: false`), `styles.css` (`@import "tailwindcss"`, `@plugin "tailwindcss-primeui"`, `@theme` tokens, reduced motion) — FR-025, FR-026 · plan «Styling», «Configuration» · `apps/web/src/app/app.config.ts`, `app.routes.ts`, `core/config/*`, `src/environments/*`, `src/index.html`, `src/styles/*`
+
+## Core HTTP
+
+- [ ] T010 `AppError` + `error.interceptor.ts` + tests: every row of the plan's error table — FR-018 · `apps/web/src/app/core/error/app-error.ts`, `core/http/error.interceptor.ts`, `.spec.ts`
+- [ ] T011 `lru-cache.ts` + tests: grouped LRU with TTL, 51st group evicts the least recently used — FR-014 · `apps/web/src/app/core/http/lru-cache.ts`, `.spec.ts`
+- [ ] T012 `http-context.tokens.ts` + `cache.interceptor.ts` + tests: GET with `CACHE_POLICY` only, hit within TTL, miss after, in-flight sharing — FR-014, FR-015 · `apps/web/src/app/core/http/http-context.tokens.ts`, `core/http/cache.interceptor.ts`, `.spec.ts`
+- [ ] T013 `retry.interceptor.ts` + tests (fake timers): 0/429/5xx retried at 500 ms then 1 500 ms, 4xx not, gives up after 2 — FR-017 · `apps/web/src/app/core/http/retry.interceptor.ts`, `.spec.ts`
+
+## Data
+
+- [ ] T020 `normalisePhrase` + tests: trim, collapse, lower-case, slice at 100 — FR-002, FR-004 · `apps/web/src/app/features/search/data/phrase.ts`, `.spec.ts`
+- [ ] T021 `search.models.ts`, `nasa-images.schemas.ts` (Zod, `passthrough`), `nasa-images.mapper.ts` + tests: variant preference, missing dims → `null`, `encodeURI`, host allow-list, missing preview → placeholder — FR-016, FR-022, FR-023 · plan «Data model», «API contract» · `apps/web/src/app/features/search/data/*`
+- [ ] T022 `NasaImagesApi.search(phrase, page)` + tests (`HttpTestingController`): query string, `CACHE_POLICY`/`RETRY_POLICY` contexts, schema failure → `search.bad-response`; verify and record the real status of the API's cap answer in the plan's error table — FR-008 · `apps/web/src/app/features/search/data/nasa-images.api.ts`, `.spec.ts`, `plan.md` «API contract»
+
+## State
+
+- [ ] T030 `search.actions.ts` + `search.reducer.ts` (`createSearchFeature(config)`, entity adapter) + tests: every transition of the union, stale `batchLoaded` ignored, `end` / `capped`, duplicate ids, `scrollIndexSaved` — FR-004, FR-005, FR-006, FR-008, FR-009, FR-010, FR-011, FR-021 · `apps/web/src/app/features/search/state/search.actions.ts`, `search.reducer.ts`, `.spec.ts`
+- [ ] T031 `search.selectors.ts` + tests: results order, counts, `selectLoadRequest`, `selectScrollIndex` — FR-010, FR-021 · `apps/web/src/app/features/search/state/search.selectors.ts`, `.spec.ts`
+- [ ] T032 `search.effects.ts` + marble tests: typeahead (one request for a 10-char burst, `immediate` bypasses the pause, previous request abandoned), load (`switchMap` on phrase, `exhaustMap` on `loadMore`, no request while tail is loading), report (`searchSucceeded` only on page 1 with `total > 0`), announce — FR-001, FR-003, FR-005, FR-007, FR-009, FR-027 · `apps/web/src/app/features/search/state/search.effects.ts`, `.spec.ts`
+
+## UI
+
+- [ ] T040 Shared `AsyncStateComponent` + tests: hint / loading / empty / error with retry — FR-018, FR-019, FR-020 · `apps/web/src/app/shared/ui/async-state/`, `shared/index.ts`
+- [ ] T041 `SearchBoxComponent` + tests: emits on input, `maxlength`, autofocus, Arrow Down output — FR-001, FR-004, FR-024 · `apps/web/src/app/features/search/components/search-box/`
+- [ ] T042 `ResultRowComponent` + tests: fixed height, `ngSrc fill` lazy thumbnail in a fixed box, placeholder on error, title / date / centre — FR-012, FR-016, FR-022 · `apps/web/src/app/features/search/components/result-row/`
+- [ ] T043 `ListTailComponent` + tests: loading-more / end / capped / tail-error with retry, counts — FR-010, FR-011, FR-019 · `apps/web/src/app/features/search/components/list-tail/`
+- [ ] T044 `ResultListComponent` + tests: CDK viewport with fixed `itemSize`, `loadMore` at the prefetch threshold, listbox keyboard model with `aria-activedescendant`, Enter / Space activate, Escape output — FR-009, FR-013, FR-023, FR-024 · `apps/web/src/app/features/search/components/result-list/`
+- [ ] T045 `SearchPage` + tests (`provideMockStore`), `search.routes.ts` with `provideState` / `provideEffects`, `features/search/index.ts`: every page state, retry dispatches, live region, scroll restore on init, 360 px layout — FR-018, FR-019, FR-020, FR-021, FR-025, FR-027 · plan «Web» · `apps/web/src/app/features/search/pages/search/`, `search.routes.ts`, `index.ts`
+
+## e2e and performance
+
+- [ ] T050 Playwright setup: `playwright.config.ts` against `ng serve`, `test:e2e` script in `apps/web/package.json`, NASA mock fixtures (`page.route`) with a 20 000-hit phrase, an empty phrase and a failing phrase — plan «Verification» · `apps/web/playwright.config.ts`, `apps/web/e2e/fixtures/*`
+- [ ] T051 `e2e/search.e2e-spec.ts`: SC-002 (one request per burst), SC-003 (cached phrase → zero requests), SC-005 (row 1 000 → 20 requests, no duplicates), FR-018 states (offline, empty, 500 ×3 → error → retry), FR-011 cap message, SC-008 keyboard-only flow, axe scan — SC-002, SC-003, SC-005, SC-007, SC-008, FR-011, FR-018 · `apps/web/e2e/search.e2e-spec.ts`
+- [ ] T052 Performance evidence: Lighthouse mobile on `/search` with results, frame timing while scrolling 2 000 rows, bundle size vs budget — written to the README performance section — SC-001, SC-004, SC-007 · `README.md`
+
+## Docs
+
+- [ ] T060 README: replace the starter's "Start" section with how to run the app, the stack, links to ADR-0002 / ADR-0003 / ADR-0004 and a performance section — `README.md`
+- [ ] T061 Spec and plan match the code (real file names, the cap-answer status row, any renamed action) — `docs/specs/search/typeahead-results/{spec,plan}.md`
+- [ ] T062 `HANDOFF.md`: decisions, deviations, known issues, environment traps met during implementation
+
+## Verification
+
+- [ ] T070 Targeted tests of the touched files — `pnpm --filter web test -- <pattern>` (N/N)
+- [ ] T071 `pnpm verify` once at the end — web unit N/N, web e2e N/N, api unit N/N, build within budget
+- [ ] T072 `/review` — findings fixed or answered
+- [ ] T073 `/qa docs/specs/search/typeahead-results/spec.md` — report path, BUGs fixed and re-tested
+
+## Open
+
+- [x] Git — lifted by the owner on 2026-12-03 ("we drop git"); `git init -b main` done, first commit comes with T001.
+- [x] Package name — `nasa-image-search` (owner: "OK", 2026-12-03).
+- [ ] Local toolchain: Node 24 (`nvm install 24`) and pnpm ≥ 10 (the workspace file uses `allowBuilds`); currently Node 20.10 / pnpm 9.12. — owner installs Node 24 ("I'll install it myself"); pnpm still to bump.
+- [x] UI kit — PrimeNG + Tailwind, Aura preset (owner: "yes, do the ADR and the plan edits, the Aura preset", 2026-12-03); ADR-0004 written, the three plans and `apps/web/CLAUDE.md` updated.

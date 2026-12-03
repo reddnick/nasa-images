@@ -1,0 +1,30 @@
+{
+  "name": "project-name",
+  "version": "0.0.0",
+  "private": true,
+  "description": "<one line>",
+  "scripts": {
+    "dev": "pnpm -r --parallel --if-present run dev",
+    "dev:web": "pnpm --filter web run dev",
+    "dev:api": "pnpm --filter api run dev",
+    "lint": "pnpm -r --if-present run lint && eslint .",
+    "typecheck": "pnpm -r --if-present run typecheck",
+    "test": "pnpm -r --if-present run test",
+    "test:e2e": "pnpm -r --if-present run test:e2e",
+    "build": "pnpm -r --if-present run build",
+    "format": "prettier --write .",
+    "format:check": "prettier --check .",
+    "verify": "pnpm format:check && pnpm lint && pnpm typecheck && pnpm test && pnpm test:e2e && pnpm build",
+    "prepare": "simple-git-hooks || true"
+  },
+  "simple-git-hooks": {
+    "pre-commit": "pnpm exec lint-staged",
+    "commit-msg": "pnpm exec commitlint --edit \"$1\""
+  },
+  "lint-staged": {
+    "*.{ts,js,mjs,cjs,html,scss,css,json,md,yml,yaml}": "prettier --write"
+  },
+  "engines": {
+    "node": ">=22.22.0"
+  }
+}
