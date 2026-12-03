@@ -52,6 +52,19 @@ describe('history effects', () => {
         expect(storage.load).not.toHaveBeenCalled();
     });
 
+    it('FR-025 (added 2026-12-03): a change made in another tab re-hydrates this one from storage', () => {
+        scheduler.run(({ hot, expectObservable }) => {
+            const storage = {
+                load: vi.fn(() => [entry('venus')]),
+                save: vi.fn(),
+                changes: () => hot<void>('--c', { c: undefined }),
+            } as unknown as HistoryStorage;
+            expectObservable(historyEffects.sync(storage)).toBe('--h', {
+                h: historyActions.hydrated({ entries: [entry('venus')] }),
+            });
+        });
+    });
+
     it('FR-001: a search that succeeded is remembered; empty and failed searches are not', () => {
         scheduler.run(({ hot, expectObservable }) => {
             const actions$ = hot('s-e-f', {

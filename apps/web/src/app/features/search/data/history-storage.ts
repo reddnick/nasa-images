@@ -1,4 +1,5 @@
 import { inject, Injectable } from '@angular/core';
+import { Observable } from 'rxjs';
 
 import { HISTORY_CONFIG } from '../../../core/config/history-config.token';
 import { SEARCH_CONFIG } from '../../../core/config/search-config.token';
@@ -74,6 +75,11 @@ export class HistoryStorage {
         }
 
         return kept;
+    }
+
+    /** FR-025: the saved history was changed by another tab of the same profile. */
+    changes(): Observable<void> {
+        return this.storage.changes(this.config.storageKey);
     }
 
     /**

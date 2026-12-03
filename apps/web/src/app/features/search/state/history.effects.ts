@@ -28,6 +28,19 @@ const hydrate = createEffect(
     { functional: true },
 );
 
+/**
+ * FR-025 (added 2026-12-03): another tab changed the saved history — this
+ * one re-hydrates from storage, so moving between tabs never brings removed
+ * phrases back or drops new ones. The re-hydration is not written back
+ * (persist ignores `hydrated`), so two tabs never ping-pong.
+ */
+const sync = createEffect(
+    (storage: HistoryStorage = inject(HistoryStorage)) => {
+        return storage.changes().pipe(map(() => historyActions.hydrated({ entries: storage.load() })));
+    },
+    { functional: true },
+);
+
 /** FR-001: only a search that completed with matches is remembered. */
 const remember = createEffect(
     (actions$ = inject(Actions)) => {
@@ -126,4 +139,4 @@ const confirmClear = createEffect(
  * restored before the first keystroke (FR-021), and nothing of the history
  * — storage, schema, dialog — reaches the initial bundle.
  */
-export const historyEffects = { hydrate, remember, unmatched, weigh, persist, confirmClear };
+export const historyEffects = { hydrate, sync, remember, unmatched, weigh, persist, confirmClear };

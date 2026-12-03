@@ -1,5 +1,6 @@
 import { DOCUMENT } from '@angular/common';
 import { inject, Injectable } from '@angular/core';
+import { filter, fromEvent, map, NEVER, Observable } from 'rxjs';
 
 import { AppLogger } from '../logging/app-logger';
 
@@ -15,6 +16,7 @@ import { AppLogger } from '../logging/app-logger';
 export class BrowserStorage {
     private readonly logger = inject(AppLogger);
     private warned = false;
+    private readonly view = inject(DOCUMENT).defaultView;
     private readonly storage = this.resolve(inject(DOCUMENT));
     /** What the storage refused or could not hold — valid for this session only. */
     private readonly memory = new Map<string, string>();
@@ -57,6 +59,19 @@ export class BrowserStorage {
         } catch (error: unknown) {
             this.warnOnce('Browser storage refused a removal; the value is gone from memory only', { key, error });
         }
+    }
+
+    /**
+     * FR-025 (query history, added 2026-12-03): another tab or window of the same profile changed
+     * `key`, or cleared the whole storage. The browser sends `storage` only to the *other* documents,
+     * so a tab never hears its own writes. No window: there are no other tabs.
+     */
+    changes(key: string): Observable<void> {
+        if (!this.view) return NEVER;
+        return fromEvent<StorageEvent>(this.view, 'storage').pipe(
+            filter(event => event.key === key || event.key === null),
+            map((): void => undefined),
+        );
     }
 
     private resolve(document: Document): Storage | null {

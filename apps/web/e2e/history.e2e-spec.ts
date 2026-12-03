@@ -227,6 +227,31 @@ test.describe('query history', () => {
         expect(await stored(page)).toEqual([]);
     });
 
+    test("FR-025 (added 2026-12-03): two tabs see each other's changes and never drop them", async ({ page }) => {
+        const other = await page.context().newPage();
+        await openSearch(page, SEEDED);
+        await openSearch(other, SEEDED);
+
+        // Tab A forgets a phrase; tab B shows it gone without a reload.
+        await suggestions(page)
+            .filter({ hasText: 'mars rover' })
+            .getByTitle(/remove/i)
+            .click();
+        await expect(suggestions(page)).toHaveText(['moon landing', 'moon']);
+        await field(other).click();
+        await expect(suggestions(other)).toHaveText(['moon landing', 'moon']);
+
+        // Tab B remembers a new phrase; tab A sees it, and A's next search keeps it.
+        await search(other, 'mars');
+        await field(page).fill('');
+        await expect(suggestions(page)).toHaveText(['mars', 'moon landing', 'moon']);
+        await search(page, 'moon');
+        await expect
+            .poll(async () => (await stored(page)).map(e => e.phrase).sort())
+            .toEqual(['mars', 'moon', 'moon landing']);
+        await other.close();
+    });
+
     test('FR-019: removing a suggestion forgets it and starts no search', async ({ page }) => {
         const nasa = await openSearch(page, SEEDED);
         await suggestions(page)

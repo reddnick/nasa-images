@@ -64,6 +64,24 @@ describe('BrowserStorage', () => {
         expect(storage.get('k')).toBe('v');
     });
 
+    it('FR-025 (added 2026-12-03): reports a change another tab made to the key, or a clear of the whole storage', () => {
+        const storage = configure(window);
+        const changed = vi.fn();
+        const subscription = storage.changes('k').subscribe(changed);
+        window.dispatchEvent(new StorageEvent('storage', { key: 'k' }));
+        window.dispatchEvent(new StorageEvent('storage', { key: 'other' }));
+        window.dispatchEvent(new StorageEvent('storage', { key: null }));
+        expect(changed).toHaveBeenCalledTimes(2);
+        subscription.unsubscribe();
+    });
+
+    it('FR-025: without a window there are no other tabs, and nothing throws', () => {
+        const storage = configure(null);
+        const changed = vi.fn();
+        expect(() => storage.changes('k').subscribe(changed).unsubscribe()).not.toThrow();
+        expect(changed).not.toHaveBeenCalled();
+    });
+
     it('FR-022 (review): a storage that cannot be reached is reported once, at start, not silently', () => {
         configure({
             get localStorage(): Storage {
