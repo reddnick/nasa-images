@@ -1,10 +1,10 @@
 import { Inject, Injectable } from '@nestjs/common';
-import { eq } from 'drizzle-orm';
+import { and, eq, ne } from 'drizzle-orm';
 
 import { type AppDatabase, DATABASE } from '../../database/database.js';
 
 import { AccountEntity } from './account.entity.js';
-import { accounts } from './auth.tables.js';
+import { accounts, sessions } from './auth.tables.js';
 
 export interface NewAccount {
     readonly id: string;
@@ -47,6 +47,22 @@ export class AccountRepository {
     updatePasswordHash(id: string, passwordHash: string): Promise<void> {
         this.db.update(accounts).set({ passwordHash }).where(eq(accounts.id, id)).run();
         return Promise.resolve();
+    }
+
+    /**
+     * FR-015: the new password and the end of every other session commit
+     * together or not at all — a failure in between must not leave the old
+     * sessions alive under a new password. Returns how many sessions ended.
+     */
+    replacePasswordEndingOtherSessions(id: string, passwordHash: string, keptTokenHash: string): Promise<number> {
+        const ended = this.db.transaction(tx => {
+            tx.update(accounts).set({ passwordHash }).where(eq(accounts.id, id)).run();
+            return tx
+                .delete(sessions)
+                .where(and(eq(sessions.accountId, id), ne(sessions.tokenHash, keptTokenHash)))
+                .run().changes;
+        });
+        return Promise.resolve(ended);
     }
 
     /** FR-016: one statement; sessions (and later synced data) go by `ON DELETE CASCADE`. */

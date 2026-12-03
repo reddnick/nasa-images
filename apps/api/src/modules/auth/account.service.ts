@@ -13,7 +13,6 @@ import { CredentialCheck } from './credential-check.js';
 import { AttemptLimiter } from './limits/attempt-limiter.js';
 import { PasswordHasher } from './passwords/password-hasher.js';
 import { isCommonPassword } from './passwords/password-policy.js';
-import { SessionRepository } from './session.repository.js';
 import { SessionService } from './session.service.js';
 
 /** Sign-up, the signed-in account, password change and deletion. */
@@ -23,7 +22,6 @@ export class AccountService {
 
     constructor(
         private readonly accounts: AccountRepository,
-        private readonly sessions: SessionRepository,
         private readonly sessionService: SessionService,
         private readonly credentials: CredentialCheck,
         private readonly hasher: PasswordHasher,
@@ -72,8 +70,12 @@ export class AccountService {
         const { account, session } = context;
         const verified = await this.credentials.verify(account.email, input.currentPassword);
         if (!verified) throw AuthErrors.wrongPassword();
-        await this.accounts.updatePasswordHash(account.id, await this.hasher.hash(input.newPassword));
-        const ended = await this.sessions.deleteOthers(account.id, session.tokenHash);
+        const passwordHash = await this.hasher.hash(input.newPassword);
+        const ended = await this.accounts.replacePasswordEndingOtherSessions(
+            account.id,
+            passwordHash,
+            session.tokenHash,
+        );
         this.logger.log(`Password changed: account ${account.id}, ${ended} other session(s) ended`);
     }
 

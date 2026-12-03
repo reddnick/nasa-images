@@ -1,4 +1,4 @@
-import { openDatabase } from '../../src/database/database.js';
+import { type AppDatabase, openDatabase } from '../../src/database/database.js';
 import { AccountRepository } from '../../src/modules/auth/account.repository.js';
 import { AccountService } from '../../src/modules/auth/account.service.js';
 import { CredentialCheck } from '../../src/modules/auth/credential-check.js';
@@ -14,6 +14,8 @@ export const TEST_HASH_COST: ScryptCost = { N: 2 ** 10, r: 8, p: 1 };
 
 export interface AuthKit {
     readonly clock: FakeClock;
+    /** The raw database, for tests that need to make a write fail. */
+    readonly db: AppDatabase;
     readonly accounts: AccountRepository;
     readonly sessions: SessionRepository;
     readonly hasher: PasswordHasher;
@@ -34,8 +36,8 @@ export async function createAuthKit(): Promise<AuthKit> {
     const credentials = new CredentialCheck(hasher, limiter, accounts);
     await credentials.onModuleInit();
     const sessionService = new SessionService(accounts, sessions, credentials, limiter, clock);
-    const accountService = new AccountService(accounts, sessions, sessionService, credentials, hasher, limiter, clock);
-    return { clock, accounts, sessions, hasher, limiter, credentials, sessionService, accountService };
+    const accountService = new AccountService(accounts, sessionService, credentials, hasher, limiter, clock);
+    return { clock, db, accounts, sessions, hasher, limiter, credentials, sessionService, accountService };
 }
 
 /** Resolves to the error a promise rejects with, or fails the test if it resolves. */

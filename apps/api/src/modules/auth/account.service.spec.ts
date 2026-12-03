@@ -120,6 +120,26 @@ describe('AccountService', () => {
             expect((await signIn()).account.id).toBe(here.account.id);
         });
 
+        it('FR-015 (review: password change not atomic): a failure while ending the other sessions changes nothing', async () => {
+            const here = await signUp();
+            const elsewhere = await signIn();
+            const before = (await kit.accounts.findById(here.account.id))?.passwordHash;
+            // The second write of the change fails: SQLite refuses every session delete.
+            kit.db.$client.exec(
+                "CREATE TRIGGER refuse_session_delete BEFORE DELETE ON sessions BEGIN SELECT RAISE(ABORT, 'disk full'); END;",
+            );
+
+            await expect(
+                kit.accountService.changePassword(await contextOf(here), {
+                    currentPassword: PASSWORD,
+                    newPassword: NEW_PASSWORD,
+                }),
+            ).rejects.toThrow('disk full');
+
+            expect((await kit.accounts.findById(here.account.id))?.passwordHash).toBe(before);
+            expect((await contextOf(elsewhere)).account.id).toBe(here.account.id);
+        });
+
         it('FR-003: refuses a common new password before checking the current one', async () => {
             const here = await signUp();
 
