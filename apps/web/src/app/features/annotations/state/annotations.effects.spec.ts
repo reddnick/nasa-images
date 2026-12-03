@@ -73,6 +73,9 @@ describe('annotations effects', () => {
         store = TestBed.inject(MockStore);
     });
 
+    // overrideSelector changes the global selector for good; other spec files share it (test isolation).
+    afterEach(() => store.resetSelectors());
+
     it('FR-016: the polygons are restored the moment the effects start, once, and storage is read then', () => {
         const storage = { load: vi.fn(() => SNAPSHOT) } as unknown as AnnotationsStorage;
         const effect = annotationsEffects.hydrate(storage);
