@@ -36,10 +36,12 @@ export function matchWords(typed: readonly string[], words: readonly string[]): 
     return assign(0) ? matched : null;
 }
 
-/** FR-010: an exact phrase first, then the heavier (more used, more opened), then the more recent. */
-export function rankSuggestions(a: IndexEntry, b: IndexEntry, typedPhrase: string): number {
-    const exact = Number(b.phrase === typedPhrase) - Number(a.phrase === typedPhrase);
-    return exact || b.weight - a.weight || b.lastUsedAt - a.lastUsedAt;
+/**
+ * FR-010 (changed 2026-12-03): the heavier (more used, more opened) first, then the more recent.
+ * No "exact first": FR-012 already removes the phrase equal to the typed text.
+ */
+export function rankSuggestions(a: IndexEntry, b: IndexEntry): number {
+    return b.weight - a.weight || b.lastUsedAt - a.lastUsedAt;
 }
 
 /** FR-013: the phrase cut into matched and unmatched slices, in order, covering it whole. */
@@ -93,7 +95,7 @@ export function suggest(
     }
 
     return matched
-        .sort((a, b) => rankSuggestions(a.entry, b.entry, typed))
+        .sort((a, b) => rankSuggestions(a.entry, b.entry))
         .slice(0, config.maxSuggestions)
         .map(({ entry, match }) => ({
             phrase: entry.phrase,

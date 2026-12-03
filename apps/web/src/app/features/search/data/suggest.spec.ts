@@ -119,11 +119,10 @@ describe('suggest', () => {
 });
 
 describe('rankSuggestions and segments', () => {
-    it('FR-010: exact first, then weight, then recency', () => {
-        const ordered = [entry('b', 1, 1), entry('a', 9, 1), entry('c', 9, 5), entry('x', 1, 9)].sort((p, q) =>
-            rankSuggestions(p, q, 'x'),
-        );
-        expect(ordered.map(e => e.phrase)).toEqual(['x', 'c', 'a', 'b']);
+    it('FR-010 (changed 2026-12-03): weight first, then recency — no "exact first", a phrase gets no bonus for its text', () => {
+        const ordered = [entry('b', 1, 1), entry('a', 9, 1), entry('c', 9, 5), entry('x', 1, 9)].sort(rankSuggestions);
+        expect(ordered.map(e => e.phrase)).toEqual(['c', 'a', 'x', 'b']);
+        expect(rankSuggestions.length).toBe(2);
     });
 
     it('FR-013: segments cover the whole phrase in order', () => {
