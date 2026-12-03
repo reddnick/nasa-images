@@ -6,6 +6,13 @@ import { MockStore, provideMockStore } from '@ngrx/store/testing';
 import { createAppError } from '../../../../core/error/app-error';
 import { ResultListComponent } from '../../components/result-list/result-list.component';
 import { SearchBatch, SearchResult } from '../../data/search.models';
+import { historyActions } from '../../state/history.actions';
+import {
+    createHistoryReducer,
+    HISTORY_FEATURE_KEY,
+    HistoryState,
+    initialHistoryState,
+} from '../../state/history.reducer';
 import { searchActions } from '../../state/search.actions';
 import { createSearchReducer, initialSearchState, SEARCH_FEATURE_KEY, SearchState } from '../../state/search.reducer';
 
@@ -37,29 +44,49 @@ const READY = reduce(
     searchActions.scrollIndexSaved({ index: 42 }),
 );
 
+const historyReducer = createHistoryReducer({ maxEntries: 100, prefixWindowMs: 10_000 });
+const HISTORY: HistoryState = [
+    historyActions.remembered({ phrase: 'moon landing', matchCount: 5, at: 1_000 }),
+    historyActions.remembered({ phrase: 'mars rover', matchCount: 3, at: 2_000 }),
+].reduce((state, action) => historyReducer(state, action), initialHistoryState);
+
 describe('SearchPage', () => {
     let fixture: ComponentFixture<SearchPage>;
     let store: MockStore;
     let dispatched: Action[];
     let host: HTMLElement;
 
-    async function render(search: SearchState): Promise<void> {
+    const options = (): HTMLElement[] => Array.from(document.querySelectorAll<HTMLElement>('mat-option'));
+    const optionTexts = (): string[] => options().map(o => o.textContent?.replace(/\s+/g, ' ').trim() ?? '');
+    const clearButton = (): HTMLButtonElement | undefined =>
+        Array.from(host.querySelectorAll('button')).find(b => /clear history/i.test(b.textContent ?? ''));
+
+    /** The suggestion panel reacts to option changes after a macrotask (`delay(0)` inside the trigger). */
+    async function settle(): Promise<void> {
+        await fixture.whenStable();
+        await new Promise(resolve => setTimeout(resolve, 0));
+        await fixture.whenStable();
+    }
+
+    async function render(search: SearchState, history: HistoryState = initialHistoryState): Promise<void> {
         await TestBed.configureTestingModule({
             imports: [SearchPage],
-            providers: [provideMockStore({ initialState: { [SEARCH_FEATURE_KEY]: search } })],
+            providers: [
+                provideMockStore({ initialState: { [SEARCH_FEATURE_KEY]: search, [HISTORY_FEATURE_KEY]: history } }),
+            ],
         }).compileComponents();
         store = TestBed.inject(MockStore);
         dispatched = [];
         store.scannedActions$.subscribe(action => {
-            if (action.type.startsWith('[Search]')) dispatched.push(action);
+            if (action.type.startsWith('[Search]') || action.type.startsWith('[History]')) dispatched.push(action);
         });
         fixture = TestBed.createComponent(SearchPage);
-        await fixture.whenStable();
+        await settle();
         host = fixture.nativeElement as HTMLElement;
     }
 
     async function setState(search: SearchState): Promise<void> {
-        store.setState({ [SEARCH_FEATURE_KEY]: search });
+        store.setState({ [SEARCH_FEATURE_KEY]: search, [HISTORY_FEATURE_KEY]: initialHistoryState });
         await fixture.whenStable();
     }
 
@@ -165,5 +192,98 @@ describe('SearchPage', () => {
     it('FR-025: the page has no horizontal overflow classes and the list fills the remaining height', async () => {
         await render(READY);
         expect(host.querySelector('app-result-list')?.className).toContain('flex-1');
+    });
+
+    describe('query history', () => {
+        it('FR-011 (history): a focused empty field suggests the recent phrases, most recent first', async () => {
+            await render(initialSearchState, HISTORY);
+            expect(optionTexts()).toEqual(['mars rover', 'moon landing']);
+        });
+
+        it('FR-007, FR-008 (history): the suggestions follow the typed words', async () => {
+            await render(initialSearchState, HISTORY);
+            const field = host.querySelector('input');
+            if (!field) throw new Error('no field');
+            field.value = 'la mo';
+            field.dispatchEvent(new Event('input', { bubbles: true }));
+            await settle();
+            expect(optionTexts()).toEqual(['moon landing']);
+        });
+
+        it('FR-017 (history): typing while the panel is open still dispatches the ordinary, paused search', async () => {
+            await render(initialSearchState, HISTORY);
+            expect(options().length).toBeGreaterThan(0);
+            const field = host.querySelector('input');
+            if (!field) throw new Error('no field');
+            field.value = 'mo';
+            field.dispatchEvent(new Event('input', { bubbles: true }));
+            await settle();
+            expect(dispatched).toEqual([searchActions.inputChanged({ raw: 'mo', immediate: false })]);
+            expect(optionTexts()).toEqual(['moon landing']);
+        });
+
+        it('FR-014 (history): picking a suggestion fills the field and searches at once, without the pause', async () => {
+            await render(initialSearchState, HISTORY);
+            options()[1]?.click();
+            await settle();
+            expect(host.querySelector('input')?.value).toBe('moon landing');
+            expect(dispatched).toContainEqual(searchActions.inputChanged({ raw: 'moon landing', immediate: true }));
+            expect(dispatched).not.toContainEqual(
+                searchActions.inputChanged({ raw: 'moon landing', immediate: false }),
+            );
+        });
+
+        it('FR-019 (history): removing a suggestion forgets the phrase and starts no search', async () => {
+            await render(initialSearchState, HISTORY);
+            options()[0]?.querySelector<HTMLElement>('[title^="Remove"]')?.click();
+            await settle();
+            expect(dispatched).toEqual([historyActions.removed({ phrase: 'mars rover' })]);
+        });
+
+        it('FR-020 (history): Clear history is not offered while there is nothing to clear', async () => {
+            await render(initialSearchState);
+            expect(clearButton()).toBeUndefined();
+        });
+
+        it('FR-020 (history): Clear history asks before clearing — the page only raises the request', async () => {
+            await render(initialSearchState, HISTORY);
+            clearButton()?.click();
+            expect(dispatched).toEqual([historyActions.clearRequested()]);
+        });
+
+        it('FR-020 (changed 2026-12-03): once the history this page asked to clear is empty, the focus returns to the search field', async () => {
+            await render(initialSearchState, HISTORY);
+            clearButton()?.focus();
+            clearButton()?.click();
+            expect(document.activeElement).toBe(clearButton());
+            store.setState({ [SEARCH_FEATURE_KEY]: initialSearchState, [HISTORY_FEATURE_KEY]: initialHistoryState });
+            await settle();
+            expect(clearButton()).toBeUndefined();
+            expect(document.activeElement).toBe(host.querySelector('input'));
+        });
+
+        it('FR-020, FR-025 (review): a history emptied elsewhere — another tab, the last phrase removed — does not move the focus', async () => {
+            await render(initialSearchState, HISTORY);
+            const elsewhere = document.createElement('button');
+            document.body.append(elsewhere);
+            elsewhere.focus();
+            store.setState({ [SEARCH_FEATURE_KEY]: initialSearchState, [HISTORY_FEATURE_KEY]: initialHistoryState });
+            await settle();
+            expect(document.activeElement).toBe(elsewhere);
+            elsewhere.remove();
+        });
+
+        it('FR-018 (history): the minimum-length hint stays out of the way while the panel is open', async () => {
+            await render(reduce(searchActions.inputTooShort({ phrase: 'm' })), HISTORY);
+            expect(options().length).toBeGreaterThan(0);
+            expect(host.textContent).not.toMatch(/at least 2 characters/i);
+
+            host.querySelector('input')?.dispatchEvent(
+                new KeyboardEvent('keydown', { key: 'Escape', keyCode: 27, bubbles: true, cancelable: true }),
+            );
+            await settle();
+            expect(options()).toEqual([]);
+            expect(host.textContent).toMatch(/at least 2 characters/i);
+        });
     });
 });

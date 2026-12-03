@@ -1,0 +1,6 @@
+<h2 mat-dialog-title>{{ data.title }}</h2>
+<mat-dialog-content>{{ data.message ?? '' }}</mat-dialog-content>
+<mat-dialog-actions align="end">
+    <button matButton type="button" cdkFocusInitial [mat-dialog-close]="false">{{ cancelLabel }}</button>
+    <button matButton="filled" type="button" [mat-dialog-close]="true">{{ confirmLabel }}</button>
+</mat-dialog-actions>

@@ -48,7 +48,7 @@ Tier 1 — the assignment, no backend:
 | Feature                                                                       | State                                                                     |
 | ----------------------------------------------------------------------------- | ------------------------------------------------------------------------- |
 | [`search/typeahead-results`](docs/specs/search/typeahead-results/spec.md)     | implemented — 171 unit tests, 28 browser tests, QA-tested, measured below |
-| [`search/query-history`](docs/specs/search/query-history/spec.md)             | spec and plan approved, next                                              |
+| [`search/query-history`](docs/specs/search/query-history/spec.md)             | implemented, QA-tested (3 rounds, 4 bugs fixed)                           |
 | [`annotations/polygon-editor`](docs/specs/annotations/polygon-editor/spec.md) | spec and plan approved, after query history                               |
 
 Tier 2 (accounts and per-user sync through `apps/api`) and tier 3 (PWA,
@@ -71,18 +71,41 @@ URL sync, image proxy, deploy) follow; the order is in `HANDOFF.md`.
   is the listbox and points at the active row with `aria-activedescendant`,
   so recycled row nodes never lose the keyboard.
 
+### How the query history is built
+
+- **Only meaningful queries**: the history listens to `searchSucceeded` —
+  a phrase enters it when a search completed with matches, never while
+  typing. A phrase that merely extends the one just remembered within 10 s
+  ("moo" → "moon") replaces it, so half-typed words do not pile up.
+- **Entity collection** (`@ngrx/entity`, keyed by the normalised phrase)
+  with use count, opened-image count and last use; 100 entries, least
+  recently _used_ evicted; written to `localStorage` once per 250 ms burst
+  and validated with Zod on the way back in — one corrupt entry is dropped,
+  not the history.
+- **Word breakdown** (`suggest.ts`, pure): phrases are split into words
+  once in a memoised selector; every typed word must prefix a distinct
+  phrase word, in any order ("ro ma" → "mars rover"); exact match first,
+  then weight, then recency; the matched parts come back as segments for
+  `<mark>`. 100 entries × 20 keystrokes stay well under 50 ms per call.
+- **Combobox** on Angular Material's autocomplete around the same field:
+  the panel owns Arrow Up/Down, Enter and Escape while it shows something,
+  Arrow Down still reaches the results when it does not; Shift+Delete
+  forgets the highlighted phrase; a pick searches at once with no pause.
+  Clearing everything goes through a confirm dialog opened by an effect,
+  never by the page.
+
 ## Performance (measured 2026-12-03, production build)
 
-| Measure                                                | Result                                                                            |
-| ------------------------------------------------------ | --------------------------------------------------------------------------------- |
-| Initial bundle                                         | 373 kB raw / 100 kB transfer (budget: warn 600, error 700)                        |
-| Lazy chunks                                            | search page 199 kB raw / 37 kB; data layer 44 kB / 14 kB                          |
-| Lighthouse mobile, `/search`                           | performance 100 · accessibility 100 · best practices 100                          |
-| FCP / LCP / TBT / CLS (simulated mobile)               | 0.6 s / 0.6 s / 60 ms / 0                                                         |
-| First results after the user stops typing (150 ms API) | ≈ 840 ms (300 ms pause + round-trip + render) — SC-001 < 1 s                      |
-| Scrolling 2 000 loaded rows (`pnpm --filter web perf`) | p50 16.7 ms, p95 17.3 ms, max 17.8 ms — no dropped frame; 10 row nodes in the DOM |
-| Requests for a 10-character burst                      | 1 (e2e SC-002)                                                                    |
-| Requests down to row 1 000                             | 21 — 20 batches plus the prefetch FR-009 requires, none twice (e2e SC-005)        |
+| Measure                                                | Result                                                                                                                         |
+| ------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------ |
+| Initial bundle                                         | 376 kB raw / 101 kB transfer (budget: warn 600, error 700) — unchanged by query history, whose state lives on the search route |
+| Lazy chunks                                            | search domain (routes, effects, API, history, dialog) 233 kB raw / 52 kB; search page 159 kB / 32 kB                           |
+| Lighthouse mobile, `/search`                           | performance 100 · accessibility 100 · best practices 100                                                                       |
+| FCP / LCP / TBT / CLS (simulated mobile)               | 0.6 s / 0.6 s / 60 ms / 0                                                                                                      |
+| First results after the user stops typing (150 ms API) | ≈ 840 ms (300 ms pause + round-trip + render) — SC-001 < 1 s                                                                   |
+| Scrolling 2 000 loaded rows (`pnpm --filter web perf`) | p50 16.7 ms, p95 17.3 ms, max 17.8 ms — no dropped frame; 10 row nodes in the DOM                                              |
+| Requests for a 10-character burst                      | 1 (e2e SC-002)                                                                                                                 |
+| Requests down to row 1 000                             | 21 — 20 batches plus the prefetch FR-009 requires, none twice (e2e SC-005)                                                     |
 
 Frame times come from `requestAnimationFrame` deltas and are bound by the
 60 Hz refresh (16.7 ms); a dropped frame would show as ≥ 33 ms.

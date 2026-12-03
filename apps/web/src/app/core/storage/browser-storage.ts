@@ -1,0 +1,92 @@
+import { DOCUMENT } from '@angular/common';
+import { inject, Injectable } from '@angular/core';
+import { filter, fromEvent, map, NEVER, Observable } from 'rxjs';
+
+import { AppLogger } from '../logging/app-logger';
+
+/**
+ * `localStorage` behind one small door (query history FR-021/FR-022, the
+ * polygon editor FR-016/FR-017). Every call is guarded: a private window,
+ * a disabled storage or a full quota degrade to an in-memory map for the
+ * session, so the features keep working and nothing throws. The first
+ * failure of the session is logged once — degraded mode is never silent.
+ * No globals — the window comes from `DOCUMENT`.
+ */
+@Injectable({ providedIn: 'root' })
+export class BrowserStorage {
+    private readonly logger = inject(AppLogger);
+    private warned = false;
+    private readonly view = inject(DOCUMENT).defaultView;
+    private readonly storage = this.resolve(inject(DOCUMENT));
+    /** What the storage refused or could not hold — valid for this session only. */
+    private readonly memory = new Map<string, string>();
+
+    /** `true` when writes reach the browser profile; `false` means in-memory only. */
+    get isAvailable(): boolean {
+        return this.storage !== null;
+    }
+
+    get(key: string): string | null {
+        const fromMemory = this.memory.get(key);
+        if (fromMemory !== undefined) return fromMemory;
+        try {
+            return this.storage?.getItem(key) ?? null;
+        } catch (error: unknown) {
+            this.warnOnce('Browser storage refused a read; treating the key as absent', { key, error });
+            return null;
+        }
+    }
+
+    /** Returns `false` when the value lives only in memory. */
+    set(key: string, value: string): boolean {
+        try {
+            if (this.storage) {
+                this.storage.setItem(key, value);
+                this.memory.delete(key);
+                return true;
+            }
+        } catch (error: unknown) {
+            this.warnOnce('Browser storage refused a write; keeping it in memory for this session', { key, error });
+        }
+        this.memory.set(key, value);
+        return false;
+    }
+
+    remove(key: string): void {
+        this.memory.delete(key);
+        try {
+            this.storage?.removeItem(key);
+        } catch (error: unknown) {
+            this.warnOnce('Browser storage refused a removal; the value is gone from memory only', { key, error });
+        }
+    }
+
+    /**
+     * FR-025 (query history, added 2026-12-03): another tab or window of the same profile changed
+     * `key`, or cleared the whole storage. The browser sends `storage` only to the *other* documents,
+     * so a tab never hears its own writes. No window: there are no other tabs.
+     */
+    changes(key: string): Observable<void> {
+        if (!this.view) return NEVER;
+        return fromEvent<StorageEvent>(this.view, 'storage').pipe(
+            filter(event => event.storageArea === this.storage && (event.key === key || event.key === null)),
+            map((): void => undefined),
+        );
+    }
+
+    private resolve(document: Document): Storage | null {
+        try {
+            return document.defaultView?.localStorage ?? null;
+        } catch (error: unknown) {
+            this.warnOnce('Browser storage cannot be reached; working in memory for this session', { error });
+            return null;
+        }
+    }
+
+    /** One line per session: the first failure explains every later degraded call. */
+    private warnOnce(message: string, context: Readonly<Record<string, unknown>>): void {
+        if (this.warned) return;
+        this.warned = true;
+        this.logger.warn(message, context);
+    }
+}

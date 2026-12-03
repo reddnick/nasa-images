@@ -1,0 +1,222 @@
+import { TestBed } from '@angular/core/testing';
+import { MatDialog } from '@angular/material/dialog';
+import { Store } from '@ngrx/store';
+import { MockStore, provideMockStore } from '@ngrx/store/testing';
+import { NEVER, of } from 'rxjs';
+import { TestScheduler } from 'rxjs/testing';
+
+import { DEFAULT_HISTORY_CONFIG } from '../../../core/config/history-config.token';
+import { HistoryStorage } from '../data/history-storage';
+import { RememberedQuery } from '../data/history.models';
+
+import { historyActions } from './history.actions';
+import { historyEffects } from './history.effects';
+import { selectAllEntries } from './history.selectors';
+import { searchActions } from './search.actions';
+import { selectPhrase } from './search.selectors';
+
+const T0 = 1_700_000_000_000;
+const entry = (phrase: string): RememberedQuery => ({
+    phrase,
+    words: phrase.split(' '),
+    firstUsedAt: T0,
+    lastUsedAt: T0,
+    useCount: 1,
+    openCount: 0,
+    lastMatchCount: 5,
+});
+
+describe('history effects', () => {
+    let scheduler: TestScheduler;
+    let store: MockStore;
+
+    beforeEach(() => {
+        scheduler = new TestScheduler((actual, expected) => expect(actual).toEqual(expected));
+        TestBed.configureTestingModule({ providers: [provideMockStore()] });
+        store = TestBed.inject(MockStore);
+    });
+
+    it('FR-021: the history is restored from storage the moment the effects start, once', () => {
+        const storage = { load: vi.fn(() => [entry('moon')]), save: vi.fn() } as unknown as HistoryStorage;
+        scheduler.run(({ expectObservable }) => {
+            expectObservable(historyEffects.hydrate(storage)).toBe('(h|)', {
+                h: historyActions.hydrated({ entries: [entry('moon')] }),
+            });
+        });
+        expect(storage.load).toHaveBeenCalledTimes(1);
+    });
+
+    it('FR-021: storage is read on subscription, not when the effect is built', () => {
+        const storage = { load: vi.fn(() => []), save: vi.fn() } as unknown as HistoryStorage;
+        historyEffects.hydrate(storage);
+        expect(storage.load).not.toHaveBeenCalled();
+    });
+
+    it('FR-025 (added 2026-12-03): a change made in another tab re-hydrates this one from storage', () => {
+        scheduler.run(({ hot, expectObservable }) => {
+            const storage = {
+                load: vi.fn(() => [entry('venus')]),
+                save: vi.fn(),
+                changes: () => hot<void>('--c', { c: undefined }),
+            } as unknown as HistoryStorage;
+            expectObservable(historyEffects.sync(storage)).toBe('--h', {
+                h: historyActions.hydrated({ entries: [entry('venus')] }),
+            });
+        });
+    });
+
+    it('FR-001: a search that succeeded is remembered; empty and failed searches are not', () => {
+        scheduler.run(({ hot, expectObservable }) => {
+            const actions$ = hot('s-e-f', {
+                s: searchActions.searchSucceeded({ phrase: 'moon', total: 412, at: T0 }),
+                e: searchActions.searchEmpty({ phrase: 'xqzv', at: T0 }),
+                f: searchActions.batchFailed({
+                    phrase: 'mars',
+                    page: 1,
+                    error: { code: 'network.offline', message: 'x', retryable: true },
+                }),
+            });
+            expectObservable(historyEffects.remember(actions$)).toBe('r', {
+                r: historyActions.remembered({ phrase: 'moon', matchCount: 412, at: T0 }),
+            });
+        });
+    });
+
+    it('FR-006: opening an image weighs the current phrase when it is remembered', () => {
+        store.overrideSelector(selectPhrase, 'moon');
+        store.overrideSelector(selectAllEntries, [entry('moon')]);
+        scheduler.run(({ hot, expectObservable }) => {
+            const actions$ = hot('a', { a: searchActions.resultActivated({ id: 'PIA1' }) });
+            expectObservable(historyEffects.weigh(actions$, store as Store, () => T0 + 7)).toBe('o', {
+                o: historyActions.imageOpened({ phrase: 'moon', at: T0 + 7 }),
+            });
+        });
+    });
+
+    it('FR-006: opening an image from a phrase that is not remembered weighs nothing', () => {
+        store.overrideSelector(selectPhrase, 'xqzv');
+        store.overrideSelector(selectAllEntries, [entry('moon')]);
+        scheduler.run(({ hot, expectObservable }) => {
+            const actions$ = hot('a', { a: searchActions.resultActivated({ id: 'PIA1' }) });
+            expectObservable(historyEffects.weigh(actions$, store as Store, () => T0)).toBe('');
+        });
+    });
+
+    it('QA BUG-3 (Edge Cases): an empty search for a remembered phrase zeroes its match count; other empty searches do nothing', () => {
+        store.overrideSelector(selectAllEntries, [entry('zzqx frumble')]);
+        scheduler.run(({ hot, expectObservable }) => {
+            const actions$ = hot('a-b', {
+                a: searchActions.searchEmpty({ phrase: 'zzqx frumble', at: T0 }),
+                b: searchActions.searchEmpty({ phrase: 'xqzv', at: T0 }),
+            });
+            expectObservable(historyEffects.unmatched(actions$, store as Store)).toBe('m', {
+                m: historyActions.matchesLost({ phrase: 'zzqx frumble' }),
+            });
+        });
+    });
+
+    it('QA BUG-3: a zeroed match count is written to storage like any other change', () => {
+        store.overrideSelector(selectAllEntries, [entry('moon')]);
+        const storage = { load: vi.fn(() => []), save: vi.fn() } as unknown as HistoryStorage;
+        scheduler.run(({ hot, flush }) => {
+            const actions$ = hot('a', { a: historyActions.matchesLost({ phrase: 'moon' }) });
+            historyEffects.persist(actions$, store as Store, storage, DEFAULT_HISTORY_CONFIG, NEVER).subscribe();
+            flush();
+        });
+        expect(storage.save).toHaveBeenCalledTimes(1);
+    });
+
+    it('FR-021: a burst of history changes is written once, after the debounce, with the current entries', () => {
+        store.overrideSelector(selectAllEntries, [entry('moon'), entry('mars')]);
+        const storage = { load: vi.fn(() => []), save: vi.fn() } as unknown as HistoryStorage;
+        scheduler.run(({ hot, expectObservable, flush }) => {
+            const actions$ = hot('a 10ms b 10ms c', {
+                a: historyActions.remembered({ phrase: 'moon', matchCount: 1, at: T0 }),
+                b: historyActions.imageOpened({ phrase: 'moon', at: T0 }),
+                c: historyActions.removed({ phrase: 'mars' }),
+            });
+            expectObservable(
+                historyEffects.persist(
+                    actions$,
+                    store as Store,
+                    storage,
+                    { ...DEFAULT_HISTORY_CONFIG, persistDebounceMs: 250 },
+                    NEVER,
+                ),
+            ).toBe('272ms x', { x: [historyActions.removed({ phrase: 'mars' }), [entry('moon'), entry('mars')]] });
+            flush();
+            expect(storage.save).toHaveBeenCalledTimes(1);
+            expect(storage.save).toHaveBeenCalledWith([entry('moon'), entry('mars')]);
+        });
+    });
+
+    it('QA re-test BUG-1 (FR-021): a change still waiting for the debounce is written the moment the page is left', () => {
+        store.overrideSelector(selectAllEntries, [entry('nebula')]);
+        const storage = { load: vi.fn(() => []), save: vi.fn() } as unknown as HistoryStorage;
+        scheduler.run(({ hot, expectObservable, flush }) => {
+            const actions$ = hot('r', { r: historyActions.removed({ phrase: 'comet tail' }) });
+            const leave$ = hot<void>('50ms l', { l: undefined });
+            expectObservable(
+                historyEffects.persist(actions$, store as Store, storage, DEFAULT_HISTORY_CONFIG, leave$),
+            ).toBe('50ms x', { x: [historyActions.removed({ phrase: 'comet tail' }), [entry('nebula')]] });
+            flush();
+        });
+        expect(storage.save).toHaveBeenCalledTimes(1);
+    });
+
+    it('QA re-test BUG-1 (FR-021): leaving with nothing pending writes nothing', () => {
+        store.overrideSelector(selectAllEntries, [entry('nebula')]);
+        const storage = { load: vi.fn(() => []), save: vi.fn() } as unknown as HistoryStorage;
+        scheduler.run(({ hot, flush }) => {
+            const actions$ = hot('r', { r: historyActions.removed({ phrase: 'comet tail' }) });
+            const leave$ = hot<void>('400ms l', { l: undefined });
+            historyEffects.persist(actions$, store as Store, storage, DEFAULT_HISTORY_CONFIG, leave$).subscribe();
+            flush();
+        });
+        expect(storage.save).toHaveBeenCalledTimes(1);
+    });
+
+    it('FR-020: clearing the history asks first and clears only after a yes', () => {
+        const dialog = { open: vi.fn(() => ({ beforeClosed: () => of(true) })) } as unknown as MatDialog;
+        scheduler.run(({ hot, expectObservable }) => {
+            const actions$ = hot('c', { c: historyActions.clearRequested() });
+            expectObservable(historyEffects.confirmClear(actions$, dialog)).toBe('x', {
+                x: historyActions.cleared(),
+            });
+        });
+        expect(dialog.open).toHaveBeenCalledTimes(1);
+    });
+
+    it('FR-020: a no, Escape or the backdrop clears nothing', () => {
+        const dialog = { open: vi.fn(() => ({ beforeClosed: () => of(undefined) })) } as unknown as MatDialog;
+        scheduler.run(({ hot, expectObservable }) => {
+            const actions$ = hot('c', { c: historyActions.clearRequested() });
+            expectObservable(historyEffects.confirmClear(actions$, dialog)).toBe('');
+        });
+    });
+
+    it('FR-020: a second request while the question is open is ignored', () => {
+        const open = vi.fn();
+        scheduler.run(({ hot, cold, expectObservable }) => {
+            open.mockImplementation(() => ({ beforeClosed: () => cold('--y|', { y: true }) }));
+            const actions$ = hot('c-c', { c: historyActions.clearRequested() });
+            expectObservable(historyEffects.confirmClear(actions$, { open } as unknown as MatDialog)).toBe('--x', {
+                x: historyActions.cleared(),
+            });
+        });
+        expect(open).toHaveBeenCalledTimes(1);
+    });
+
+    it('FR-021: hydration itself is not written back', () => {
+        store.overrideSelector(selectAllEntries, []);
+        const storage = { load: vi.fn(() => []), save: vi.fn() } as unknown as HistoryStorage;
+        scheduler.run(({ hot, expectObservable, flush }) => {
+            const actions$ = hot('h', { h: historyActions.hydrated({ entries: [] }) });
+            expectObservable(
+                historyEffects.persist(actions$, store as Store, storage, DEFAULT_HISTORY_CONFIG, NEVER),
+            ).toBe('');
+            flush();
+            expect(storage.save).not.toHaveBeenCalled();
+        });
+    });
+});

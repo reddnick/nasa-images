@@ -1,10 +1,37 @@
 <section class="flex h-[calc(100dvh-7.5rem)] min-h-80 flex-col gap-4">
-    <app-search-box
-        [value]="input()"
-        [maxLength]="maxLength"
-        (valueChange)="onInput($event)"
-        (arrowDown)="focusList()"
-    />
+    <!-- The clear control sits beside the field, never under the suggestion panel (which spans the field only). -->
+    <div class="flex items-center gap-2">
+        <app-search-box
+            class="min-w-0 flex-1"
+            [value]="input()"
+            [maxLength]="maxLength"
+            [suggestions]="suggestions()"
+            (valueChange)="onInput($event)"
+            (arrowDown)="focusList()"
+            (suggestionPicked)="onSuggestionPicked($event)"
+            (suggestionRemoved)="onSuggestionRemoved($event)"
+            (panelToggled)="suggestionsOpen.set($event)"
+        />
+        @if (historyCount() > 0) {
+            <button matButton type="button" class="shrink-0" aria-label="Clear history" (click)="onClearHistory()">
+                <svg
+                    class="h-5 w-5 sm:mr-1"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    stroke-width="2"
+                    stroke-linecap="round"
+                    stroke-linejoin="round"
+                    aria-hidden="true"
+                >
+                    <path d="M3 12a9 9 0 1 0 3-6.7L3 8" />
+                    <path d="M3 3v5h5" />
+                    <path d="M12 7v5l3 2" />
+                </svg>
+                <span class="hidden sm:inline">Clear history</span>
+            </button>
+        }
+    </div>
 
     @switch (status()) {
         @case ('loading') {
@@ -33,7 +60,9 @@
             />
         }
         @default {
-            <app-async-state kind="hint" [title]="hintTitle()" [message]="hintMessage()" />
+            @if (!suggestionsOpen()) {
+                <app-async-state kind="hint" [title]="hintTitle()" [message]="hintMessage()" />
+            }
         }
     }
 </section>

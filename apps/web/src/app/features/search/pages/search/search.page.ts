@@ -1,10 +1,15 @@
-import { Component, computed, DestroyRef, inject, signal, viewChild } from '@angular/core';
+import { Component, computed, DestroyRef, effect, inject, signal, untracked, viewChild } from '@angular/core';
+import { MatButton } from '@angular/material/button';
 import { Store } from '@ngrx/store';
 
+import { HISTORY_CONFIG } from '../../../../core/config/history-config.token';
 import { SEARCH_CONFIG } from '../../../../core/config/search-config.token';
 import { AsyncStateComponent } from '../../../../shared';
 import { ResultListComponent } from '../../components/result-list/result-list.component';
 import { SearchBoxComponent } from '../../components/search-box/search-box.component';
+import { suggest } from '../../data/suggest';
+import { historyActions } from '../../state/history.actions';
+import { selectHistoryCount, selectWordIndex } from '../../state/history.selectors';
 import { searchActions } from '../../state/search.actions';
 import { Tail } from '../../state/search.reducer';
 import {
@@ -29,15 +34,21 @@ const IDLE_TAIL: Tail = { kind: 'idle' };
  */
 @Component({
     selector: 'app-search-page',
-    imports: [SearchBoxComponent, ResultListComponent, AsyncStateComponent],
+    imports: [SearchBoxComponent, ResultListComponent, AsyncStateComponent, MatButton],
     templateUrl: './search.page.html',
     styleUrl: './search.page.scss',
 })
 export class SearchPage {
     private readonly store = inject(Store);
     private readonly config = inject(SEARCH_CONFIG);
+    private readonly historyConfig = inject(HISTORY_CONFIG);
     private readonly list = viewChild(ResultListComponent);
     private readonly box = viewChild(SearchBoxComponent);
+
+    /** Query history (FR-007): suggestions are derived here, synchronously, from the memoised word index. */
+    private readonly wordIndex = this.store.selectSignal(selectWordIndex);
+    protected readonly historyCount = this.store.selectSignal(selectHistoryCount);
+    protected readonly suggestionsOpen = signal(false);
 
     protected readonly status = this.store.selectSignal(selectStatus);
     protected readonly phrase = this.store.selectSignal(selectPhrase);
@@ -50,9 +61,12 @@ export class SearchPage {
     /** FR-021: read once when the page is created; the list scrolls there and leaving saves the newest value. */
     protected readonly restoreIndex = this.store.selectSignal(selectScrollIndex)();
     private lastScrollIndex = this.restoreIndex;
+    /** FR-020: set when this page raised a clear; the focus returns to the field once the history is empty. */
+    private clearAsked = false;
 
     /** FR-021: the field shows the phrase the user left with. */
     protected readonly input = signal(this.phrase());
+    protected readonly suggestions = computed(() => suggest(this.wordIndex(), this.input(), this.historyConfig));
     protected readonly maxLength = this.config.maxLength;
     protected readonly prefetchRows = this.config.prefetchRows;
     protected readonly rowHeight = ROW_HEIGHT_PX;
@@ -70,6 +84,14 @@ export class SearchPage {
     protected readonly errorMessage = computed(() => this.error()?.message ?? '');
 
     constructor() {
+        // FR-020 (changed 2026-12-03): the "Clear history" button goes with the last phrase; the focus
+        // must not fall to the page body, so it returns to the field — only after a clear this page
+        // asked for. A history emptied by another tab (FR-025) leaves the focus where it is (review).
+        effect(() => {
+            if (this.historyCount() > 0 || !this.clearAsked) return;
+            this.clearAsked = false;
+            untracked(() => this.box()?.focus());
+        });
         inject(DestroyRef).onDestroy(() => {
             if (this.status() === 'ready') {
                 this.store.dispatch(searchActions.scrollIndexSaved({ index: this.lastScrollIndex }));
@@ -80,6 +102,22 @@ export class SearchPage {
     protected onInput(raw: string): void {
         this.input.set(raw);
         this.store.dispatch(searchActions.inputChanged({ raw, immediate: false }));
+    }
+
+    /** FR-014: a picked suggestion searches at once — the box leaves the field's value to the page. */
+    protected onSuggestionPicked(phrase: string): void {
+        this.input.set(phrase);
+        this.store.dispatch(searchActions.inputChanged({ raw: phrase, immediate: true }));
+    }
+
+    protected onSuggestionRemoved(phrase: string): void {
+        this.store.dispatch(historyActions.removed({ phrase }));
+    }
+
+    /** FR-020: the confirmation is the confirmClear effect's business. */
+    protected onClearHistory(): void {
+        this.clearAsked = true;
+        this.store.dispatch(historyActions.clearRequested());
     }
 
     protected onLoadMore(): void {

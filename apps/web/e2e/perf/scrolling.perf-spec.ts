@@ -56,7 +56,7 @@ const percentile = (values: number[], p: number): number => {
 test('SC-004: scrolling 2 000 loaded rows drops no frame and keeps the DOM bounded', async ({ page }) => {
     await mockNasa(page, { moon: { total: 20_299 } });
     await page.goto('/search');
-    await page.getByRole('searchbox', { name: /search phrase/i }).fill('moon');
+    await page.getByRole('combobox', { name: /search phrase/i }).fill('moon');
     await loadRows(page, ROWS);
 
     const { durations, options } = await page.evaluate(measureFrames, { step: 240, frames: 240 });
@@ -75,7 +75,7 @@ test('SC-004: scrolling 2 000 loaded rows drops no frame and keeps the DOM bound
 test('SC-001: first results appear within the typing pause plus a round-trip', async ({ page }) => {
     await mockNasa(page, { moon: { total: 20_299, delayMs: 150 } });
     await page.goto('/search');
-    const field = page.getByRole('searchbox', { name: /search phrase/i });
+    const field = page.getByRole('combobox', { name: /search phrase/i });
     const started = Date.now();
     await field.fill('moon');
     await expect(page.getByRole('option').first()).toBeVisible();

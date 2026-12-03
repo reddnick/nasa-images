@@ -1,7 +1,7 @@
 ---
 spec: ./spec.md
 tasks: ./tasks.md
-status: Approved
+status: Implemented
 owner: '@reddnick'
 created: 2026-12-03
 updated: 2026-12-03
@@ -17,9 +17,10 @@ related-adrs: [ADR-0001, ADR-0002, ADR-0005]
 ## Summary
 
 Query history is a second NgRx feature inside the `search` domain
-(`features/search/state/history.*`, ADR-0002), registered at the **root**
-because it is app-wide and must be hydrated from storage before the first
-keystroke (FR-021). Remembered phrases are an `@ngrx/entity` collection
+(`features/search/state/history.*`, ADR-0002), registered on the **search
+route** next to the typeahead's state — the route's injector exists before
+the page renders, so the history is hydrated from storage before the first
+keystroke (FR-021) while nothing of it reaches the initial bundle. Remembered phrases are an `@ngrx/entity` collection
 keyed by the normalised phrase (FR-001, FR-002); the reducer enforces the
 prefix-replacement rule and the LRU cap (FR-003, FR-004). Three effects
 feed and drain it: `remember` listens to `searchActions.searchSucceeded`
@@ -37,11 +38,15 @@ clearing go through the store (FR-019, FR-020) with a shared confirm dialog.
 
 Key decisions:
 
-- **Root registration + explicit hydration action.** History state and
-  effects are provided in `app.config.ts`; `hydrate` reacts to
-  `rootEffectsInit` and dispatches `hydrated`, so the restore is visible in
-  DevTools and testable, unlike a meta-reducer that reads storage on the
-  side.
+- **Route registration + explicit hydration action.** History state and
+  effects are provided in `search.routes.ts` with the typeahead's; `hydrate`
+  emits `hydrated` the moment the route's effects start (a deferred
+  one-shot — `rootEffectsInit` never reaches route-level effects), so the
+  restore is visible in DevTools and testable, unlike a meta-reducer that
+  reads storage on the side. Root registration was the first choice; it
+  dragged the whole `features/search` graph (routes, effects, API, Zod,
+  `MatDialog`) into the initial bundle through `app.config.ts` → +229 kB
+  raw, over the warn budget (see HANDOFF → Deviations, 2026-12-03).
 - **Suggestions computed in the component, index in the store.** The
   index (`words` per entry) is recomputed only when entries change
   (selector memoisation, FR-024); ranking a hundred entries per keystroke is
@@ -127,31 +132,40 @@ and reuse `persistedHistorySchema` as its payload.
 
 ## Web
 
-No new route. The feature extends the `/search` page and `app.config.ts`.
+No new route. The feature extends the `/search` page and its route providers (`search.routes.ts`).
 
 ### Actions (`history.actions.ts`, `createActionGroup({ source: 'History' })`)
 
-| Action                                   | Who                 | FR             |
-| ---------------------------------------- | ------------------- | -------------- |
-| `hydrated({ entries })`                  | hydrate effect      | FR-021, FR-022 |
-| `remembered({ phrase, matchCount, at })` | remember effect     | FR-001, FR-002 |
-| `imageOpened({ phrase, at })`            | weigh effect        | FR-006         |
-| `removed({ phrase })`                    | page ← search box   | FR-019         |
-| `cleared()`                              | page, after confirm | FR-020         |
+| Action                                   | Who                              | FR             |
+| ---------------------------------------- | -------------------------------- | -------------- |
+| `hydrated({ entries })`                  | hydrate effect                   | FR-021, FR-022 |
+| `remembered({ phrase, matchCount, at })` | remember effect                  | FR-001, FR-002 |
+| `imageOpened({ phrase, at })`            | weigh effect                     | FR-006         |
+| `removed({ phrase })`                    | page ← search box                | FR-019         |
+| `matchesLost({ phrase })`                | unmatched effect                 | Edge Cases     |
+| `clearRequested()`                       | page ("Clear history" button)    | FR-020         |
+| `cleared()`                              | confirmClear effect, after a yes | FR-020         |
 
-### Effects (`history.effects.ts`, functional; registered at root)
+### Effects (`history.effects.ts`, functional; registered on the search route)
 
-1. **hydrate** — `ofType(rootEffectsInit)` → `HistoryStorage.load()` →
-   `hydrated({ entries })`.
+1. **hydrate** — `defer(() => of(hydrated({ entries: HistoryStorage.load() })))`:
+   one emission when the route's effects start, storage read on
+   subscription.
 2. **remember** — `ofType(searchActions.searchSucceeded)` →
    `remembered({ phrase, matchCount: total, at })`. `searchEmpty` and
    `batchFailed` are not listened to (FR-001).
 3. **weigh** — `ofType(searchActions.resultActivated)` →
    `concatLatestFrom(() => store.select(selectPhrase))` → `filter(phrase
 is remembered)` → `imageOpened({ phrase, at })` (FR-006).
-4. **persist** — `ofType(remembered, imageOpened, removed, cleared)` →
-   `debounceTime(persistDebounceMs)` → `concatLatestFrom(selectAllEntries)`
+4. **persist** — `ofType(remembered, imageOpened, matchesLost, removed, cleared)` →
+   `debounce(() => merge(timer(persistDebounceMs), PAGE_LEAVE))` (a pending write is flushed at once on `pagehide` or when the tab is hidden, QA re-test BUG-1) → `concatLatestFrom(selectAllEntries)`
    → `HistoryStorage.save(entries)`, `{ dispatch: false }` (FR-021).
+5. **unmatched** — `ofType(searchActions.searchEmpty)` → `concatLatestFrom(selectAllEntries)` → `filter(phrase is remembered)` → `matchesLost({ phrase })`; the reducer sets `lastMatchCount: 0`, never touching `useCount` (spec Edge Cases, QA BUG-3).
+6. **sync** _(FR-025, 2026-12-03)_ — `HistoryStorage.changes()` (`BrowserStorage.changes(key)`: the `storage` event another document sends for the key, or for a whole-storage clear) → `hydrated({ entries: load() })`; `hydrated` is not persisted, so tabs never ping-pong.
+7. **confirmClear** — `ofType(clearRequested)` → `exhaustMap(openConfirm(MatDialog, …))`
+   → `filter(yes)` → `cleared()` (FR-020). The page never opens the dialog
+   itself (`apps/web/CLAUDE.md`: effects are the only place that calls a
+   dialog).
 
 ### Reducer rules (`history.reducer.ts`, `createHistoryFeature(config)`)
 
@@ -193,12 +207,12 @@ Result type: `Suggestion = { phrase; segments; weight }`.
 
 ### Components
 
-| Component / change                | Kind           | Inputs / outputs                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          | FR                                    |
-| --------------------------------- | -------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------- |
-| `SearchPage` (changed)            | container      | `typed = signal('')` from the box; `index = store.selectSignal(selectWordIndex)`; `suggestions = computed(() => suggest(index(), typed(), cfg))`; handles `suggestionPicked` → `searchActions.inputChanged({ raw, immediate: true })`; `suggestionRemoved` → `historyActions.removed`; "Clear history" button (visible when `selectHistoryCount() > 0`) → `ConfirmDialogComponent` (`MatDialog`) → `historyActions.cleared`                                                                                                                                               | FR-014, FR-017, FR-019, FR-020        |
-| `SearchBoxComponent` (changed)    | presentational | `+ suggestions: Suggestion[]` input; `+ suggestionPicked(phrase)`, `suggestionRemoved(phrase)` outputs; `<input matInput [matAutocomplete]="panel">` + `<mat-autocomplete #panel>` with one `<mat-option>` per suggestion rendering `SuggestionComponent`; panel opens on focus and whenever `suggestions().length > 0`; `(optionSelected)` → `suggestionPicked`; Shift+Delete on the active option → `suggestionRemoved`; Arrow Down emits the existing `arrowDown` only when the panel is closed (`MatAutocompleteTrigger.panelOpen` false) or there are no suggestions | FR-007, FR-011, FR-013–FR-016, FR-018 |
-| `SuggestionComponent` (new)       | presentational | `suggestion` input; renders `segments` with `<mark>`; a "remove" icon button with `aria-label="Remove '<phrase>' from history"` that stops propagation; `removed` output                                                                                                                                                                                                                                                                                                                                                                                                  | FR-013, FR-019                        |
-| `ConfirmDialogComponent` (shared) | presentational | opened with `MatDialog`, `MAT_DIALOG_DATA { title, message, confirmLabel }`; returns `boolean`                                                                                                                                                                                                                                                                                                                                                                                                                                                                            | FR-020                                |
+| Component / change                | Kind           | Inputs / outputs                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 | FR                                    |
+| --------------------------------- | -------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------- |
+| `SearchPage` (changed)            | container      | `typed = signal('')` from the box; `index = store.selectSignal(selectWordIndex)`; `suggestions = computed(() => suggest(index(), typed(), cfg))`; handles `suggestionPicked` → `searchActions.inputChanged({ raw, immediate: true })`; `suggestionRemoved` → `historyActions.removed`; "Clear history" button (visible when `selectHistoryCount() > 0`, beside the field so the suggestion panel — which spans the field only — never covers it; icon-only below `sm`) → `historyActions.clearRequested` (the confirmClear effect opens `ConfirmDialogComponent` and dispatches `cleared` on a yes); `panelToggled` → `suggestionsOpen` signal that hides the hint                                                                                                                               | FR-014, FR-017, FR-019, FR-020        |
+| `SearchBoxComponent` (changed)    | presentational | `+ suggestions: Suggestion[]` input; `+ suggestionPicked(phrase)`, `suggestionRemoved(phrase)` outputs; `<input matInput [matAutocomplete]="panel">` + `<mat-autocomplete #panel>` with one `<mat-option>` per suggestion rendering `SuggestionComponent`; panel opens on focus and whenever `suggestions().length > 0`; `(optionSelected)` → `suggestionPicked`; Shift+Delete on the active option → `suggestionRemoved`; `+ panelToggled(boolean)` from the panel's `opened` / `closed`; Arrow Down emits the existing `arrowDown` only when the panel is closed or there are no suggestions — decided on the host element after the trigger ran: `event.defaultPrevented` means the panel moved its highlight, otherwise the box closes the panel the trigger just re-attached and hands over | FR-007, FR-011, FR-013–FR-016, FR-018 |
+| `SuggestionComponent` (new)       | presentational | `suggestion` input; renders `segments` with `<mark>`; a "remove" icon hit area (`title="Remove '<phrase>' from history"`, `aria-hidden="true"`, deliberately **not** a button — any focusable control inside an option is "nested interactive" for axe, even with `tabindex="-1"`; assistive technology gets Shift+Delete, named in the panel's label); the click is caught on the host and stopped before the option; `removed` output                                                                                                                                                                                                                                                                                                                                                          | FR-013, FR-019                        |
+| `ConfirmDialogComponent` (shared) | presentational | opened with `MatDialog`, `MAT_DIALOG_DATA { title, message, confirmLabel }`; returns `boolean`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   | FR-020                                |
 
 Accessibility (FR-018): `mat-autocomplete` provides `role="combobox"` /
 `aria-expanded` / `aria-activedescendant` on the input and `role="listbox"`
@@ -263,8 +277,8 @@ No environment variables, no secrets.
 - **Hydration before use.** `selectWordIndex` returns `[]` until
   `hydrated`; `remembered` before hydration is still applied, and
   `hydrated` uses `setAll`, so an entry remembered in the first 50 ms would
-  be overwritten — the `hydrate` effect runs synchronously on
-  `rootEffectsInit`, before any search can complete (a search needs 300 ms
+  be overwritten — the `hydrate` effect emits synchronously when the
+  route's effects start, before any search can complete (a search needs 300 ms
   - network), so this cannot happen in practice; a reducer test pins the
     `setAll` semantics anyway.
 - **Storage unavailable** (private mode, quota, disabled): `BrowserStorage`
@@ -329,6 +343,24 @@ No environment variables, no secrets.
 - **Performance (SC-003):** a unit benchmark in `suggest.spec.ts` with 100
   entries × 20 keystrokes asserts < 50 ms per call on CI hardware.
 - **Manual / QA:** `/qa docs/specs/search/query-history/spec.md`
+
+## As built (2026-12-03)
+
+Differences from the tree above, recorded as the code landed (docs/CLAUDE.md rule 10):
+
+- `history.reducer.ts`: `createHistoryReducer(config)` + `createFeatureSelector`, like the search reducer; no `createFeature`.
+- `historyActions.clearRequested()` + the `confirmClear` effect replace the page opening the dialog — see HANDOFF → Deviations.
+- History state and effects are registered on the search route, not at the root (`pnpm verify` showed the root registration pulling the whole domain into the initial bundle: 602 kB raw, over the 600 kB warn budget); `hydrate` is a deferred one-shot instead of `ofType(rootEffectsInit)`.
+- `SearchBoxComponent` gained a `panelToggled(boolean)` output; the page hides the hint while the panel is open through it.
+- Arrow Down is decided on the box's host element after the autocomplete trigger ran (`event.defaultPrevented`), not by reading `panelOpen` before — the trigger re-attaches a closed panel on Arrow Down, so the order of the two listeners would otherwise matter.
+- The "remove" control inside an option is a titled, `aria-hidden` hit area, not a button (axe `nested-interactive`); the panel's label names Shift+Delete.
+- The "Clear history" button sits beside the field (icon-only below `sm`), because the panel covered it when it sat below.
+- `e2e/history.e2e-spec.ts` seeds `localStorage` through `addInitScript` only when the key is absent (the script re-runs on reload); SC-006 is measured inside the page with a `PerformanceObserver` from the click to the request start (< 100 ms; the pause would add 300).
+- The field's role is `combobox` now (`mat-autocomplete`), so the typeahead's e2e locators moved from `searchbox` to `combobox`.
+- Review (2026-12-03): `data/history-cap.ts` (`keepMostRecentlyUsed`) is the one FR-004 rule for the reducer's `hydrated` branch and `HistoryStorage.load()` — a stored history over the cap keeps its most recently used entries; `HistoryStorage.save()` never throws and returns whether the write reached the profile; `BrowserStorage` logs the first refused read, write, removal or unreachable storage of the session; `matchWords` returns early when more words are typed than the phrase has (the backtracking was factorial); `rememberedQueryDtoSchema` is `z.object` (unknown keys stripped).
+- QA (2026-12-03, `.qa/reports/2026-12-03-1950-search-query-history.md`): `historyActions.matchesLost` + the `unmatched` effect (BUG-3); the suggestion host prevents the default of a `mousedown` on the remove hit area so the field keeps the focus (BUG-2); `src/styles.scss` lets `.suggestion-panel .mat-mdc-option .mdc-list-item__primary-text` shrink (`min-width: 0`) — global because the panel lives in an overlay (BUG-1).
+- QA re-test (2026-12-03, `.qa/reports/2026-12-03-2007-search-query-history-retest.md`): `core/lifecycle/page-leave.token.ts` (`PAGE_LEAVE`: `pagehide` or `visibilitychange` → hidden) flushes the persist debounce; `openConfirm` answers from `beforeClosed()` (the decision) instead of `afterClosed()` (after the exit animation), so a clear followed by a reload is kept.
+- Owner's spec changes (2026-12-03, after the second re-test): the reducer's FR-003 rule now runs before the "already remembered" branch, so a refreshed phrase also removes the half-typed one; `rankSuggestions(a, b)` lost its `typedPhrase` argument (FR-010); `cdkFocusInitial` moved to Cancel and the page focuses the field when `selectHistoryCount` drops to 0 (FR-020); `HistoryStorage.load()` normalises with `normalisePhrase` and merges equal phrases (FR-022, injects `SEARCH_CONFIG` for the length limits); the `sync` effect (FR-025).
 
 ## Related
 

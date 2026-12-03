@@ -1,7 +1,7 @@
 ---
 title: Query History
 domain: search
-status: Approved
+status: Implemented
 owner: '@reddnick'
 created: 2026-12-03
 updated: 2026-12-03
@@ -125,6 +125,10 @@ all, confirm, see no suggestions.
 4. **Given** the saved history is unreadable (corrupted or from an older
    version), **When** the page loads, **Then** the app starts with an empty
    history and no error is shown to the user.
+5. **Given** the page is open in two tabs, **When** a phrase is remembered,
+   removed or the history is cleared in one tab, **Then** the other tab's
+   suggestions show the change without a reload, and a later search there
+   does not bring removed phrases back or drop the new ones (FR-025).
 
 ---
 
@@ -180,10 +184,11 @@ from "mars"; type "m" and see "mars" ranked above "moon".
   form (as defined in `search/typeahead-results` FR-002); remembering an
   existing phrase MUST update its use count, last-used time and last match
   count instead of adding a duplicate.
-- **FR-003**: When a newly remembered phrase starts with the phrase that
-  was remembered immediately before it, and that earlier phrase was
+- **FR-003** _(changed 2026-12-03)_: When a phrase is remembered — new, or
+  already in the history and used again — and it starts with the phrase
+  that was remembered immediately before it, and that earlier phrase was
   remembered less than 10 seconds ago and used only once, the earlier
-  phrase MUST be replaced by the new one.
+  phrase MUST be removed; the new phrase is kept or refreshed as usual.
 - **FR-004**: The history MUST hold at most 100 phrases; when full, the
   least recently used phrase MUST be dropped first.
 - **FR-005**: Each remembered phrase MUST carry: the normalised phrase,
@@ -202,9 +207,10 @@ from "mars"; type "m" and see "mars" ranked above "moon".
   order. Matching MUST be case-insensitive.
 - **FR-009**: A phrase that does not match every typed word MUST NOT be
   suggested.
-- **FR-010**: Suggestions MUST be ordered by: exact phrase match first,
-  then use count (with FR-006 weight) descending, then last-used time
-  descending.
+- **FR-010** _(changed 2026-12-03)_: Suggestions MUST be ordered by use
+  count (with FR-006 weight) descending, then last-used time descending.
+  (The former "exact phrase match first" could never apply: FR-012 removes
+  the phrase equal to the typed text.)
 - **FR-011**: With the field focused and empty, the 8 most recently used
   phrases MUST be suggested.
 - **FR-012**: A phrase equal to the current normalised typed text MUST NOT
@@ -232,13 +238,23 @@ from "mars"; type "m" and see "mars" ranked above "moon".
 
 - **FR-019**: Each suggestion MUST offer a "remove" control that deletes
   the phrase from the history without starting a search.
-- **FR-020**: Users MUST be able to clear the whole history, after a
-  confirmation.
+- **FR-020** _(changed 2026-12-03)_: Users MUST be able to clear the whole
+  history, after a confirmation. The confirmation MUST start on the choice
+  that keeps the history, so pressing Enter at once clears nothing; after
+  clearing, the focus MUST return to the search field.
 - **FR-021**: The history MUST survive a reload and a browser restart on
   the same device and browser profile, and MUST be restored before the
   first suggestions are computed.
-- **FR-022**: Unreadable or outdated saved history MUST be discarded
-  silently; the app MUST start with an empty history and keep working.
+- **FR-022** _(changed 2026-12-03)_: Unreadable or outdated saved history
+  MUST be discarded silently; the app MUST start with an empty history and
+  keep working. Saved phrases that are readable but not in normalised form
+  MUST be normalised on load; records that become equal MUST be merged into
+  one (use and open counts added, earliest first use, latest last use), and
+  phrases that become shorter than the minimum MUST be dropped.
+- **FR-025** _(added 2026-12-03)_: When the history changes in another tab
+  or window of the same browser profile, an open page MUST show the changed
+  history without a reload, so moving between tabs never loses phrases
+  remembered in another one.
 
 **Performance**
 
@@ -285,9 +301,10 @@ from "mars"; type "m" and see "mars" ranked above "moon".
   feature does not search on its own.
 - The source has no suggestion service of its own; all suggestions come
   from the user's own history.
-- One person uses the browser profile; the history is not shared between
-  users until accounts exist (tier 2), when it will be synchronised per
-  user.
+- One person uses the browser profile, possibly in several tabs at once
+  (FR-025); the history is not shared between users until accounts exist
+  (tier 2), when it will be synchronised per user. Two tabs changing the
+  history within the same quarter of a second may still lose one change.
 - Phrases are English words separated by spaces; punctuation is treated
   as a word separator.
 

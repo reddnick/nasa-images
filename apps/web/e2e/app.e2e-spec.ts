@@ -8,7 +8,7 @@ test.describe('app shell', () => {
         await page.goto('/');
         await expect(page).toHaveURL(/\/search$/);
         await expect(page.getByRole('link', { name: 'NASA Image Search' })).toBeVisible();
-        await expect(page.getByRole('searchbox', { name: /search phrase/i })).toBeFocused();
+        await expect(page.getByRole('combobox', { name: /search phrase/i })).toBeFocused();
         expect(nasa.requests).toHaveLength(0);
     });
 });

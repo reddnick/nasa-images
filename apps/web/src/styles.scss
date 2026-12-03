@@ -39,3 +39,12 @@ html {
         )
     );
 }
+
+// The suggestion panel of the search field (query history, QA BUG-1): Material's option text box
+// sizes to its content, so a long phrase pushed the remove control out of a 360 px panel. Let it
+// shrink, so the phrase is cut with an ellipsis and the control stays inside. Global because the
+// panel lives in an overlay outside every component's styles (no ::ng-deep, apps/web/CLAUDE.md).
+.suggestion-panel .mat-mdc-option .mdc-list-item__primary-text {
+    flex: 1 1 auto;
+    min-width: 0;
+}
