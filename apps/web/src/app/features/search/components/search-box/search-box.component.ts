@@ -1,31 +1,87 @@
-import { afterNextRender, Component, computed, ElementRef, input, model, output, viewChild } from '@angular/core';
+import { LiveAnnouncer } from '@angular/cdk/a11y';
+import {
+    afterNextRender,
+    Component,
+    computed,
+    effect,
+    ElementRef,
+    inject,
+    input,
+    model,
+    output,
+    signal,
+    untracked,
+    viewChild,
+} from '@angular/core';
+import {
+    MatAutocomplete,
+    MatAutocompleteSelectedEvent,
+    MatAutocompleteTrigger,
+    MatOption,
+} from '@angular/material/autocomplete';
 import { MatFormField, MatHint, MatPrefix } from '@angular/material/form-field';
 import { MatInput } from '@angular/material/input';
+
+import { Suggestion } from '../../data/history.models';
+import { SuggestionComponent } from '../suggestion/suggestion.component';
 
 /**
  * The search field (FR-001): reports every keystroke, refuses phrases over
  * the maximum length and says so (FR-004), takes focus when the page shows,
- * and hands Arrow Down to the result list (FR-024). Query history later adds
- * its suggestion panel around the same input.
+ * and hands Arrow Down to the result list (FR-024).
+ *
+ * Query history wraps the same input in an autocomplete panel: one option
+ * per suggestion, opened on focus and whenever suggestions exist, closed by
+ * a pick, Escape, Tab or a click elsewhere (FR-007, FR-014–FR-016). The
+ * panel owns Arrow Up/Down and Enter while it shows something; Arrow Down
+ * reaches the results only when it does not.
  */
 @Component({
     selector: 'app-search-box',
-    imports: [MatFormField, MatInput, MatPrefix, MatHint],
+    imports: [
+        MatFormField,
+        MatInput,
+        MatPrefix,
+        MatHint,
+        MatAutocomplete,
+        MatAutocompleteTrigger,
+        MatOption,
+        SuggestionComponent,
+    ],
+    host: { '(keydown.arrowDown)': 'onArrowDown($event)' },
     templateUrl: './search-box.component.html',
     styleUrl: './search-box.component.scss',
 })
 export class SearchBoxComponent {
     readonly value = model('');
     readonly maxLength = input(100);
+    readonly suggestions = input<readonly Suggestion[]>([]);
     readonly arrowDown = output<void>();
+    /** A suggestion was chosen (FR-014); the page puts it in the field and searches at once. */
+    readonly suggestionPicked = output<string>();
+    /** The user asked to forget one suggestion (FR-019). */
+    readonly suggestionRemoved = output<string>();
+    /** The panel became visible (true) or went away (false) — the page hides its hint meanwhile. */
+    readonly panelToggled = output<boolean>();
 
     /** FR-004: the field stops accepting input at the limit and says why. */
     protected readonly atLimit = computed(() => this.value().length >= this.maxLength());
+    protected readonly focused = signal(false);
 
+    private readonly announcer = inject(LiveAnnouncer);
     private readonly field = viewChild.required<ElementRef<HTMLInputElement>>('field');
+    private readonly trigger = viewChild.required(MatAutocompleteTrigger);
+    private announcedCount = 0;
 
     constructor() {
         afterNextRender(() => this.focus());
+        // FR-018: the count is announced when it changes while the field is in use — not per keystroke.
+        effect(() => {
+            const count = this.suggestions().length;
+            if (!this.focused() || count === this.announcedCount) return;
+            this.announcedCount = count;
+            untracked(() => void this.announcer.announce(count === 1 ? '1 suggestion' : `${count} suggestions`));
+        });
     }
 
     /** The page calls this when Escape leaves the result list (FR-024). */
@@ -33,8 +89,30 @@ export class SearchBoxComponent {
         this.field().nativeElement.focus();
     }
 
+    /**
+     * Runs after the autocomplete's own keydown handler (it listens on the
+     * input, this listens on the host). When the panel was showing
+     * suggestions it moved its highlight and prevented the default (FR-015);
+     * otherwise it only re-attached an empty or dismissed panel, which is
+     * closed again here so the results take the focus (FR-024).
+     */
     protected onArrowDown(event: Event): void {
+        if (event.defaultPrevented) return;
+        this.trigger().closePanel();
         event.preventDefault();
         this.arrowDown.emit();
+    }
+
+    protected onPicked(event: MatAutocompleteSelectedEvent): void {
+        const phrase: unknown = event.option.value;
+        if (typeof phrase === 'string') this.suggestionPicked.emit(phrase);
+    }
+
+    /** Shift+Delete forgets the highlighted suggestion (FR-019) — the pointer path is the option's own button. */
+    protected onRemoveActive(event: Event): void {
+        const phrase: unknown = this.trigger().activeOption?.value;
+        if (typeof phrase !== 'string') return;
+        event.preventDefault();
+        this.suggestionRemoved.emit(phrase);
     }
 }
