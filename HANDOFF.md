@@ -12,7 +12,6 @@ changelog; git already has one. When a section passes ~300 lines, move it to
 ## Now
 
 - Branch: `feat/annotations-polygon-editor` — rebased onto `main` (which has `search/query-history`); pure modules, state (T220–T223) done; next: T232 canvas component, T240 toolbar, T241 dialog + `openViewer`, e2e, perf, docs
-- In parallel: `feat/annotations-polygon-editor` (worktree `.claude/worktrees/agent-a1cd5cecd942d7b70`) holds the pure modules of the polygon editor — T200, T201, T210, T211, T230, T231, web 110/110 — branched from `3ccfcad` (needs `BrowserStorage`), rebases onto `main` once query-history lands; its commits were made with `--no-verify` because the git hooks run under the shell's Node 20 (prettier and commitlint were run by hand); remaining: T220–T222 state, T240–T243 UI, e2e, docs
 
 ## Decisions
 
