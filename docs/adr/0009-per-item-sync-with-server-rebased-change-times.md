@@ -1,7 +1,7 @@
 ---
 id: ADR-0009
 title: Per-item sync with server-rebased change times
-status: Proposed
+status: Accepted
 date: 2026-12-04
 deciders: ['@reddnick']
 ---
