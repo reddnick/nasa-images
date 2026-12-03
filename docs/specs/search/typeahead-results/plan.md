@@ -503,7 +503,9 @@ in the web app.
   scrolling 2 000 rows, recorded in the README's performance section.
 - **Manual / QA:** `/qa docs/specs/search/typeahead-results/spec.md`
 
-## As built (2026-12-03)
+## As built
+
+- The file structure above is the plan as approved, with PrimeNG; ADR-0005 replaced it with Angular Material and Tailwind (`src/styles.scss` for the Material theme, `src/styles.css` for Tailwind), and there is no `environment.development.ts` — the NASA base URL is an `InjectionToken` with a default. (2026-12-03)
 
 Differences from the tree above, recorded as the code landed (docs/CLAUDE.md rule 10):
 

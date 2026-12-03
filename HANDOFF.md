@@ -1,6 +1,6 @@
 # Handoff
 
-Last updated: 2026-12-03
+Last updated: 2026-12-04
 
 The work journal. `docs/` says what the product must do; this file says what
 was built, **why** it was built that way, and what is still wrong. Update it

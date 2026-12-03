@@ -71,5 +71,5 @@ image always has the same reference size.
 
 - `docs/specs/search/typeahead-results/spec.md` (Assumptions),
   `docs/specs/search/typeahead-results/plan.md` (API contract)
-- `docs/specs/annotations/polygon-editor/plan.md` (image frame)
+- `docs/specs/annotations/polygon-editor/spec.md` and `plan.md` (image frame, no CORS on assets)
 - `HANDOFF.md` → Environment traps (CORS, cap, spaces, variants)

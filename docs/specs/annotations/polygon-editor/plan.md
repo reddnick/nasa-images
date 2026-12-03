@@ -344,8 +344,8 @@ apps/web/src/app/
         │   ├── polygon-canvas.component.{ts,scss} (+ .spec.ts)
         │   ├── interaction.ts (+ .spec.ts)              # pure state machine
         │   └── canvas-renderer.ts (+ .spec.ts)          # pure drawing over a ctx interface
-        └── editor-toolbar/editor-toolbar.component.{ts,html,scss} (+ .spec.ts)
-apps/web/src/styles/styles.css                           # + .app-polygon-editor dialog class
+        └── editor-toolbar/editor-toolbar.component.{ts,html} (+ .spec.ts)
+apps/web/src/styles.scss                                 # + .app-polygon-editor dialog class
 apps/web/e2e/annotations.e2e-spec.ts
 ```
 
