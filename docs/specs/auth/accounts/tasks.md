@@ -61,9 +61,9 @@ code task carries its test, written first, named after the FR it proves.
 
 Planned 2026-12-04 (plan «Web»). Branch: `feat/auth-accounts-web`, from
 `feat/auth-accounts` once T341 is done. Order: foundation → data → state
-→ UI → e2e → docs. Tasks marked **Q1–Q6** wait for the owner's answer to
-that question in plan «Web › Owner questions (web)»; the rest do not
-depend on them. Every code task carries its test, written first, named
+→ UI → e2e → docs. The six UI questions were answered by the owner on
+2026-12-04 (plan «Web › Owner questions (web)», `HANDOFF.md` →
+Decisions); the tasks below follow those answers. Every code task carries its test, written first, named
 after the FR it proves.
 
 ### Web foundation
@@ -82,20 +82,20 @@ after the FR it proves.
 ### Web state
 
 - [ ] T357 Actions, reducer (session union + six operations), selectors + tests — plan «Web › State» · `apps/web/src/app/features/account/state/account.{actions,reducer,selectors}.ts`
-- [ ] T358 Effects: start-up check, sign-in/up with cancel and re-check and the blocked-cookie check (**Q6**), sign-out, sign-out-others, change password, delete, navigation with a checked `returnUrl` + marble tests — FR-001, FR-007–FR-010, FR-013, FR-015–FR-017 · `apps/web/src/app/features/account/state/account.effects.ts`, `apps/web/src/app/features/account/guards/return-url.ts`
+- [ ] T358 Effects: start-up check, sign-in/up with cancel and re-check and the blocked-cookie check (sign-in fails with a message to allow cookies), sign-out, sign-out-others, change password, delete, navigation with a checked `returnUrl` + marble tests — FR-001, FR-007–FR-010, FR-013, FR-015–FR-017 · `apps/web/src/app/features/account/state/account.effects.ts`, `apps/web/src/app/features/account/guards/return-url.ts`
 - [ ] T359 Effects: cross-tab broadcast and listen, `sessionLost`, notices + tests — FR-010, sync FR-017, sync FR-024 · `apps/web/src/app/features/account/state/account.effects.ts`
 - [ ] T360 `ACCOUNT_PROVIDERS` at the root, `index.ts`, lint zone — plan «Web › Lint zone» · `apps/web/src/app/features/account/index.ts`, `apps/web/src/app/app.config.ts`, `apps/web/eslint.config.mjs`
 
 ### Web UI
 
 - [ ] T361 Presentational components: password field, forgotten-password note, form error summary + tests — FR-003, FR-014, FR-018, SC-008 · `apps/web/src/app/features/account/components/`
-- [ ] T362 **Q2** Account menu in the header, fed by `selectAccountHeader` + tests — FR-009, FR-010 · `apps/web/src/app/features/account/components/account-menu/`, `apps/web/src/app/app.component.{ts,html}`
-- [ ] T363 **Q1 Q3** Guards, `ACCOUNT_ROUTES`, `app.routes.ts` + tests — plan «Web › Domain and routes» · `apps/web/src/app/features/account/guards/`, `apps/web/src/app/features/account/account.routes.ts`, `apps/web/src/app/app.routes.ts`
-- [ ] T364 **Q3** Sign-in page, four states + tests — FR-007, FR-011, FR-012, FR-014, FR-019, FR-022 · `apps/web/src/app/features/account/pages/sign-in/`
-- [ ] T365 **Q3 Q4** Sign-up page, four states + tests — FR-001–FR-004, FR-006, FR-014 · `apps/web/src/app/features/account/pages/sign-up/`
-- [ ] T366 **Q1** Account page: details, sign out, sign out of other devices, change password + tests — FR-009, FR-010, FR-013, FR-015 · `apps/web/src/app/features/account/pages/account/`
-- [ ] T367 **Q5** Delete-account form with the "forgot your password?" way + tests — FR-016, FR-017 · `apps/web/src/app/features/account/components/delete-account-form/`
-- [ ] T368 **Q4** Privacy policy page at `/privacy`, transcribed from `privacy-policy.md`, `PRIVACY_ROUTES` + test — FR-023 · `apps/web/src/app/features/account/pages/privacy-policy/`
+- [ ] T362 Account menu in the header — one menu button: "Not signed in" or the email — fed by `selectAccountHeader` + tests — FR-009, FR-010 · `apps/web/src/app/features/account/components/account-menu/`, `apps/web/src/app/app.component.{ts,html}`
+- [ ] T363 Guards, `ACCOUNT_ROUTES` (`/account`, `/account/sign-in`, `/account/sign-up`), `app.routes.ts` + tests — plan «Web › Domain and routes» · `apps/web/src/app/features/account/guards/`, `apps/web/src/app/features/account/account.routes.ts`, `apps/web/src/app/app.routes.ts`
+- [ ] T364 Sign-in page (own route, links to sign-up), four states + tests — FR-007, FR-011, FR-012, FR-014, FR-019, FR-022 · `apps/web/src/app/features/account/pages/sign-in/`
+- [ ] T365 Sign-up page (own route, links to sign-in; policy link opens in a new tab), four states + tests — FR-001–FR-004, FR-006, FR-014 · `apps/web/src/app/features/account/pages/sign-up/`
+- [ ] T366 Account page at `/account`: details, sign out, sign out of other devices, change password + tests — FR-009, FR-010, FR-013, FR-015 · `apps/web/src/app/features/account/pages/account/`
+- [ ] T367 Delete-account section on the account page, with the "forgot your password?" way + tests — FR-016, FR-017 · `apps/web/src/app/features/account/components/delete-account-form/`
+- [ ] T368 Privacy policy page at `/privacy`, transcribed from `privacy-policy.md`, `PRIVACY_ROUTES`; linked from sign-up, the account page, sign-in and the header menu + test — FR-023 · `apps/web/src/app/features/account/pages/privacy-policy/`
 
 ### Web e2e
 
@@ -108,7 +108,7 @@ after the FR it proves.
 
 ### Web docs and verification
 
-- [ ] T380 Plan «Web» matches the code; owner's answers in `HANDOFF.md` → Decisions; spec edge case per Q6; `apps/web/CLAUDE.md` structure (`core/auth`, `core/store`, proxy) — this feature's docs
+- [ ] T380 Plan «Web» matches the code; `apps/web/CLAUDE.md` structure (`core/auth`, `core/store`, proxy) — this feature's docs
 - [ ] T381 `pnpm verify` green; initial bundle within budget with the account state eager (plan «Web › Edge cases & security») — evidence: counts and sizes
 - [ ] T382 `/review` on the web diff — findings fixed or answered
 
@@ -131,5 +131,5 @@ without the password stays open to any active session (as built); the
 privacy policy keeps the operator-contact placeholder until a public
 deployment.
 
-The web half's six UI questions (plan «Web › Owner questions (web)») —
-the owner, one at a time; T362–T368 wait for them.
+The web half's six UI questions (plan «Web › Owner questions (web)») were
+answered by the owner on 2026-12-04, each with option A.

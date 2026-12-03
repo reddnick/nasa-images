@@ -4,7 +4,7 @@ domain: auth
 status: Approved
 owner: '@reddnick'
 created: 2026-12-03
-updated: 2026-12-03
+updated: 2026-12-04
 plan: ./plan.md
 related-adrs: [ADR-0006, ADR-0007, ADR-0008]
 supersedes: null
@@ -15,21 +15,6 @@ supersedes: null
 > **Purpose:** **WHAT** users need and **WHY**. Technology-agnostic — no
 > endpoints, tables, file paths, library names or code. Those go to
 > [`plan.md`](./plan.md).
->
-> **Source:** not in the core assignment — tier 2. Owner, 2026-12-03, in the owner's words
-> translated from the chat:
-> "it would be good to integrate a backend if it fits —
-> maybe add users, authorisation …"; then "yes" to option A: the backend
-> holds accounts, sessions and per-user sync. Owner, 2026-12-03, answering
-> `sync/user-data` Q1: sign-in by **email and password**; Q2: the app stays
-> fully usable without an account. The ten open choices of the draft were
-> answered by the owner on 2026-12-03 ("1. A 2. B 3. A 4. A 5. without forgot-password
-> 6. B 7. B so it works without Secure 8. B 9. if we can generate a policy
-> that fits this case, then we make the moment of sign-up
-> the acceptance of the policy 10. A"). `HANDOFF.md` → Decisions. Changed
-> 2026-12-03, owner on the forgotten password: "Deletion from an active session
-> without the password" —
-> FR-014, FR-016, FR-017, FR-022, FR-023 and the privacy policy.
 >
 > **Serves:** [`sync/user-data`](../../sync/user-data/spec.md) — this spec
 > provides exactly what sync needs (FR-002, FR-017, FR-018, FR-021,
@@ -281,9 +266,12 @@ up with the same email creates a new, empty account.
   another account's data** → handled by `sync/user-data` FR-018.
 - **The account is deleted while another device is offline** → that
   device learns it on reconnect (`sync/user-data` FR-024).
-- **The browser refuses to keep the session** (private window, storage
-  blocked) → the user is signed in for this page only and is told it
-  will not survive a reload.
+- **The browser refuses to keep the session** (cookies blocked for the
+  site) _(changed 2026-12-04)_ → signing in fails: the device stays not
+  signed in and the user is told to allow cookies for this site and try
+  again; the rest of the app keeps working without an account. If this
+  happens on sign-up, the account was created and the user signs in to it
+  once cookies are allowed.
 - **The account service is slow** → every account form shows that it is
   working, and can be cancelled without leaving a half-created account.
 

@@ -25,8 +25,9 @@ typed config, `AppException`, `GlobalExceptionFilter`,
 `ResponseInterceptor`, the health module, the database provider). The
 **web half** — the forms, the account area, the privacy-policy page,
 cross-tab sign-out, FR-006, FR-009, FR-014's notes, FR-023 and SC-001/SC-008
-— is planned in «Web» (2026-12-04) with its own tasks, not built yet; six
-of its choices wait for the owner («Web › Owner questions (web)»). Key decisions: SQLite through Drizzle on
+— is planned in «Web» (2026-12-04) with its own tasks, not built yet; its
+six UI choices were answered by the owner on 2026-12-04 («Web › Owner
+questions (web)»). Key decisions: SQLite through Drizzle on
 `better-sqlite3` ([ADR-0006](../../../adr/0006-sqlite-through-drizzle-on-better-sqlite3.md)),
 an opaque `HttpOnly` session cookie stored hashed, not a JWT
 ([ADR-0007](../../../adr/0007-opaque-session-cookie-over-jwt.md)), scrypt
@@ -293,9 +294,9 @@ The sample `AppController`/`AppService` and their tests are removed.
 
 Planned 2026-12-04, not built yet. The API half above is unchanged; this
 section maps the remaining FRs onto `apps/web` and names what the web half
-relies on from the contract. The UI choices that are the owner's are listed
-in «Owner questions (web)» at the end of this section; the routes and pages
-below assume the recommended answer to each and change with the owner's.
+relies on from the contract. The UI choices that were the owner's are in
+«Owner questions (web)» at the end of this section, all answered on
+2026-12-04; the routes and pages below follow those answers.
 
 ### What it covers
 
@@ -426,17 +427,17 @@ operation, and `selectSessionNotice` (the one-off message after
 
 `state/account.effects.ts` (functional):
 
-| Effect                                                | On                                                                                      | Does                                                                                                                                                                                                                                                                                             |
-| ----------------------------------------------------- | --------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `checkSession$`                                       | `ROOT_EFFECTS_INIT`, `sessionCheckRequested`, `sessionChangedElsewhere`, after a cancel | `switchMap` → `GET /accounts/me` → `sessionConfirmed` \| `sessionAbsent(reason from the 401 code)` \| `sessionCheckFailed` (status 0, 5xx, timeout, bad body)                                                                                                                                    |
-| `signIn$`, `signUp$`                                  | `…Submitted`                                                                            | `exhaustMap` (a double submit is ignored), `takeUntil(…Cancelled)` aborts the request (`withFetch`); a cancel is followed by `sessionCheckRequested`, because the server may have finished; a `201` is confirmed by `GET /accounts/me` — a `401` there means the browser refused the cookie (Q6) |
-| `signOut$`                                            | `signOutRequested`                                                                      | `DELETE /sessions/current` → `signedOut`; failure → `signOutFailed` ("still signed in", retry) — sync FR-022's warning will sit before this request                                                                                                                                              |
-| `signOutOthers$`, `changePassword$`, `deleteAccount$` | their submit actions                                                                    | `exhaustMap` → the endpoint → success \| failure                                                                                                                                                                                                                                                 |
-| `navigate$`                                           | `signInSucceeded`, `signUpSucceeded`, `signedOut`, `accountDeleted`                     | to the checked `returnUrl` (default `/search`) after sign-in/up; to `/search` after sign-out and deletion                                                                                                                                                                                        |
-| `broadcast$`                                          | every change of signed-in-ness in this tab                                              | writes `account.session-changed` = timestamp through `BrowserStorage` (FR-010, cross-tab)                                                                                                                                                                                                        |
-| `listenOtherTabs$`                                    | `BrowserStorage.changes('account.session-changed')`                                     | `sessionChangedElsewhere` → re-check with the server; a tab never hears its own write                                                                                                                                                                                                            |
-| `sessionLost$`                                        | `SessionEvents.lost$` (core)                                                            | `sessionLost({ reason })`                                                                                                                                                                                                                                                                        |
-| `notify$`                                             | `signedOut`, `sessionLost`, `accountDeleted`, `sessionAbsent` after a broadcast         | `MatSnackBar` with a polite live region; "Your session expired — sign in again", "This account no longer exists", "Signed out"                                                                                                                                                                   |
+| Effect                                                | On                                                                                      | Does                                                                                                                                                                                                                                                                                                                                        |
+| ----------------------------------------------------- | --------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `checkSession$`                                       | `ROOT_EFFECTS_INIT`, `sessionCheckRequested`, `sessionChangedElsewhere`, after a cancel | `switchMap` → `GET /accounts/me` → `sessionConfirmed` \| `sessionAbsent(reason from the 401 code)` \| `sessionCheckFailed` (status 0, 5xx, timeout, bad body)                                                                                                                                                                               |
+| `signIn$`, `signUp$`                                  | `…Submitted`                                                                            | `exhaustMap` (a double submit is ignored), `takeUntil(…Cancelled)` aborts the request (`withFetch`); a cancel is followed by `sessionCheckRequested`, because the server may have finished; a `201` is confirmed by `GET /accounts/me` — a `401` there means the browser refused the cookie — sign-in fails with a message to allow cookies |
+| `signOut$`                                            | `signOutRequested`                                                                      | `DELETE /sessions/current` → `signedOut`; failure → `signOutFailed` ("still signed in", retry) — sync FR-022's warning will sit before this request                                                                                                                                                                                         |
+| `signOutOthers$`, `changePassword$`, `deleteAccount$` | their submit actions                                                                    | `exhaustMap` → the endpoint → success \| failure                                                                                                                                                                                                                                                                                            |
+| `navigate$`                                           | `signInSucceeded`, `signUpSucceeded`, `signedOut`, `accountDeleted`                     | to the checked `returnUrl` (default `/search`) after sign-in/up; to `/search` after sign-out and deletion                                                                                                                                                                                                                                   |
+| `broadcast$`                                          | every change of signed-in-ness in this tab                                              | writes `account.session-changed` = timestamp through `BrowserStorage` (FR-010, cross-tab)                                                                                                                                                                                                                                                   |
+| `listenOtherTabs$`                                    | `BrowserStorage.changes('account.session-changed')`                                     | `sessionChangedElsewhere` → re-check with the server; a tab never hears its own write                                                                                                                                                                                                                                                       |
+| `sessionLost$`                                        | `SessionEvents.lost$` (core)                                                            | `sessionLost({ reason })`                                                                                                                                                                                                                                                                                                                   |
+| `notify$`                                             | `signedOut`, `sessionLost`, `accountDeleted`, `sessionAbsent` after a broadcast         | `MatSnackBar` with a polite live region; "Your session expired — sign in again", "This account no longer exists", "Signed out"                                                                                                                                                                                                              |
 
 The re-check after another tab's change asks the server instead of trusting
 the message, so a stale or forged storage value cannot sign a tab in.
@@ -560,7 +561,7 @@ disk (Node side of Playwright), strips the Markdown syntax and expects
 every heading and every paragraph and list item on the page. The operator
 contact stays the placeholder until deployment («Open questions» 2). Readable
 signed out; linked from sign-up, sign-in, the account page and the account
-menu (per owner question 4).
+menu (owner question 4, answered 2026-12-04).
 
 ### Dev setup: proxy, not CORS
 
@@ -665,9 +666,8 @@ apps/web/
 - **Browser refuses the cookie** (cookies blocked) — sign-in answers `201`
   but the follow-up `GET /accounts/me` is `401 auth.not-signed-in`; the app
   then says "Your browser blocked the sign-in. Allow cookies for this site
-  to sign in." and stays signed out. The spec's edge case ("signed in for
-  this page only") cannot be met with an `HttpOnly` cookie — «Owner
-  questions (web)» 6.
+  to sign in." and stays signed out — the spec's edge case as changed
+  2026-12-04 («Owner questions (web)» 6); ADR-0007 stands.
 - **Open redirect** — `returnUrl` checked as above.
 - **Never in the browser's storage, logs or state:** passwords (any of
   them), the session token. Only `account.session-changed` (a timestamp) is
@@ -730,14 +730,16 @@ apps/web/
 
 ### Owner questions (web)
 
-Each blocks only the UI tasks it names; the recommendation is what the
-routes above assume.
+All six answered by the owner on 2026-12-04, each with the recommended
+option (`HANDOFF.md` → Decisions, the row "Owner (accounts web, plan open
+questions 1–6)"). The options are kept for the record.
 
 1. **Where the account lives.** A: a page at `/account` (deep link, back
    button, room for deletion and later sync state). B: a dialog opened from
    the header. C: a side drawer. **Recommendation A** — deletion with its
    "forgot your password?" switch and sync's state will not fit a dialog
    comfortably, and a dialog has no URL for the guard's `returnUrl`.
+   **Resolved 2026-12-04 — A.** Owner: "A /account page".
 2. **What the header shows.** A: one menu button — signed out it reads "Not
    signed in" with a menu of Sign in / Create account / Privacy policy;
    signed in it shows the email (truncated) with Account / Sign out.
@@ -746,22 +748,26 @@ routes above assume.
    **Recommendation A** — fits 360 px next to the app name (the
    `images-api.nasa.gov` caption hides below `sm`), and still says the state
    in words as FR-009 asks; C fails FR-009's "show".
+   **Resolved 2026-12-04 — A.** Owner: "One menu button".
 3. **Sign-in and sign-up.** A: two routes, `/account/sign-in` and
    `/account/sign-up`, each linking to the other. B: one page with two tabs.
    C: both inside the dialog of 1-B. **Recommendation A** — the two forms
    carry different notes (FR-006 only on sign-up), each gets its own title,
    URL and history entry, and tabs add focus rules for no gain.
+   **Resolved 2026-12-04 — A.** Owner: "Two routes".
 4. **Where the privacy policy is linked.** A: sign-up (required), the
    account page (required), sign-in and the header menu. B: A plus a site
    footer. C: only the two required places. **Recommendation A** — a footer
    under the search page's endless result list is never reached; the
    sign-up link opens the policy in a new tab (labelled so), so a
    half-filled form is not lost.
+   **Resolved 2026-12-04 — A.** Owner: "Required + sign-in and menu".
 5. **How deletion is confirmed.** A: an inline section on the account page
    that expands on "Delete account". B: a confirmation dialog. C: a
    separate route `/account/delete`. **Recommendation A** — the
    password/email switch and its messages have room, no focus trap, and the
    rest of the page stays visible for "cancel".
+   **Resolved 2026-12-04 — A.** Owner: "A section on /account".
 6. **Blocked cookies** (spec «Edge Cases», not a UI choice). The spec says
    the user is "signed in for this page only" when the browser refuses to
    keep the session; with an `HttpOnly` cookie (ADR-0007) a refused cookie
@@ -769,6 +775,7 @@ routes above assume.
    with a message to allow cookies" (spec change, dated). B: keep a
    page-memory session token as a fallback — a second auth path, against
    ADR-0007. **Recommendation A.**
+   **Resolved 2026-12-04 — A.** Owner: "Sign-in fails with a message" — the spec edge case is changed (2026-12-04); ADR-0007 stands.
 
 ## File structure
 
@@ -944,8 +951,8 @@ deployment.
 2. **Operator contact in the privacy policy** — a placeholder until
    deployment; the owner fills it in.
 3. **The web half's UI choices** — six questions in «Web › Owner
-   questions (web)», each with options and a recommendation; they block
-   only the UI tasks that name them.
+   questions (web)»; all answered by the owner on 2026-12-04 with the
+   recommended option A.
 
 ## As built (2026-12-04)
 
