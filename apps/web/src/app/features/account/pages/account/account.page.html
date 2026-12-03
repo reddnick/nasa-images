@@ -1,1 +1,138 @@
-<h1 class="text-2xl font-semibold">Your account</h1>
+@let state = view();
+@switch (state.status) {
+    @case ('ready') {
+        <div class="mx-auto flex max-w-xl flex-col gap-8 py-4">
+            <header class="flex flex-col gap-2">
+                <h1 #heading tabindex="-1" class="text-2xl font-semibold outline-none">Your account</h1>
+                <p class="break-all">
+                    Signed in as <strong>{{ state.account.email }}</strong>
+                </p>
+                <dl class="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 text-sm text-on-surface-variant">
+                    <dt>Created</dt>
+                    <dd>
+                        <time [attr.datetime]="state.account.createdAt">{{
+                            state.account.createdAt | date: 'medium'
+                        }}</time>
+                    </dd>
+                    <dt>Last sign-in</dt>
+                    <dd>
+                        <time [attr.datetime]="state.account.lastSignInAt">{{
+                            state.account.lastSignInAt | date: 'medium'
+                        }}</time>
+                    </dd>
+                </dl>
+                <p class="text-sm">
+                    <a routerLink="/privacy" class="text-primary underline">Privacy policy</a> — what is stored and why.
+                </p>
+            </header>
+
+            <section
+                class="flex flex-col gap-2"
+                aria-labelledby="sign-out-heading"
+                [attr.aria-busy]="state.signOut.status === 'pending'"
+            >
+                <h2 id="sign-out-heading" class="text-lg font-medium">Sign out</h2>
+                <p class="text-sm text-on-surface-variant">Ends the session of this device.</p>
+                @if (state.signOut.status === 'failed') {
+                    <p role="alert" class="text-sm text-error">{{ messages.signOutFailed }}</p>
+                }
+                <div>
+                    <button
+                        matButton="outlined"
+                        type="button"
+                        [disabled]="state.signOut.status === 'pending'"
+                        (click)="signOut()"
+                    >
+                        {{ state.signOut.status === 'pending' ? 'Signing out…' : 'Sign out' }}
+                    </button>
+                </div>
+            </section>
+
+            <section
+                class="flex flex-col gap-2"
+                aria-labelledby="others-heading"
+                [attr.aria-busy]="state.signOutOthers.status === 'pending'"
+            >
+                <h2 id="others-heading" class="text-lg font-medium">Other devices</h2>
+                <p class="text-sm text-on-surface-variant">
+                    Every other device signed in to this account is signed out at once; this one stays signed in.
+                </p>
+                @if (state.signOutOthers.status === 'failed') {
+                    <p role="alert" class="text-sm text-error">{{ state.signOutOthers.error.message }}</p>
+                } @else if (state.signOutOthers.status === 'succeeded') {
+                    <p role="status" class="text-sm">{{ messages.signedOutOthers }}</p>
+                }
+                <div>
+                    <button
+                        matButton="outlined"
+                        type="button"
+                        [disabled]="state.signOutOthers.status === 'pending'"
+                        (click)="signOutOthers()"
+                    >
+                        {{
+                            state.signOutOthers.status === 'pending'
+                                ? 'Signing out other devices…'
+                                : 'Sign out of all other devices'
+                        }}
+                    </button>
+                </div>
+            </section>
+
+            <section
+                class="flex flex-col gap-2"
+                aria-labelledby="password-heading"
+                [attr.aria-busy]="state.changePassword.status === 'pending'"
+            >
+                <h2 id="password-heading" class="text-lg font-medium">Change password</h2>
+                <p class="text-sm text-on-surface-variant">
+                    Every other device is signed out; this one stays signed in.
+                </p>
+                @if (state.changePassword.status === 'failed') {
+                    <p role="alert" class="text-sm text-error">{{ state.changePassword.error.message }}</p>
+                } @else if (state.changePassword.status === 'succeeded') {
+                    <p role="status" class="text-sm">{{ messages.passwordChanged }}</p>
+                }
+                <form class="flex flex-col gap-1" novalidate [formGroup]="passwordForm" (ngSubmit)="changePassword()">
+                    <app-password-field
+                        label="Current password"
+                        autocomplete="current-password"
+                        [control]="passwordForm.controls.currentPassword"
+                        [inputId]="ids.currentPassword"
+                        [error]="currentPasswordError()"
+                        [readonly]="state.changePassword.status === 'pending'"
+                    />
+                    <app-password-field
+                        label="New password"
+                        autocomplete="new-password"
+                        [control]="passwordForm.controls.newPassword"
+                        [inputId]="ids.newPassword"
+                        [hint]="messages.passwordRuleHint"
+                        [error]="newPasswordError()"
+                        [readonly]="state.changePassword.status === 'pending'"
+                    />
+                    <div>
+                        <button
+                            matButton="filled"
+                            type="submit"
+                            [disabled]="state.changePassword.status === 'pending' || changeSecondsLeft() > 0"
+                        >
+                            @if (state.changePassword.status === 'pending') {
+                                Changing the password…
+                            } @else if (changeSecondsLeft() > 0) {
+                                Try again in {{ changeSecondsLeft() }} s
+                            } @else {
+                                Change password
+                            }
+                        </button>
+                    </div>
+                </form>
+            </section>
+        </div>
+    }
+    @case ('error') {
+        <app-async-state kind="error" title="Account unavailable" [message]="state.error.message" (retry)="retry()" />
+    }
+    @default {
+        <app-async-state kind="loading" title="Checking sign-in" />
+    }
+}
