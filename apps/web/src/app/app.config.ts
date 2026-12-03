@@ -2,13 +2,14 @@ import { provideHttpClient, withFetch, withInterceptors } from '@angular/common/
 import { ApplicationConfig, isDevMode, provideBrowserGlobalErrorListeners } from '@angular/core';
 import { provideRouter } from '@angular/router';
 import { provideEffects } from '@ngrx/effects';
-import { provideStore } from '@ngrx/store';
+import { provideState, provideStore } from '@ngrx/store';
 import { provideStoreDevtools } from '@ngrx/store-devtools';
 
 import { routes } from './app.routes';
 import { cacheInterceptor } from './core/http/cache.interceptor';
 import { errorInterceptor } from './core/http/error.interceptor';
 import { retryInterceptor } from './core/http/retry.interceptor';
+import { HISTORY_FEATURE_KEY, historyEffects, historyReducer } from './features/search';
 
 export const appConfig: ApplicationConfig = {
     providers: [
@@ -30,7 +31,9 @@ export const appConfig: ApplicationConfig = {
                 },
             },
         ),
-        provideEffects(),
+        // Query history is app-wide and must be hydrated before the first keystroke (query-history plan).
+        provideState(HISTORY_FEATURE_KEY, historyReducer),
+        provideEffects(historyEffects),
         provideStoreDevtools({ maxAge: 50, logOnly: !isDevMode(), connectInZone: false }),
     ],
 };
