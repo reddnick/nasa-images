@@ -1,6 +1,8 @@
 import { LiveAnnouncer } from '@angular/cdk/a11y';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
+import type { Mock } from 'vitest';
 
+import { AppLogger } from '../../../../core/logging/app-logger';
 import { Suggestion } from '../../data/history.models';
 
 import { SearchBoxComponent } from './search-box.component';
@@ -92,7 +94,7 @@ const SUGGESTIONS: readonly Suggestion[] = [suggestion('moon landing'), suggesti
 describe('SearchBoxComponent with suggestions (query history)', () => {
     let fixture: ComponentFixture<SearchBoxComponent>;
     let field: HTMLInputElement;
-    let announce: ReturnType<typeof vi.fn>;
+    let announce: Mock<() => Promise<void>>;
 
     const options = (): HTMLElement[] => Array.from(document.querySelectorAll<HTMLElement>('mat-option'));
     const optionTexts = (): string[] => options().map(o => o.textContent?.replace(/\s+/g, ' ').trim() ?? '');
@@ -110,11 +112,17 @@ describe('SearchBoxComponent with suggestions (query history)', () => {
         return event;
     }
 
+    let logger: { warn: ReturnType<typeof vi.fn>; error: ReturnType<typeof vi.fn> };
+
     async function render(suggestions: readonly Suggestion[], value = ''): Promise<void> {
-        announce = vi.fn(() => Promise.resolve());
+        announce = vi.fn<() => Promise<void>>(() => Promise.resolve());
+        logger = { warn: vi.fn(), error: vi.fn() };
         await TestBed.configureTestingModule({
             imports: [SearchBoxComponent],
-            providers: [{ provide: LiveAnnouncer, useValue: { announce } }],
+            providers: [
+                { provide: LiveAnnouncer, useValue: { announce } },
+                { provide: AppLogger, useValue: logger },
+            ],
         }).compileComponents();
         fixture = TestBed.createComponent(SearchBoxComponent);
         fixture.componentRef.setInput('suggestions', suggestions);
@@ -156,6 +164,14 @@ describe('SearchBoxComponent with suggestions (query history)', () => {
         await settle();
         expect(announce).toHaveBeenCalledTimes(2);
         expect(announce).toHaveBeenLastCalledWith('1 suggestion');
+    });
+
+    it('FR-018 (review): an announcement that fails is logged, not left as an unhandled rejection', async () => {
+        await render(SUGGESTIONS);
+        announce.mockImplementation(() => Promise.reject(new Error('no live region')));
+        fixture.componentRef.setInput('suggestions', [suggestion('moon landing')]);
+        await settle();
+        expect(logger.warn).toHaveBeenCalledWith(expect.stringMatching(/announce/i), expect.anything());
     });
 
     it('FR-014, FR-016: clicking a suggestion reports the phrase, shows it in the field and closes the panel', async () => {

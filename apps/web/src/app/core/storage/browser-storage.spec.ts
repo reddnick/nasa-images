@@ -63,4 +63,33 @@ describe('BrowserStorage', () => {
         storage.set('k', 'v');
         expect(storage.get('k')).toBe('v');
     });
+
+    it('FR-022 (review): a storage that cannot be reached is reported once, at start, not silently', () => {
+        configure({
+            get localStorage(): Storage {
+                throw new Error('SecurityError');
+            },
+        });
+        const logger = TestBed.inject(AppLogger);
+        expect(logger.warn).toHaveBeenCalledTimes(1);
+        expect(logger.warn).toHaveBeenCalledWith(expect.stringMatching(/storage/i), expect.anything());
+    });
+
+    it('FR-022 (review): a read or a removal the storage refuses reads as absent and is reported once', () => {
+        const broken = {
+            getItem: (): string => {
+                throw new Error('InvalidStateError');
+            },
+            setItem: (): void => undefined,
+            removeItem: (): void => {
+                throw new Error('InvalidStateError');
+            },
+        };
+        const storage = configure({ localStorage: broken });
+        const logger = TestBed.inject(AppLogger);
+        expect(storage.get('k')).toBeNull();
+        storage.remove('k');
+        expect(storage.get('k2')).toBeNull();
+        expect(logger.warn).toHaveBeenCalledTimes(1);
+    });
 });

@@ -22,6 +22,7 @@ import {
 import { MatFormField, MatHint, MatPrefix } from '@angular/material/form-field';
 import { MatInput } from '@angular/material/input';
 
+import { AppLogger } from '../../../../core/logging/app-logger';
 import { Suggestion } from '../../data/history.models';
 import { SuggestionComponent } from '../suggestion/suggestion.component';
 
@@ -69,6 +70,7 @@ export class SearchBoxComponent {
     protected readonly focused = signal(false);
 
     private readonly announcer = inject(LiveAnnouncer);
+    private readonly logger = inject(AppLogger);
     private readonly field = viewChild.required<ElementRef<HTMLInputElement>>('field');
     private readonly trigger = viewChild.required(MatAutocompleteTrigger);
     private announcedCount = 0;
@@ -80,7 +82,11 @@ export class SearchBoxComponent {
             const count = this.suggestions().length;
             if (!this.focused() || count === this.announcedCount) return;
             this.announcedCount = count;
-            untracked(() => void this.announcer.announce(count === 1 ? '1 suggestion' : `${count} suggestions`));
+            untracked(() => {
+                this.announcer
+                    .announce(count === 1 ? '1 suggestion' : `${count} suggestions`)
+                    .catch((error: unknown) => this.logger.warn('Announcement failed', { count, error }));
+            });
         });
     }
 

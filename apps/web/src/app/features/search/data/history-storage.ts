@@ -40,25 +40,43 @@ export class HistoryStorage {
             return [];
         }
 
-        return parsed.data.entries.flatMap(entry =>
-            entry === null
-                ? []
-                : [
-                      {
-                          phrase: entry.phrase,
-                          words: splitWords(entry.phrase),
-                          firstUsedAt: entry.firstUsedAt,
-                          lastUsedAt: entry.lastUsedAt,
-                          useCount: entry.useCount,
-                          openCount: entry.openCount,
-                          lastMatchCount: entry.lastMatchCount,
-                      },
-                  ],
-        );
+        const valid = parsed.data.entries.filter(entry => entry !== null);
+        // A tampered or oversized profile must not cost more than the cap per keystroke (review, 2026-12-03):
+        // keep the most recently used, like the reducer's own eviction.
+        const kept =
+            valid.length > this.config.maxEntries
+                ? [...valid].sort((a, b) => b.lastUsedAt - a.lastUsedAt).slice(0, this.config.maxEntries)
+                : valid;
+        if (kept.length < valid.length) {
+            this.logger.warn('Stored query history exceeds the maximum; keeping the most recently used', {
+                stored: valid.length,
+                kept: kept.length,
+            });
+        }
+
+        return kept.map(entry => ({
+            phrase: entry.phrase,
+            words: splitWords(entry.phrase),
+            firstUsedAt: entry.firstUsedAt,
+            lastUsedAt: entry.lastUsedAt,
+            useCount: entry.useCount,
+            openCount: entry.openCount,
+            lastMatchCount: entry.lastMatchCount,
+        }));
     }
 
-    save(entries: readonly RememberedQuery[]): void {
-        const payload = { version: 1, entries: entries.map(({ words: _words, ...rest }) => rest) };
-        this.storage.set(this.config.storageKey, JSON.stringify(payload));
+    /**
+     * Returns `true` when the history reached the browser profile, `false`
+     * when it lives in memory only. Never throws: it runs inside an effect,
+     * and an exception there would end every history effect for the session.
+     */
+    save(entries: readonly RememberedQuery[]): boolean {
+        try {
+            const payload = { version: 1, entries: entries.map(({ words: _words, ...rest }) => rest) };
+            return this.storage.set(this.config.storageKey, JSON.stringify(payload));
+        } catch (error: unknown) {
+            this.logger.warn('Query history could not be saved; it stays in memory for this session', { error });
+            return false;
+        }
     }
 }

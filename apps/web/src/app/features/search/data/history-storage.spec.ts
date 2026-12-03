@@ -95,9 +95,44 @@ describe('HistoryStorage', () => {
     });
 
     it('FR-021: the persisted shape is versioned and carries no derived words', () => {
-        storage.save([entry('moon landing')]);
+        expect(storage.save([entry('moon landing')])).toBe(true);
         const persisted = JSON.parse(raw.get(KEY) ?? '{}') as { version: number; entries: Record<string, unknown>[] };
         expect(persisted.version).toBe(1);
         expect(persisted.entries[0]).not.toHaveProperty('words');
+    });
+
+    it('FR-022 (review): a write that only reached memory is reported to the caller', () => {
+        vi.spyOn(TestBed.inject(BrowserStorage), 'set').mockReturnValue(false);
+        expect(storage.save([entry('moon')])).toBe(false);
+    });
+
+    it('FR-021 (review): saving never throws — a failing write is warned about and reported as not persisted', () => {
+        vi.spyOn(TestBed.inject(BrowserStorage), 'set').mockImplementation(() => {
+            throw new Error('boom');
+        });
+        expect(() => storage.save([entry('moon')])).not.toThrow();
+        expect(storage.save([entry('moon')])).toBe(false);
+        expect(logger.warn).toHaveBeenCalledWith(expect.stringMatching(/not (be )?saved|save/i), expect.anything());
+    });
+
+    it('FR-022 (review): unknown fields of a stored entry are dropped, not carried along', () => {
+        raw.set(
+            KEY,
+            JSON.stringify({ version: 1, entries: [{ ...entry('moon'), words: ['x'], junk: 1, __proto__: { a: 1 } }] }),
+        );
+        const [loaded] = storage.load();
+        expect(loaded).toEqual(entry('moon', { words: ['moon'] }));
+        expect(loaded).not.toHaveProperty('junk');
+    });
+
+    it('FR-022 (review): hydration keeps at most the configured number of entries, the most recently used ones', () => {
+        const entries = Array.from({ length: 103 }, (_, i) =>
+            entry(`phrase ${i}`, { lastUsedAt: 1_700_000_000_000 + i }),
+        );
+        raw.set(KEY, JSON.stringify({ version: 1, entries }));
+        const loaded = storage.load();
+        expect(loaded).toHaveLength(100);
+        expect(loaded.map(e => e.phrase)).not.toContain('phrase 0');
+        expect(loaded.map(e => e.phrase)).toContain('phrase 102');
     });
 });

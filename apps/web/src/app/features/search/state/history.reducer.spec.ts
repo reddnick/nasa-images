@@ -129,6 +129,27 @@ describe('history reducer', () => {
         expect(state.hydrated).toBe(true);
     });
 
+    it('FR-004, FR-022 (review): hydration past the maximum keeps the most recently used entries, in their order', () => {
+        const stored = (phrase: string, lastUsedAt: number): RememberedQuery => ({
+            phrase,
+            words: [phrase],
+            firstUsedAt: T0,
+            lastUsedAt,
+            useCount: 1,
+            openCount: 0,
+            lastMatchCount: 1,
+        });
+        const loaded = [
+            stored('a', T0 + 4),
+            stored('b', T0),
+            stored('c', T0 + 2),
+            stored('d', T0 + 1),
+            stored('e', T0 + 3),
+        ];
+        const state = reduce(historyActions.hydrated({ entries: loaded }));
+        expect(phrases(state)).toEqual(['a', 'c', 'e']);
+    });
+
     it('ignores actions meant for other features', () => {
         const before = reduce(remember('moon', T0));
         expect(reducer(before, { type: '[Search] Load More' })).toBe(before);

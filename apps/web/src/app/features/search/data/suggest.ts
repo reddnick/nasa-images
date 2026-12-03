@@ -13,6 +13,9 @@ const WORD = /[\p{L}\p{N}]+/gu;
  * match "moon", but does match "moon mode").
  */
 export function matchWords(typed: readonly string[], words: readonly string[]): MatchedWord[] | null {
+    // Each typed word needs a distinct phrase word: more typed than present can never match, and
+    // trying would be a factorial search (review, 2026-12-03).
+    if (typed.length > words.length) return null;
     const used = new Set<number>();
     const matched: MatchedWord[] = [];
 

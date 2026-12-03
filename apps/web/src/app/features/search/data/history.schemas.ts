@@ -5,8 +5,10 @@ import * as z from 'zod/mini';
  * `nasa-search.history.v1`. The envelope is strict; each entry is checked
  * on its own and an invalid one becomes `null`, so one bad record never
  * wipes the history (FR-022). `words` is not persisted — it is derived.
+ * Unknown keys are stripped (`z.object`), so a tampered or newer record
+ * never carries extra fields into the store.
  */
-export const rememberedQueryDtoSchema = z.looseObject({
+export const rememberedQueryDtoSchema = z.object({
     phrase: z.string().check(z.minLength(2), z.maxLength(100)),
     firstUsedAt: z.number(),
     lastUsedAt: z.number(),

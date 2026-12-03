@@ -39,6 +39,14 @@ describe('matchWords', () => {
     it('FR-008: matching is a prefix match, not a substring one', () => {
         expect(matchWords(['oon'], ['moon'])).toBeNull();
     });
+
+    it('FR-009, FR-023 (review): more typed words than phrase words is no match, decided without searching', () => {
+        const words = ['a', 'a', 'a', 'a', 'a', 'a', 'a', 'a', 'a', 'a'];
+        const typed = [...words, 'a'];
+        const started = performance.now();
+        for (let i = 0; i < 1_000; i++) expect(matchWords(typed, words)).toBeNull();
+        expect(performance.now() - started).toBeLessThan(50);
+    });
 });
 
 describe('suggest', () => {
