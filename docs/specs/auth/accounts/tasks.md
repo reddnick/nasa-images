@@ -59,8 +59,8 @@ code task carries its test, written first, named after the FR it proves.
 
 ## Web
 
-Planned 2026-12-04 (plan «Web»). Branch: `feat/auth-accounts-web`, from
-`feat/auth-accounts` once T341 is done. Order: foundation → data → state
+Planned 2026-12-04 (plan «Web»). Branch: `feat/auth-accounts`, with the
+API half (owner, 2026-12-04: "Yes, I approve, start"). Order: foundation → data → state
 → UI → e2e → docs. The six UI questions were answered by the owner on
 2026-12-04 (plan «Web › Owner questions (web)», `HANDOFF.md` →
 Decisions); the tasks below follow those answers. Every code task carries its test, written first, named
@@ -68,7 +68,7 @@ after the FR it proves.
 
 ### Web foundation
 
-- [ ] T350 Dev proxy (`proxy.conf.mjs`, `angular.json` `proxyConfig`), `environment.accountApiBaseUrl`, `ACCOUNT_API_BASE_URL` token — plan «Web › Dev setup», «Configuration» · `apps/web/proxy.conf.mjs`, `apps/web/angular.json`, `apps/web/src/environments/environment.ts`, `apps/web/src/app/core/config/account-api-base-url.token.ts`
+- [x] T350 Dev proxy (`proxy.conf.mjs`, `angular.json` `proxyConfig`), `environment.accountApiBaseUrl`, `ACCOUNT_API_BASE_URL` token — plan «Web › Dev setup», «Configuration» · `apps/web/proxy.conf.mjs`, `apps/web/angular.json`, `apps/web/src/environments/environment.ts`, `apps/web/src/app/core/config/account-api-base-url.token.ts` — HASH (web unit account-api-base-url.token 1/1)
 - [ ] T351 Error interceptor reads the API error envelope: `apiCode`, `fieldIssues`, `retryAfterSeconds` on `AppError`; NASA errors unchanged + tests — FR-011, FR-022 · `apps/web/src/app/core/error/app-error.ts`, `apps/web/src/app/core/http/{api-error.schemas.ts,error.interceptor.ts}`
 - [ ] T352 `SessionEvents` + `session.interceptor.ts` (`REPORTS_SESSION_LOSS` context token), registered between cache and error + tests — FR-010, sync FR-017, sync FR-024 · `apps/web/src/app/core/auth/session-events.ts`, `apps/web/src/app/core/http/session.interceptor.ts`, `apps/web/src/app/app.config.ts`
 - [ ] T353 Devtools action sanitizer redacting password fields + test — FR-018 · `apps/web/src/app/core/store/devtools-sanitizer.ts`, `apps/web/src/app/app.config.ts`
