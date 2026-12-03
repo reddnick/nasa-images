@@ -394,6 +394,10 @@ No environment variables, no secrets.
   changed 2026-12-04). The test is relative: an outline drawn there and
   back on a 4000-pixel image leaves a rounding residue above a fixed
   `1e-9`, which put the centre off the image (QA re-test 3).
+- **Selection on top**: `render` fills every polygon in stacking order,
+  outlines the others, then draws the selection's outline, dots and handle
+  last, so a later polygon cannot cover the handle (FR-026, changed
+  2026-12-04); hit-testing is unchanged.
 - **Limits**: the canvas refuses the 21st polygon / 51st vertex; the
   reducer ignores an over-limit `polygonAdded` anyway (FR-011). The hint
   follows the state, not the last refusal (QA re-test 4, 2026-12-04): the
