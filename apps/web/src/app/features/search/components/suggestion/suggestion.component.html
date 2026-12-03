@@ -1,0 +1,31 @@
+<span data-testid="phrase" class="min-w-0 flex-1 truncate">
+    @for (segment of suggestion().segments; track $index) {
+        @if (segment.matched) {
+            <mark class="rounded-sm bg-primary-container text-on-primary-container">{{ segment.text }}</mark>
+        } @else {
+            <span>{{ segment.text }}</span>
+        }
+    }
+</span>
+<button
+    matIconButton
+    type="button"
+    tabindex="-1"
+    class="shrink-0"
+    [attr.aria-label]="removeLabel()"
+    (click)="onRemove($event)"
+>
+    <svg
+        class="h-4 w-4"
+        viewBox="0 0 24 24"
+        fill="none"
+        stroke="currentColor"
+        stroke-width="2"
+        stroke-linecap="round"
+        stroke-linejoin="round"
+        aria-hidden="true"
+    >
+        <path d="M18 6 6 18" />
+        <path d="m6 6 12 12" />
+    </svg>
+</button>
