@@ -1,0 +1,99 @@
+---
+spec: ./spec.md
+plan: ./plan.md
+status: Open
+owner: '@reddnick'
+created: 2026-12-04
+updated: 2026-12-04
+branch: null
+---
+
+# Tasks: User Data Sync
+
+> **Purpose:** the checklist — what is left, what is done, where it landed.
+> Not the WHAT (spec) and not the HOW (plan): a task names an FR or a plan
+> section and the files it touches, nothing more.
+>
+> **Ticking:** `[x]` only with evidence after it — a commit hash for code,
+> test counts for tests. Example:
+> `- [x] T403 Effective time + conflict + tests — FR-011 · apps/api/src/modules/sync/conflict.ts — a1b2c3d (api unit 24/24)`
+
+Tier 2, owner 2026-12-03: "it would be good to integrate a backend … add
+users, authorisation"; option A (the API holds accounts, sessions and
+per-user sync of query history and polygons) and the eleven sync answers
+(`HANDOFF.md` → Decisions). For the user: the same phrases and polygons on
+every device they sign in on, offline work that is never lost, and nothing
+changed for anyone who never signs in. Protocol:
+[ADR-0009](../../../adr/0009-per-item-sync-with-server-rebased-change-times.md).
+
+Order: API (needs only the built accounts API) → tier 1 seams (need
+nothing) → sync web (needs the auth web half, its own tasks in
+`docs/specs/auth/accounts/tasks.md`) → e2e → docs → verification. Every
+code task carries its test, written first, named after the FR it proves.
+
+## API
+
+- [ ] T400 Shared schemas: history and annotations entry schemas (+ `title?`, `changedAt?`) and the sync wire schemas + tests — FR-026 · «Open questions» 1 · `packages/contracts/` (answer A), `apps/web/src/app/features/{search,annotations}/data/*.schemas.ts` re-export
+- [ ] T401 Constants, `SyncErrorCode`, request schemas for `@Body`/`@Query` — FR-026, FR-027 · `apps/api/src/modules/sync/sync.{constants,errors,schemas}.ts`
+- [ ] T402 Tables, migration `0001_sync`, `SyncRepository` (account-scoped queries, one transaction per push, `UNION ALL` pull) + tests — plan «Data model», FR-004, FR-023 · `apps/api/src/modules/sync/sync.{tables,repository}.ts`, `apps/api/drizzle/`
+- [ ] T403 Effective time (rebase, clamp, `baseCursor` floor) and conflict decisions, pure + tests — FR-011, FR-012, FR-014 · ADR-0009 · `apps/api/src/modules/sync/{effective-time,conflict}.ts`
+- [ ] T404 `SyncService.push`: receipts, decisions, range clears, quota, caps of 100 phrases and 20 polygons + tests — FR-006, FR-012, FR-015, FR-019, FR-026, FR-027 · «Open questions» 2 · `apps/api/src/modules/sync/sync.service.ts`
+- [ ] T405 `SyncService.pull`: pages by `seq`, `cursor-ahead`, data version checks + tests — FR-009, FR-026 · `sync.service.ts`
+- [ ] T406 Receipt sweep (hourly, 90 days) + tests — FR-015, FR-025 · `sync.service.ts`
+- [ ] T407 Controller, views, Swagger, `SyncModule`, `app.module.ts`, 512 kB JSON limit, `index.ts` — plan «API contract» · `apps/api/src/modules/sync/`, `apps/api/src/app.setup.ts`
+- [ ] T408 e2e sync: every op, 401 ×3, 422 with `details`, 409 ×3, 413, quota 500 + 1, receipts, isolation of two accounts, deletion erases every row — FR-003, FR-004, FR-015, FR-023, FR-026, FR-027, SC-007, SC-009 · `apps/api/test/sync.e2e-spec.ts`
+- [ ] T409 e2e convergence: User Story 5 scenarios 1–4 and 200 seeded random changes on three devices skewed −60/0/+45 min — FR-011, FR-012, FR-014, SC-004 · `apps/api/test/{sync-convergence.e2e-spec.ts, support/sync-device.ts}`
+
+## Web — tier 1 seams
+
+- [ ] T410 Annotations model: `Polygon.changedAt`, `AnnotatedImage.title`, `at` on move and rotate, old saved data upgraded, stacking ties by `createdAt` then `id` + tests — FR-006, FR-007, FR-026 · `apps/web/src/app/features/annotations/{data,state,components}/`
+- [ ] T411 Annotations: `remoteApplied`, `gestureChanged` (canvas `interactionChanged`, release before the fact), `persist` saves `remoteApplied`, cross-tab `sync` waits for the gesture + tests — FR-010 · `apps/web/src/app/features/annotations/`
+- [ ] T412 History: `remoteApplied`, `suggestionsToggled` (from `panelToggled`), cross-tab `sync` waits for the panel, `HISTORY_PROVIDERS` out of `SEARCH_ROUTES`, index exports + tests — FR-010 · `apps/web/src/app/features/search/`
+- [ ] T413 Parent route around every page with history, annotations and sync providers; lint zone `features/sync`; initial bundle measured before/after — plan «Web → Registration» · `apps/web/src/app/app.routes.ts`, `apps/web/eslint.config.mjs`
+
+## Web — sync
+
+- [ ] T414 Core: `SYNC_CONFIG`, `PAGE_RETURN`, `NETWORK_ONLINE`, `SignOutChecks` + tests — FR-009, FR-016, FR-022 · `apps/web/src/app/core/{config,lifecycle,auth}/`
+- [ ] T415 Models, `SyncApi` (validated responses), `toSyncFailure` + tests — FR-017, FR-024, FR-026 · `apps/web/src/app/features/sync/data/{sync.models,sync.api,sync-errors}.ts`
+- [ ] T416 `SyncStorage`: meta, one key per outbox entry, staged combine + tests — FR-015, FR-018, FR-019 · `features/sync/data/sync-storage.ts`
+- [ ] T417 `diffSnapshots` + tests (prefix replacement, eviction, rescale, clears, untracked actions) — FR-008, FR-013 · `features/sync/data/diff.ts`
+- [ ] T418 `applyRemote` + tests (pending items skipped) — FR-010, FR-011 · `features/sync/data/apply-remote.ts`
+- [ ] T419 `combine` + tests (sums, caps, union, order, frames, summary with titles) — FR-005, FR-006, FR-007, SC-002 · `features/sync/data/combine.ts`
+- [ ] T420 `backoff` and `SyncLeader` (Web Locks, fallback) + tests — FR-016, FR-019 · `features/sync/data/{backoff,sync-leader}.ts`
+- [ ] T421 Actions, reducer, selectors (`SyncPhase`, `selectSyncView`, `selectUserBusy`) + tests — FR-020, FR-027, SC-008 · `features/sync/state/`
+- [ ] T422 Effects `start`, `track`, `push`, `pull`, `applyInbox`, `retry`, `status` + marble tests — FR-001, FR-008, FR-009, FR-010, FR-015, FR-016, FR-019, FR-020, FR-027 · `features/sync/state/sync.effects.ts`
+- [ ] T423 Effects `reconcile`, `combine`, `otherAccount`, `signOutCheck`, `notify` + tests — FR-005, FR-007, FR-017, FR-018, FR-021, FR-022, FR-024 · `sync.effects.ts`
+- [ ] T424 Sync indicator (four states, action, live label), sign-out and other-account dialogs, `@defer` in the shell + tests — FR-018, FR-020, FR-022 · `features/sync/components/`, `apps/web/src/app/app.component.html`
+- [ ] T425 e2e against a stateful mock: signing in turns sync on (FR-002), User Stories 1–6, SC-001, SC-003 (offline, reload, 20 changes once), SC-006 (zero requests signed out), SC-010, two pages of one profile (FR-019); one live spec with two contexts — `apps/web/e2e/{sync,sync-offline}.e2e-spec.ts`, `apps/web/e2e/live/sync.live-spec.ts`
+
+## Web — account seams (auth web half)
+
+- [ ] T426 The signed-out reason `deleted-here` keeps the deletion `way` in the session state + test — accounts FR-016, sync FR-021 · `apps/web/src/app/features/account/state/`
+- [ ] T427 `signOut$` asks `SignOutChecks.confirm()` before `DELETE /sessions/current`; a refusal cancels + test — FR-022 · `features/account/state/account.effects.ts`
+
+## Performance
+
+- [ ] T428 Suggestion benchmark and drag perf re-run signed in with the outbox filling — FR-013, SC-005 · `suggest.spec.ts`, editor perf e2e
+
+## Docs
+
+- [ ] T430 Spec and plan match the code (routes, names, FRs); plan «As built» — plan
+- [ ] T431 Privacy policy: image titles and frames are stored; the account's times are the server's — FR-003, FR-007 · `docs/specs/auth/accounts/privacy-policy.md`
+- [ ] T432 `HANDOFF.md`: the owner's answers, the parent-route deviation, known issues (no sync rate limit, tombstones kept for the account's life)
+
+## Verification
+
+- [ ] T440 Targeted tests of the touched files — `sync`, `history`, `annotations`, `account` (N/N)
+- [ ] T441 `pnpm verify` once at the end — web N/N, api unit N/N, api e2e N/N
+- [ ] T442 `/review` — findings fixed or answered
+- [ ] T443 `/qa docs/specs/sync/user-data/spec.md` — report path, BUGs fixed and re-tested
+
+## Open
+
+- «Open questions» 1 of the plan — where the shared shapes live — blocks
+  T400 (and the file locations of T401, T415). Owner.
+- «Open questions» 2 of the plan — too many polygons after concurrent
+  adds — blocks T404 (and the `trimmed` notice of T423). Owner.
+- T413–T427 need the auth web half (`features/account`, its root state,
+  `ACCOUNT_API_BASE_URL`, the session interceptor) built first; T410–T412
+  and the API tasks do not.
