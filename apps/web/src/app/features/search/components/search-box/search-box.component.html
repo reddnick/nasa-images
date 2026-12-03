@@ -1,0 +1,17 @@
+<p-iconfield class="block">
+    <p-inputicon class="pi pi-search" />
+    <input
+        #field
+        pInputText
+        type="search"
+        class="w-full"
+        placeholder="Search NASA images…"
+        aria-label="Search phrase"
+        autocomplete="off"
+        spellcheck="false"
+        [attr.maxlength]="maxLength()"
+        [value]="value()"
+        (input)="value.set(field.value)"
+        (keydown.arrowDown)="onArrowDown($event)"
+    />
+</p-iconfield>
