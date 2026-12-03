@@ -63,6 +63,34 @@ describe('history reducer', () => {
         expect(phrases(reduce(remember('mars', T0), remember('moon', T0 + 1_000)))).toEqual(['mars', 'moon']);
     });
 
+    it('FR-003 (changed 2026-12-03): typing on to an already remembered phrase also removes the half-typed one', () => {
+        const state = reduce(
+            remember('moon landing', T0 - 60_000),
+            remember('mo', T0),
+            remember('moon landing', T0 + 3_000),
+        );
+        expect(phrases(state)).toEqual(['moon landing']);
+        expect(entry(state, 'moon landing')).toMatchObject({ useCount: 2, lastUsedAt: T0 + 3_000 });
+        expect(state.lastRemembered).toEqual({ phrase: 'moon landing', at: T0 + 3_000 });
+    });
+
+    it('FR-003 (changed 2026-12-03): the same limits hold for a refreshed phrase — window, single use, prefix', () => {
+        const base = [remember('saturn rings', T0 - 60_000)];
+        expect(phrases(reduce(...base, remember('sat', T0), remember('saturn rings', T0 + 10_000)))).toEqual([
+            'saturn rings',
+            'sat',
+        ]);
+        expect(
+            phrases(
+                reduce(...base, remember('sat', T0), remember('sat', T0 + 1_000), remember('saturn rings', T0 + 2_000)),
+            ),
+        ).toEqual(['saturn rings', 'sat']);
+        expect(phrases(reduce(...base, remember('mars', T0), remember('saturn rings', T0 + 1_000)))).toEqual([
+            'saturn rings',
+            'mars',
+        ]);
+    });
+
     it('FR-003: a removed phrase cannot be "the one remembered just before"', () => {
         const state = reduce(
             remember('moo', T0),

@@ -55,18 +55,8 @@ export function createHistoryReducer(
         ),
 
         on(historyActions.remembered, (state, { phrase, matchCount, at }): HistoryState => {
-            const existing = state.entities[phrase];
-            if (existing) {
-                return historyAdapter.updateOne(
-                    {
-                        id: phrase,
-                        changes: { useCount: existing.useCount + 1, lastUsedAt: at, lastMatchCount: matchCount },
-                    },
-                    { ...state, lastRemembered: { phrase, at } },
-                );
-            }
-
-            // FR-003: "moo" remembered a moment ago, used once, is replaced by "moon".
+            // FR-003: "moo" remembered a moment ago, used once, goes when "moon" follows — whether
+            // "moon" is new or already remembered (changed 2026-12-03).
             const previous = state.lastRemembered;
             const previousEntry = previous ? state.entities[previous.phrase] : undefined;
             const replacesPrevious =
@@ -77,6 +67,17 @@ export function createHistoryReducer(
                 phrase.startsWith(previous.phrase) &&
                 at - previous.at < config.prefixWindowMs;
             let next = replacesPrevious ? historyAdapter.removeOne(previous.phrase, state) : state;
+
+            const existing = next.entities[phrase];
+            if (existing) {
+                return historyAdapter.updateOne(
+                    {
+                        id: phrase,
+                        changes: { useCount: existing.useCount + 1, lastUsedAt: at, lastMatchCount: matchCount },
+                    },
+                    { ...next, lastRemembered: { phrase, at } },
+                );
+            }
 
             next = historyAdapter.addOne(
                 {
