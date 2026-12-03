@@ -69,7 +69,18 @@ export class PolygonEditorDialogComponent {
     private readonly attempt = signal(0);
     protected readonly selectedId = signal<string | null>(null);
     protected readonly angle = signal<number | null>(null);
+    /** A message from the editor about the draft: a refused close or the vertex limit (FR-007, FR-011). */
     protected readonly hint = signal<string | null>(null);
+    private readonly isAtPolygonLimit = computed(() => this.count() >= this.config.maxPolygonsPerImage);
+    /**
+     * FR-011, FR-029: the hint line. The polygon limit follows the image itself — shown once it holds the
+     * most polygons, gone once it is below — not the last refused press (QA re-test 4, 2026-12-04).
+     */
+    protected readonly hintLine = computed(
+        () =>
+            this.hint() ??
+            (this.isAtPolygonLimit() ? `An image holds at most ${this.config.maxPolygonsPerImage} polygons` : null),
+    );
     protected readonly hasSelection = computed(() => this.selectedId() !== null);
 
     private readonly canvas = viewChild(PolygonCanvasComponent);
@@ -175,12 +186,9 @@ export class PolygonEditorDialogComponent {
         this.canvas()?.focus();
     }
 
+    /** The polygon limit needs nothing here: a refused press only happens at the limit, which `hintLine` shows. */
     protected onLimit(limit: 'polygons' | 'vertices'): void {
-        this.hint.set(
-            limit === 'polygons'
-                ? `An image holds at most ${this.config.maxPolygonsPerImage} polygons`
-                : `A polygon has at most ${this.config.maxVertices} points`,
-        );
+        if (limit === 'vertices') this.hint.set(`A polygon has at most ${this.config.maxVertices} points`);
     }
 
     protected onDeleteSelected(): void {

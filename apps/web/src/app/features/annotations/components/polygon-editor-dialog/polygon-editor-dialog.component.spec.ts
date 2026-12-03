@@ -223,12 +223,52 @@ describe('PolygonEditorDialogComponent', () => {
         canvas().hint.emit('A polygon needs at least three points');
         await fixture.whenStable();
         expect(toolbar().hint()).toBe('A polygon needs at least three points');
-        canvas().limitHit.emit('polygons');
-        await fixture.whenStable();
-        expect(toolbar().hint()).toMatch(/20 polygons/);
         canvas().limitHit.emit('vertices');
         await fixture.whenStable();
         expect(toolbar().hint()).toMatch(/50 points/);
+    });
+
+    describe('the polygon limit follows the image (QA re-test 4, 2026-12-04)', () => {
+        const withPolygons = (count: number): AnnotationsState =>
+            Array.from({ length: count }, (_, i) => `p${i}`).reduce(
+                (state, id) =>
+                    reducer(
+                        state,
+                        annotationsActions.polygonAdded({
+                            polygon: { id, imageId: 'PIA1', vertices: TRIANGLE, createdAt: 1 },
+                        }),
+                    ),
+                OPENED,
+            );
+        const FULL = DEFAULT_ANNOTATIONS_CONFIG.maxPolygonsPerImage;
+
+        it('FR-011, FR-029: an image that holds the most polygons says so as soon as it is opened', async () => {
+            await render(withPolygons(FULL));
+            await load();
+            expect(toolbar().hint()).toMatch(/at most 20 polygons/);
+        });
+
+        it('FR-011, FR-029: the 20th polygon brings the limit text without a refused press', async () => {
+            await render(withPolygons(FULL - 1));
+            await load();
+            expect(toolbar().hint()).toBeNull();
+            store.setState({ [ANNOTATIONS_FEATURE_KEY]: withPolygons(FULL) });
+            await fixture.whenStable();
+            expect(toolbar().hint()).toMatch(/at most 20 polygons/);
+        });
+
+        it('FR-011, FR-029: below the limit again, after a refused press, the hint line shows the actions', async () => {
+            await render(withPolygons(FULL));
+            await load();
+            canvas().limitHit.emit('polygons');
+            await fixture.whenStable();
+            store.setState({ [ANNOTATIONS_FEATURE_KEY]: withPolygons(FULL - 1) });
+            await fixture.whenStable();
+            expect(toolbar().hint()).toBeNull();
+            store.setState({ [ANNOTATIONS_FEATURE_KEY]: OPENED });
+            await fixture.whenStable();
+            expect(toolbar().hint()).toBeNull();
+        });
     });
 
     it('FR-032: a change in the number of polygons is announced, not the first count', async () => {

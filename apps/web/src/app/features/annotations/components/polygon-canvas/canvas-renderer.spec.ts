@@ -190,9 +190,20 @@ describe('render', () => {
         expect(unselected.arcs).toHaveLength(7);
 
         const ctx = draw({ polygons, selectedId: 'a' });
-        expect(ctx.strokes.map(stroke => stroke.width)).toEqual([3, 2, 2]); // outline of a, the handle line, outline of b
+        expect(ctx.strokes.map(stroke => stroke.width)).toEqual([2, 3, 2]); // outline of b, then a's outline and handle line
         expect(ctx.arcs).toHaveLength(8);
-        expect(ctx.arcs[4]).toEqual({ x: 150, y: 150 - DEFAULT_ANNOTATIONS_CONFIG.handleOffsetPx, radius: 3.5 });
+        expect(ctx.arcs.at(-1)).toEqual({ x: 150, y: 150 - DEFAULT_ANNOTATIONS_CONFIG.handleOffsetPx, radius: 3.5 });
+    });
+
+    it('FR-026 (changed 2026-12-04): the selection is drawn above later polygons; the fills keep their order', () => {
+        const palette = DEFAULT_ANNOTATIONS_CONFIG.palette;
+        const polygons = [polygon('a'), polygon('b', { vertices: TRIANGLE, colorIndex: 1 })];
+        const ctx = draw({ polygons, selectedId: 'a' });
+        expect(ctx.fills.map(fill => fill.style)).toEqual([palette[0]?.fill, palette[1]?.fill]);
+        const outlines = ctx.strokes.map(stroke => stroke.style);
+        expect(outlines).toEqual([palette[1]?.stroke, palette[0]?.stroke, palette[0]?.stroke]);
+        // b's three dots first, then a's four dots and its handle on top
+        expect(ctx.circleFills).toEqual([...Array(3).fill(palette[1]?.stroke), ...Array(5).fill(palette[0]?.stroke)]);
     });
 
     it('FR-020: the handle line runs from the centroid straight up, in the polygon colour', () => {

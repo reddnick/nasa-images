@@ -394,7 +394,9 @@ bracket keys.
 
 - **FR-026**: A click inside a closed polygon (when no draft is open) MUST
   select it; a selected polygon MUST be visibly distinct and show its
-  rotation handle; a click on an empty area MUST clear the selection and
+  rotation handle, with its outline and handle drawn above every other
+  polygon while its fill keeps its place in the stacking order (changed
+  2026-12-04); a click on an empty area MUST clear the selection and
   start a draft.
 - **FR-027**: Delete, Backspace and a "delete" control MUST remove the
   selected polygon; a "remove all" control MUST remove every polygon of
