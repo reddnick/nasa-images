@@ -102,8 +102,8 @@ after the FR it proves.
 - [x] T370 Fixtures: stateful account mock on `context.route`, auto signed-out `test`; existing specs switched to it — plan «Web › Verification (web)» · `apps/web/e2e/fixtures/{account,test}.ts`, `apps/web/e2e/*.e2e-spec.ts` — fc537d6 (web e2e existing suites on the fixture 88/88 (chromium + mobile))
 - [x] T371 e2e sign-up, sign-in, sign-out, cross-tab, limits, unavailable, slow + cancel, guard redirect — FR-001–FR-004, FR-008–FR-012, FR-022, SC-002 · `apps/web/e2e/account.e2e-spec.ts` — ec6147f (web e2e account 22/22 (11 × chromium + mobile))
 - [x] T372 e2e account area: other devices, change password, delete ×2, mismatch, session expired / account deleted — FR-013, FR-015–FR-017, sync FR-017, sync FR-024 · `apps/web/e2e/account-area.e2e-spec.ts` — a1ae380 (web e2e account-area 14/14 (7 × chromium + mobile))
-- [x] T373 e2e privacy policy drift guard against `privacy-policy.md`, its links — FR-023, SC-009 · `apps/web/e2e/privacy-policy.e2e-spec.ts` — HASH (web e2e privacy-policy 6/6 (3 × chromium + mobile); drift seen failing on an edited sentence)
-- [ ] T374 e2e accessibility: axe on four pages, keyboard-only sign-up, 360 px — SC-008 · `apps/web/e2e/account-a11y.e2e-spec.ts`
+- [x] T373 e2e privacy policy drift guard against `privacy-policy.md`, its links — FR-023, SC-009 · `apps/web/e2e/privacy-policy.e2e-spec.ts` — 3c2dea9 (web e2e privacy-policy 6/6 (3 × chromium + mobile); drift seen failing on an edited sentence)
+- [x] T374 e2e accessibility: axe on four pages, keyboard-only sign-up, 360 px — SC-008 · `apps/web/e2e/account-a11y.e2e-spec.ts` — HASH (web e2e account-a11y 20/20 (10 × chromium + mobile))
 - [ ] T375 Live e2e: `playwright.live.config.ts` with the API as a second `webServer`, one journey, `test:e2e:live` in `pnpm verify` — SC-001, SC-007, FR-020 · `apps/web/playwright.live.config.ts`, `apps/web/e2e/live/account.live-spec.ts`, `apps/web/package.json`
 
 ### Web docs and verification
