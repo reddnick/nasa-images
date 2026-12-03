@@ -95,11 +95,11 @@ after the FR it proves.
 - [x] T365 Sign-up page (own route, links to sign-in; policy link opens in a new tab), four states + tests — FR-001–FR-004, FR-006, FR-014 · `apps/web/src/app/features/account/pages/sign-up/` — 77ff162 (web unit sign-up.page 9/9)
 - [x] T366 Account page at `/account`: details, sign out, sign out of other devices, change password + tests — FR-009, FR-010, FR-013, FR-015 · `apps/web/src/app/features/account/pages/account/` — d4c82b7 (web unit account.page 10/10)
 - [x] T367 Delete-account section on the account page, with the "forgot your password?" way + tests — FR-016, FR-017 · `apps/web/src/app/features/account/components/delete-account-form/` — 2cafdd0 (web unit delete-account-form 7/7, account.page 11/11)
-- [x] T368 Privacy policy page at `/privacy`, transcribed from `privacy-policy.md`, `PRIVACY_ROUTES`; linked from sign-up, the account page, sign-in and the header menu + test — FR-023 · `apps/web/src/app/features/account/pages/privacy-policy/` — HASH (web unit privacy-policy.page 2/2; links from sign-up, sign-in, account page, header menu covered in their specs)
+- [x] T368 Privacy policy page at `/privacy`, transcribed from `privacy-policy.md`, `PRIVACY_ROUTES`; linked from sign-up, the account page, sign-in and the header menu + test — FR-023 · `apps/web/src/app/features/account/pages/privacy-policy/` — af47785 (web unit privacy-policy.page 2/2; links from sign-up, sign-in, account page, header menu covered in their specs)
 
 ### Web e2e
 
-- [ ] T370 Fixtures: stateful account mock on `context.route`, auto signed-out `test`; existing specs switched to it — plan «Web › Verification (web)» · `apps/web/e2e/fixtures/{account,test}.ts`, `apps/web/e2e/*.e2e-spec.ts`
+- [x] T370 Fixtures: stateful account mock on `context.route`, auto signed-out `test`; existing specs switched to it — plan «Web › Verification (web)» · `apps/web/e2e/fixtures/{account,test}.ts`, `apps/web/e2e/*.e2e-spec.ts` — HASH (web e2e existing suites on the fixture 88/88 (chromium + mobile))
 - [ ] T371 e2e sign-up, sign-in, sign-out, cross-tab, limits, unavailable, slow + cancel, guard redirect — FR-001–FR-004, FR-008–FR-012, FR-022, SC-002 · `apps/web/e2e/account.e2e-spec.ts`
 - [ ] T372 e2e account area: other devices, change password, delete ×2, mismatch, session expired / account deleted — FR-013, FR-015–FR-017, sync FR-017, sync FR-024 · `apps/web/e2e/account-area.e2e-spec.ts`
 - [ ] T373 e2e privacy policy drift guard against `privacy-policy.md`, its links — FR-023, SC-009 · `apps/web/e2e/privacy-policy.e2e-spec.ts`
