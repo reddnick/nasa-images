@@ -4,7 +4,7 @@ import { NestExpressApplication } from '@nestjs/platform-express';
 import { Test } from '@nestjs/testing';
 
 import { AppModule } from '../../src/app.module.js';
-import { configureApp } from '../../src/app.setup.js';
+import { configureApp, setupSwagger } from '../../src/app.setup.js';
 import { Clock } from '../../src/common/clock/clock.js';
 import { PASSWORD_HASH_COST } from '../../src/modules/auth/index.js';
 
@@ -20,9 +20,9 @@ export interface TestApp {
 /**
  * The real `AppModule` through the real `configureApp`, on a fresh in-memory
  * database (vitest.config.e2e.ts sets `DATABASE_URL=:memory:`) and a clock
- * the test moves.
+ * the test moves. `withDocs` adds Swagger as `main.ts` does.
  */
-export async function createTestApp(): Promise<TestApp> {
+export async function createTestApp(options: { readonly withDocs?: boolean } = {}): Promise<TestApp> {
     const clock = new FakeClock();
     const moduleRef = await Test.createTestingModule({ imports: [AppModule] })
         .overrideProvider(Clock)
@@ -32,6 +32,7 @@ export async function createTestApp(): Promise<TestApp> {
         .compile();
     const app = moduleRef.createNestApplication<NestExpressApplication>({ logger: ['error', 'warn'] });
     configureApp(app);
+    if (options.withDocs === true) setupSwagger(app);
     await app.init();
     return { app, clock, close: () => app.close() };
 }

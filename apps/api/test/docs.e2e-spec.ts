@@ -1,0 +1,100 @@
+import request from 'supertest';
+
+import { createTestApp, type TestApp } from './support/test-app.js';
+
+interface Operation {
+    readonly responses?: Record<string, unknown>;
+    readonly security?: ReadonlyArray<Record<string, unknown>>;
+    readonly requestBody?: unknown;
+}
+
+interface OpenApiDocument {
+    readonly openapi: string;
+    readonly info: { readonly title: string };
+    readonly paths: Record<string, Record<string, Operation>>;
+    readonly components?: {
+        readonly securitySchemes?: Record<string, { readonly type: string; readonly in?: string }>;
+    };
+}
+
+/** Every route of the API, as the plans' «API contract» sections list them. A new route must be added here. */
+const ROUTES = [
+    'GET /api/v1/health',
+    'POST /api/v1/accounts',
+    'GET /api/v1/accounts/me',
+    'DELETE /api/v1/accounts/me',
+    'PUT /api/v1/accounts/me/password',
+    'POST /api/v1/sessions',
+    'DELETE /api/v1/sessions/current',
+    'DELETE /api/v1/sessions/others',
+];
+
+/** The routes behind the session guard: they need the cookie and answer 401 without it. */
+const SESSION_ROUTES = [
+    'GET /api/v1/accounts/me',
+    'DELETE /api/v1/accounts/me',
+    'PUT /api/v1/accounts/me/password',
+    'DELETE /api/v1/sessions/others',
+];
+
+function operations(doc: OpenApiDocument): Map<string, Operation> {
+    const all = new Map<string, Operation>();
+    for (const [path, byMethod] of Object.entries(doc.paths)) {
+        for (const [method, operation] of Object.entries(byMethod))
+            all.set(`${method.toUpperCase()} ${path}`, operation);
+    }
+    return all;
+}
+
+describe('API docs (e2e)', () => {
+    let t: TestApp;
+    let doc: OpenApiDocument;
+
+    beforeAll(async () => {
+        t = await createTestApp({ withDocs: true });
+        const res = await request(t.app.getHttpServer()).get('/docs-json');
+        expect(res.status).toBe(200);
+        doc = res.body as OpenApiDocument;
+    });
+    afterAll(() => t.close());
+
+    it('GET /docs serves the Swagger UI page', async () => {
+        const res = await request(t.app.getHttpServer()).get('/docs');
+
+        expect(res.status).toBe(200);
+        expect(res.headers['content-type']).toMatch(/text\/html/);
+        expect(res.text).toContain('swagger-ui');
+    });
+
+    it('GET /docs-json is an OpenAPI 3 document that lists exactly the routes the app serves', () => {
+        expect(doc.openapi).toMatch(/^3\./);
+        expect(doc.info.title).toBeTruthy();
+        expect([...operations(doc).keys()].sort()).toEqual([...ROUTES].sort());
+    });
+
+    it('every route documents its success response, and every route with a body documents 422', () => {
+        for (const [route, operation] of operations(doc)) {
+            const codes = Object.keys(operation.responses ?? {});
+            expect(
+                codes.some(code => code.startsWith('2')),
+                `${route} has no 2xx response`,
+            ).toBe(true);
+            if (operation.requestBody !== undefined) expect(codes, `${route} has a body but no 422`).toContain('422');
+        }
+    });
+
+    it('the session routes declare the session cookie and their 401', () => {
+        const schemes = doc.components?.securitySchemes ?? {};
+        const cookie = Object.entries(schemes).find(([, scheme]) => scheme.type === 'apiKey' && scheme.in === 'cookie');
+        expect(cookie, 'no cookie security scheme').toBeDefined();
+        const all = operations(doc);
+        for (const route of SESSION_ROUTES) {
+            const operation = all.get(route);
+            expect(Object.keys(operation?.responses ?? {}), `${route} has no 401`).toContain('401');
+            expect(
+                operation?.security?.some(entry => cookie !== undefined && cookie[0] in entry),
+                `${route} has no cookie`,
+            ).toBe(true);
+        }
+    });
+});

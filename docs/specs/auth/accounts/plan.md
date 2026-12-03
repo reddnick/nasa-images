@@ -258,7 +258,14 @@ app's business (FR-016). **Response `204`.** **Errors:** 422 ·
 
 ### Swagger
 
-`/docs` (outside the `api/v1` prefix), built in `main.ts` only. Each route
+`/docs` (outside the `api/v1` prefix), the OpenAPI JSON on `/docs-json`,
+built by `setupSwagger(app)` in `app.setup.ts`, which `main.ts` calls after
+`configureApp` and the docs e2e suite calls through
+`createTestApp({ withDocs: true })`; it runs before `init()`, or the routes
+would land behind Nest's not-found handler. `test/docs.e2e-spec.ts` checks
+that the document lists exactly the served routes, that each documents a
+2xx (and a 422 when it takes a body), and that the session routes declare
+the cookie and their 401 (owner, 2026-12-04: "also add Swagger to the backend"). Each route
 documents its `2xx` through `@ApiDataResponse(View)`, its `422` through
 `@ApiValidationFailed()`, its `401`s through `@ApiSessionRequired()` and
 the cookie through `addCookieAuth('__Host-session')`.
@@ -312,7 +319,7 @@ apps/api/
 ├── package.json                              # + drizzle-orm, better-sqlite3, drizzle-kit; db:generate script
 ├── vitest.config.e2e.ts                      # test env: DATABASE_URL=:memory:, TRUST_PROXY=1
 ├── src/
-│   ├── main.ts                               # configureApp + Swagger + listen
+│   ├── main.ts                               # configureApp + setupSwagger + listen
 │   ├── app.setup.ts (+ .spec.ts)
 │   ├── app.module.ts                         # Config, Clock, Database, Health, Auth
 │   ├── config/{env.schema.ts (+ .spec.ts), app.config.ts}
