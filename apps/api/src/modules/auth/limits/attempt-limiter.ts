@@ -1,4 +1,4 @@
-import { Injectable, OnModuleDestroy, OnModuleInit } from '@nestjs/common';
+import { Injectable, Logger, OnModuleDestroy, OnModuleInit } from '@nestjs/common';
 
 import { Clock } from '../../../common/clock/clock.js';
 import {
@@ -34,6 +34,7 @@ interface EmailRecord {
  */
 @Injectable()
 export class AttemptLimiter implements OnModuleInit, OnModuleDestroy {
+    private readonly logger = new Logger(AttemptLimiter.name);
     private readonly emails = new Map<string, EmailRecord>();
     private readonly failedSignIns = new Map<string, number[]>();
     private readonly signUps = new Map<string, number[]>();
@@ -42,7 +43,7 @@ export class AttemptLimiter implements OnModuleInit, OnModuleDestroy {
     constructor(private readonly clock: Clock) {}
 
     onModuleInit(): void {
-        this.sweepTimer = setInterval(() => this.sweep(), ATTEMPT_SWEEP_INTERVAL_MS);
+        this.sweepTimer = setInterval(() => this.sweepSafely(), ATTEMPT_SWEEP_INTERVAL_MS);
         this.sweepTimer.unref();
     }
 
@@ -120,6 +121,15 @@ export class AttemptLimiter implements OnModuleInit, OnModuleDestroy {
         }
         this.sweepWindows(this.failedSignIns, Math.max(eraseBefore, now - SOURCE_FAILED_SIGN_INS_WINDOW_MS));
         this.sweepWindows(this.signUps, Math.max(eraseBefore, now - SOURCE_SIGN_UPS_WINDOW_MS));
+    }
+
+    /** The scheduled sweep: a failure is logged (error class only) and the next tick tries again. */
+    private sweepSafely(): void {
+        try {
+            this.sweep();
+        } catch (error) {
+            this.logger.error(`AttemptLimiter sweep failed: ${error instanceof Error ? error.name : 'unknown'}`);
+        }
     }
 
     /** How many emails and sources have a record — for tests of FR-024. */

@@ -1,3 +1,5 @@
+import { Logger } from '@nestjs/common';
+
 import { FakeClock } from '../../../../test/support/fake-clock.js';
 
 import { AttemptLimiter } from './attempt-limiter.js';
@@ -176,6 +178,27 @@ describe('AttemptLimiter', () => {
             limiter.sweep();
 
             expect(limiter.recordCount()).toBe(1);
+        });
+
+        it('review: a failing scheduled sweep is logged as the attempt limiter and the timer keeps running', () => {
+            vi.useFakeTimers();
+            const logged = vi.spyOn(Logger.prototype, 'error').mockImplementation(() => undefined);
+            const sweep = vi.spyOn(limiter, 'sweep').mockImplementation(() => {
+                throw new RangeError('boom');
+            });
+            try {
+                limiter.onModuleInit();
+
+                expect(() => vi.advanceTimersByTime(20 * SECOND)).not.toThrow();
+
+                expect(sweep).toHaveBeenCalledTimes(2);
+                expect(logged).toHaveBeenCalledTimes(2);
+                expect(logged.mock.calls[0]?.[0]).toBe('AttemptLimiter sweep failed: RangeError');
+            } finally {
+                limiter.onModuleDestroy();
+                vi.useRealTimers();
+                vi.restoreAllMocks();
+            }
         });
 
         it('does not erase a check that is still running', () => {
