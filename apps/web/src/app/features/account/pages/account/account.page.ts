@@ -17,13 +17,15 @@ import { RouterLink } from '@angular/router';
 import { Store } from '@ngrx/store';
 
 import { AsyncStateComponent } from '../../../../shared';
+import { DeleteAccountFormComponent } from '../../components/delete-account-form/delete-account-form.component';
+import { fieldMessage, retryCountdown } from '../../components/form-feedback';
 import { PasswordFieldComponent } from '../../components/password-field/password-field.component';
 import { ACCOUNT_MESSAGES } from '../../data/account-messages';
+import { DeletionConfirmation } from '../../data/account.models';
 import { currentPasswordValidator, newPasswordValidator } from '../../data/account.validators';
 import { accountActions } from '../../state/account.actions';
 import { OperationName } from '../../state/account.reducer';
 import { selectAccountPageView, selectChangePassword } from '../../state/account.selectors';
-import { fieldMessage, retryCountdown } from '../form-feedback';
 
 const FIELD_IDS = { currentPassword: 'change-current-password', newPassword: 'change-new-password' } as const;
 const PAGE_OPERATIONS: readonly OperationName[] = ['signOut', 'signOutOthers', 'changePassword', 'deleteAccount'];
@@ -31,12 +33,21 @@ const PAGE_OPERATIONS: readonly OperationName[] = ['signOut', 'signOutOthers', '
 /**
  * The account area at `/account` (owner question 1): the email this device
  * is signed in with (FR-009), sign-out (FR-010), every other device
- * (FR-013), the password (FR-015) and the policy link (FR-023). Each
+ * (FR-013), the password (FR-015), deletion (FR-016, FR-017) and the policy
+ * link (FR-023). Each
  * section shows its own busy, error and done state.
  */
 @Component({
     selector: 'app-account-page',
-    imports: [DatePipe, ReactiveFormsModule, RouterLink, MatButton, AsyncStateComponent, PasswordFieldComponent],
+    imports: [
+        DatePipe,
+        ReactiveFormsModule,
+        RouterLink,
+        MatButton,
+        AsyncStateComponent,
+        PasswordFieldComponent,
+        DeleteAccountFormComponent,
+    ],
     templateUrl: './account.page.html',
 })
 export class AccountPage {
@@ -107,6 +118,11 @@ export class AccountPage {
 
     protected signOutOthers(): void {
         this.store.dispatch(accountActions.signOutOthersRequested());
+    }
+
+    /** FR-016, FR-017 */
+    protected deleteAccount(confirmation: DeletionConfirmation): void {
+        this.store.dispatch(accountActions.deletionSubmitted({ confirmation }));
     }
 
     protected changePassword(): void {

@@ -11,12 +11,12 @@ import { Store } from '@ngrx/store';
 
 import { ForgottenPasswordNoteComponent } from '../../components/forgotten-password-note/forgotten-password-note.component';
 import { FormErrorSummaryComponent } from '../../components/form-error-summary/form-error-summary.component';
+import { fieldMessage, FormSummary, retryCountdown } from '../../components/form-feedback';
 import { PasswordFieldComponent } from '../../components/password-field/password-field.component';
 import { ACCOUNT_MESSAGES } from '../../data/account-messages';
 import { emailValidator, newPasswordValidator } from '../../data/account.validators';
 import { accountActions } from '../../state/account.actions';
 import { selectSignUpView } from '../../state/account.selectors';
-import { fieldMessage, FormSummary, retryCountdown } from '../form-feedback';
 
 const FIELD_IDS = { email: 'sign-up-email', password: 'sign-up-password' } as const;
 

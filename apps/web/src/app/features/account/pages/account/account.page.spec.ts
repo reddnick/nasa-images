@@ -175,6 +175,18 @@ describe('AccountPage', () => {
         });
     });
 
+    it('FR-016, FR-017: the delete section confirms with the password and asks the store to delete', async () => {
+        const host = await render();
+        const dispatch = vi.spyOn(store, 'dispatch');
+        button(host, 'Delete account').click();
+        await fixture.whenStable();
+        type(host, 'delete-password', 'secret');
+        button(host, 'Delete the account and its synced data').click();
+        expect(dispatch).toHaveBeenCalledWith(
+            accountActions.deletionSubmitted({ confirmation: { confirmation: 'password', password: 'secret' } }),
+        );
+    });
+
     it('leaving the page resets its operations', async () => {
         await render();
         const dispatch = vi.spyOn(store, 'dispatch');

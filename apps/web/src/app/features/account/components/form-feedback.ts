@@ -3,9 +3,10 @@ import { toObservable, toSignal } from '@angular/core/rxjs-interop';
 import { ValidationErrors } from '@angular/forms';
 import { map, of, switchMap, takeWhile, timer } from 'rxjs';
 
-import { FormErrorItem } from '../components/form-error-summary/form-error-summary.component';
 import { firstErrorMessage } from '../data/account.validators';
 import { Operation } from '../state/account.reducer';
+
+import { FormErrorItem } from './form-error-summary/form-error-summary.component';
 
 /** What a form's error summary shows (SC-008): the message and the fields it names. */
 export interface FormSummary {

@@ -93,8 +93,8 @@ after the FR it proves.
 - [x] T363 Guards, `ACCOUNT_ROUTES` (`/account`, `/account/sign-in`, `/account/sign-up`), `app.routes.ts` + tests — plan «Web › Domain and routes» · `apps/web/src/app/features/account/guards/`, `apps/web/src/app/features/account/account.routes.ts`, `apps/web/src/app/app.routes.ts` — 410a96b (web unit account.guards 7/7, account.routes 4/4; page shells filled by T364–T368)
 - [x] T364 Sign-in page (own route, links to sign-up), four states + tests — FR-007, FR-011, FR-012, FR-014, FR-019, FR-022 · `apps/web/src/app/features/account/pages/sign-in/` — f1366f6 (web unit sign-in.page 10/10)
 - [x] T365 Sign-up page (own route, links to sign-in; policy link opens in a new tab), four states + tests — FR-001–FR-004, FR-006, FR-014 · `apps/web/src/app/features/account/pages/sign-up/` — 77ff162 (web unit sign-up.page 9/9)
-- [x] T366 Account page at `/account`: details, sign out, sign out of other devices, change password + tests — FR-009, FR-010, FR-013, FR-015 · `apps/web/src/app/features/account/pages/account/` — HASH (web unit account.page 10/10)
-- [ ] T367 Delete-account section on the account page, with the "forgot your password?" way + tests — FR-016, FR-017 · `apps/web/src/app/features/account/components/delete-account-form/`
+- [x] T366 Account page at `/account`: details, sign out, sign out of other devices, change password + tests — FR-009, FR-010, FR-013, FR-015 · `apps/web/src/app/features/account/pages/account/` — d4c82b7 (web unit account.page 10/10)
+- [x] T367 Delete-account section on the account page, with the "forgot your password?" way + tests — FR-016, FR-017 · `apps/web/src/app/features/account/components/delete-account-form/` — HASH (web unit delete-account-form 7/7, account.page 11/11)
 - [ ] T368 Privacy policy page at `/privacy`, transcribed from `privacy-policy.md`, `PRIVACY_ROUTES`; linked from sign-up, the account page, sign-in and the header menu + test — FR-023 · `apps/web/src/app/features/account/pages/privacy-policy/`
 
 ### Web e2e

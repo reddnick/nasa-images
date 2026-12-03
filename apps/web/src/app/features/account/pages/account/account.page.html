@@ -127,6 +127,12 @@
                     </div>
                 </form>
             </section>
+
+            <app-delete-account-form
+                [email]="state.account.email"
+                [operation]="state.deleteAccount"
+                (confirmed)="deleteAccount($event)"
+            />
         </div>
     }
     @case ('error') {
