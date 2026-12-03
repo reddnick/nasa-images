@@ -24,8 +24,8 @@ per-user sync); SQLite via Drizzle; the ten accounts answers; and the
 forgotten-password deletion from a signed-in device. For the user: an
 account to sync their history and polygons across devices, with nothing
 in the app requiring it. This checklist covers the **API half** and the
-shared API foundation; the web half is planned and listed separately
-before it starts (plan «Web»). Branch: `feat/auth-accounts`.
+shared API foundation; the web half is planned in plan «Web» and listed
+in «Web» below (added 2026-12-04). Branch: `feat/auth-accounts`.
 
 Order: Foundation → auth building blocks → services → HTTP → e2e. Every
 code task carries its test, written first, named after the FR it proves.
@@ -59,9 +59,58 @@ code task carries its test, written first, named after the FR it proves.
 
 ## Web
 
-Planned separately before it starts (plan «Web»): forms, account area,
-privacy-policy page, signed-in indicator, cross-tab sign-out — FR-006,
-FR-009, FR-014, FR-023, SC-001, SC-008.
+Planned 2026-12-04 (plan «Web»). Branch: `feat/auth-accounts-web`, from
+`feat/auth-accounts` once T341 is done. Order: foundation → data → state
+→ UI → e2e → docs. Tasks marked **Q1–Q6** wait for the owner's answer to
+that question in plan «Web › Owner questions (web)»; the rest do not
+depend on them. Every code task carries its test, written first, named
+after the FR it proves.
+
+### Web foundation
+
+- [ ] T350 Dev proxy (`proxy.conf.mjs`, `angular.json` `proxyConfig`), `environment.accountApiBaseUrl`, `ACCOUNT_API_BASE_URL` token — plan «Web › Dev setup», «Configuration» · `apps/web/proxy.conf.mjs`, `apps/web/angular.json`, `apps/web/src/environments/environment.ts`, `apps/web/src/app/core/config/account-api-base-url.token.ts`
+- [ ] T351 Error interceptor reads the API error envelope: `apiCode`, `fieldIssues`, `retryAfterSeconds` on `AppError`; NASA errors unchanged + tests — FR-011, FR-022 · `apps/web/src/app/core/error/app-error.ts`, `apps/web/src/app/core/http/{api-error.schemas.ts,error.interceptor.ts}`
+- [ ] T352 `SessionEvents` + `session.interceptor.ts` (`REPORTS_SESSION_LOSS` context token), registered between cache and error + tests — FR-010, sync FR-017, sync FR-024 · `apps/web/src/app/core/auth/session-events.ts`, `apps/web/src/app/core/http/session.interceptor.ts`, `apps/web/src/app/app.config.ts`
+- [ ] T353 Devtools action sanitizer redacting password fields + test — FR-018 · `apps/web/src/app/core/store/devtools-sanitizer.ts`, `apps/web/src/app/app.config.ts`
+
+### Web data
+
+- [ ] T354 Models, `accountDtoSchema` + envelope, mapper + tests — FR-021 · plan «Web › HTTP and error mapping» · `apps/web/src/app/features/account/data/account.{models,schemas,mapper}.ts`
+- [ ] T355 `AccountApi`: seven methods, `withCredentials`, timeout, `204`, schema failure + tests — plan «API contract» · `apps/web/src/app/features/account/data/account.api.ts`
+- [ ] T356 `toAccountError`, `account-messages.ts`, form validators + tests — FR-002, FR-003, FR-004, FR-011, FR-012, FR-017, FR-019, FR-022 · `apps/web/src/app/features/account/data/{account-errors,account-messages,account.validators}.ts`
+
+### Web state
+
+- [ ] T357 Actions, reducer (session union + six operations), selectors + tests — plan «Web › State» · `apps/web/src/app/features/account/state/account.{actions,reducer,selectors}.ts`
+- [ ] T358 Effects: start-up check, sign-in/up with cancel and re-check and the blocked-cookie check (**Q6**), sign-out, sign-out-others, change password, delete, navigation with a checked `returnUrl` + marble tests — FR-001, FR-007–FR-010, FR-013, FR-015–FR-017 · `apps/web/src/app/features/account/state/account.effects.ts`, `apps/web/src/app/features/account/guards/return-url.ts`
+- [ ] T359 Effects: cross-tab broadcast and listen, `sessionLost`, notices + tests — FR-010, sync FR-017, sync FR-024 · `apps/web/src/app/features/account/state/account.effects.ts`
+- [ ] T360 `ACCOUNT_PROVIDERS` at the root, `index.ts`, lint zone — plan «Web › Lint zone» · `apps/web/src/app/features/account/index.ts`, `apps/web/src/app/app.config.ts`, `apps/web/eslint.config.mjs`
+
+### Web UI
+
+- [ ] T361 Presentational components: password field, forgotten-password note, form error summary + tests — FR-003, FR-014, FR-018, SC-008 · `apps/web/src/app/features/account/components/`
+- [ ] T362 **Q2** Account menu in the header, fed by `selectAccountHeader` + tests — FR-009, FR-010 · `apps/web/src/app/features/account/components/account-menu/`, `apps/web/src/app/app.component.{ts,html}`
+- [ ] T363 **Q1 Q3** Guards, `ACCOUNT_ROUTES`, `app.routes.ts` + tests — plan «Web › Domain and routes» · `apps/web/src/app/features/account/guards/`, `apps/web/src/app/features/account/account.routes.ts`, `apps/web/src/app/app.routes.ts`
+- [ ] T364 **Q3** Sign-in page, four states + tests — FR-007, FR-011, FR-012, FR-014, FR-019, FR-022 · `apps/web/src/app/features/account/pages/sign-in/`
+- [ ] T365 **Q3 Q4** Sign-up page, four states + tests — FR-001–FR-004, FR-006, FR-014 · `apps/web/src/app/features/account/pages/sign-up/`
+- [ ] T366 **Q1** Account page: details, sign out, sign out of other devices, change password + tests — FR-009, FR-010, FR-013, FR-015 · `apps/web/src/app/features/account/pages/account/`
+- [ ] T367 **Q5** Delete-account form with the "forgot your password?" way + tests — FR-016, FR-017 · `apps/web/src/app/features/account/components/delete-account-form/`
+- [ ] T368 **Q4** Privacy policy page at `/privacy`, transcribed from `privacy-policy.md`, `PRIVACY_ROUTES` + test — FR-023 · `apps/web/src/app/features/account/pages/privacy-policy/`
+
+### Web e2e
+
+- [ ] T370 Fixtures: stateful account mock on `context.route`, auto signed-out `test`; existing specs switched to it — plan «Web › Verification (web)» · `apps/web/e2e/fixtures/{account,test}.ts`, `apps/web/e2e/*.e2e-spec.ts`
+- [ ] T371 e2e sign-up, sign-in, sign-out, cross-tab, limits, unavailable, slow + cancel, guard redirect — FR-001–FR-004, FR-008–FR-012, FR-022, SC-002 · `apps/web/e2e/account.e2e-spec.ts`
+- [ ] T372 e2e account area: other devices, change password, delete ×2, mismatch, session expired / account deleted — FR-013, FR-015–FR-017, sync FR-017, sync FR-024 · `apps/web/e2e/account-area.e2e-spec.ts`
+- [ ] T373 e2e privacy policy drift guard against `privacy-policy.md`, its links — FR-023, SC-009 · `apps/web/e2e/privacy-policy.e2e-spec.ts`
+- [ ] T374 e2e accessibility: axe on four pages, keyboard-only sign-up, 360 px — SC-008 · `apps/web/e2e/account-a11y.e2e-spec.ts`
+- [ ] T375 Live e2e: `playwright.live.config.ts` with the API as a second `webServer`, one journey, `test:e2e:live` in `pnpm verify` — SC-001, SC-007, FR-020 · `apps/web/playwright.live.config.ts`, `apps/web/e2e/live/account.live-spec.ts`, `apps/web/package.json`
+
+### Web docs and verification
+
+- [ ] T380 Plan «Web» matches the code; owner's answers in `HANDOFF.md` → Decisions; spec edge case per Q6; `apps/web/CLAUDE.md` structure (`core/auth`, `core/store`, proxy) — this feature's docs
+- [ ] T381 `pnpm verify` green; initial bundle within budget with the account state eager (plan «Web › Edge cases & security») — evidence: counts and sizes
+- [ ] T382 `/review` on the web diff — findings fixed or answered
 
 ## Docs
 
@@ -77,7 +126,10 @@ FR-009, FR-014, FR-023, SC-001, SC-008.
 
 ## Open
 
-None. Both questions were answered by the owner on 2026-12-04: deletion
+The API half's two questions were answered by the owner on 2026-12-04: deletion
 without the password stays open to any active session (as built); the
 privacy policy keeps the operator-contact placeholder until a public
 deployment.
+
+The web half's six UI questions (plan «Web › Owner questions (web)») —
+the owner, one at a time; T362–T368 wait for them.
