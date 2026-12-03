@@ -169,7 +169,8 @@ from "mars"; type "m" and see "mars" ranked above "moon".
   suggestions.
 - A remembered phrase stops matching anything later (the source changed)
   → it is still suggested; the following search simply shows the empty
-  state and the entry's match count becomes zero without removing it.
+  state and the entry's match count becomes zero without removing it. When the
+  user chose it from the suggestions, it also counts as a use (FR-014).
 
 ## Requirements _(mandatory)_
 
@@ -217,10 +218,13 @@ from "mars"; type "m" and see "mars" ranked above "moon".
   be suggested.
 - **FR-013**: The matched parts of each suggestion MUST be visually
   highlighted.
-- **FR-014**: Choosing a suggestion (click, tap, Enter on the highlighted
-  one) MUST put the phrase in the field and start its search immediately,
-  without waiting for the typing pause; the chosen entry's use count MUST
-  increase on completion as in FR-002.
+- **FR-014** _(changed 2026-12-03)_: Choosing a suggestion (click, tap,
+  Enter on the highlighted one) MUST put the phrase in the field and start
+  its search immediately, without waiting for the typing pause; the chosen
+  entry's use count and last-used time MUST increase on completion as in
+  FR-002 — also when that search now finds nothing (a choice is a use; its
+  match count becomes zero). A phrase typed by hand that finds nothing is
+  still not a use (FR-001).
 - **FR-015**: Arrow Down from the field MUST highlight the first
   suggestion; Arrow Up / Down MUST move the highlight; Escape MUST close
   the suggestions without changing the field; typing MUST keep the field

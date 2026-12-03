@@ -136,15 +136,15 @@ No new route. The feature extends the `/search` page and its route providers (`s
 
 ### Actions (`history.actions.ts`, `createActionGroup({ source: 'History' })`)
 
-| Action                                   | Who                              | FR             |
-| ---------------------------------------- | -------------------------------- | -------------- |
-| `hydrated({ entries })`                  | hydrate effect                   | FR-021, FR-022 |
-| `remembered({ phrase, matchCount, at })` | remember effect                  | FR-001, FR-002 |
-| `imageOpened({ phrase, at })`            | weigh effect                     | FR-006         |
-| `removed({ phrase })`                    | page ← search box                | FR-019         |
-| `matchesLost({ phrase })`                | unmatched effect                 | Edge Cases     |
-| `clearRequested()`                       | page ("Clear history" button)    | FR-020         |
-| `cleared()`                              | confirmClear effect, after a yes | FR-020         |
+| Action                                   | Who                              | FR                 |
+| ---------------------------------------- | -------------------------------- | ------------------ |
+| `hydrated({ entries })`                  | hydrate effect                   | FR-021, FR-022     |
+| `remembered({ phrase, matchCount, at })` | remember effect                  | FR-001, FR-002     |
+| `imageOpened({ phrase, at })`            | weigh effect                     | FR-006             |
+| `removed({ phrase })`                    | page ← search box                | FR-019             |
+| `matchesLost({ phrase, at, used })`      | unmatched effect                 | Edge Cases, FR-014 |
+| `clearRequested()`                       | page ("Clear history" button)    | FR-020             |
+| `cleared()`                              | confirmClear effect, after a yes | FR-020             |
 
 ### Effects (`history.effects.ts`, functional; registered on the search route)
 
@@ -160,7 +160,7 @@ is remembered)` → `imageOpened({ phrase, at })` (FR-006).
 4. **persist** — `ofType(remembered, imageOpened, matchesLost, removed, cleared)` →
    `debounce(() => merge(timer(persistDebounceMs), PAGE_LEAVE))` (a pending write is flushed at once on `pagehide` or when the tab is hidden, QA re-test BUG-1) → `concatLatestFrom(selectAllEntries)`
    → `HistoryStorage.save(entries)`, `{ dispatch: false }` (FR-021).
-5. **unmatched** — `ofType(searchActions.searchEmpty)` → `concatLatestFrom(selectAllEntries)` → `filter(phrase is remembered)` → `matchesLost({ phrase })`; the reducer sets `lastMatchCount: 0`, never touching `useCount` (spec Edge Cases, QA BUG-3).
+5. **unmatched** — `ofType(searchActions.searchEmpty)` → `withLatestFrom(last inputChanged, normalised when immediate)` → `concatLatestFrom(selectAllEntries)` → `filter(phrase is remembered)` → `matchesLost({ phrase })`; the reducer sets `lastMatchCount: 0`; when the empty search came from a chosen suggestion (`used`), it also raises `useCount` and `lastUsedAt` (spec Edge Cases, QA BUG-3; FR-014 changed 2026-12-03).
 6. **sync** _(FR-025, 2026-12-03)_ — `HistoryStorage.changes()` (`BrowserStorage.changes(key)`: the `storage` event another document sends for the key, or for a whole-storage clear) → `hydrated({ entries: load() })`; `hydrated` is not persisted, so tabs never ping-pong.
 7. **confirmClear** — `ofType(clearRequested)` → `exhaustMap(openConfirm(MatDialog, …))`
    → `filter(yes)` → `cleared()` (FR-020). The page never opens the dialog
