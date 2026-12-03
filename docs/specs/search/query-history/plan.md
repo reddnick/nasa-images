@@ -158,7 +158,7 @@ No new route. The feature extends the `/search` page and its route providers (`s
    `concatLatestFrom(() => store.select(selectPhrase))` → `filter(phrase
 is remembered)` → `imageOpened({ phrase, at })` (FR-006).
 4. **persist** — `ofType(remembered, imageOpened, matchesLost, removed, cleared)` →
-   `debounceTime(persistDebounceMs)` → `concatLatestFrom(selectAllEntries)`
+   `debounce(() => merge(timer(persistDebounceMs), PAGE_LEAVE))` (a pending write is flushed at once on `pagehide` or when the tab is hidden, QA re-test BUG-1) → `concatLatestFrom(selectAllEntries)`
    → `HistoryStorage.save(entries)`, `{ dispatch: false }` (FR-021).
 5. **unmatched** — `ofType(searchActions.searchEmpty)` → `concatLatestFrom(selectAllEntries)` → `filter(phrase is remembered)` → `matchesLost({ phrase })`; the reducer sets `lastMatchCount: 0`, never touching `useCount` (spec Edge Cases, QA BUG-3).
 6. **confirmClear** — `ofType(clearRequested)` → `exhaustMap(openConfirm(MatDialog, …))`
@@ -358,6 +358,7 @@ Differences from the tree above, recorded as the code landed (docs/CLAUDE.md rul
 - The field's role is `combobox` now (`mat-autocomplete`), so the typeahead's e2e locators moved from `searchbox` to `combobox`.
 - Review (2026-12-03): `data/history-cap.ts` (`keepMostRecentlyUsed`) is the one FR-004 rule for the reducer's `hydrated` branch and `HistoryStorage.load()` — a stored history over the cap keeps its most recently used entries; `HistoryStorage.save()` never throws and returns whether the write reached the profile; `BrowserStorage` logs the first refused read, write, removal or unreachable storage of the session; `matchWords` returns early when more words are typed than the phrase has (the backtracking was factorial); `rememberedQueryDtoSchema` is `z.object` (unknown keys stripped).
 - QA (2026-12-03, `.qa/reports/2026-12-03-1950-search-query-history.md`): `historyActions.matchesLost` + the `unmatched` effect (BUG-3); the suggestion host prevents the default of a `mousedown` on the remove hit area so the field keeps the focus (BUG-2); `src/styles.scss` lets `.suggestion-panel .mat-mdc-option .mdc-list-item__primary-text` shrink (`min-width: 0`) — global because the panel lives in an overlay (BUG-1).
+- QA re-test (2026-12-03, `.qa/reports/2026-12-03-2007-search-query-history-retest.md`): `core/lifecycle/page-leave.token.ts` (`PAGE_LEAVE`: `pagehide` or `visibilitychange` → hidden) flushes the persist debounce; `openConfirm` answers from `beforeClosed()` (the decision) instead of `afterClosed()` (after the exit animation), so a clear followed by a reload is kept.
 
 ## Related
 
