@@ -24,6 +24,7 @@
     "@angular/material": "22.3.2",
     "@angular/platform-browser": "^22.3.0",
     "@angular/router": "^22.3.0",
+    "@nasa-search/contracts": "workspace:*",
     "@ngrx/effects": "^22.0.1",
     "@ngrx/entity": "^22.0.1",
     "@ngrx/operators": "^22.0.1",

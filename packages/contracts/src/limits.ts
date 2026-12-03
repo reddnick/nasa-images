@@ -1,0 +1,21 @@
+// Product limits the shared schemas enforce. A module of plain constants with
+// no `zod` import, so an app that needs only a number never pulls a schema
+// into its bundle (`"sideEffects": false` lets the bundler skip the rest).
+
+/** A polygon closes with at least this many vertices (polygon-editor FR-007). */
+export const MIN_POLYGON_VERTICES = 3;
+
+/** A polygon holds at most this many vertices (polygon-editor FR-011). */
+export const MAX_POLYGON_VERTICES = 50;
+
+/** An annotated image's title, cut to this length when it is taken from the search result (sync FR-007). */
+export const MAX_IMAGE_TITLE_LENGTH = 500;
+
+/** One push carries at most this many changes (sync plan § API contract). */
+export const PUSH_MAX_CHANGES = 100;
+
+/** A pull returns this many records when the device does not ask for a page size. */
+export const PULL_DEFAULT_LIMIT = 500;
+
+/** A pull never returns more records than this. */
+export const PULL_MAX_LIMIT = 1000;

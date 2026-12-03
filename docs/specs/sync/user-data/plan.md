@@ -122,6 +122,11 @@ An hourly sweep deletes receipts older than 90 days (ADR-0009); an
 | `PULL_DEFAULT_LIMIT` / `MAX` | `500` / `1000` | —                       |
 | `RECEIPT_TTL_MS`             | 90 days        | FR-015                  |
 
+The wire limits — `MIN_POLYGON_VERTICES` / `MAX_POLYGON_VERTICES`,
+`MAX_IMAGE_TITLE_LENGTH`, `PUSH_MAX_CHANGES`, `PULL_DEFAULT_LIMIT` /
+`PULL_MAX_LIMIT` — are defined once in `packages/contracts/src/limits.ts`
+(the schemas enforce them) and re-exported here, not redefined (T400).
+
 ### Device storage (web, `localStorage` through `BrowserStorage`)
 
 | Key                               | Holds                                                                                                                                           | Written by           | FR             |
@@ -184,8 +189,17 @@ The item shapes are the tier 1 persisted shapes, not copies of them:
 `pushChangesSchema` = `{ dataVersion: int ≥ 1, sentAt: epoch ms, changes:
 changeSchema[1..100] }`, change ids unique within the body;
 `pullQuerySchema` = `{ since: int ≥ 0, limit?: 1..1000 (default 500),
-dataVersion: int ≥ 1 }`. All objects strict — unknown fields are a `422`
-(FR-026).
+dataVersion: int ≥ 1 }`, read from the query string: digits only, turned
+into numbers by the schema. All objects strict — unknown fields are a `422`
+(FR-026); the answers' `data` is strict too (`pushResultSchema`,
+`pullResultSchema`, with `changeResultSchema` and `syncQuotaSchema`), so a
+device never strips a field it cannot read and writes the item back
+without it. A `polygon.put` whose `image.id` is not its polygon's `imageId`
+fails the schema (`422 validation.failed`, path `image.id`); the stored
+polygon's image is checked by the service (`sync.polygon-image-changed`).
+Package: `@nasa-search/contracts`, built by `tsc` to `dist/` (ESM +
+declarations, `"sideEffects": false`) so the API runs it under Node and
+the web build tree-shakes it.
 
 `SyncRecord` (what a pull returns, and what a push answers with) —
 discriminated on `kind`: `{ seq, kind: 'phrase', key, removed: false,
@@ -535,13 +549,16 @@ politely on change (FR-020, SC-008). Text only — no colour-only state.
 ## File structure
 
 ```
-packages/contracts/                              # «Open questions» 1: owner chose A
-├── package.json, tsconfig.json, vitest.config.ts
+packages/contracts/                              # «Open questions» 1: owner chose A — `@nasa-search/contracts`
+├── package.json                                 # build/prepare: tsc → dist/ (ESM + .d.ts); lint, typecheck, test
+├── tsconfig.json, tsconfig.build.json, vitest.config.ts, eslint.config.mjs   # lint: no framework imports, zod/mini only
 └── src/
+    ├── limits.ts                                # vertex, title, push and pull limits — no zod, so a number never pulls a schema
     ├── history.schemas.ts                       # moved from apps/web (rememberedQueryDtoSchema, persistedHistorySchema)
-    ├── annotations.schemas.ts                   # moved from apps/web (+ title?, changedAt?)
-    ├── sync.schemas.ts (+ .spec.ts)             # changeSchema, pushChangesSchema, pullQuerySchema, syncRecordSchema, push/pull data
+    ├── annotations.schemas.ts (+ .spec.ts)      # moved from apps/web (+ title?, changedAt?)
+    ├── sync.schemas.ts (+ .spec.ts)             # changeSchema, pushChangesSchema, pullQuerySchema, syncRecordSchema, push/pull results
     └── index.ts
+package.json                                     # build:contracts runs first in lint, typecheck, test, test:e2e, dev:web
 apps/api/
 ├── drizzle/0001_sync.sql (+ meta)
 ├── src/app.setup.ts                             # JSON body limit 512 kB
@@ -572,6 +589,7 @@ apps/web/
     ├── core/
     │   ├── auth/sign-out-checks.ts (+ .spec.ts)
     │   ├── config/sync-config.token.ts
+    │   ├── config/annotations-config.token.ts   # maxVertices = MAX_POLYGON_VERTICES (contracts, T400)
     │   └── lifecycle/{page-return.token.ts, online.token.ts} (+ .spec.ts)
     ├── features/search/                         # history: remoteApplied, suggestionsToggled, gated cross-tab sync,
     │   ├── index.ts                             #   HISTORY_PROVIDERS, selectAllEntries, HistoryStorage, keepMostRecentlyUsed
@@ -581,7 +599,7 @@ apps/web/
     │   └── pages/search/search.page.ts          #   panelToggled → suggestionsToggled
     ├── features/annotations/                    # changedAt, title, at, remoteApplied, gestureChanged, gated sync
     │   ├── index.ts                             #   + annotationsActions, selectPersistable, AnnotationsStorage
-    │   ├── data/{annotation.models.ts, annotations.schemas.ts}
+    │   ├── data/{annotation.models.ts, annotations.schemas.ts}   # schemas re-export packages/contracts (+ MIN_POLYGON_VERTICES)
     │   ├── state/annotations.{actions,reducer,selectors,effects}.ts (+ specs)
     │   └── components/{polygon-canvas, polygon-editor-dialog}/…   # interactionChanged output, at on gestures
     ├── features/account/state/account.effects.ts   # signOut$ asks SignOutChecks (T427)
@@ -601,7 +619,8 @@ apps/web/
         │   ├── sync-indicator/sync-indicator.component.{ts,html} (+ .spec.ts)
         │   └── sync-dialogs.ts                  # sign-out warning, other account — openConfirm with labels
         └── index.ts                             # SYNC_PROVIDERS, SyncIndicatorComponent
-apps/web/eslint.config.mjs                       # + features/sync zone (may import search, annotations, account index)
+apps/web/eslint.config.mjs                       # + features/sync zone (may import search, annotations, account index);
+                                                 #   @nasa-search/contracts only in features/*/data/*.schemas.ts and core/config
 docs/specs/auth/accounts/privacy-policy.md       # image titles and frames, server times (T431)
 ```
 

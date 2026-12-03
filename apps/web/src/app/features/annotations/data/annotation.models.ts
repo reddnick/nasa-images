@@ -1,5 +1,5 @@
 /** A polygon closes with at least this many vertices (FR-007); the upper limit is `ANNOTATIONS_CONFIG.maxVertices`. */
-export const MIN_POLYGON_VERTICES = 3;
+export { MIN_POLYGON_VERTICES } from './annotations.schemas';
 
 /** A point in image pixels — the coordinate system of every polygon, whatever the display size (FR-023). */
 export interface Vertex {

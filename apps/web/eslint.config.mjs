@@ -92,6 +92,25 @@ export default defineConfig(
         },
     },
     {
+        // The shared schemas (packages/contracts) enter a domain through its own data/*.schemas.ts, which
+        // re-exports them; core/config may read a limit. Everything else imports the domain's file.
+        files: ['src/**/*.ts'],
+        ignores: ['src/app/features/*/data/*.schemas.ts', 'src/app/core/config/**'],
+        rules: {
+            'no-restricted-imports': [
+                'error',
+                {
+                    paths: [
+                        {
+                            name: '@nasa-search/contracts',
+                            message: "Import the shared schemas through the domain's data/*.schemas.ts.",
+                        },
+                    ],
+                },
+            ],
+        },
+    },
+    {
         // NgRx rules (ADR-0002), scoped to TypeScript so the plugin's parser never touches templates.
         files: ['**/*.ts'],
         extends: [...ngrx.configs.allTypeChecked],
