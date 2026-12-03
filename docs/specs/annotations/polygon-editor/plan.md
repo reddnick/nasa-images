@@ -389,8 +389,11 @@ No environment variables, no secrets.
   it is an ordinary vertex — FR-007, changed 2026-12-03); both tolerances are divided by `scale` so they
   stay constant on screen (FR-007, FR-008, FR-025).
 - **Self-intersecting / collinear polygons** are accepted; `centroid`
-  falls back to the vertex mean when the shoelace area is ~0, so rotation
-  still has a centre (spec Edge Cases).
+  falls back to the vertex mean when the shoelace sum is at most `1e-9` of
+  the sum of its terms' sizes, so rotation still has a centre (FR-020,
+  changed 2026-12-04). The test is relative: an outline drawn there and
+  back on a 4000-pixel image leaves a rounding residue above a fixed
+  `1e-9`, which put the centre off the image (QA re-test 3).
 - **Limits**: the canvas refuses the 21st polygon / 51st vertex with a
   hint; the reducer ignores an over-limit `polygonAdded` anyway (FR-011).
 - **Drag to the edge**: `clampDelta` on the rotated bbox keeps every vertex

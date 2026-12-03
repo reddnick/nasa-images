@@ -20,8 +20,12 @@ export interface View {
     readonly offsetY: number;
 }
 
-/** Below this shoelace area a polygon is treated as having none (collinear vertices). */
-const NO_AREA = 1e-9;
+/**
+ * A polygon whose shoelace sum is this small a share of the sum of its terms' sizes has no area: its
+ * terms cancel out (collinear vertices, or an outline drawn there and back), and what is left is rounding.
+ * Relative, because the rounding grows with the image size (QA re-test 3, 2026-12-04).
+ */
+const NO_AREA_SHARE = 1e-9;
 
 export function toRadians(degrees: number): number {
     return (degrees * Math.PI) / 180;
@@ -30,19 +34,22 @@ export function toRadians(degrees: number): number {
 /**
  * The centre of the polygon's area (shoelace formula) — what it turns
  * around (FR-020, FR-022). Collinear vertices have no area and fall back to
- * the mean of the vertices, so a degenerate polygon still has a centre.
+ * the mean of the vertices, and so does a self-crossing outline whose parts
+ * cancel out, so a degenerate polygon still has a centre.
  */
 export function centroid(vertices: readonly Vertex[]): Vertex {
     let doubleArea = 0;
+    let termSizes = 0;
     let sumX = 0;
     let sumY = 0;
     forEachEdge(vertices, (a, b) => {
         const cross = a.x * b.y - b.x * a.y;
         doubleArea += cross;
+        termSizes += Math.abs(cross);
         sumX += (a.x + b.x) * cross;
         sumY += (a.y + b.y) * cross;
     });
-    if (Math.abs(doubleArea) < NO_AREA) return mean(vertices);
+    if (Math.abs(doubleArea) <= termSizes * NO_AREA_SHARE) return mean(vertices);
     const factor = 3 * doubleArea; // 6 × the signed area
     return { x: sumX / factor, y: sumY / factor };
 }
