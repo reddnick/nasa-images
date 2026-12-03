@@ -1,0 +1,121 @@
+import { createEntityAdapter, EntityState } from '@ngrx/entity';
+import { Action, ActionReducer, createReducer, on } from '@ngrx/store';
+
+import { AnnotationsConfig, DEFAULT_ANNOTATIONS_CONFIG } from '../../../core/config/annotations-config.token';
+import { AnnotatedImage, MIN_POLYGON_VERTICES, Polygon } from '../data/annotation.models';
+import { normaliseAngle } from '../data/geometry';
+
+import { annotationsActions } from './annotations.actions';
+
+export const ANNOTATIONS_FEATURE_KEY = 'annotations';
+
+export const imagesAdapter = createEntityAdapter<AnnotatedImage>({
+    selectId: (image: AnnotatedImage) => image.id,
+});
+
+/** Draw order is per image and lives in `order`; selectors sort, the adapter keeps insertion. */
+export const polygonsAdapter = createEntityAdapter<Polygon>({
+    selectId: (polygon: Polygon) => polygon.id,
+    sortComparer: false,
+});
+
+export interface AnnotationsState {
+    readonly images: EntityState<AnnotatedImage>;
+    readonly polygons: EntityState<Polygon>;
+    /** Polygons wait for the restore from storage (FR-016). */
+    readonly hydrated: boolean;
+}
+
+export const initialAnnotationsState: AnnotationsState = {
+    images: imagesAdapter.getInitialState(),
+    polygons: polygonsAdapter.getInitialState(),
+    hydrated: false,
+};
+
+function polygonsOf(state: AnnotationsState, imageId: string): Polygon[] {
+    const all: Polygon[] = [];
+    for (const id of state.polygons.ids) {
+        const polygon = state.polygons.entities[id];
+        if (polygon?.imageId === imageId) all.push(polygon);
+    }
+    return all;
+}
+
+/** A reducer cannot inject; the limits arrive through this factory (plan § Reducer rules). */
+export function createAnnotationsReducer(
+    config: Pick<AnnotationsConfig, 'maxPolygonsPerImage' | 'maxVertices' | 'palette'>,
+): ActionReducer<AnnotationsState, Action> {
+    return createReducer<AnnotationsState>(
+        initialAnnotationsState,
+
+        on(annotationsActions.hydrated, (state, { images, polygons }): AnnotationsState => ({
+            images: imagesAdapter.setAll([...images], state.images),
+            polygons: polygonsAdapter.setAll([...polygons], state.polygons),
+            hydrated: true,
+        })),
+
+        // A known frame is never overwritten by search-result dimensions; `frameMeasured` is the authority.
+        on(annotationsActions.viewerOpened, (state, { image }): AnnotationsState => {
+            if (state.images.entities[image.id] || !('frameWidth' in image)) return state;
+            return { ...state, images: imagesAdapter.addOne(image, state.images) };
+        }),
+
+        // FR-023, FR-024: a different natural size rescales the polygons so they stay over the same points.
+        on(annotationsActions.frameMeasured, (state, { imageId, width, height }): AnnotationsState => {
+            const known = state.images.entities[imageId];
+            const frame: AnnotatedImage = { id: imageId, frameWidth: width, frameHeight: height };
+            if (!known) return { ...state, images: imagesAdapter.addOne(frame, state.images) };
+            if (known.frameWidth === width && known.frameHeight === height) return state;
+            const sx = width / known.frameWidth;
+            const sy = height / known.frameHeight;
+            const rescaled = polygonsOf(state, imageId).map(polygon => ({
+                id: polygon.id,
+                changes: { vertices: polygon.vertices.map(v => ({ x: v.x * sx, y: v.y * sy })) },
+            }));
+            return {
+                ...state,
+                images: imagesAdapter.upsertOne(frame, state.images),
+                polygons: polygonsAdapter.updateMany(rescaled, state.polygons),
+            };
+        }),
+
+        // FR-011: the editor guards first; the reducer is the last line.
+        on(annotationsActions.polygonAdded, (state, { polygon }): AnnotationsState => {
+            const siblings = polygonsOf(state, polygon.imageId);
+            const vertexCount = polygon.vertices.length;
+            if (siblings.length >= config.maxPolygonsPerImage) return state;
+            if (vertexCount < MIN_POLYGON_VERTICES || vertexCount > config.maxVertices) return state;
+            // FR-015: the newest is on top; FR-010: colours follow the stack, so a removal never repeats a neighbour's.
+            const order = siblings.reduce((top, p) => Math.max(top, p.order + 1), 0);
+            const added: Polygon = { ...polygon, rotation: 0, order, colorIndex: order % config.palette.length };
+            return { ...state, polygons: polygonsAdapter.addOne(added, state.polygons) };
+        }),
+
+        on(annotationsActions.polygonMoved, (state, { id, vertices }): AnnotationsState => {
+            if (!state.polygons.entities[id]) return state;
+            return { ...state, polygons: polygonsAdapter.updateOne({ id, changes: { vertices } }, state.polygons) };
+        }),
+
+        on(annotationsActions.polygonRotated, (state, { id, rotation }): AnnotationsState => {
+            if (!state.polygons.entities[id]) return state;
+            const changes = { rotation: normaliseAngle(rotation) };
+            return { ...state, polygons: polygonsAdapter.updateOne({ id, changes }, state.polygons) };
+        }),
+
+        on(annotationsActions.polygonRemoved, (state, { id }): AnnotationsState => ({
+            ...state,
+            polygons: polygonsAdapter.removeOne(id, state.polygons),
+        })),
+
+        // The frame stays: it is cheap and the next polygon of the image needs it.
+        on(annotationsActions.imageCleared, (state, { imageId }): AnnotationsState => ({
+            ...state,
+            polygons: polygonsAdapter.removeMany(
+                polygonsOf(state, imageId).map(p => p.id),
+                state.polygons,
+            ),
+        })),
+    );
+}
+
+export const annotationsReducer = createAnnotationsReducer(DEFAULT_ANNOTATIONS_CONFIG);

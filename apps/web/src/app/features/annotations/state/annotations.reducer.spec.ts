@@ -1,0 +1,138 @@
+import { Action } from '@ngrx/store';
+
+import { DEFAULT_ANNOTATIONS_CONFIG } from '../../../core/config/annotations-config.token';
+import { AnnotatedImage, Polygon, Vertex } from '../data/annotation.models';
+
+import { annotationsActions, NewPolygon } from './annotations.actions';
+import { AnnotationsState, createAnnotationsReducer, initialAnnotationsState } from './annotations.reducer';
+
+const reducer = createAnnotationsReducer({ ...DEFAULT_ANNOTATIONS_CONFIG, maxPolygonsPerImage: 3, maxVertices: 5 });
+const reduce = (...actions: Action[]): AnnotationsState =>
+    actions.reduce((state, action) => reducer(state, action), initialAnnotationsState);
+
+const IMAGE: AnnotatedImage = { id: 'PIA1', frameWidth: 400, frameHeight: 300 };
+const TRIANGLE: readonly Vertex[] = [
+    { x: 10, y: 10 },
+    { x: 100, y: 10 },
+    { x: 50, y: 80 },
+];
+const drawn = (id: string, imageId = 'PIA1', vertices: readonly Vertex[] = TRIANGLE): NewPolygon => ({
+    id,
+    imageId,
+    vertices,
+    createdAt: 1_000,
+});
+const add = (id: string, imageId = 'PIA1', vertices: readonly Vertex[] = TRIANGLE): Action =>
+    annotationsActions.polygonAdded({ polygon: drawn(id, imageId, vertices) });
+const open = (image: AnnotatedImage | { readonly id: string } = IMAGE): Action =>
+    annotationsActions.viewerOpened({ image });
+const polygon = (state: AnnotationsState, id: string): Polygon | undefined => state.polygons.entities[id];
+
+describe('annotations reducer', () => {
+    it('starts empty and not hydrated', () => {
+        expect(reduce()).toMatchObject({ hydrated: false, images: { ids: [] }, polygons: { ids: [] } });
+    });
+
+    it('FR-016, FR-017: hydration replaces both collections and marks the state hydrated', () => {
+        const stored: Polygon = { ...drawn('a'), rotation: 0.5, colorIndex: 2, order: 4 };
+        const state = reduce(open(), add('x'), annotationsActions.hydrated({ images: [IMAGE], polygons: [stored] }));
+        expect(state.hydrated).toBe(true);
+        expect(state.polygons.ids).toEqual(['a']);
+        expect(polygon(state, 'a')).toEqual(stored);
+        expect(state.images.entities['PIA1']).toEqual(IMAGE);
+    });
+
+    it('FR-001, FR-014: opening an image records its frame once; a known frame is never overwritten', () => {
+        const first = reduce(open());
+        expect(first.images.entities['PIA1']).toEqual(IMAGE);
+        const again = reducer(first, open({ id: 'PIA1', frameWidth: 800, frameHeight: 600 }));
+        expect(again).toBe(first);
+        expect(reduce(open({ id: 'PIA2' })).images.ids).toEqual([]);
+    });
+
+    it('FR-002, FR-023: the first measured frame of an image is recorded', () => {
+        const state = reduce(
+            open({ id: 'PIA2' }),
+            annotationsActions.frameMeasured({ imageId: 'PIA2', width: 640, height: 480 }),
+        );
+        expect(state.images.entities['PIA2']).toEqual({ id: 'PIA2', frameWidth: 640, frameHeight: 480 });
+    });
+
+    it('FR-023, FR-024: a different measured frame rescales the polygons, so they stay over the same points', () => {
+        const state = reduce(
+            open(),
+            add('a'),
+            annotationsActions.frameMeasured({ imageId: 'PIA1', width: 800, height: 150 }),
+        );
+        expect(polygon(state, 'a')?.vertices).toEqual([
+            { x: 20, y: 5 },
+            { x: 200, y: 5 },
+            { x: 100, y: 40 },
+        ]);
+        expect(state.images.entities['PIA1']).toEqual({ id: 'PIA1', frameWidth: 800, frameHeight: 150 });
+        const same = reducer(state, annotationsActions.frameMeasured({ imageId: 'PIA1', width: 800, height: 150 }));
+        expect(same).toBe(state);
+    });
+
+    it('FR-007, FR-010, FR-013, FR-015: an added polygon is unrotated, takes the next colour and goes on top', () => {
+        const state = reduce(open(), add('a'), add('b'), add('c', 'PIA2'));
+        expect(polygon(state, 'a')).toMatchObject({ rotation: 0, colorIndex: 0, order: 0 });
+        expect(polygon(state, 'b')).toMatchObject({ rotation: 0, colorIndex: 1, order: 1 });
+        expect(polygon(state, 'c')).toMatchObject({ colorIndex: 0, order: 0 });
+    });
+
+    it('FR-010: colours go round the palette', () => {
+        const big = createAnnotationsReducer({ ...DEFAULT_ANNOTATIONS_CONFIG, maxPolygonsPerImage: 20 });
+        const ids = Array.from({ length: DEFAULT_ANNOTATIONS_CONFIG.palette.length + 1 }, (_, i) => `p${i}`);
+        const state = ids.map(id => add(id)).reduce((s, a) => big(s, a), initialAnnotationsState);
+        expect(state.polygons.entities[ids.at(-1) ?? '']?.colorIndex).toBe(0);
+    });
+
+    it('FR-011: past the polygon limit, or with too few or too many vertices, nothing is added', () => {
+        const full = reduce(add('a'), add('b'), add('c'));
+        expect(reducer(full, add('d'))).toBe(full);
+        const two: Vertex[] = [
+            { x: 0, y: 0 },
+            { x: 5, y: 5 },
+        ];
+        const six = Array.from({ length: 6 }, (_, i) => ({ x: i * 10, y: (i % 2) * 10 }));
+        expect(reduce(add('x', 'PIA1', two)).polygons.ids).toEqual([]);
+        expect(reduce(add('y', 'PIA1', six)).polygons.ids).toEqual([]);
+    });
+
+    it('FR-013, FR-018, FR-020: a finished move or rotation replaces the vertices or the angle', () => {
+        const moved = TRIANGLE.map(v => ({ x: v.x + 5, y: v.y + 7 }));
+        const state = reduce(
+            add('a'),
+            annotationsActions.polygonMoved({ id: 'a', vertices: moved }),
+            annotationsActions.polygonRotated({ id: 'a', rotation: 0.75 }),
+        );
+        expect(polygon(state, 'a')).toMatchObject({ vertices: moved, rotation: 0.75 });
+    });
+
+    it('FR-020, FR-022: a rotation is kept within (-π, π]', () => {
+        const turned = reduce(add('a'), annotationsActions.polygonRotated({ id: 'a', rotation: (3 * Math.PI) / 2 }));
+        expect(polygon(turned, 'a')?.rotation).toBeCloseTo(-Math.PI / 2, 12);
+        const half = reduce(add('a'), annotationsActions.polygonRotated({ id: 'a', rotation: -Math.PI }));
+        expect(polygon(half, 'a')?.rotation).toBeCloseTo(Math.PI, 12);
+    });
+
+    it('FR-013: a move or rotation of an unknown polygon changes nothing', () => {
+        const before = reduce(add('a'));
+        expect(reducer(before, annotationsActions.polygonMoved({ id: 'zz', vertices: TRIANGLE }))).toBe(before);
+        expect(reducer(before, annotationsActions.polygonRotated({ id: 'zz', rotation: 1 }))).toBe(before);
+    });
+
+    it('FR-027: one polygon can be removed, or every polygon of one image; the frame stays', () => {
+        const state = reduce(open(), add('a'), add('b'), add('c', 'PIA2'));
+        expect(reducer(state, annotationsActions.polygonRemoved({ id: 'a' })).polygons.ids).toEqual(['b', 'c']);
+        const cleared = reducer(state, annotationsActions.imageCleared({ imageId: 'PIA1' }));
+        expect(cleared.polygons.ids).toEqual(['c']);
+        expect(cleared.images.entities['PIA1']).toEqual(IMAGE);
+    });
+
+    it('FR-015: a polygon added after a removal still goes on top', () => {
+        const state = reduce(add('a'), add('b'), annotationsActions.polygonRemoved({ id: 'a' }), add('c'));
+        expect(polygon(state, 'c')?.order).toBe(2);
+    });
+});

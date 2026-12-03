@@ -69,6 +69,12 @@ export default defineConfig(
                             except: ['./search'],
                             message: 'Another domain is imported only through its index.ts.',
                         },
+                        {
+                            target: './features/annotations',
+                            from: './features',
+                            except: ['./annotations', './search/index.ts'],
+                            message: 'Another domain is imported only through its index.ts.',
+                        },
                     ],
                 },
             ],

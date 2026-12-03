@@ -1,0 +1,194 @@
+import { LiveAnnouncer } from '@angular/cdk/a11y';
+import { DOCUMENT } from '@angular/common';
+import { inject, Type } from '@angular/core';
+import { MatDialog, MatDialogConfig } from '@angular/material/dialog';
+import { Actions, createEffect, ofType } from '@ngrx/effects';
+import { concatLatestFrom } from '@ngrx/operators';
+import { Store } from '@ngrx/store';
+import {
+    catchError,
+    concat,
+    debounce,
+    EMPTY,
+    defer,
+    exhaustMap,
+    filter,
+    from,
+    ignoreElements,
+    map,
+    merge,
+    Observable,
+    of,
+    switchMap,
+    take,
+    tap,
+    timer,
+} from 'rxjs';
+
+import { ANNOTATIONS_CONFIG, AnnotationsConfig } from '../../../core/config/annotations-config.token';
+import { PAGE_LEAVE } from '../../../core/lifecycle/page-leave.token';
+import { AppLogger } from '../../../core/logging/app-logger';
+import { openConfirm } from '../../../shared';
+import { searchActions, SearchResult, selectResultById } from '../../search';
+import { AnnotatedImage } from '../data/annotation.models';
+import { AnnotationsStorage } from '../data/annotations-storage';
+
+import { annotationsActions } from './annotations.actions';
+import { selectPersistable } from './annotations.selectors';
+
+/**
+ * FR-016: the polygons are restored once, the moment the effects start —
+ * before the viewer can open — as an explicit action. Deferred so storage
+ * is read on subscription; registered with the search route, where
+ * `rootEffectsInit` never arrives (the query-history lesson).
+ */
+const hydrate = createEffect(
+    (storage: AnnotationsStorage = inject(AnnotationsStorage)) => {
+        return defer(() => of(annotationsActions.hydrated(storage.load())));
+    },
+    { functional: true },
+);
+
+/**
+ * Another tab of the same profile changed the annotations: this one
+ * re-hydrates, so moving between tabs never brings deleted polygons back
+ * (beyond the plan, as query-history FR-025). Hydration is never written
+ * back, so two tabs do not ping-pong.
+ */
+const sync = createEffect(
+    (storage: AnnotationsStorage = inject(AnnotationsStorage)) => {
+        return storage.changes().pipe(map(() => annotationsActions.hydrated(storage.load())));
+    },
+    { functional: true },
+);
+
+/**
+ * FR-016: every finished gesture is written to the browser profile, a burst
+ * once after the pause — or at once when the page is left, so a change right
+ * before a reload or a tab close is kept.
+ */
+const persist = createEffect(
+    (
+        actions$ = inject(Actions),
+        store = inject(Store),
+        storage: AnnotationsStorage = inject(AnnotationsStorage),
+        config: AnnotationsConfig = inject(ANNOTATIONS_CONFIG),
+        leave$: Observable<void> = inject(PAGE_LEAVE),
+    ) => {
+        return actions$.pipe(
+            ofType(
+                annotationsActions.polygonAdded,
+                annotationsActions.polygonMoved,
+                annotationsActions.polygonRotated,
+                annotationsActions.polygonRemoved,
+                annotationsActions.imageCleared,
+                annotationsActions.frameMeasured,
+            ),
+            debounce(() => merge(timer(config.persistDebounceMs), leave$)),
+            concatLatestFrom(() => store.select(selectPersistable)),
+            tap(([, snapshot]) => storage.save(snapshot)),
+        );
+    },
+    { functional: true, dispatch: false },
+);
+
+/** The editor is its own lazy chunk: canvas code never reaches the search page's bundle (plan § Summary). */
+const loadEditor = (): Promise<Type<unknown>> =>
+    import('../components/polygon-editor-dialog/polygon-editor-dialog.component').then(
+        m => m.PolygonEditorDialogComponent,
+    );
+
+const prefersReducedMotion = (): boolean =>
+    inject(DOCUMENT).defaultView?.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false;
+
+/** Results come from the search feature's store; tests hand in their own lookup. */
+const resultsIn =
+    (store: Store) =>
+    (id: string): Observable<SearchResult | null> =>
+        store.select(selectResultById(id));
+
+/** What the viewer knows of an image before the picture arrives: its frame when the source gave dimensions. */
+function imageOf(result: SearchResult): AnnotatedImage | { readonly id: string } {
+    const { width, height } = result.image ?? {};
+    return width && height ? { id: result.id, frameWidth: width, frameHeight: height } : { id: result.id };
+}
+
+/**
+ * FR-001: an activated result opens the editor over the page — one at a
+ * time (`exhaustMap` waits for it to close). Focus goes back to the row on
+ * close (`restoreFocus`, FR-004); with reduced motion it neither animates in
+ * nor out (plan § Styling).
+ */
+const openViewer = createEffect(
+    (
+        actions$ = inject(Actions),
+        dialog = inject(MatDialog),
+        load: () => Promise<Type<unknown>> | Observable<Type<unknown>> = loadEditor,
+        reducedMotion: boolean = prefersReducedMotion(),
+        findResult: (id: string) => Observable<SearchResult | null> = resultsIn(inject<Store>(Store)),
+        logger: AppLogger = inject(AppLogger),
+        announcer: Pick<LiveAnnouncer, 'announce'> = inject(LiveAnnouncer),
+    ) => {
+        return actions$.pipe(
+            ofType(searchActions.resultActivated),
+            concatLatestFrom(({ id }) => findResult(id).pipe(take(1))),
+            map(([, result]) => result),
+            filter((result): result is SearchResult => result !== null),
+            exhaustMap(result =>
+                from(load()).pipe(
+                    switchMap(component => {
+                        const config: MatDialogConfig<{ result: SearchResult }> = {
+                            data: { result },
+                            // As wide as the window allows; the picture is capped by the height (QA BUG-4).
+                            width: '96vw',
+                            maxWidth: '96vw',
+                            panelClass: 'app-polygon-editor',
+                            restoreFocus: true,
+                            autoFocus: 'first-tabbable',
+                            // Anchored to the top: a change of the toolbar's height never moves the picture.
+                            position: { top: '24px' },
+                            ...(reducedMotion ? { enterAnimationDuration: 0, exitAnimationDuration: 0 } : {}),
+                        };
+                        const ref = dialog.open(component, config);
+                        return concat(
+                            of(annotationsActions.viewerOpened({ image: imageOf(result) })),
+                            ref.afterClosed().pipe(ignoreElements()),
+                        );
+                    }),
+                    // A chunk that will not load (a new deploy, offline) or a dialog that throws must not end
+                    // the effect: the click is answered, logged, and the next one tries again (review).
+                    catchError((error: unknown) => {
+                        logger.warn('The image editor could not open', { id: result.id, error });
+                        announcer
+                            .announce('The image editor could not open. Try again.')
+                            .catch((announceError: unknown) => logger.warn('Announcement failed', { announceError }));
+                        return EMPTY;
+                    }),
+                ),
+            ),
+        );
+    },
+    { functional: true },
+);
+
+/** FR-027: every polygon of the image goes only after a yes — the dialog is the effect's business. */
+const confirmClear = createEffect(
+    (actions$ = inject(Actions), dialog = inject(MatDialog)) => {
+        return actions$.pipe(
+            ofType(annotationsActions.clearRequested),
+            exhaustMap(({ imageId }) =>
+                openConfirm(dialog, {
+                    title: 'Remove every polygon?',
+                    message: 'All polygons on this image are removed.',
+                    confirmLabel: 'Remove all',
+                }).pipe(
+                    filter(confirmed => confirmed),
+                    map(() => annotationsActions.imageCleared({ imageId })),
+                ),
+            ),
+        );
+    },
+    { functional: true },
+);
+
+export const annotationsEffects = { hydrate, sync, persist, openViewer, confirmClear };

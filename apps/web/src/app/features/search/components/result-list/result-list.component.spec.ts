@@ -65,6 +65,13 @@ describe('ResultListComponent', () => {
         expect(activated).toHaveBeenCalledWith('id-2');
     });
 
+    it('FR-023, polygon editor FR-004 (QA): a clicked row becomes the active one, so focus comes back to it', async () => {
+        await render(results(5));
+        host.querySelector<HTMLElement>('#result-id-2')?.click();
+        await fixture.whenStable();
+        expect(host.querySelector('[role="listbox"]')?.getAttribute('aria-activedescendant')).toBe('result-id-2');
+    });
+
     it('FR-024: Arrow keys move the active row and the listbox points at it', async () => {
         await render(results(5));
         fixture.componentInstance.focus();

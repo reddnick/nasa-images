@@ -187,6 +187,9 @@ describe('search effects', () => {
             store = TestBed.inject(MockStore);
         });
 
+        // overrideSelector changes the global selector for good; other spec files share it (test isolation).
+        afterEach(() => store.resetSelectors());
+
         it('FR-009: load more fetches the next page of the current phrase while the tail is loading', () => {
             store.overrideSelector(selectLoadRequest, { phrase: 'moon', nextPage: 3, tail: 'loading' });
             scheduler.run(({ hot, cold, expectObservable }) => {

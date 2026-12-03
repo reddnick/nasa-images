@@ -1,3 +1,5 @@
+import { deflateSync } from 'node:zlib';
+
 import { Page, Route } from '@playwright/test';
 
 /** Mirrors the plan's API contract: the fields the app reads from a NASA search answer. */
@@ -13,6 +15,8 @@ export interface PhraseFixture {
     readonly failFirst?: readonly number[];
     /** Milliseconds to hold every answer. */
     readonly delayMs?: number;
+    /** The viewer picture's size for this phrase's results; `VIEWER_IMAGE` when absent. */
+    readonly image?: { readonly width: number; readonly height: number };
 }
 
 export interface NasaMock {
@@ -25,6 +29,9 @@ export interface NasaMock {
 }
 
 const ASSETS = 'https://images-assets.nasa.gov/image';
+
+/** The size of the viewer picture every result offers (`~medium`), served at exactly that size. */
+export const VIEWER_IMAGE = { width: 400, height: 300 } as const;
 const PAGE_SIZE = 50;
 
 /** 1×1 transparent PNG, so thumbnails "load" without a network. */
@@ -33,7 +40,7 @@ const PIXEL = Buffer.from(
     'base64',
 );
 
-function item(phrase: string, index: number): NasaItem {
+function item(phrase: string, index: number, image: { width: number; height: number } = VIEWER_IMAGE): NasaItem {
     const id = `${phrase.replace(/\s+/g, '-')}-${index}`;
     return {
         data: [
@@ -46,7 +53,13 @@ function item(phrase: string, index: number): NasaItem {
         ],
         links: [
             { href: `${ASSETS}/${id}/${id}~thumb.jpg`, rel: 'preview', render: 'image', width: 640, height: 480 },
-            { href: `${ASSETS}/${id}/${id}~medium.jpg`, rel: 'alternate', render: 'image', width: 1024, height: 768 },
+            {
+                href: `${ASSETS}/${id}/${id}~medium.jpg`,
+                rel: 'alternate',
+                render: 'image',
+                width: image.width,
+                height: image.height,
+            },
         ],
     };
 }
@@ -57,6 +70,13 @@ function item(phrase: string, index: number): NasaItem {
  */
 export async function mockNasa(page: Page, phrases: Record<string, PhraseFixture>): Promise<NasaMock> {
     const fixtures = new Map(Object.entries(phrases));
+    /** The picture size each phrase promises, looked up by the asset URL's id (`<phrase>-<n>`). */
+    const sizeOf = (url: string): { width: number; height: number } => {
+        for (const [phrase, fixture] of fixtures) {
+            if (url.includes(`/${phrase.replace(/\s+/g, '-')}-`)) return fixture.image ?? VIEWER_IMAGE;
+        }
+        return VIEWER_IMAGE;
+    };
     const pendingFailures = new Map<string, number[]>();
     const requests: { phrase: string; page: number }[] = [];
 
@@ -87,7 +107,7 @@ export async function mockNasa(page: Page, phrases: Record<string, PhraseFixture
 
         const first = (pageNumber - 1) * PAGE_SIZE;
         const count = Math.max(0, Math.min(PAGE_SIZE, fixture.total - first));
-        const items = Array.from({ length: count }, (_, i) => item(phrase, first + i));
+        const items = Array.from({ length: count }, (_, i) => item(phrase, first + i, fixture.image));
         await route.fulfill({
             status: 200,
             contentType: 'application/json',
@@ -96,8 +116,14 @@ export async function mockNasa(page: Page, phrases: Record<string, PhraseFixture
         });
     });
 
+    // Thumbnails are a 1×1 pixel; the viewer picture has the size its link promises, so the editor's
+    // frame (the picture's natural size) matches the search result, as with the real source.
     await page.route('https://images-assets.nasa.gov/**', route =>
-        route.fulfill({ status: 200, contentType: 'image/png', body: PIXEL }),
+        route.fulfill({
+            status: 200,
+            contentType: 'image/png',
+            body: route.request().url().includes('~medium') ? viewerPicture(sizeOf(route.request().url())) : PIXEL,
+        }),
     );
 
     return {
@@ -108,4 +134,54 @@ export async function mockNasa(page: Page, phrases: Record<string, PhraseFixture
             pendingFailures.delete(phrase);
         },
     };
+}
+
+const viewerPngs = new Map<string, Buffer>();
+
+/** A solid dark PNG of the promised size, built once per size — no binary fixture in the repository. */
+function viewerPicture({ width, height }: { width: number; height: number }): Buffer {
+    const key = `${width}x${height}`;
+    let png = viewerPngs.get(key);
+    if (!png) {
+        png = solidPng(width, height, [24, 32, 56]);
+        viewerPngs.set(key, png);
+    }
+    return png;
+}
+
+function solidPng(width: number, height: number, [r, g, b]: readonly [number, number, number]): Buffer {
+    const row = Buffer.alloc(1 + width * 3); // filter byte 0, then RGB triples
+    for (let x = 0; x < width; x++) row.set([r, g, b], 1 + x * 3);
+    const pixels = Buffer.concat(Array.from({ length: height }, () => row));
+    const header = Buffer.alloc(13);
+    header.writeUInt32BE(width, 0);
+    header.writeUInt32BE(height, 4);
+    header.set([8, 2, 0, 0, 0], 8); // 8-bit depth, truecolour, default compression/filter, no interlace
+    return Buffer.concat([
+        Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),
+        chunk('IHDR', header),
+        chunk('IDAT', deflateSync(pixels)),
+        chunk('IEND', Buffer.alloc(0)),
+    ]);
+}
+
+function chunk(type: string, data: Buffer): Buffer {
+    const length = Buffer.alloc(4);
+    length.writeUInt32BE(data.length, 0);
+    const body = Buffer.concat([Buffer.from(type, 'ascii'), data]);
+    const crc = Buffer.alloc(4);
+    crc.writeUInt32BE(crc32(body), 0);
+    return Buffer.concat([length, body, crc]);
+}
+
+const CRC_TABLE = Array.from({ length: 256 }, (_, n) => {
+    let c = n;
+    for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1;
+    return c >>> 0;
+});
+
+function crc32(bytes: Buffer): number {
+    let crc = 0xffffffff;
+    for (const byte of bytes) crc = (CRC_TABLE[(crc ^ byte) & 0xff] ?? 0) ^ (crc >>> 8);
+    return (crc ^ 0xffffffff) >>> 0;
 }

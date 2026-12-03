@@ -1,0 +1,186 @@
+import { LiveAnnouncer } from '@angular/cdk/a11y';
+import { NgOptimizedImage } from '@angular/common';
+import { Component, computed, effect, inject, signal, untracked, viewChild } from '@angular/core';
+import { MatButton, MatIconButton } from '@angular/material/button';
+import { MAT_DIALOG_DATA, MatDialogClose, MatDialogContent, MatDialogTitle } from '@angular/material/dialog';
+import { MatProgressSpinner } from '@angular/material/progress-spinner';
+import { Store } from '@ngrx/store';
+
+import { ANNOTATIONS_CONFIG } from '../../../../core/config/annotations-config.token';
+import { IdGenerator } from '../../../../core/id/id-generator';
+import { AppLogger } from '../../../../core/logging/app-logger';
+import { SearchResult } from '../../../search';
+import { Frame, Vertex } from '../../data/annotation.models';
+import { annotationsActions } from '../../state/annotations.actions';
+import { selectImage, selectPolygonsForImage } from '../../state/annotations.selectors';
+import { EditorToolbarComponent } from '../editor-toolbar/editor-toolbar.component';
+import { PolygonCanvasComponent, PolygonMove, PolygonTurn } from '../polygon-canvas/polygon-canvas.component';
+
+export interface PolygonEditorData {
+    readonly result: SearchResult;
+}
+
+type ImageStatus = 'loading' | 'ready' | 'error';
+
+/**
+ * The viewer and editor of one image (plan § Components), opened by the
+ * openViewer effect. The picture is a plain `<img>` (NASA assets send no
+ * CORS headers, so a canvas must not draw them — ADR-0003); a transparent
+ * canvas over it draws the polygons. The area is reserved from the known
+ * proportions before the picture arrives (FR-002), and every finished
+ * gesture becomes a store action (ADR-0002).
+ */
+@Component({
+    selector: 'app-polygon-editor-dialog',
+    imports: [
+        NgOptimizedImage,
+        MatDialogTitle,
+        MatDialogContent,
+        MatDialogClose,
+        MatButton,
+        MatIconButton,
+        MatProgressSpinner,
+        PolygonCanvasComponent,
+        EditorToolbarComponent,
+    ],
+    host: { '[style.--image-aspect]': 'aspect()' },
+    templateUrl: './polygon-editor-dialog.component.html',
+    styleUrl: './polygon-editor-dialog.component.scss',
+})
+export class PolygonEditorDialogComponent {
+    private readonly store = inject(Store);
+    private readonly ids = inject(IdGenerator);
+    private readonly announcer = inject(LiveAnnouncer);
+    private readonly logger = inject(AppLogger);
+    protected readonly config = inject(ANNOTATIONS_CONFIG);
+    protected readonly result = inject<PolygonEditorData>(MAT_DIALOG_DATA).result;
+
+    private readonly image = this.store.selectSignal(selectImage(this.result.id));
+    protected readonly polygons = this.store.selectSignal(selectPolygonsForImage(this.result.id));
+    protected readonly count = computed(() => this.polygons().length);
+
+    protected readonly status = signal<ImageStatus>(this.result.image ? 'loading' : 'error');
+    private readonly attempt = signal(0);
+    protected readonly selectedId = signal<string | null>(null);
+    protected readonly angle = signal<number | null>(null);
+    protected readonly hint = signal<string | null>(null);
+    protected readonly hasSelection = computed(() => this.selectedId() !== null);
+
+    private readonly canvas = viewChild(PolygonCanvasComponent);
+    /** Set by "Remove all": once the image is empty, the focus goes back to the drawing area (FR-004, QA). */
+    private clearAsked = false;
+
+    /** The stored frame is the authority; before it, the search result's dimensions (FR-002, FR-023). */
+    protected readonly frame = computed((): Frame | null => {
+        const stored = this.image();
+        if (stored) return { width: stored.frameWidth, height: stored.frameHeight };
+        const known = this.result.image;
+        return known?.width && known.height ? { width: known.width, height: known.height } : null;
+    });
+
+    /** FR-002: the reserved area's proportions; 4:3 until anything better is known. */
+    protected readonly aspect = computed(() => {
+        const frame = this.frame();
+        return frame ? frame.width / frame.height : this.config.fallbackAspect;
+    });
+
+    /** One source per attempt, so "Try again" builds a fresh `<img>` with a cache-busting query (FR-003). */
+    protected readonly sources = computed((): readonly string[] => {
+        const url = this.result.image?.url;
+        if (!url) return [];
+        const attempt = this.attempt();
+        return [attempt === 0 ? url : `${url}${url.includes('?') ? '&' : '?'}r=${attempt}`];
+    });
+
+    constructor() {
+        // FR-032: say it when the number changes, not when the editor opens.
+        let previous = this.count();
+        effect(() => {
+            const count = this.count();
+            if (count === previous) return;
+            previous = count;
+            if (count === 0 && this.clearAsked) {
+                this.clearAsked = false;
+                untracked(() => this.focusEditor());
+            }
+            const text = count === 1 ? '1 polygon on this image' : `${count} polygons on this image`;
+            untracked(() => {
+                this.announcer
+                    .announce(text)
+                    .catch((error: unknown) => this.logger.warn('Announcement failed', { count, error }));
+            });
+        });
+    }
+
+    protected onLoad(event: Event): void {
+        const img = event.target;
+        if (img instanceof HTMLImageElement && img.naturalWidth > 0 && img.naturalHeight > 0) {
+            this.store.dispatch(
+                annotationsActions.frameMeasured({
+                    imageId: this.result.id,
+                    width: img.naturalWidth,
+                    height: img.naturalHeight,
+                }),
+            );
+        }
+        this.status.set('ready');
+    }
+
+    protected onError(): void {
+        this.status.set('error');
+    }
+
+    protected retry(): void {
+        this.attempt.update(n => n + 1);
+        this.status.set('loading');
+        this.focusEditor(); // the "Try again" button just went away (FR-004, QA)
+    }
+
+    protected onDrawn(vertices: readonly Vertex[]): void {
+        this.hint.set(null);
+        const polygon = { id: this.ids.next(), imageId: this.result.id, vertices, createdAt: Date.now() };
+        this.store.dispatch(annotationsActions.polygonAdded({ polygon }));
+    }
+
+    protected onMoved({ id, vertices }: PolygonMove): void {
+        this.store.dispatch(annotationsActions.polygonMoved({ id, vertices }));
+    }
+
+    protected onRotated({ id, rotation }: PolygonTurn): void {
+        this.store.dispatch(annotationsActions.polygonRotated({ id, rotation }));
+    }
+
+    protected onRemoved(id: string): void {
+        this.store.dispatch(annotationsActions.polygonRemoved({ id }));
+    }
+
+    /**
+     * FR-004: keyboard focus stays inside the viewer. When the control that
+     * had it disappears or is disabled, the drawing area takes it.
+     */
+    private focusEditor(): void {
+        this.canvas()?.focus();
+    }
+
+    protected onLimit(limit: 'polygons' | 'vertices'): void {
+        this.hint.set(
+            limit === 'polygons'
+                ? `An image holds at most ${this.config.maxPolygonsPerImage} polygons`
+                : `A polygon has at most ${this.config.maxVertices} points`,
+        );
+    }
+
+    protected onDeleteSelected(): void {
+        const id = this.selectedId();
+        if (id === null) return;
+        this.selectedId.set(null);
+        this.onRemoved(id);
+        this.focusEditor(); // "Delete selected" is disabled now; the focus must not fall out of the dialog (QA)
+    }
+
+    /** FR-027: the confirmation is the confirmClear effect's business, as in the query history. */
+    protected onRemoveAll(): void {
+        this.clearAsked = true;
+        this.store.dispatch(annotationsActions.clearRequested({ imageId: this.result.id }));
+    }
+}
