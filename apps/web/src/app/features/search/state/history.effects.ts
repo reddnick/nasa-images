@@ -3,9 +3,10 @@ import { MatDialog } from '@angular/material/dialog';
 import { Actions, createEffect, ofType } from '@ngrx/effects';
 import { concatLatestFrom } from '@ngrx/operators';
 import { Store } from '@ngrx/store';
-import { debounceTime, defer, exhaustMap, filter, map, of, tap } from 'rxjs';
+import { debounce, defer, exhaustMap, filter, map, merge, Observable, of, tap, timer } from 'rxjs';
 
 import { HISTORY_CONFIG, HistoryConfig } from '../../../core/config/history-config.token';
+import { PAGE_LEAVE } from '../../../core/lifecycle/page-leave.token';
 import { openConfirm } from '../../../shared';
 import { HistoryStorage } from '../data/history-storage';
 
@@ -38,7 +39,6 @@ const remember = createEffect(
     { functional: true },
 );
 
-/** FR-006: an image opened from a remembered phrase weighs that phrase. */
 /**
  * Spec Edge Cases (QA BUG-3): a remembered phrase that now finds nothing is
  * kept with a match count of zero. An empty search is still not a use
@@ -56,6 +56,7 @@ const unmatched = createEffect(
     { functional: true },
 );
 
+/** FR-006: an image opened from a remembered phrase weighs that phrase. */
 const weigh = createEffect(
     (actions$ = inject(Actions), store = inject(Store), now: () => number = Date.now) => {
         return actions$.pipe(
@@ -68,13 +69,14 @@ const weigh = createEffect(
     { functional: true },
 );
 
-/** FR-021: every change is written to the browser profile, coalesced over the debounce window. */
+/** FR-021: every change is written to the browser profile, coalesced over the debounce window or flushed on leaving. */
 const persist = createEffect(
     (
         actions$ = inject(Actions),
         store = inject(Store),
         storage: HistoryStorage = inject(HistoryStorage),
         config: HistoryConfig = inject(HISTORY_CONFIG),
+        leave$: Observable<void> = inject(PAGE_LEAVE),
     ) => {
         return actions$.pipe(
             ofType(
@@ -84,7 +86,9 @@ const persist = createEffect(
                 historyActions.removed,
                 historyActions.cleared,
             ),
-            debounceTime(config.persistDebounceMs),
+            // A burst is written once, after the pause — or at once when the page is left, so a remove or
+            // a clear right before a reload or a tab close is not lost (QA re-test BUG-1, FR-021).
+            debounce(() => merge(timer(config.persistDebounceMs), leave$)),
             concatLatestFrom(() => store.select(selectAllEntries)),
             tap(([, entries]) => storage.save(entries)),
         );

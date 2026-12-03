@@ -207,6 +207,26 @@ test.describe('query history', () => {
             .toEqual([['zzqx frumble', 2, 0]]);
     });
 
+    test('QA re-test BUG-1 (FR-021): a remove followed at once by a reload stays removed', async ({ page }) => {
+        await openSearch(page, SEEDED);
+        await expect(suggestions(page)).toHaveCount(3);
+        await page.keyboard.press('ArrowDown');
+        await page.keyboard.press('Shift+Delete');
+        await page.reload();
+        await expect(field(page)).toBeFocused();
+        await expect(suggestions(page)).toHaveText(['moon landing', 'moon']);
+    });
+
+    test('QA re-test BUG-1 (FR-021): "clear history" followed at once by a reload stays cleared', async ({ page }) => {
+        await openSearch(page, SEEDED);
+        await clearButton(page).click();
+        await page.getByRole('dialog').getByRole('button', { name: 'Clear' }).click();
+        await page.reload();
+        await expect(field(page)).toBeFocused();
+        await expect(clearButton(page)).toBeHidden();
+        expect(await stored(page)).toEqual([]);
+    });
+
     test('FR-019: removing a suggestion forgets it and starts no search', async ({ page }) => {
         const nasa = await openSearch(page, SEEDED);
         await suggestions(page)

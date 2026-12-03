@@ -2,7 +2,7 @@ import { TestBed } from '@angular/core/testing';
 import { MatDialog } from '@angular/material/dialog';
 import { Store } from '@ngrx/store';
 import { MockStore, provideMockStore } from '@ngrx/store/testing';
-import { of } from 'rxjs';
+import { NEVER, of } from 'rxjs';
 import { TestScheduler } from 'rxjs/testing';
 
 import { DEFAULT_HISTORY_CONFIG } from '../../../core/config/history-config.token';
@@ -107,7 +107,7 @@ describe('history effects', () => {
         const storage = { load: vi.fn(() => []), save: vi.fn() } as unknown as HistoryStorage;
         scheduler.run(({ hot, flush }) => {
             const actions$ = hot('a', { a: historyActions.matchesLost({ phrase: 'moon' }) });
-            historyEffects.persist(actions$, store as Store, storage, DEFAULT_HISTORY_CONFIG).subscribe();
+            historyEffects.persist(actions$, store as Store, storage, DEFAULT_HISTORY_CONFIG, NEVER).subscribe();
             flush();
         });
         expect(storage.save).toHaveBeenCalledTimes(1);
@@ -123,10 +123,13 @@ describe('history effects', () => {
                 c: historyActions.removed({ phrase: 'mars' }),
             });
             expectObservable(
-                historyEffects.persist(actions$, store as Store, storage, {
-                    ...DEFAULT_HISTORY_CONFIG,
-                    persistDebounceMs: 250,
-                }),
+                historyEffects.persist(
+                    actions$,
+                    store as Store,
+                    storage,
+                    { ...DEFAULT_HISTORY_CONFIG, persistDebounceMs: 250 },
+                    NEVER,
+                ),
             ).toBe('272ms x', { x: [historyActions.removed({ phrase: 'mars' }), [entry('moon'), entry('mars')]] });
             flush();
             expect(storage.save).toHaveBeenCalledTimes(1);
@@ -134,8 +137,34 @@ describe('history effects', () => {
         });
     });
 
+    it('QA re-test BUG-1 (FR-021): a change still waiting for the debounce is written the moment the page is left', () => {
+        store.overrideSelector(selectAllEntries, [entry('nebula')]);
+        const storage = { load: vi.fn(() => []), save: vi.fn() } as unknown as HistoryStorage;
+        scheduler.run(({ hot, expectObservable, flush }) => {
+            const actions$ = hot('r', { r: historyActions.removed({ phrase: 'comet tail' }) });
+            const leave$ = hot<void>('50ms l', { l: undefined });
+            expectObservable(
+                historyEffects.persist(actions$, store as Store, storage, DEFAULT_HISTORY_CONFIG, leave$),
+            ).toBe('50ms x', { x: [historyActions.removed({ phrase: 'comet tail' }), [entry('nebula')]] });
+            flush();
+        });
+        expect(storage.save).toHaveBeenCalledTimes(1);
+    });
+
+    it('QA re-test BUG-1 (FR-021): leaving with nothing pending writes nothing', () => {
+        store.overrideSelector(selectAllEntries, [entry('nebula')]);
+        const storage = { load: vi.fn(() => []), save: vi.fn() } as unknown as HistoryStorage;
+        scheduler.run(({ hot, flush }) => {
+            const actions$ = hot('r', { r: historyActions.removed({ phrase: 'comet tail' }) });
+            const leave$ = hot<void>('400ms l', { l: undefined });
+            historyEffects.persist(actions$, store as Store, storage, DEFAULT_HISTORY_CONFIG, leave$).subscribe();
+            flush();
+        });
+        expect(storage.save).toHaveBeenCalledTimes(1);
+    });
+
     it('FR-020: clearing the history asks first and clears only after a yes', () => {
-        const dialog = { open: vi.fn(() => ({ afterClosed: () => of(true) })) } as unknown as MatDialog;
+        const dialog = { open: vi.fn(() => ({ beforeClosed: () => of(true) })) } as unknown as MatDialog;
         scheduler.run(({ hot, expectObservable }) => {
             const actions$ = hot('c', { c: historyActions.clearRequested() });
             expectObservable(historyEffects.confirmClear(actions$, dialog)).toBe('x', {
@@ -146,7 +175,7 @@ describe('history effects', () => {
     });
 
     it('FR-020: a no, Escape or the backdrop clears nothing', () => {
-        const dialog = { open: vi.fn(() => ({ afterClosed: () => of(undefined) })) } as unknown as MatDialog;
+        const dialog = { open: vi.fn(() => ({ beforeClosed: () => of(undefined) })) } as unknown as MatDialog;
         scheduler.run(({ hot, expectObservable }) => {
             const actions$ = hot('c', { c: historyActions.clearRequested() });
             expectObservable(historyEffects.confirmClear(actions$, dialog)).toBe('');
@@ -156,7 +185,7 @@ describe('history effects', () => {
     it('FR-020: a second request while the question is open is ignored', () => {
         const open = vi.fn();
         scheduler.run(({ hot, cold, expectObservable }) => {
-            open.mockImplementation(() => ({ afterClosed: () => cold('--y|', { y: true }) }));
+            open.mockImplementation(() => ({ beforeClosed: () => cold('--y|', { y: true }) }));
             const actions$ = hot('c-c', { c: historyActions.clearRequested() });
             expectObservable(historyEffects.confirmClear(actions$, { open } as unknown as MatDialog)).toBe('--x', {
                 x: historyActions.cleared(),
@@ -170,9 +199,9 @@ describe('history effects', () => {
         const storage = { load: vi.fn(() => []), save: vi.fn() } as unknown as HistoryStorage;
         scheduler.run(({ hot, expectObservable, flush }) => {
             const actions$ = hot('h', { h: historyActions.hydrated({ entries: [] }) });
-            expectObservable(historyEffects.persist(actions$, store as Store, storage, DEFAULT_HISTORY_CONFIG)).toBe(
-                '',
-            );
+            expectObservable(
+                historyEffects.persist(actions$, store as Store, storage, DEFAULT_HISTORY_CONFIG, NEVER),
+            ).toBe('');
             flush();
             expect(storage.save).not.toHaveBeenCalled();
         });

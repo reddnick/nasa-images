@@ -35,12 +35,16 @@ export class ConfirmDialogComponent {
 }
 
 export function openConfirm(dialog: MatDialog, data: ConfirmDialogData): Observable<boolean> {
-    return dialog
-        .open<ConfirmDialogComponent, ConfirmDialogData, boolean>(ConfirmDialogComponent, {
-            data,
-            restoreFocus: true,
-            maxWidth: '28rem',
-        })
-        .afterClosed()
-        .pipe(map(result => result === true));
+    return (
+        dialog
+            .open<ConfirmDialogComponent, ConfirmDialogData, boolean>(ConfirmDialogComponent, {
+                data,
+                restoreFocus: true,
+                maxWidth: '28rem',
+            })
+            // `beforeClosed` answers the moment the user decides; `afterClosed` waits for the exit
+            // animation, and a reload in between would lose the decision (QA re-test BUG-1).
+            .beforeClosed()
+            .pipe(map(result => result === true))
+    );
 }
