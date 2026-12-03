@@ -115,6 +115,29 @@ describe('HistoryStorage', () => {
         expect(logger.warn).toHaveBeenCalledWith(expect.stringMatching(/not (be )?saved|save/i), expect.anything());
     });
 
+    it('FR-022 (changed 2026-12-03): readable phrases are normalised on load, equal ones merged, too short ones dropped', () => {
+        const stored = [
+            entry('moon', { firstUsedAt: 1_000, lastUsedAt: 5_000, useCount: 1, openCount: 0, lastMatchCount: 10 }),
+            entry('  MOON  ', { firstUsedAt: 500, lastUsedAt: 9_000, useCount: 2, openCount: 1, lastMatchCount: 12 }),
+            entry('moon', { firstUsedAt: 2_000, lastUsedAt: 3_000, useCount: 3, openCount: 0, lastMatchCount: 7 }),
+            entry('Mars   Rover', { lastUsedAt: 4_000 }),
+            entry(' x ', { lastUsedAt: 8_000 }),
+            entry('!!', { lastUsedAt: 8_000 }),
+        ];
+        raw.set(KEY, JSON.stringify({ version: 1, entries: stored }));
+        expect(storage.load()).toEqual([
+            entry('moon', {
+                words: ['moon'],
+                firstUsedAt: 500,
+                lastUsedAt: 9_000,
+                useCount: 6,
+                openCount: 1,
+                lastMatchCount: 12,
+            }),
+            entry('mars rover', { words: ['mars', 'rover'], lastUsedAt: 4_000 }),
+        ]);
+    });
+
     it('FR-022 (review): unknown fields of a stored entry are dropped, not carried along', () => {
         raw.set(
             KEY,

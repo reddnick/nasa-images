@@ -1,12 +1,14 @@
 import { inject, Injectable } from '@angular/core';
 
 import { HISTORY_CONFIG } from '../../../core/config/history-config.token';
+import { SEARCH_CONFIG } from '../../../core/config/search-config.token';
 import { AppLogger } from '../../../core/logging/app-logger';
 import { BrowserStorage } from '../../../core/storage/browser-storage';
 
 import { keepMostRecentlyUsed } from './history-cap';
 import { RememberedQuery } from './history.models';
 import { persistedHistorySchema } from './history.schemas';
+import { normalisePhrase } from './phrase';
 import { splitWords } from './words';
 
 /**
@@ -19,6 +21,7 @@ import { splitWords } from './words';
 export class HistoryStorage {
     private readonly storage = inject(BrowserStorage);
     private readonly config = inject(HISTORY_CONFIG);
+    private readonly searchConfig = inject(SEARCH_CONFIG);
     private readonly logger = inject(AppLogger);
 
     load(): RememberedQuery[] {
@@ -41,21 +44,26 @@ export class HistoryStorage {
             return [];
         }
 
-        const valid = parsed.data.entries.flatMap(entry =>
-            entry === null
-                ? []
-                : [
-                      {
-                          phrase: entry.phrase,
-                          words: splitWords(entry.phrase),
-                          firstUsedAt: entry.firstUsedAt,
-                          lastUsedAt: entry.lastUsedAt,
-                          useCount: entry.useCount,
-                          openCount: entry.openCount,
-                          lastMatchCount: entry.lastMatchCount,
-                      },
-                  ],
-        );
+        // FR-022 (changed 2026-12-03): a readable record is brought to the normalised identity (FR-002);
+        // records that become one phrase are merged, phrases that fall under the minimum are dropped.
+        const merged = new Map<string, RememberedQuery>();
+        for (const entry of parsed.data.entries) {
+            if (entry === null) continue;
+            const phrase = normalisePhrase(entry.phrase, this.searchConfig.maxLength);
+            if (phrase.length < this.searchConfig.minLength) continue;
+            const known = merged.get(phrase);
+            const newer = known === undefined || entry.lastUsedAt > known.lastUsedAt;
+            merged.set(phrase, {
+                phrase,
+                words: splitWords(phrase),
+                firstUsedAt: Math.min(entry.firstUsedAt, known?.firstUsedAt ?? Infinity),
+                lastUsedAt: Math.max(entry.lastUsedAt, known?.lastUsedAt ?? -Infinity),
+                useCount: entry.useCount + (known?.useCount ?? 0),
+                openCount: entry.openCount + (known?.openCount ?? 0),
+                lastMatchCount: newer ? entry.lastMatchCount : known.lastMatchCount,
+            });
+        }
+        const valid = [...merged.values()];
         // A tampered or oversized profile must not cost more than the cap per keystroke (review, 2026-12-03).
         const kept = keepMostRecentlyUsed(valid, this.config.maxEntries);
         if (kept.length < valid.length) {
