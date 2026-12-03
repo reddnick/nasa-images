@@ -31,6 +31,7 @@ export const ACCOUNT_MESSAGES = {
     notSignedIn: 'You are not signed in.',
     signedOut: 'Signed out.',
     signedOutElsewhere: 'You were signed out in another tab.',
+    deletedHere: 'Your account is deleted. This device is signed out.',
     signOutFailed: 'Sign-out failed — you are still signed in. Try again.',
     // Confirmations (FR-013, FR-015).
     signedOutOthers: 'Every other device is signed out.',

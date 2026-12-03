@@ -1,11 +1,14 @@
 import { inject } from '@angular/core';
+import { MatSnackBar } from '@angular/material/snack-bar';
 import { Router } from '@angular/router';
 import { Actions, createEffect, ofType, ROOT_EFFECTS_INIT } from '@ngrx/effects';
 import { Action } from '@ngrx/store';
 import { catchError, exhaustMap, filter, map, Observable, of, switchMap, takeUntil, tap, throwError } from 'rxjs';
 
+import { SessionEvents } from '../../../core/auth/session-events';
 import { toAppError } from '../../../core/error/app-error';
 import { AppLogger } from '../../../core/logging/app-logger';
+import { BrowserStorage } from '../../../core/storage/browser-storage';
 import { AccountError, accountError, toAccountError } from '../data/account-errors';
 import { ACCOUNT_MESSAGES } from '../data/account-messages';
 import { AccountApi } from '../data/account.api';
@@ -14,6 +17,12 @@ import { DEFAULT_RETURN_URL, safeReturnUrl } from '../guards/return-url';
 
 import { accountActions } from './account.actions';
 import { SignedOutReason } from './account.reducer';
+
+/** The one value written to the browser profile (FR-010, cross-tab): a timestamp, never a secret. */
+export const SESSION_CHANGED_KEY = 'account.session-changed';
+
+/** Long enough to read twice; the snack bar's live region announces it once. */
+const NOTICE_DURATION_MS = 6000;
 
 /** Where a signed-out user is sent from the account page (plan «Web › Edge cases»). */
 export const SIGN_IN_TO_ACCOUNT = '/account/sign-in?returnUrl=%2Faccount';
@@ -268,6 +277,89 @@ const leaveAccountPage = createEffect(
     { functional: true, dispatch: false },
 );
 
+/**
+ * FR-010: every change of signed-in-ness this tab makes is told to the other
+ * tabs of the profile. Re-check results are not broadcast, so tabs never
+ * ping-pong; a tab never hears its own write.
+ */
+const broadcast = createEffect(
+    (actions$ = inject(Actions), storage: BrowserStorage = inject(BrowserStorage), now: () => number = Date.now) => {
+        return actions$.pipe(
+            ofType(
+                accountActions.signInSucceeded,
+                accountActions.signUpSucceeded,
+                accountActions.signedOut,
+                accountActions.accountDeleted,
+                accountActions.sessionLost,
+            ),
+            tap(() => storage.set(SESSION_CHANGED_KEY, String(now()))),
+        );
+    },
+    { functional: true, dispatch: false },
+);
+
+/** FR-010: another tab changed the session — ask the server, never trust the message. */
+const listenOtherTabs = createEffect(
+    (storage: BrowserStorage = inject(BrowserStorage)) => {
+        return storage.changes(SESSION_CHANGED_KEY).pipe(map(() => accountActions.sessionChangedElsewhere()));
+    },
+    { functional: true },
+);
+
+/** sync FR-017, FR-024: core reported a session the server stopped accepting. */
+const reportSessionLoss = createEffect(
+    (events: SessionEvents = inject(SessionEvents)) => {
+        return events.lost$.pipe(map(reason => accountActions.sessionLost({ reason })));
+    },
+    { functional: true },
+);
+
+type Noticed =
+    | ReturnType<typeof accountActions.signedOut>
+    | ReturnType<typeof accountActions.signOutFailed>
+    | ReturnType<typeof accountActions.sessionLost>
+    | ReturnType<typeof accountActions.sessionAbsent>
+    | ReturnType<typeof accountActions.accountDeleted>;
+
+function noticeFor(action: Noticed): string | null {
+    switch (action.type) {
+        case accountActions.signedOut.type:
+            return ACCOUNT_MESSAGES.signedOut;
+        case accountActions.signOutFailed.type:
+            return ACCOUNT_MESSAGES.signOutFailed;
+        case accountActions.accountDeleted.type:
+            return ACCOUNT_MESSAGES.deletedHere;
+        case accountActions.sessionLost.type:
+        case accountActions.sessionAbsent.type:
+            return action.reason === 'session-expired'
+                ? ACCOUNT_MESSAGES.sessionExpired
+                : action.reason === 'account-deleted'
+                  ? ACCOUNT_MESSAGES.accountDeleted
+                  : action.reason === 'signed-out-elsewhere'
+                    ? ACCOUNT_MESSAGES.signedOutElsewhere
+                    : null;
+    }
+}
+
+/** What happened to the session, said once in a polite live region (FR-010, sync FR-017/FR-024). */
+const notify = createEffect(
+    (actions$ = inject(Actions), snackBar: MatSnackBar = inject(MatSnackBar)) => {
+        return actions$.pipe(
+            ofType(
+                accountActions.signedOut,
+                accountActions.signOutFailed,
+                accountActions.sessionLost,
+                accountActions.sessionAbsent,
+                accountActions.accountDeleted,
+            ),
+            map(noticeFor),
+            filter((message): message is string => message !== null),
+            tap(message => snackBar.open(message, 'Close', { duration: NOTICE_DURATION_MS, politeness: 'polite' })),
+        );
+    },
+    { functional: true, dispatch: false },
+);
+
 export const accountEffects = {
     checkSession,
     recheckAfterCancel,
@@ -279,4 +371,8 @@ export const accountEffects = {
     deleteAccount,
     navigate,
     leaveAccountPage,
+    broadcast,
+    listenOtherTabs,
+    reportSessionLoss,
+    notify,
 };

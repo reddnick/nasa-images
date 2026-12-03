@@ -1,18 +1,21 @@
+import { MatSnackBar } from '@angular/material/snack-bar';
 import { Router } from '@angular/router';
 import { ROOT_EFFECTS_INIT } from '@ngrx/effects';
 import { Action } from '@ngrx/store';
 import { Observable } from 'rxjs';
 import { TestScheduler } from 'rxjs/testing';
 
+import { SessionEvents } from '../../../core/auth/session-events';
 import { AppError, createAppError } from '../../../core/error/app-error';
 import { AppLogger } from '../../../core/logging/app-logger';
+import { BrowserStorage } from '../../../core/storage/browser-storage';
 import { accountError } from '../data/account-errors';
 import { ACCOUNT_MESSAGES } from '../data/account-messages';
 import { AccountApi } from '../data/account.api';
 import { Account } from '../data/account.models';
 
 import { accountActions } from './account.actions';
-import { accountEffects, SIGN_IN_TO_ACCOUNT } from './account.effects';
+import { accountEffects, SESSION_CHANGED_KEY, SIGN_IN_TO_ACCOUNT } from './account.effects';
 
 const ANN: Account = {
     id: 'a1',
@@ -401,6 +404,111 @@ describe('account effects', () => {
                 scheduler.flush();
                 expect(onSearch.navigateByUrl).not.toHaveBeenCalled();
                 expect(onAccount.navigateByUrl).not.toHaveBeenCalled();
+            });
+        });
+    });
+
+    describe('across tabs and notices', () => {
+        it.each([
+            ['sign-in', accountActions.signInSucceeded({ account: ANN, returnUrl: null })],
+            ['sign-up', accountActions.signUpSucceeded({ account: ANN, returnUrl: null })],
+            ['sign-out', accountActions.signedOut()],
+            ['deletion', accountActions.accountDeleted({ way: 'password' })],
+            ['a lost session', accountActions.sessionLost({ reason: 'session-expired' })],
+        ])('FR-010: %s in this tab is broadcast to the others as a timestamp, nothing else', (_name, action) => {
+            scheduler.run(({ hot }) => {
+                const storage = { set: vi.fn(() => true) } as unknown as BrowserStorage;
+                accountEffects.broadcast(hot('a', { a: action }), storage, () => 1234).subscribe();
+                scheduler.flush();
+                expect(storage.set).toHaveBeenCalledWith(SESSION_CHANGED_KEY, '1234');
+            });
+        });
+
+        it('FR-010: a re-check result is not broadcast again, so two tabs never ping-pong', () => {
+            scheduler.run(({ hot }) => {
+                const storage = { set: vi.fn(() => true) } as unknown as BrowserStorage;
+                const actions$ = hot('ab', {
+                    a: accountActions.sessionConfirmed({ account: ANN }),
+                    b: accountActions.sessionAbsent({ reason: 'signed-out-elsewhere' }),
+                });
+                accountEffects.broadcast(actions$, storage, () => 1).subscribe();
+                scheduler.flush();
+                expect(storage.set).not.toHaveBeenCalled();
+            });
+        });
+
+        it("FR-010: another tab's change makes this tab ask the server", () => {
+            scheduler.run(({ hot, expectObservable }) => {
+                const changes = vi.fn(() => hot('--x', { x: undefined }));
+                const storage = { changes } as unknown as BrowserStorage;
+                expectObservable(accountEffects.listenOtherTabs(storage)).toBe('--c', {
+                    c: accountActions.sessionChangedElsewhere(),
+                });
+                expect(changes).toHaveBeenCalledWith(SESSION_CHANGED_KEY);
+            });
+        });
+
+        it('sync FR-017, FR-024: a loss reported by core becomes sessionLost', () => {
+            scheduler.run(({ hot, expectObservable }) => {
+                const events = {
+                    lost$: hot('-a-d', { a: 'session-expired', d: 'account-deleted' }),
+                } as unknown as SessionEvents;
+                expectObservable(accountEffects.reportSessionLoss(events)).toBe('-a-d', {
+                    a: accountActions.sessionLost({ reason: 'session-expired' }),
+                    d: accountActions.sessionLost({ reason: 'account-deleted' }),
+                });
+            });
+        });
+
+        it.each([
+            ['sign-out', accountActions.signedOut(), ACCOUNT_MESSAGES.signedOut],
+            [
+                'a failed sign-out',
+                accountActions.signOutFailed({ error: accountError('unavailable', 'x') }),
+                ACCOUNT_MESSAGES.signOutFailed,
+            ],
+            [
+                'an expired session',
+                accountActions.sessionLost({ reason: 'session-expired' }),
+                ACCOUNT_MESSAGES.sessionExpired,
+            ],
+            [
+                'a deleted account',
+                accountActions.sessionLost({ reason: 'account-deleted' }),
+                ACCOUNT_MESSAGES.accountDeleted,
+            ],
+            [
+                'an expired session at start-up',
+                accountActions.sessionAbsent({ reason: 'session-expired' }),
+                ACCOUNT_MESSAGES.sessionExpired,
+            ],
+            [
+                'another tab signing out',
+                accountActions.sessionAbsent({ reason: 'signed-out-elsewhere' }),
+                ACCOUNT_MESSAGES.signedOutElsewhere,
+            ],
+            ['deletion here', accountActions.accountDeleted({ way: 'email' }), ACCOUNT_MESSAGES.deletedHere],
+        ])('FR-010, sync FR-017/FR-024: %s is told in a polite snack bar', (_name, action, message) => {
+            scheduler.run(({ hot }) => {
+                const snackBar = { open: vi.fn() } as unknown as MatSnackBar;
+                accountEffects.notify(hot('a', { a: action }), snackBar).subscribe();
+                scheduler.flush();
+                expect(snackBar.open).toHaveBeenCalledWith(
+                    message,
+                    'Close',
+                    expect.objectContaining({ politeness: 'polite' }),
+                );
+            });
+        });
+
+        it('a plain "not signed in" at start-up is not a notice', () => {
+            scheduler.run(({ hot }) => {
+                const snackBar = { open: vi.fn() } as unknown as MatSnackBar;
+                accountEffects
+                    .notify(hot('a', { a: accountActions.sessionAbsent({ reason: 'none' }) }), snackBar)
+                    .subscribe();
+                scheduler.flush();
+                expect(snackBar.open).not.toHaveBeenCalled();
             });
         });
     });
