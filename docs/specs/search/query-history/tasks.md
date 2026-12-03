@@ -34,8 +34,8 @@ Order: Core → Data → State → UI → e2e. Every code task carries its
 
 ## Core
 
-- [ ] T100 `BrowserStorage` + tests: `get` / `set` / `remove` / `isAvailable` over `inject(DOCUMENT).defaultView?.localStorage`, every call in `try/catch`, degrades to in-memory when storage throws or is missing — FR-021, FR-022 · plan «Data model» (Storage) · `apps/web/src/app/core/storage/browser-storage.ts`, `.spec.ts`
-- [ ] T101 `HISTORY_CONFIG` + `DEFAULT_HISTORY_CONFIG` (`maxEntries` 100, `maxSuggestions` 8, `prefixWindowMs` 10 000, `persistDebounceMs` 250, `storageKey`) — FR-003, FR-004, FR-007, FR-021 · plan «Data model» · `apps/web/src/app/core/config/history-config.token.ts`
+- [x] T100 — 3ccfcad (web 4/4) · `BrowserStorage` + tests: `get` / `set` / `remove` / `isAvailable` over `inject(DOCUMENT).defaultView?.localStorage`, every call in `try/catch`, degrades to in-memory when storage throws or is missing — FR-021, FR-022 · plan «Data model» (Storage) · `apps/web/src/app/core/storage/browser-storage.ts`, `.spec.ts`
+- [x] T101 — 3ccfcad · `HISTORY_CONFIG` + `DEFAULT_HISTORY_CONFIG` (`maxEntries` 100, `maxSuggestions` 8, `prefixWindowMs` 10 000, `persistDebounceMs` 250, `storageKey`) — FR-003, FR-004, FR-007, FR-021 · plan «Data model» · `apps/web/src/app/core/config/history-config.token.ts`
 
 ## Data
 
