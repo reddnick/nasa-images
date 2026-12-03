@@ -4,7 +4,7 @@ tasks: ./tasks.md
 status: Draft
 owner: '@reddnick'
 created: 2026-12-03
-updated: 2026-12-03
+updated: 2026-12-04
 related-adrs: [ADR-0006, ADR-0007, ADR-0008]
 ---
 
@@ -111,7 +111,7 @@ The list is SecLists' `Passwords/Common-Credentials/10k-most-common.txt`
 leaked-password corpora. Only the 2 087 entries of 8 to 128
 characters can ever pass the length rule, so only those ship, lower-cased
 (the check ignores case, FR-003), as a `ReadonlySet` in
-`modules/auth/passwords/common-passwords.ts` (≈ 25 kB) with the MIT notice
+`modules/auth/passwords/common-passwords.ts` (≈ 35 kB) with the MIT notice
 in its header. `scripts/build-common-passwords.mjs` regenerates it from
 the source file. Considered: the UK NCSC's top-100k list (Open Government
 Licence, but 100 000, not the 10 000 the spec names), the full Have I Been
@@ -131,7 +131,7 @@ without it.
 | Schema                 | Fields                                                                                                                                                              |
 | ---------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `emailSchema`          | string → trim → lower-case; 1–254 chars; matches `^[^\s@]+@[^\s@]+\.[^\s@]+$` (FR-002)                                                                              |
-| `newPasswordSchema`    | string, 8–128 characters, kept exactly as typed (no trim), messages name the rule (FR-003)                                                                          |
+| `newPasswordSchema`    | string, 8–128 characters, kept as typed (no trim; NFKC before hashing), messages name the rule (FR-003)                                                             |
 | `signUpSchema`         | `{ email: emailSchema, password: newPasswordSchema }`                                                                                                               |
 | `signInSchema`         | `{ email: emailSchema, password: string 1–128 }` (no length rule disclosure beyond the cap)                                                                         |
 | `changePasswordSchema` | `{ currentPassword: string 1–128, newPassword: newPasswordSchema }`                                                                                                 |
@@ -164,8 +164,9 @@ the same response.
 
 **Auth:** none. **Request:** `signUpSchema`.
 
-1. per-source sign-up limit (5/hour) → `429`; the attempt is counted;
-2. common password → `422 auth.password-too-common`;
+1. common password → `422 auth.password-too-common` — not a sign-up, not
+   counted;
+2. per-source sign-up limit (5/hour) → `429`; the attempt is counted;
 3. hash the password (always, so a registered email takes the same time);
 4. insert; a unique-email conflict → `409 auth.sign-up-refused`;
 5. create a session, set the cookie (a session cookie already on the
@@ -266,7 +267,7 @@ the cookie through `addCookieAuth('__Host-session')`.
 | ------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `src/app.setup.ts`                                | `configureApp(app)`: prefix `api/v1`, trust proxy, CORS, `no-store`, validation pipe (422), filter, interceptor, shutdown hooks — used by `main.ts` and every e2e suite |
 | `src/config/env.schema.ts`                        | Zod schema of the environment; `ConfigModule.forRoot({ validate })` stops start-up with a readable list                                                                 |
-| `src/config/app.config.ts`                        | typed `AppConfig` read through `ConfigService`                                                                                                                          |
+| `src/config/app.config.ts`                        | `AppConfig` (typed getters over `ConfigService`) + global `AppConfigModule`                                                                                             |
 | `src/common/errors/app.exception.ts`              | `AppException(status, code, message, { details?, headers? })`                                                                                                           |
 | `src/common/errors/error-codes.ts`                | `CommonErrorCode` (`validation.failed`, `internal.error`, `http.*`)                                                                                                     |
 | `src/common/filters/global-exception.filter.ts`   | every error → the error envelope; unknown errors → `500 internal.error`, logged                                                                                         |
@@ -274,7 +275,7 @@ the cookie through `addCookieAuth('__Host-session')`.
 | `src/common/openapi/api-responses.decorators.ts`  | `@ApiDataResponse`, `@ApiValidationFailed`, `@ApiErrorResponse`                                                                                                         |
 | `src/common/clock/clock.ts`                       | `Clock` (abstract, `now(): Date`) + `SystemClock`; tests swap in a `FakeClock`                                                                                          |
 | `src/database/database.module.ts`                 | global `DATABASE` provider: opens `better-sqlite3`, pragmas, runs migrations, closes on shutdown                                                                        |
-| `src/database/database.ts`                        | `createDatabase(url)` + `Database` type — also used by unit tests with `:memory:`                                                                                       |
+| `src/database/database.ts`                        | `openDatabase(url)` (pragmas + migrations) + `AppDatabase` type — also used by unit tests with `:memory:`                                                               |
 | `src/modules/health/`                             | `GET /api/v1/health`                                                                                                                                                    |
 
 The sample `AppController`/`AppService` and their tests are removed.
@@ -310,9 +311,9 @@ apps/api/
 ├── vitest.config.e2e.ts                      # test env: DATABASE_URL=:memory:, TRUST_PROXY=1
 ├── src/
 │   ├── main.ts                               # configureApp + Swagger + listen
-│   ├── app.setup.ts
+│   ├── app.setup.ts (+ .spec.ts)
 │   ├── app.module.ts                         # Config, Clock, Database, Health, Auth
-│   ├── config/{env.schema.ts, app.config.ts}
+│   ├── config/{env.schema.ts (+ .spec.ts), app.config.ts}
 │   ├── common/
 │   │   ├── clock/clock.ts
 │   │   ├── errors/{app.exception.ts, error-codes.ts}
@@ -329,24 +330,28 @@ apps/api/
 │           ├── auth.schemas.ts (+ .spec.ts)
 │           ├── auth.tables.ts
 │           ├── account.entity.ts, session.entity.ts
-│           ├── account.repository.ts, session.repository.ts
+│           ├── account.repository.ts (+ .spec.ts: cascade), session.repository.ts
 │           ├── account.service.ts (+ .spec.ts)      # sign-up, me, change password, delete
 │           ├── session.service.ts (+ .spec.ts)      # sign-in, authenticate, sign-out, sign-out-others
 │           ├── credential-check.ts (+ .spec.ts)     # gated password check shared by sign-in, change, delete
 │           ├── session-cookie.ts (+ .spec.ts)       # token, cookie value, options, header parsing
+│           ├── session-cookie-jar.ts                # reads / sets / clears the cookie with the configured flags
 │           ├── session.guard.ts, current-session.decorator.ts, auth-context.ts
+│           ├── request-source.ts                    # req.ip for the per-source limits
+│           ├── auth.openapi.ts                      # @ApiSessionRequired, @ApiTooManyAttempts
 │           ├── accounts.controller.ts, sessions.controller.ts
 │           ├── views/account.view.ts
 │           ├── limits/attempt-limiter.ts (+ .spec.ts)
 │           ├── passwords/{password-hasher.ts (+ .spec.ts), password-policy.ts (+ .spec.ts), common-passwords.ts}
 │           └── index.ts                             # AuthModule, SessionGuard, CurrentSession, AuthContext, accounts table
 └── test/
-    ├── support/{test-app.ts, fake-clock.ts}
+    ├── support/{test-app.ts, fake-clock.ts, auth-kit.ts, http.ts}   # app harness, clock, hand-wired services, HTTP client
     ├── health.e2e-spec.ts
     ├── foundation.e2e-spec.ts                # envelope, 404, malformed JSON, CORS, no-store
     ├── accounts.e2e-spec.ts
     └── sessions.e2e-spec.ts
 pnpm-workspace.yaml                           # allowBuilds: better-sqlite3: true
+.prettierignore                               # + apps/api/drizzle/meta (generated)
 scripts/build-common-passwords.mjs
 ```
 
@@ -377,8 +382,8 @@ client shares the proxy's address and its limits.
 - **Double submit / races:** two sign-ups with one email — the unique index
   decides, the loser gets `409`. Two concurrent checks for one email —
   the second gets `429` (in-flight flag), so parallel requests cannot
-  multiply guesses (SC-006: with 1, 2, 4 … 60 s pauses an hour allows at
-  most 66 checks).
+  multiply guesses (SC-006: with 1, 2, 4 … 60 s pauses an hour allows
+  about 65 checks; the limiter test proves at most 70).
 - **Timing (FR-012, SC-004):** an unknown email verifies against a dummy
   scrypt hash of the same cost; a registered email at sign-up is hashed
   before the insert fails.
@@ -457,6 +462,27 @@ Not blocking this step — the plan implements the spec as approved.
    long ago, password forgotten).
 2. **Operator contact in the privacy policy** — a placeholder until
    deployment; the owner fills it in.
+
+## As built (2026-12-04)
+
+The API half is implemented on `feat/auth-accounts` (tasks T300–T321).
+Choices made while building, none of which changes the contract above:
+
+- **Sign-up order:** a common password is refused before the per-source
+  sign-up limit counts the attempt — a refused weak password is not a
+  sign-up, and counting it would lock out a user who tries five weak
+  passwords in a row.
+- **Password normalisation:** passwords are NFKC-normalised before hashing
+  and before the common-list check (NIST SP 800-63B), so the same
+  password typed on two keyboards matches; spaces and case are untouched.
+- **Any successful password check** (sign-in, change, deletion) resets the
+  email's pause, not only a sign-in — the same proof of the password.
+- **Unit tests** run the services on the real repositories over an
+  in-memory SQLite database instead of hand-written fakes: the
+  repositories are thin and private constructor fields make structural
+  fakes impossible without casts; `test/support/auth-kit.ts` wires them.
+- **Swagger:** `@ApiValidationFailed(...codes)` takes the domain's extra
+  422 codes, because OpenAPI keeps one response per status.
 
 ## Related
 

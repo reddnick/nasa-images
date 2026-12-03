@@ -1,10 +1,10 @@
 ---
 spec: ./spec.md
 plan: ./plan.md
-status: Open
+status: In progress
 owner: '@reddnick'
 created: 2026-12-03
-updated: 2026-12-03
+updated: 2026-12-04
 branch: feat/auth-accounts
 ---
 
@@ -32,30 +32,30 @@ code task carries its test, written first, named after the FR it proves.
 
 ## Foundation
 
-- [ ] T300 Dependencies (`drizzle-orm`, `better-sqlite3`, `drizzle-kit`), `allowBuilds`, env schema + typed config + `.env.example` — plan «Configuration» · `apps/api/package.json`, `pnpm-workspace.yaml`, `apps/api/src/config/`
-- [ ] T301 `AppException`, common error codes, `GlobalExceptionFilter` + tests, `ResponseInterceptor`, `Clock`, `app.setup.ts`, `main.ts` with Swagger; sample controller removed — plan «Shared API foundation» · `apps/api/src/common/`, `apps/api/src/app.setup.ts`
-- [ ] T302 Database module (`better-sqlite3`, pragmas, migrations at start-up), `drizzle.config.ts`, health module, e2e test support + `health`/`foundation` e2e — plan «Shared API foundation» · `apps/api/src/database/`, `apps/api/src/modules/health/`, `apps/api/test/`
+- [x] T300 Dependencies (`drizzle-orm`, `better-sqlite3`, `drizzle-kit`), `allowBuilds`, env schema + typed config + `.env.example` — plan «Configuration» · `apps/api/package.json`, `pnpm-workspace.yaml`, `apps/api/src/config/` — 2c5aa0b (api unit env.schema 3/3)
+- [x] T301 `AppException`, common error codes, `GlobalExceptionFilter` + tests, `ResponseInterceptor`, `Clock`, `app.setup.ts`, `main.ts` with Swagger; sample controller removed — plan «Shared API foundation» · `apps/api/src/common/`, `apps/api/src/app.setup.ts` — 57e6300 (api unit filter 6/6, app.setup 2/2)
+- [x] T302 Database module (`better-sqlite3`, pragmas, migrations at start-up), `drizzle.config.ts`, health module, e2e test support + `health`/`foundation` e2e — plan «Shared API foundation» · `apps/api/src/database/`, `apps/api/src/modules/health/`, `apps/api/test/` — d223541 (api e2e health 1/1, foundation 5/5)
 
 ## Auth building blocks
 
-- [ ] T310 Constants, error codes, request schemas + tests — FR-002, FR-003, FR-017 · `apps/api/src/modules/auth/auth.{constants,errors,schemas}.ts`
-- [ ] T311 `PasswordHasher` (scrypt, self-describing string, `needsRehash`) + tests — FR-018 · ADR-0008 · `apps/api/src/modules/auth/passwords/password-hasher.ts`
-- [ ] T312 Common-password list, `PasswordPolicy` + tests, regeneration script — FR-003 · `apps/api/src/modules/auth/passwords/`, `scripts/build-common-passwords.mjs`
-- [ ] T313 `AttemptLimiter` + tests (pause, per-source windows, in-flight, sweep, SC-006 bound) — FR-011, FR-019, FR-024, SC-006 · `apps/api/src/modules/auth/limits/attempt-limiter.ts`
-- [ ] T314 Tables, first migration, entities, repositories — plan «Data model», FR-021 · `apps/api/src/modules/auth/auth.tables.ts`, `*.entity.ts`, `*.repository.ts`, `apps/api/drizzle/`
-- [ ] T315 Session cookie: token, value format, parsing, options + tests — FR-020 · ADR-0007 · `apps/api/src/modules/auth/session-cookie.ts`
+- [x] T310 Constants, error codes, request schemas + tests — FR-002, FR-003, FR-017 · `apps/api/src/modules/auth/auth.{constants,errors,schemas}.ts` — 0c96efc (api unit auth.schemas 16/16)
+- [x] T311 `PasswordHasher` (scrypt, self-describing string, `needsRehash`) + tests — FR-018 · ADR-0008 · `apps/api/src/modules/auth/passwords/password-hasher.ts` — 31dbef9 (api unit password-hasher 9/9)
+- [x] T312 Common-password list, `PasswordPolicy` + tests, regeneration script — FR-003 · `apps/api/src/modules/auth/passwords/`, `scripts/build-common-passwords.mjs` — 6e75b13 (api unit password-policy 4/4)
+- [x] T313 `AttemptLimiter` + tests (pause, per-source windows, in-flight, sweep, SC-006 bound) — FR-011, FR-019, FR-024, SC-006 · `apps/api/src/modules/auth/limits/attempt-limiter.ts` — adf6581 (api unit attempt-limiter 16/16)
+- [x] T314 Tables, first migration, entities, repositories — plan «Data model», FR-021 · `apps/api/src/modules/auth/auth.tables.ts`, `*.entity.ts`, `*.repository.ts`, `apps/api/drizzle/` — 54a862d (api unit account.repository 3/3)
+- [x] T315 Session cookie: token, value format, parsing, options + tests — FR-020 · ADR-0007 · `apps/api/src/modules/auth/session-cookie.ts` — 6bdcedb (api unit session-cookie 13/13)
 
 ## Services
 
-- [ ] T316 `CredentialCheck` (gated password check, dummy hash) + tests — FR-011, FR-012 · `apps/api/src/modules/auth/credential-check.ts`
-- [ ] T317 `SessionService` (sign-in, authenticate, sign-out, sign-out-others, sweep) + tests — FR-007, FR-008, FR-010, FR-012, FR-013 · `apps/api/src/modules/auth/session.service.ts`
-- [ ] T318 `AccountService` (sign-up, me, change password, delete with password or email) + tests — FR-001–FR-004, FR-015–FR-017, FR-019 · `apps/api/src/modules/auth/account.service.ts`
+- [x] T316 `CredentialCheck` (gated password check, dummy hash) + tests — FR-011, FR-012 · `apps/api/src/modules/auth/credential-check.ts` — 7e0c72f (api unit credential-check 7/7)
+- [x] T317 `SessionService` (sign-in, authenticate, sign-out, sign-out-others, sweep) + tests — FR-007, FR-008, FR-010, FR-012, FR-013 · `apps/api/src/modules/auth/session.service.ts` — 11f30e7 (api unit session.service 15/15)
+- [x] T318 `AccountService` (sign-up, me, change password, delete with password or email) + tests — FR-001–FR-004, FR-015–FR-017, FR-019 · `apps/api/src/modules/auth/account.service.ts` — 3764261 (api unit account.service 14/14)
 
 ## HTTP
 
-- [ ] T319 `SessionGuard`, `@CurrentSession()`, controllers, `AccountView`, `AuthModule`, Swagger, `index.ts` — plan «API contract» · `apps/api/src/modules/auth/`
-- [ ] T320 e2e accounts: sign-up, me, change password, delete ×2 — FR-001–FR-004, FR-015–FR-019, SC-003, SC-007 · `apps/api/test/accounts.e2e-spec.ts`
-- [ ] T321 e2e sessions: sign-in, limits, sign-out, sign-out-others, expiry, cookie flags — FR-007, FR-008, FR-010–FR-013, FR-020, SC-004, SC-005 · `apps/api/test/sessions.e2e-spec.ts`
+- [x] T319 `SessionGuard`, `@CurrentSession()`, controllers, `AccountView`, `AuthModule`, Swagger, `index.ts` — plan «API contract» · `apps/api/src/modules/auth/` — 993bdb1, f1a1fa4 (Swagger 422 fix); smoke run on :3999 — health, sign-up, /docs-json
+- [x] T320 e2e accounts: sign-up, me, change password, delete ×2 — FR-001–FR-004, FR-015–FR-019, SC-003, SC-007 · `apps/api/test/accounts.e2e-spec.ts` — 084578b (api e2e accounts 19/19)
+- [x] T321 e2e sessions: sign-in, limits, sign-out, sign-out-others, expiry, cookie flags — FR-007, FR-008, FR-010–FR-013, FR-020, SC-004, SC-005 · `apps/api/test/sessions.e2e-spec.ts` — 1dd977f (api e2e sessions 13/13)
 
 ## Web
 
@@ -65,12 +65,12 @@ FR-009, FR-014, FR-023, SC-001, SC-008.
 
 ## Docs
 
-- [ ] T330 Plan matches the code (routes, files, codes); ADRs' «Referenced by» current
-- [ ] T331 `HANDOFF.md`: what was built, deviations, known issues
+- [x] T330 Plan matches the code (routes, files, codes); ADRs' «Referenced by» current — plan «As built (2026-12-04)», this commit
+- [x] T331 `HANDOFF.md`: what was built, deviations, known issues — this commit
 
 ## Verification
 
-- [ ] T340 `pnpm --filter api lint`, `typecheck`, `test`, `test:e2e`, `build` — api unit N/N, api e2e N/N
+- [x] T340 `pnpm --filter api lint`, `typecheck`, `test`, `test:e2e`, `build` — all green on f1a1fa4: api unit 108/108 (12 files), api e2e 38/38 (4 files); root `prettier --check`, `eslint scripts` green; web untouched
 - [ ] T341 `/review` — findings fixed or answered
 - [ ] T342 `/qa docs/specs/auth/accounts/spec.md` — after the web half exists
 

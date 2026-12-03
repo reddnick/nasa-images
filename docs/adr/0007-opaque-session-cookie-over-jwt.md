@@ -76,3 +76,4 @@ origin (`credentials: true` CORS).
 ## Referenced by
 
 - [`docs/specs/auth/accounts/plan.md`](../specs/auth/accounts/plan.md)
+- [`docs/specs/auth/accounts/spec.md`](../specs/auth/accounts/spec.md) (Related)
