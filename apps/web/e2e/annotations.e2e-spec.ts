@@ -267,6 +267,30 @@ test.describe('polygon editor', () => {
         expect(await paintedAt(surface, middle)).toBeGreaterThan(0);
     });
 
+    test('QA re-test 2 (FR-020): a polygon near the top edge turns by its handle, which sits below the centre there', async ({
+        page,
+    }) => {
+        const nearTop: readonly Point[] = [
+            { x: 200, y: 4 },
+            { x: 260, y: 4 },
+            { x: 230, y: 30 },
+        ];
+        await openSearch(page, seeded(nearTop));
+        const surface = await openEditor(page);
+        const middle = centre(nearTop);
+        await clickAt(page, surface, middle);
+        await expect(dialog(page).getByText('0°')).toBeVisible();
+        const at = await onScreen(surface, middle);
+        // No room above: the handle hangs 40 displayed px below the centre; a quarter turn from there.
+        await page.mouse.move(at.x, at.y + 40);
+        await page.mouse.down();
+        await page.mouse.move(at.x - 28, at.y + 28, { steps: 4 });
+        await page.mouse.move(at.x - 40, at.y, { steps: 4 });
+        await page.mouse.up();
+        await expect.poll(async () => Math.abs((await stored(page))[0]?.rotation ?? 0)).toBeGreaterThan(1);
+        expect((await stored(page))[0]?.vertices).toEqual(nearTop);
+    });
+
     test('FR-018, FR-019: dragging moves the top polygon and stops at the edge of the picture', async ({ page }) => {
         await openSearch(page, seeded());
         const surface = await openEditor(page);

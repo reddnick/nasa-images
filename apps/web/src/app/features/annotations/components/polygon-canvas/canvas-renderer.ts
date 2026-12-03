@@ -2,6 +2,7 @@ import { AnnotationsConfig, PaletteColour } from '../../../../core/config/annota
 import { Polygon, Vertex } from '../../data/annotation.models';
 import { centroid, toDisplay, translate, View, worldVertices } from '../../data/geometry';
 
+import { handleGrip, HANDLE_RADIUS } from './handle';
 import { Interaction } from './interaction.models';
 
 /** The part of `Path2D` the renderer builds; a real `Path2D` in the browser, a recording fake in tests. */
@@ -44,7 +45,6 @@ type Drawing = Extract<Interaction, { kind: 'drawing' }>;
 const OUTLINE_WIDTH = 2;
 const SELECTED_OUTLINE_WIDTH = 3;
 const VERTEX_RADIUS = 2.5; // a 5 px dot
-const HANDLE_RADIUS = 3.5; // a 7 px circle
 const DRAFT_DASH = [6, 4];
 const FULL_CIRCLE = 2 * Math.PI;
 
@@ -127,7 +127,7 @@ function livePosition(interaction: Interaction, polygon: Polygon, view: View): V
 /** A line from the centroid straight up to a circle the user can grab (FR-020). */
 function drawHandle(ctx: DrawingContext, scene: Scene, points: readonly Vertex[], colour: PaletteColour): void {
     const centre = centroid(points);
-    const grip = { x: centre.x, y: centre.y - scene.config.handleOffsetPx };
+    const grip = handleGrip(centre, scene.config.handleOffsetPx);
     strokePath(ctx, scene.paths.open([centre, grip]), colour.stroke, OUTLINE_WIDTH);
     fillCircle(ctx, grip, HANDLE_RADIUS, colour.stroke);
 }
