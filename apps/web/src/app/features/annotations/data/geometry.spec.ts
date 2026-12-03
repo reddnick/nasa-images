@@ -5,6 +5,7 @@ import {
     centroid,
     clampDelta,
     distance,
+    normaliseAngle,
     pointInPolygon,
     rotatePoint,
     snap,
@@ -231,5 +232,21 @@ describe('toRadians', () => {
     it('FR-021: 180° is π and 15° is π/12', () => {
         expect(toRadians(180)).toBe(Math.PI);
         expect(toRadians(15)).toBeCloseTo(Math.PI / 12, 12);
+    });
+});
+
+describe('normaliseAngle', () => {
+    it('FR-020, FR-022: any angle lands in (-π, π] without changing the direction it points to', () => {
+        for (const [input, expected] of [
+            [0, 0],
+            [Math.PI, Math.PI],
+            [-Math.PI, Math.PI],
+            [(3 * Math.PI) / 2, -Math.PI / 2],
+            [-(3 * Math.PI) / 2, Math.PI / 2],
+            [7 * Math.PI, Math.PI],
+            [0.3 + 4 * Math.PI, 0.3],
+        ] as const) {
+            expect(normaliseAngle(input)).toBeCloseTo(expected, 12);
+        }
     });
 });

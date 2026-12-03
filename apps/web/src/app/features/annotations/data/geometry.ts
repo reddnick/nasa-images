@@ -85,6 +85,14 @@ export function angleAt(centre: Vertex, point: Vertex): number {
     return Math.atan2(point.y - centre.y, point.x - centre.x);
 }
 
+/** An angle in `(-π, π]` pointing the same way (FR-020, FR-022) — how rotations are stored. */
+export function normaliseAngle(angle: number): number {
+    const turn = 2 * Math.PI;
+    const wrapped = angle - turn * Math.floor((angle + Math.PI) / turn);
+    // -π itself (or a hair above it, after floating point) is the same direction as π, which is kept.
+    return wrapped <= -Math.PI + 1e-12 ? wrapped + turn : wrapped;
+}
+
 /** The nearest multiple of `stepRad` (FR-021); a step of zero snaps to nothing. */
 export function snap(angle: number, stepRad: number): number {
     if (stepRad <= 0) return angle;
