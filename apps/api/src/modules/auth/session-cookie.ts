@@ -1,8 +1,11 @@
 import { createHash, randomBytes } from 'node:crypto';
 
+import { Logger } from '@nestjs/common';
 import type { CookieOptions } from 'express';
 
 import { SESSION_MAX_TTL_MS } from './auth.constants.js';
+
+const logger = new Logger('SessionCookie');
 
 const TOKEN_BYTES = 32;
 const TOKEN_SHAPE = /^[\w-]{43}$/;
@@ -38,9 +41,12 @@ export function issueSessionToken(accountId: string): IssuedSessionToken {
 export function parseSessionCookie(value: string | undefined): ParsedSessionCookie | null {
     if (!value) return null;
     const parts = value.split('.');
-    if (parts.length !== 2) return null;
     const [accountId, token] = parts;
-    if (!accountId || !token || !UUID_SHAPE.test(accountId) || !TOKEN_SHAPE.test(token)) return null;
+    if (parts.length !== 2 || !accountId || !token || !UUID_SHAPE.test(accountId) || !TOKEN_SHAPE.test(token)) {
+        // Treated as no session; the value itself never reaches a log (FR-024).
+        logger.debug('Malformed session cookie ignored');
+        return null;
+    }
     return { accountId, tokenHash: hashToken(token) };
 }
 

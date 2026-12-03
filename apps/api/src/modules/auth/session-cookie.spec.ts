@@ -1,5 +1,7 @@
 import { createHash, randomUUID } from 'node:crypto';
 
+import { Logger } from '@nestjs/common';
+
 import {
     issueSessionToken,
     parseSessionCookie,
@@ -43,6 +45,22 @@ describe('session cookie', () => {
         `${accountId}.${'!'.repeat(43)}`,
     ])('treats the malformed value %j as no session', value => {
         expect(parseSessionCookie(value)).toBeNull();
+    });
+
+    it('review: a malformed cookie is noted at debug level without its value; a missing one is not', () => {
+        const debug = vi.spyOn(Logger.prototype, 'debug').mockImplementation(() => undefined);
+        try {
+            parseSessionCookie(undefined);
+            expect(debug).not.toHaveBeenCalled();
+
+            parseSessionCookie(`${accountId}.not-a-token`);
+
+            expect(debug).toHaveBeenCalledTimes(1);
+            expect(debug.mock.calls.flat().join(' ')).not.toContain('not-a-token');
+            expect(debug.mock.calls.flat().join(' ')).not.toContain(accountId);
+        } finally {
+            debug.mockRestore();
+        }
     });
 
     it('finds one cookie among several in a Cookie header', () => {
