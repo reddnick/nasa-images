@@ -84,11 +84,11 @@ after the FR it proves.
 - [x] T357 Actions, reducer (session union + six operations), selectors + tests — plan «Web › State» · `apps/web/src/app/features/account/state/account.{actions,reducer,selectors}.ts` — 9ec8073 (web unit account.reducer 39/39, account.selectors 11/11)
 - [x] T358 Effects: start-up check, sign-in/up with cancel and re-check and the blocked-cookie check (sign-in fails with a message to allow cookies), sign-out, sign-out-others, change password, delete, navigation with a checked `returnUrl` + marble tests — FR-001, FR-007–FR-010, FR-013, FR-015–FR-017 · `apps/web/src/app/features/account/state/account.effects.ts`, `apps/web/src/app/features/account/guards/return-url.ts` — 7294e4a (web unit account.effects 28/28, return-url 14/14, account.reducer 41/41)
 - [x] T359 Effects: cross-tab broadcast and listen, `sessionLost`, notices + tests — FR-010, sync FR-017, sync FR-024 · `apps/web/src/app/features/account/state/account.effects.ts` — 81c8464 (web unit account.effects 44/44 (16 new))
-- [x] T360 `ACCOUNT_PROVIDERS` at the root, `index.ts`, lint zone — plan «Web › Lint zone» · `apps/web/src/app/features/account/index.ts`, `apps/web/src/app/app.config.ts`, `apps/web/eslint.config.mjs` — HASH (web unit account.providers 1/1; lint zone green)
+- [x] T360 `ACCOUNT_PROVIDERS` at the root, `index.ts`, lint zone — plan «Web › Lint zone» · `apps/web/src/app/features/account/index.ts`, `apps/web/src/app/app.config.ts`, `apps/web/eslint.config.mjs` — ba46485 (web unit account.providers 1/1; lint zone green)
 
 ### Web UI
 
-- [ ] T361 Presentational components: password field, forgotten-password note, form error summary + tests — FR-003, FR-014, FR-018, SC-008 · `apps/web/src/app/features/account/components/`
+- [x] T361 Presentational components: password field, forgotten-password note, form error summary + tests — FR-003, FR-014, FR-018, SC-008 · `apps/web/src/app/features/account/components/` — HASH (web unit password-field 5/5, forgotten-password-note 5/5, form-error-summary 2/2)
 - [ ] T362 Account menu in the header — one menu button: "Not signed in" or the email — fed by `selectAccountHeader` + tests — FR-009, FR-010 · `apps/web/src/app/features/account/components/account-menu/`, `apps/web/src/app/app.component.{ts,html}`
 - [ ] T363 Guards, `ACCOUNT_ROUTES` (`/account`, `/account/sign-in`, `/account/sign-up`), `app.routes.ts` + tests — plan «Web › Domain and routes» · `apps/web/src/app/features/account/guards/`, `apps/web/src/app/features/account/account.routes.ts`, `apps/web/src/app/app.routes.ts`
 - [ ] T364 Sign-in page (own route, links to sign-up), four states + tests — FR-007, FR-011, FR-012, FR-014, FR-019, FR-022 · `apps/web/src/app/features/account/pages/sign-in/`
