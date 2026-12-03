@@ -10,6 +10,7 @@ import { errorInterceptor } from './core/http/error.interceptor';
 import { retryInterceptor } from './core/http/retry.interceptor';
 import { sessionInterceptor } from './core/http/session.interceptor';
 import { redactSecrets } from './core/store/devtools-sanitizer';
+import { ACCOUNT_PROVIDERS } from './features/account';
 
 export const appConfig: ApplicationConfig = {
     providers: [
@@ -22,7 +23,8 @@ export const appConfig: ApplicationConfig = {
             withFetch(),
             withInterceptors([retryInterceptor, cacheInterceptor, sessionInterceptor, errorInterceptor]),
         ),
-        // Feature state registers itself on its route (ADR-0002); the root store only carries the checks.
+        // Feature state registers itself on its route (ADR-0002); the root store only carries the checks —
+        // except the account, which the header reads on every page from start-up (auth/accounts plan «Web › State»).
         provideStore(
             {},
             {
@@ -36,6 +38,7 @@ export const appConfig: ApplicationConfig = {
             },
         ),
         // FR-018 (auth/accounts): no password ever reaches the devtools extension, even with logOnly.
+        ACCOUNT_PROVIDERS,
         provideStoreDevtools({
             maxAge: 50,
             logOnly: !isDevMode(),
