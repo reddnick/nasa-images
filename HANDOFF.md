@@ -11,8 +11,8 @@ changelog; git already has one. When a section passes ~300 lines, move it to
 
 ## Now
 
-- Branch: `feat/search-query-history` — `search/query-history` code complete (T100–T140, web unit 256/256, e2e 46/46 on desktop + Pixel 7); `search/typeahead-results` merged to `main` on 2026-12-03
-- Next step: T161 `pnpm verify`, T162 `/review`, T163 `/qa docs/specs/search/query-history/spec.md`; then merge to `main`
+- Branch: `feat/search-query-history` — `search/query-history` code complete, `pnpm verify` green, `/review` done, first `/qa` found 3 BUG, all fixed (8029fff); `search/typeahead-results` merged to `main` on 2026-12-03
+- Next step: `/qa docs/specs/search/query-history/spec.md --retest .qa/reports/2026-12-03-1950-search-query-history.md`; the owner's answers on the FR-010 conflict and the three spec gaps (Known issues); then merge to `main`
 - In parallel: `feat/annotations-polygon-editor` (worktree `.claude/worktrees/agent-a1cd5cecd942d7b70`) holds the pure modules of the polygon editor — T200, T201, T210, T211, T230, T231, web 110/110 — branched from `3ccfcad` (needs `BrowserStorage`), rebases onto `main` once query-history lands; its commits were made with `--no-verify` because the git hooks run under the shell's Node 20 (prettier and commitlint were run by hand); remaining: T220–T222 state, T240–T243 UI, e2e, docs
 
 ## Decisions
