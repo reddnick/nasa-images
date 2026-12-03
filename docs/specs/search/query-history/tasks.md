@@ -82,7 +82,7 @@ Owner's answers to the gaps of `.qa/reports/2026-12-03-2024-search-query-history
 - [x] T172 — 2d54631 (web confirm dialog + page 27/27, e2e history 72/72 run twice) · FR-020 (changed): the confirmation starts on Cancel; after clearing, focus returns to the field — confirm dialog, page + tests, e2e
 - [x] T173 — bcb691a (web history storage 12/12) · FR-022 (changed): saved phrases normalised on load, equal ones merged, too short dropped — `history-storage.ts` + tests
 - [x] T174 — 30b8265 (web 288/288, e2e history 76/76 run twice) · FR-025 (added): another tab's change re-hydrates the open page — `BrowserStorage.changes`, `sync` effect + tests, e2e with two pages
-- [ ] T175 `pnpm verify`, `/review` of the delta, `/qa --retest`, merge to `main`
+- [ ] T175 — `pnpm verify` green before the review fix (web unit 288/288, e2e 66/66, initial 377 kB); /review of `147e900..HEAD`: HIGH focus effect firing on any empty history → fixed in 7abefc8 (focus only after a clear this page raised), LOW storageArea → fixed in 7abefc8; HIGH sync × pending persist race → answered: it is the spec's stated limit (two tabs changing the history within a quarter of a second), not fixable without merge-with-tombstones; /qa --retest and merge pending · `pnpm verify`, `/review` of the delta, `/qa --retest`, merge to `main`
 
 ## Open
 
