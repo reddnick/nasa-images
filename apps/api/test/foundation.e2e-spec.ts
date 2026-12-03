@@ -36,6 +36,28 @@ describe('API foundation (e2e)', () => {
         expect(res.headers['x-powered-by']).toBeUndefined();
     });
 
+    it('security review: sends the security headers and a CSP that lets a JSON response load nothing', async () => {
+        const res = await request(t.app.getHttpServer()).get('/api/v1/health');
+
+        expect(res.headers['x-content-type-options']).toBe('nosniff');
+        expect(res.headers['content-security-policy']).toBe(
+            "default-src 'none';base-uri 'none';form-action 'none';frame-ancestors 'none'",
+        );
+        // HTTPS only for a year, as the Secure __Host- session cookie already demands; no
+        // includeSubDomains or preload — the API does not own the deployment's other hosts.
+        expect(res.headers['strict-transport-security']).toBe('max-age=31536000');
+        expect(res.headers['x-frame-options']).toBe('DENY');
+        expect(res.headers['referrer-policy']).toBe('no-referrer');
+    });
+
+    it('security review: an error response carries the same headers', async () => {
+        const res = await request(t.app.getHttpServer()).get('/api/v1/nothing-here');
+
+        expect(res.status).toBe(404);
+        expect(res.headers['x-content-type-options']).toBe('nosniff');
+        expect(res.headers['content-security-policy']).toContain("default-src 'none'");
+    });
+
     it('allows the web origin with credentials in a CORS preflight', async () => {
         const res = await request(t.app.getHttpServer())
             .options('/api/v1/health')

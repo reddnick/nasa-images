@@ -269,24 +269,26 @@ that the document lists exactly the served routes, that each documents a
 the cookie and their 401 (owner, 2026-12-04: "also add Swagger to the backend"). Each route
 documents its `2xx` through `@ApiDataResponse(View)`, its `422` through
 `@ApiValidationFailed()`, its `401`s through `@ApiSessionRequired()` and
-the cookie through `addCookieAuth('__Host-session')`.
+the cookie through `addCookieAuth('__Host-session')`. Swagger UI and its
+assets (`/docs`, `/docs/*`) get the relaxed CSP of «Edge cases & security»;
+`/docs-json` keeps the API's strict one.
 
 ## Shared API foundation (new — `apps/api/CLAUDE.md` «Structure»)
 
-| File                                              | Role                                                                                                                                                                    |
-| ------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `src/app.setup.ts`                                | `configureApp(app)`: prefix `api/v1`, trust proxy, CORS, `no-store`, validation pipe (422), filter, interceptor, shutdown hooks — used by `main.ts` and every e2e suite |
-| `src/config/env.schema.ts`                        | Zod schema of the environment; `ConfigModule.forRoot({ validate })` stops start-up with a readable list                                                                 |
-| `src/config/app.config.ts`                        | `AppConfig` (typed getters over `ConfigService`) + global `AppConfigModule`                                                                                             |
-| `src/common/errors/app.exception.ts`              | `AppException(status, code, message, { details?, headers? })`                                                                                                           |
-| `src/common/errors/error-codes.ts`                | `CommonErrorCode` (`validation.failed`, `internal.error`, `http.*`)                                                                                                     |
-| `src/common/filters/global-exception.filter.ts`   | every error → the error envelope; unknown errors → `500 internal.error`, logged                                                                                         |
-| `src/common/interceptors/response.interceptor.ts` | every body → `{ data }`; `undefined` (204) passes through                                                                                                               |
-| `src/common/openapi/api-responses.decorators.ts`  | `@ApiDataResponse`, `@ApiValidationFailed`, `@ApiErrorResponse`                                                                                                         |
-| `src/common/clock/clock.ts`                       | `Clock` (abstract, `now(): Date`) + `SystemClock`; tests swap in a `FakeClock`                                                                                          |
-| `src/database/database.module.ts`                 | global `DATABASE` provider: opens `better-sqlite3`, pragmas, runs migrations, closes on shutdown                                                                        |
-| `src/database/database.ts`                        | `openDatabase(url)` (pragmas + migrations) + `AppDatabase` type — also used by unit tests with `:memory:`                                                               |
-| `src/modules/health/`                             | `GET /api/v1/health`                                                                                                                                                    |
+| File                                              | Role                                                                                                                                                                                             |
+| ------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `src/app.setup.ts`                                | `configureApp(app)`: prefix `api/v1`, trust proxy, helmet security headers, CORS, `no-store`, validation pipe (422), filter, interceptor, shutdown hooks — used by `main.ts` and every e2e suite |
+| `src/config/env.schema.ts`                        | Zod schema of the environment; `ConfigModule.forRoot({ validate })` stops start-up with a readable list                                                                                          |
+| `src/config/app.config.ts`                        | `AppConfig` (typed getters over `ConfigService`) + global `AppConfigModule`                                                                                                                      |
+| `src/common/errors/app.exception.ts`              | `AppException(status, code, message, { details?, headers? })`                                                                                                                                    |
+| `src/common/errors/error-codes.ts`                | `CommonErrorCode` (`validation.failed`, `internal.error`, `http.*`)                                                                                                                              |
+| `src/common/filters/global-exception.filter.ts`   | every error → the error envelope; unknown errors → `500 internal.error`, logged                                                                                                                  |
+| `src/common/interceptors/response.interceptor.ts` | every body → `{ data }`; `undefined` (204) passes through                                                                                                                                        |
+| `src/common/openapi/api-responses.decorators.ts`  | `@ApiDataResponse`, `@ApiValidationFailed`, `@ApiErrorResponse`                                                                                                                                  |
+| `src/common/clock/clock.ts`                       | `Clock` (abstract, `now(): Date`) + `SystemClock`; tests swap in a `FakeClock`                                                                                                                   |
+| `src/database/database.module.ts`                 | global `DATABASE` provider: opens `better-sqlite3`, pragmas, runs migrations, closes on shutdown                                                                                                 |
+| `src/database/database.ts`                        | `openDatabase(url)` (pragmas + migrations) + `AppDatabase` type — also used by unit tests with `:memory:`                                                                                        |
+| `src/modules/health/`                             | `GET /api/v1/health`                                                                                                                                                                             |
 
 The sample `AppController`/`AppService` and their tests are removed.
 
@@ -786,7 +788,7 @@ apps/api/
 ├── drizzle.config.ts                         # drizzle-kit: schema glob, out dir, dialect
 ├── drizzle/                                  # generated SQL migrations + meta (committed)
 ├── .env.example                              # every variable of «Configuration»
-├── package.json                              # + drizzle-orm, better-sqlite3, drizzle-kit; db:generate script
+├── package.json                              # + drizzle-orm, better-sqlite3, drizzle-kit, helmet; db:generate script
 ├── vitest.config.e2e.ts                      # test env: DATABASE_URL=:memory:, TRUST_PROXY=1
 ├── src/
 │   ├── main.ts                               # configureApp + setupSwagger + listen
@@ -894,6 +896,19 @@ few hops), or forges its own through `X-Forwarded-For` (too many).
   sweep (which sweeper, error class) at `error`; a malformed session cookie
   at `debug`, without its value; unexpected errors by class, `code` and
   stack frames.
+- **Security headers** (helmet, in `configureApp`, so every e2e suite runs
+  with them): `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`,
+  `Referrer-Policy: no-referrer`, COOP/CORP `same-origin` and helmet's other
+  defaults. CSP on the API (it answers JSON only):
+  `default-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'`.
+  CSP on the Swagger UI pages only (`/docs`, `/docs/*`), which load their
+  scripts and styles from `/docs`, add inline styles and draw data: icons:
+  `default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'`
+  — no inline script, which the UI does not need. HSTS
+  `max-age=31536000`: the Secure `__Host-` cookie already requires HTTPS,
+  and browsers ignore HSTS over plain HTTP, so local runs are unaffected; no
+  `includeSubDomains` or `preload`, because the API does not own the other
+  hosts of the domain it is deployed on.
 - **Database file:** a file-backed database (and its WAL and shared-memory
   files) is readable and writable by its owner only (`0600`) — it holds
   password and session hashes; `openDatabase` creates the file with that
@@ -1007,6 +1022,11 @@ Security review fixes (2026-12-04, branch `fix/auth-security-hardening`):
   created with the umask default (usually world-readable `0644`), exposing
   password and session hashes to any local user; see «Edge cases &
   security».
+- **Security headers** (owner: "Security headers"): helmet `8.3.0` in
+  `configureApp`, a strict CSP on every route and a relaxed one only on the
+  Swagger UI pages; see «Edge cases & security». Checked in headless
+  Chromium: `/docs` renders, "Try it out" and "Authorize" work, no CSP
+  violation.
 
 ## Related
 

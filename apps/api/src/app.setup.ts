@@ -1,7 +1,8 @@
 import { HttpStatus, StandardSchemaValidationPipe } from '@nestjs/common';
 import { NestExpressApplication } from '@nestjs/platform-express';
 import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
-import type { NextFunction, Request, Response } from 'express';
+import type { NextFunction, Request, RequestHandler, Response } from 'express';
+import helmet, { type HelmetOptions } from 'helmet';
 
 import { AppException } from './common/errors/app.exception.js';
 import { CommonErrorCode, type FieldIssue } from './common/errors/error-codes.js';
@@ -13,6 +14,71 @@ import { sessionCookieName } from './modules/auth/index.js';
 export const API_PREFIX = 'api/v1';
 /** Swagger UI; the OpenAPI JSON is next to it on `/docs-json`. Outside the API prefix. */
 export const DOCS_PATH = 'docs';
+
+/**
+ * The API answers JSON only, so a response may load, frame, submit or embed
+ * nothing at all.
+ */
+const API_CSP: HelmetOptions['contentSecurityPolicy'] = {
+    useDefaults: false,
+    directives: {
+        defaultSrc: ["'none'"],
+        baseUri: ["'none'"],
+        formAction: ["'none'"],
+        frameAncestors: ["'none'"],
+    },
+};
+
+/**
+ * Swagger UI on `/docs` loads its scripts and styles from `/docs`, adds an
+ * inline `<style>` and inline style attributes, and draws its icons from
+ * data: URIs; "Try it out" calls the API on the same origin. Its scripts are
+ * all files, so no inline script is allowed.
+ */
+const DOCS_CSP: HelmetOptions['contentSecurityPolicy'] = {
+    useDefaults: false,
+    directives: {
+        defaultSrc: ["'self'"],
+        scriptSrc: ["'self'"],
+        styleSrc: ["'self'", "'unsafe-inline'"],
+        imgSrc: ["'self'", 'data:'],
+        fontSrc: ["'self'", 'data:'],
+        connectSrc: ["'self'"],
+        objectSrc: ["'none'"],
+        baseUri: ["'none'"],
+        formAction: ["'none'"],
+        frameAncestors: ["'none'"],
+    },
+};
+
+/**
+ * helmet's headers with the given CSP. HSTS: a year, as the Secure `__Host-`
+ * session cookie already requires HTTPS; browsers ignore it over plain HTTP,
+ * so local runs are unaffected. No `includeSubDomains` or `preload` — the
+ * API does not own the other hosts of whatever domain it is deployed on.
+ */
+function helmetWith(contentSecurityPolicy: HelmetOptions['contentSecurityPolicy']): RequestHandler {
+    return helmet({
+        contentSecurityPolicy,
+        strictTransportSecurity: { maxAge: 31_536_000, includeSubDomains: false },
+        xFrameOptions: { action: 'deny' },
+    });
+}
+
+/** The Swagger UI page and its assets — not `/docs-json`, which is JSON like the API. */
+function isDocsUiPath(path: string): boolean {
+    return path === `/${DOCS_PATH}` || path.startsWith(`/${DOCS_PATH}/`);
+}
+
+/** helmet with the strict CSP everywhere except the Swagger UI pages. */
+function securityHeaders(): RequestHandler {
+    const forApi = helmetWith(API_CSP);
+    const forDocs = helmetWith(DOCS_CSP);
+    return (req, res, next) => {
+        const headers = isDocsUiPath(req.path) ? forDocs : forApi;
+        headers(req, res, next);
+    };
+}
 
 interface SchemaIssue {
     readonly message: string;
@@ -33,6 +99,7 @@ export function configureApp(app: NestExpressApplication): void {
     const config = app.get(AppConfig);
 
     app.disable('x-powered-by');
+    app.use(securityHeaders());
     // The per-source limits of auth/accounts FR-011 key on req.ip; behind a
     // proxy only the configured hops are trusted to say who the client is.
     app.set('trust proxy', config.trustProxyHops);
