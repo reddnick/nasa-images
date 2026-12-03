@@ -13,7 +13,7 @@ export type Interaction =
           readonly kind: 'drawing';
           readonly vertices: readonly Vertex[];
           readonly pointer: Vertex | null;
-          /** A refused close showed the three-points hint; the next vertex takes it away (FR-007, changed 2026-12-03). */
+          /** A hint is shown for this draft: a refused close (the next vertex takes it away, FR-007, changed 2026-12-03). */
           readonly hinted?: true;
       }
     | { readonly kind: 'dragging'; readonly id: string; readonly grab: Vertex; readonly delta: Vertex }

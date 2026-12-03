@@ -103,7 +103,9 @@ function stepDrawing(state: Drawing, event: InteractionEvent, ctx: InteractionCo
     if (event.type === 'pointerDown') return addVertex(state, event.pt, ctx);
     if (event.type === 'pointerMove') return stay({ ...state, pointer: event.pt });
     if (event.type === 'doubleClick' || (event.type === 'key' && event.key === 'Enter')) return closeDraft(state);
-    return isAbort(event) ? stay(IDLE) : stay(state); // FR-009
+    if (!isAbort(event)) return stay(state);
+    // FR-009: a discarded draft takes its refusal or limit hint with it (QA re-test 4, 2026-12-04)
+    return state.hinted ? { state: IDLE, emit: [{ type: 'hint', text: null }] } : stay(IDLE);
 }
 
 /** Presses anywhere add vertices while a draft is open, even over a polygon (FR-012). */
@@ -119,8 +121,12 @@ function addVertex(state: Drawing, pt: Vertex, ctx: InteractionContext): Step {
     // below three (closeDraft adds nothing), so a third point never lands on top of the first.
     const isNearFirst = distance(pt, first) <= ctx.config.closeTolerancePx / scale;
     if (isNearFirst && state.vertices.length >= MIN_POLYGON_VERTICES - 1) return closeDraft(state);
-    if (state.vertices.length >= ctx.config.maxVertices) return { state, emit: [{ type: 'limit', limit: 'vertices' }] };
+    if (state.vertices.length >= ctx.config.maxVertices)
+        return { state: { ...state, hinted: true }, emit: [{ type: 'limit', limit: 'vertices' }] };
     const grown: Drawing = { kind: 'drawing', vertices: [...state.vertices, pt], pointer: pt };
+    // FR-011: the vertex that reaches the limit explains it, not only the refused one after it (QA re-test 4)
+    if (grown.vertices.length >= ctx.config.maxVertices)
+        return { state: { ...grown, hinted: true }, emit: [{ type: 'limit', limit: 'vertices' }] };
     return state.hinted ? { state: grown, emit: [{ type: 'hint', text: null }] } : stay(grown); // FR-007 (changed 2026-12-03)
 }
 

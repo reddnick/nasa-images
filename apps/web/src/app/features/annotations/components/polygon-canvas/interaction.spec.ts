@@ -291,7 +291,11 @@ describe('step — drawing', () => {
         const ctx = context({ config: { ...DEFAULT_ANNOTATIONS_CONFIG, maxVertices: 3 } });
         const { state, emits } = run([...TRIANGLE_PRESSES, down({ x: 90, y: 90 })], ctx);
         expect(state).toMatchObject({ kind: 'drawing', vertices: TRIANGLE_VERTICES });
-        expect(emits).toEqual([{ type: 'limit', limit: 'vertices' }]);
+        // the third vertex reaches the limit and says so; the refused fourth says it again (QA re-test 4)
+        expect(emits).toEqual([
+            { type: 'limit', limit: 'vertices' },
+            { type: 'limit', limit: 'vertices' },
+        ]);
     });
 
     it('FR-006: a release or an unrelated key leaves the draft as it is', () => {
@@ -459,5 +463,31 @@ describe('step — nudging with the keyboard', () => {
         const { state, emits } = run([key('ArrowRight'), key(']'), keyUp(']')], context({ polygons: [polygon('a')] }));
         expect(state).toBe(IDLE);
         expect(emits).toEqual([]);
+    });
+});
+
+describe('limit and hint follow the draft (QA re-test 4, 2026-12-04)', () => {
+    /** 49 points along a zigzag, every one well away from the first and from its neighbour. */
+    const FORTY_NINE: readonly Vertex[] = Array.from({ length: 49 }, (_, i) => ({ x: 20 + i * 7, y: i % 2 ? 40 : 20 }));
+    const drawing = (vertices: readonly Vertex[], hinted?: true): Interaction =>
+        hinted ? { kind: 'drawing', vertices, pointer: null, hinted } : { kind: 'drawing', vertices, pointer: null };
+
+    it('FR-011: the vertex that reaches the limit explains it at once, not only the refused one after it', () => {
+        const { state, emits } = run([down({ x: 380, y: 280 })], context(), drawing(FORTY_NINE));
+        expect(state.kind === 'drawing' && state.vertices.length).toBe(DEFAULT_ANNOTATIONS_CONFIG.maxVertices);
+        expect(emits).toEqual([{ type: 'limit', limit: 'vertices' }]);
+    });
+
+    it('FR-009, FR-011: discarding a draft that shows a limit or a refusal takes the hint away', () => {
+        const { state, emits } = run([down({ x: 380, y: 280 }), key('Escape')], context(), drawing(FORTY_NINE));
+        expect(state).toEqual(IDLE);
+        expect(emits.at(-1)).toEqual({ type: 'hint', text: null });
+        expect(run([cancel], context(), drawing(TRIANGLE_VERTICES.slice(0, 2), true)).emits).toEqual([
+            { type: 'hint', text: null },
+        ]);
+    });
+
+    it('FR-009: discarding a draft with no hint emits nothing', () => {
+        expect(run([key('Escape')], context(), drawing(TRIANGLE_VERTICES.slice(0, 2))).emits).toEqual([]);
     });
 });
