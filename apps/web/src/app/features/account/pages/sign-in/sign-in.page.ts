@@ -111,6 +111,8 @@ export class SignInPage {
             const operation = this.view().operation;
             if (operation.status === 'failed' && operation.error.reason === 'invalid-credentials') {
                 this.form.controls.password.reset('');
+                // The emptied field is not a new client error: the server's answer stays the message.
+                this.isSubmitted.set(false);
             }
         });
         inject(DestroyRef).onDestroy(() => this.store.dispatch(accountActions.operationReset({ operation: 'signIn' })));

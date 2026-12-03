@@ -115,13 +115,16 @@ describe('SignInPage', () => {
         const host = await render();
         type(host, 'sign-in-email', 'ann@example.com');
         type(host, 'sign-in-password', 'wrong one');
+        await submit(host);
+        await setOperation({ status: 'pending' });
         await setOperation({
             status: 'failed',
             error: accountError('invalid-credentials', ACCOUNT_MESSAGES.invalidCredentials),
         });
-        expect(host.querySelector('[role="alert"]')?.textContent).toContain(
-            'The email or the password is not correct.',
-        );
+        const alert = host.querySelector('[role="alert"]')?.textContent;
+        expect(alert).toContain('The email or the password is not correct.');
+        // e2e finding: the emptied field must not turn the summary into a client error.
+        expect(alert).not.toContain(ACCOUNT_MESSAGES.passwordRequired);
         expect(input(host, 'sign-in-password').value).toBe('');
         expect(input(host, 'sign-in-email').value).toBe('ann@example.com');
     });

@@ -81,7 +81,11 @@ export class DeleteAccountFormComponent {
         // A refused password is cleared (plan «Pages»: password fields).
         effect(() => {
             const operation = this.operation();
-            if (operation.status === 'failed' && operation.error.reason === 'wrong-password') this.password.reset('');
+            if (operation.status === 'failed' && operation.error.reason === 'wrong-password') {
+                this.password.reset('');
+                // The emptied field is not a new client error: the server's answer stays the message.
+                this.isSubmitted.set(false);
+            }
         });
     }
 

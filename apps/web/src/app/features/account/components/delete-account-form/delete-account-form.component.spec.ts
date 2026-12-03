@@ -101,6 +101,8 @@ describe('DeleteAccountFormComponent', () => {
         const host = await render();
         await open(host);
         type(host, 'delete-password', 'wrong');
+        button(host, 'Delete the account and its synced data').click();
+        await setOperation({ status: 'pending' });
         await setOperation({ status: 'failed', error: accountError('wrong-password', ACCOUNT_MESSAGES.wrongPassword) });
         expect(host.querySelector('mat-error')?.textContent).toContain(ACCOUNT_MESSAGES.wrongPassword);
         expect(input(host, 'delete-password').value).toBe('');

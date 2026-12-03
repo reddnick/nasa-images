@@ -101,6 +101,7 @@ export class AccountPage {
                 this.isPasswordSubmitted.set(false);
             } else if (operation.status === 'failed' && operation.error.reason === 'wrong-password') {
                 this.passwordForm.controls.currentPassword.reset('');
+                this.isPasswordSubmitted.set(false);
             }
         });
         inject(DestroyRef).onDestroy(() => {
