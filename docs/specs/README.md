@@ -8,6 +8,7 @@ Every feature lives in `specs/<domain>/<feature>/` with `spec.md`,
 | search      | [typeahead-results](search/typeahead-results/spec.md) | Implemented | [Implemented](search/typeahead-results/plan.md) | [Done](search/typeahead-results/tasks.md)          | 2026-12-03 |
 | search      | [query-history](search/query-history/spec.md)         | Implemented | [Implemented](search/query-history/plan.md)     | [Done](search/query-history/tasks.md)              | 2026-12-03 |
 | annotations | [polygon-editor](annotations/polygon-editor/spec.md)  | Approved    | [Approved](annotations/polygon-editor/plan.md)  | [In progress](annotations/polygon-editor/tasks.md) | 2026-12-03 |
+| auth        | [accounts](auth/accounts/spec.md)                     | Draft       | —                                               | —                                                  | 2026-12-03 |
 | sync        | [user-data](sync/user-data/spec.md)                   | Approved    | —                                               | —                                                  | 2026-12-03 |
 
 <!-- Row example:
