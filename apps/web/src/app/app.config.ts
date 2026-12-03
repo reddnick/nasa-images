@@ -4,13 +4,13 @@ import { provideRouter } from '@angular/router';
 import { provideEffects } from '@ngrx/effects';
 import { provideStore } from '@ngrx/store';
 import { provideStoreDevtools } from '@ngrx/store-devtools';
-import Aura from '@primeuix/themes/aura';
 import { providePrimeNG } from 'primeng/config';
 
 import { routes } from './app.routes';
 import { cacheInterceptor } from './core/http/cache.interceptor';
 import { errorInterceptor } from './core/http/error.interceptor';
 import { retryInterceptor } from './core/http/retry.interceptor';
+import { AuraPreset } from './core/theme/aura.preset';
 
 export const appConfig: ApplicationConfig = {
     providers: [
@@ -38,7 +38,7 @@ export const appConfig: ApplicationConfig = {
         providePrimeNG({
             ripple: false,
             theme: {
-                preset: Aura,
+                preset: AuraPreset,
                 options: {
                     darkModeSelector: 'system',
                     cssLayer: { name: 'primeng', order: 'theme, base, primeng' },
