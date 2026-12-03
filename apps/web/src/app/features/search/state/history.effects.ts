@@ -1,0 +1,77 @@
+import { inject } from '@angular/core';
+import { Actions, createEffect, ofType, rootEffectsInit } from '@ngrx/effects';
+import { concatLatestFrom } from '@ngrx/operators';
+import { Store } from '@ngrx/store';
+import { debounceTime, filter, map, tap } from 'rxjs';
+
+import { HISTORY_CONFIG, HistoryConfig } from '../../../core/config/history-config.token';
+import { HistoryStorage } from '../data/history-storage';
+
+import { historyActions } from './history.actions';
+import { selectAllEntries } from './history.selectors';
+import { searchActions } from './search.actions';
+import { selectPhrase } from './search.selectors';
+
+/**
+ * FR-021: the history is restored once, when the root effects start — an
+ * explicit action, visible in DevTools, instead of a meta-reducer reading
+ * storage on the side.
+ */
+const hydrate = createEffect(
+    (actions$ = inject(Actions), storage: HistoryStorage = inject(HistoryStorage)) => {
+        return actions$.pipe(
+            ofType(rootEffectsInit),
+            map(() => historyActions.hydrated({ entries: storage.load() })),
+        );
+    },
+    { functional: true },
+);
+
+/** FR-001: only a search that completed with matches is remembered. */
+const remember = createEffect(
+    (actions$ = inject(Actions)) => {
+        return actions$.pipe(
+            ofType(searchActions.searchSucceeded),
+            map(({ phrase, total, at }) => historyActions.remembered({ phrase, matchCount: total, at })),
+        );
+    },
+    { functional: true },
+);
+
+/** FR-006: an image opened from a remembered phrase weighs that phrase. */
+const weigh = createEffect(
+    (actions$ = inject(Actions), store = inject(Store), now: () => number = Date.now) => {
+        return actions$.pipe(
+            ofType(searchActions.resultActivated),
+            concatLatestFrom(() => [store.select(selectPhrase), store.select(selectAllEntries)]),
+            filter(([, phrase, entries]) => entries.some(entry => entry.phrase === phrase)),
+            map(([, phrase]) => historyActions.imageOpened({ phrase, at: now() })),
+        );
+    },
+    { functional: true },
+);
+
+/** FR-021: every change is written to the browser profile, coalesced over the debounce window. */
+const persist = createEffect(
+    (
+        actions$ = inject(Actions),
+        store = inject(Store),
+        storage: HistoryStorage = inject(HistoryStorage),
+        config: HistoryConfig = inject(HISTORY_CONFIG),
+    ) => {
+        return actions$.pipe(
+            ofType(
+                historyActions.remembered,
+                historyActions.imageOpened,
+                historyActions.removed,
+                historyActions.cleared,
+            ),
+            debounceTime(config.persistDebounceMs),
+            concatLatestFrom(() => store.select(selectAllEntries)),
+            tap(([, entries]) => storage.save(entries)),
+        );
+    },
+    { functional: true, dispatch: false },
+);
+
+export const historyEffects = { hydrate, remember, weigh, persist };
