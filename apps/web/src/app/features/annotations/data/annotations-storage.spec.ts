@@ -1,4 +1,5 @@
 import { TestBed } from '@angular/core/testing';
+import { NEVER, Subject } from 'rxjs';
 
 import { ANNOTATIONS_CONFIG, DEFAULT_ANNOTATIONS_CONFIG } from '../../../core/config/annotations-config.token';
 import { AppLogger } from '../../../core/logging/app-logger';
@@ -32,11 +33,13 @@ describe('AnnotationsStorage', () => {
     let stored: Map<string, string>;
     let storage: AnnotationsStorage;
     let logger: { warn: ReturnType<typeof vi.fn>; error: ReturnType<typeof vi.fn> };
+    let changes$: Subject<void>;
 
     beforeEach(() => {
         stored = new Map();
+        changes$ = new Subject<void>();
         logger = { warn: vi.fn(), error: vi.fn() };
-        const browserStorage: Pick<BrowserStorage, 'get' | 'set' | 'remove'> = {
+        const browserStorage: Pick<BrowserStorage, 'get' | 'set' | 'remove' | 'changes'> = {
             get: key => stored.get(key) ?? null,
             set: (key, value) => {
                 stored.set(key, value);
@@ -45,6 +48,7 @@ describe('AnnotationsStorage', () => {
             remove: key => {
                 stored.delete(key);
             },
+            changes: key => (key === KEY ? changes$ : NEVER),
         };
         TestBed.configureTestingModule({
             providers: [
@@ -156,5 +160,22 @@ describe('AnnotationsStorage', () => {
     it('FR-017: unknown fields are stripped so what loads is exactly the model', () => {
         store({ version: 1, images: [{ ...IMAGE, extra: 1 }], polygons: [{ ...polygon(), extra: true }], extra: [] });
         expect(storage.load()).toEqual({ images: [IMAGE], polygons: [polygon()] });
+    });
+
+    it('FR-016 (review of the history, 2026-12-03): saving never throws and reports whether the profile got it', () => {
+        expect(storage.save({ images: [IMAGE], polygons: [polygon()] })).toBe(true);
+        const circular: { self?: unknown } = {};
+        circular.self = circular;
+        const broken = { images: [IMAGE], polygons: [{ ...polygon(), vertices: [circular] }] } as never;
+        expect(() => storage.save(broken)).not.toThrow();
+        expect(storage.save(broken)).toBe(false);
+        expect(logger.warn).toHaveBeenCalled();
+    });
+
+    it("FR-016: another tab's change to the saved annotations is reported", () => {
+        const changed = vi.fn();
+        storage.changes().subscribe(changed);
+        changes$.next();
+        expect(changed).toHaveBeenCalledTimes(1);
     });
 });

@@ -1,4 +1,5 @@
 import { inject, Injectable } from '@angular/core';
+import { Observable } from 'rxjs';
 
 import { ANNOTATIONS_CONFIG } from '../../../core/config/annotations-config.token';
 import { AppLogger } from '../../../core/logging/app-logger';
@@ -46,9 +47,25 @@ export class AnnotationsStorage {
         return snapshot;
     }
 
-    save(snapshot: AnnotationsSnapshot): void {
-        const document: PersistedAnnotations = { version: 1, ...snapshot };
-        this.storage.set(this.config.storageKey, JSON.stringify(document));
+    /**
+     * Returns `true` when the snapshot reached the browser profile, `false`
+     * when it lives in memory only. Never throws: it runs inside an effect,
+     * and an exception there would end every annotations effect for the
+     * session (the same lesson as the query history, review 2026-12-03).
+     */
+    save(snapshot: AnnotationsSnapshot): boolean {
+        try {
+            const document: PersistedAnnotations = { version: 1, ...snapshot };
+            return this.storage.set(this.config.storageKey, JSON.stringify(document));
+        } catch (error: unknown) {
+            this.logger.warn('Annotations could not be saved; they stay in memory for this session', { error });
+            return false;
+        }
+    }
+
+    /** Another tab of the same profile changed the saved annotations (as query history FR-025). */
+    changes(): Observable<void> {
+        return this.storage.changes(this.config.storageKey);
     }
 }
 
