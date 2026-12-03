@@ -359,16 +359,16 @@ scripts/build-common-passwords.mjs
 
 Read only in `src/config/` (`apps/api/CLAUDE.md`); validated at start-up.
 
-| Variable                | App | Description                                                                     | Required | Default                 |
-| ----------------------- | --- | ------------------------------------------------------------------------------- | -------- | ----------------------- |
-| `NODE_ENV`              | api | `development` \| `test` \| `production`                                         | no       | `development`           |
-| `PORT`                  | api | HTTP port                                                                       | no       | `3000`                  |
-| `DATABASE_URL`          | api | SQLite file path, or `:memory:`                                                 | no       | `data/api.sqlite`       |
-| `CORS_ORIGINS`          | api | comma-separated web origins allowed with credentials                            | no       | `http://localhost:4200` |
-| `SESSION_COOKIE_SECURE` | api | `false` only for plain-HTTP local runs; also drops the `__Host-` prefix         | no       | `true`                  |
-| `TRUST_PROXY`           | api | number of proxy hops whose `X-Forwarded-For` is trusted for the source (FR-011) | no       | `0`                     |
+| Variable                | App | Description                                                                     | Required      | Default                 |
+| ----------------------- | --- | ------------------------------------------------------------------------------- | ------------- | ----------------------- |
+| `NODE_ENV`              | api | `development` \| `test` \| `production`                                         | no            | `development`           |
+| `PORT`                  | api | HTTP port                                                                       | no            | `3000`                  |
+| `DATABASE_URL`          | api | SQLite file path, or `:memory:`                                                 | in production | `data/api.sqlite`       |
+| `CORS_ORIGINS`          | api | comma-separated web origins allowed with credentials                            | in production | `http://localhost:4200` |
+| `SESSION_COOKIE_SECURE` | api | `false` only for plain-HTTP local runs; also drops the `__Host-` prefix         | no            | `true`                  |
+| `TRUST_PROXY`           | api | number of proxy hops whose `X-Forwarded-For` is trusted for the source (FR-011) | no            | `0`                     |
 
-`apps/api/data/` is git-ignored. In production `CORS_ORIGINS` must name
+`apps/api/data/` is git-ignored. With `NODE_ENV=production` the API refuses to start unless `DATABASE_URL` and `CORS_ORIGINS` are set — the defaults are for development and test only. In production `CORS_ORIGINS` must name
 the deployed web origin and `TRUST_PROXY` the real hop count, or every
 client shares the proxy's address and its limits.
 
