@@ -244,9 +244,13 @@ bracket keys.
 
 - The result has no larger image than its thumbnail → the thumbnail is
   shown at its proportions; drawing still works.
-- The image's dimensions are unknown before loading (1 of 100 sampled
-  results) → the area is reserved at a default 4:3 and corrected once the
-  image loads; polygons drawn after that are unaffected.
+- The shown size of the image has no dimensions, but another size of the
+  same picture (often only the preview) has them (about 2 of 400 sampled
+  results) → those proportions are known; the area is reserved at them and
+  nothing shifts when the image loads (FR-002, changed 2026-12-03).
+- No size of the image has dimensions before loading → the area is
+  reserved at a default 4:3 and corrected once the image loads; polygons
+  drawn after that are unaffected.
 - The image is very large (original photographs can exceed 8 000 px) → a
   size suited to the window is shown; polygon positions still refer to the
   image's own pixels, so the choice of displayed size never moves them.
@@ -277,10 +281,12 @@ bracket keys.
 - **FR-001**: Activating a result MUST open a viewer over the current page
   showing that result's image at the largest size that fits the window
   while keeping its proportions, with the image's title and a close control.
-- **FR-002**: The viewer MUST reserve the image's area from its known
-  proportions before the image loads, show a loading state in it, and
-  replace it without any layout shift; unknown proportions fall back to 4:3
-  until the image loads.
+- **FR-002** _(changed 2026-12-03)_: The viewer MUST reserve the image's
+  area from its known proportions before the image loads, show a loading
+  state in it, and replace it without any layout shift. Proportions are
+  known when the source gives dimensions for any size of the same picture —
+  the preview included — not only for the size the viewer shows; unknown
+  proportions fall back to 4:3 until the image loads.
 - **FR-003**: If the image fails to load, the viewer MUST show an error
   with a "Try again" action; polygons of that image MUST remain remembered.
 - **FR-004**: The viewer MUST close on Escape, on the close control and on

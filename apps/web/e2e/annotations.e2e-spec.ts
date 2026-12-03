@@ -1,7 +1,7 @@
 import AxeBuilder from '@axe-core/playwright';
 import { expect, Locator, Page, test } from '@playwright/test';
 
-import { mockNasa, VIEWER_IMAGE } from './fixtures/nasa';
+import { mockNasa, PhraseFixture, VIEWER_IMAGE } from './fixtures/nasa';
 
 const STORAGE_KEY = 'nasa-search.annotations.v1';
 const IMAGE_ID = 'moon-0';
@@ -48,12 +48,8 @@ const seeded = (vertices: readonly Point[] = SQUARE): object => ({
     polygons: [{ id: 'seeded', imageId: IMAGE_ID, vertices, rotation: 0, colorIndex: 0, order: 0, createdAt: 1 }],
 });
 
-async function openSearch(
-    page: Page,
-    seed?: object,
-    image?: { readonly width: number; readonly height: number },
-): Promise<void> {
-    await mockNasa(page, { moon: { total: 3, ...(image ? { image } : {}) } });
+async function openSearch(page: Page, seed?: object, picture: Omit<PhraseFixture, 'total'> = {}): Promise<void> {
+    await mockNasa(page, { moon: { total: 3, ...picture } });
     if (seed) {
         await page.addInitScript(
             ({ key, value }) => {
@@ -150,6 +146,42 @@ const centre = (points: readonly Point[]): Point => ({
     x: points.reduce((sum, p) => sum + p.x, 0) / points.length,
     y: points.reduce((sum, p) => sum + p.y, 0) / points.length,
 });
+
+/** SC-008: holds the picture back, then checks the reserved area neither moves nor resizes when it arrives. */
+async function expectNoShiftWhenThePictureArrives(
+    page: Page,
+    picture: { readonly width: number; readonly height: number },
+): Promise<void> {
+    await page.route('**/*~medium*', async route => {
+        await new Promise(resolve => setTimeout(resolve, 600));
+        await route.fallback();
+    });
+    await page.evaluate(() => {
+        const shifts: number[] = [];
+        new PerformanceObserver(list => {
+            for (const entry of list.getEntries()) shifts.push((entry as PerformanceEntry & { value: number }).value);
+        }).observe({ type: 'layout-shift' });
+        (window as unknown as { shifts: number[] }).shifts = shifts;
+    });
+    await page.locator(`#result-${IMAGE_ID}`).click();
+    await opened(page);
+    await expect(dialog(page).getByRole('status')).toBeVisible();
+    const figure = dialog(page).locator('figure');
+    // Layout size, not the painted box: transforms of the dialog's animation do not count.
+    const size = (): Promise<{ width: number; height: number }> =>
+        figure.evaluate(element => ({ width: element.clientWidth, height: element.clientHeight }));
+    const before = await size();
+    // Opening the dialog may shift the page behind it (scroll blocking); the spec counts what follows.
+    await page.evaluate(() => {
+        (window as unknown as { shifts: number[] }).shifts.length = 0;
+    });
+    await expect(dialog(page).getByRole('status')).toBeHidden();
+    expect(await size()).toEqual(before);
+    // `clientWidth` / `clientHeight` are whole pixels, so the ratio holds within one.
+    expect(Math.abs(before.height - (before.width * picture.height) / picture.width)).toBeLessThanOrEqual(1);
+    const shifts = await page.evaluate(() => (window as unknown as { shifts: number[] }).shifts);
+    expect(shifts.reduce((sum, value) => sum + value, 0)).toBeLessThan(0.01);
+}
 
 test.describe('polygon editor', () => {
     test('SC-001, FR-006, FR-007, FR-010: the three reference shapes, closed three ways, each in its own colour', async ({
@@ -326,35 +358,15 @@ test.describe('polygon editor', () => {
         page,
     }) => {
         await openSearch(page);
-        await page.route('**/*~medium*', async route => {
-            await new Promise(resolve => setTimeout(resolve, 600));
-            await route.fallback();
-        });
-        await page.evaluate(() => {
-            const shifts: number[] = [];
-            new PerformanceObserver(list => {
-                for (const entry of list.getEntries())
-                    shifts.push((entry as PerformanceEntry & { value: number }).value);
-            }).observe({ type: 'layout-shift' });
-            (window as unknown as { shifts: number[] }).shifts = shifts;
-        });
-        await page.locator(`#result-${IMAGE_ID}`).click();
-        await opened(page);
-        await expect(dialog(page).getByRole('status')).toBeVisible();
-        const figure = dialog(page).locator('figure');
-        // Layout size, not the painted box: transforms of the dialog's animation do not count.
-        const size = (): Promise<{ width: number; height: number }> =>
-            figure.evaluate(element => ({ width: element.clientWidth, height: element.clientHeight }));
-        const before = await size();
-        // Opening the dialog may shift the page behind it (scroll blocking); the spec counts what follows.
-        await page.evaluate(() => {
-            (window as unknown as { shifts: number[] }).shifts.length = 0;
-        });
-        await expect(dialog(page).getByRole('status')).toBeHidden();
-        expect(await size()).toEqual(before);
-        expect(before.height).toBeCloseTo((before.width * VIEWER_IMAGE.height) / VIEWER_IMAGE.width, 0);
-        const shifts = await page.evaluate(() => (window as unknown as { shifts: number[] }).shifts);
-        expect(shifts.reduce((sum, value) => sum + value, 0)).toBeLessThan(0.01);
+        await expectNoShiftWhenThePictureArrives(page, VIEWER_IMAGE);
+    });
+
+    test('FR-002 (changed 2026-12-03): preview dimensions count as known — a picture sized only on its preview opens with no layout shift', async ({
+        page,
+    }) => {
+        const picture = { width: 300, height: 400 };
+        await openSearch(page, undefined, { image: picture, sizedOnlyOnPreview: true });
+        await expectNoShiftWhenThePictureArrives(page, picture);
     });
 
     test('SC-007, FR-031: open, select, nudge, rotate, delete and close with the keyboard alone; no serious accessibility violation', async ({
@@ -440,14 +452,14 @@ test.describe('polygon editor size (QA 2026-12-03)', () => {
 
     test('QA BUG-1: a tall picture on a phone fits with its controls', async ({ page }) => {
         await page.setViewportSize({ width: 412, height: 700 });
-        await openSearch(page, undefined, { width: 486, height: 640 });
+        await openSearch(page, undefined, { image: { width: 486, height: 640 } });
         await openEditor(page);
         expect((await rect(page, 'app-editor-toolbar button:last-child')).bottom).toBeLessThanOrEqual(700);
     });
 
     test('QA BUG-4 (FR-001): a wide picture grows to the width of a wide window', async ({ page }) => {
         await page.setViewportSize({ width: 1600, height: 700 });
-        await openSearch(page, undefined, { width: 2160, height: 630 });
+        await openSearch(page, undefined, { image: { width: 2160, height: 630 } });
         await openEditor(page);
         const width = await dialog(page)
             .locator('figure')

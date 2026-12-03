@@ -361,8 +361,10 @@ No environment variables, no secrets.
 
 ## Edge cases & security
 
-- **Unknown frame** (no dims from the search result): the figure uses
-  `fallbackAspect`; drawing is disabled until `load` fires and
+- **Unknown frame** (no dims on the chosen link): the figure takes
+  `result.image.aspect` — the proportions of any sized link of the item,
+  usually the preview (FR-002, changed 2026-12-03) — and `fallbackAspect`
+  only when no link is sized; drawing is disabled until `load` fires and
   `frameMeasured` sets the frame, with the hint "Loading image…" (FR-002).
   Polygons already stored for the image are drawn only once the frame is
   known.
@@ -464,6 +466,7 @@ Differences from the plan above, recorded as the code landed (docs/CLAUDE.md rul
 - `EditorToolbarComponent`: the count is plain text (the dialog announces it once); the angle slot is always rendered; the hint takes its own line below `sm`.
 - QA (2026-12-03, `.qa/reports/2026-12-03-2310-annotations-polygon-editor.md`): the figure's width is `min(100%, (100dvh − chrome) × aspect)` with a measured chrome (192 px from `sm`, 248 px below) instead of an 80vh cap, and the dialog is `96vw` wide; below 360 px the pane is full-screen (global rule in `styles.scss`); the dialog returns focus to the canvas (`PolygonCanvasComponent.focus()`) after Delete selected, a confirmed Remove all and Try again; a clicked result row becomes the listbox's active row (search feature), so focus returns to it.
 - QA re-test (2026-12-03, `.qa/reports/2026-12-03-2332-annotations-polygon-editor-retest.md`): Escape stays in the editor only while a gesture is under way (a draft above all); with only a selection it reaches the dialog and closes it — the plan's "draft → selection → close" precedence contradicted FR-004, whose only exception is FR-009. The default hint names deleting too (FR-029).
+- Owner decision 2026-12-03 (QA SPEC-GAP 1, FR-002 changed): `SearchImage` gained `aspect: number | null` — width ÷ height of the chosen link when it is sized, else of the largest sized link of the item (often only the preview), else `null`. `width` / `height` stay the chosen link's own, so the store's frame (`viewerOpened`) is never a guess and drawing still waits for the picture when they are missing; the dialog's `aspect` is frame → `result.image.aspect` → `fallbackAspect`. Scaling another link's dimensions into `width` / `height` was rejected: they would claim pixel sizes nobody measured, and `frameMeasured` would rescale on every such load. e2e: `PhraseFixture.sizedOnlyOnPreview` leaves the `~medium` link unsized and sizes the preview at half the picture.
 - e2e: the NASA fixture serves the `~medium` picture as a generated 400×300 PNG; positions are taken after the dialog's opening animation; SC-008 counts layout shifts after opening (opening itself blocks page scroll).
 
 ## Related

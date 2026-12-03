@@ -27,7 +27,12 @@ const RESULT: SearchResult = {
     dateCreated: '1968-12-24T00:00:00Z',
     center: 'JSC',
     thumbnailUrl: null,
-    image: { url: 'https://images-assets.nasa.gov/image/PIA1/PIA1~medium.jpg', width: 400, height: 300 },
+    image: {
+        url: 'https://images-assets.nasa.gov/image/PIA1/PIA1~medium.jpg',
+        width: 400,
+        height: 300,
+        aspect: 400 / 300,
+    },
 };
 const TRIANGLE: readonly Vertex[] = [
     { x: 10, y: 10 },
@@ -106,9 +111,17 @@ describe('PolygonEditorDialogComponent', () => {
     it('FR-002: unknown proportions fall back to 4:3 until the picture tells', async () => {
         await render(initialAnnotationsState, {
             ...RESULT,
-            image: { url: RESULT.image?.url ?? '', width: null, height: null },
+            image: { url: RESULT.image?.url ?? '', width: null, height: null, aspect: null },
         });
         expect(host.style.getPropertyValue('--image-aspect')).toBe(String(4 / 3));
+    });
+
+    it('FR-002 (changed 2026-12-03): preview dimensions count as known — the area is reserved at their proportions, not 4:3', async () => {
+        await render(initialAnnotationsState, {
+            ...RESULT,
+            image: { url: RESULT.image?.url ?? '', width: null, height: null, aspect: 423 / 486 },
+        });
+        expect(host.style.getPropertyValue('--image-aspect')).toBe(String(423 / 486));
     });
 
     it("FR-002, FR-023: the loaded picture's natural size is reported as the frame", async () => {
