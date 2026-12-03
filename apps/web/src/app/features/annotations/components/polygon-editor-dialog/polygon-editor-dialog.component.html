@@ -3,8 +3,8 @@
 
 <mat-dialog-content>
     <figure class="editor-figure relative overflow-hidden rounded-md bg-surface-container">
-        @for (src of sources(); track src) {
-            <img [ngSrc]="src" fill priority [alt]="result.title" (load)="onLoad($event)" (error)="onError()" />
+        @for (source of sources(); track source.attempt) {
+            <img [ngSrc]="source.src" fill priority [alt]="result.title" (load)="onLoad($event)" (error)="onError()" />
         }
 
         @if (frame(); as frame) {

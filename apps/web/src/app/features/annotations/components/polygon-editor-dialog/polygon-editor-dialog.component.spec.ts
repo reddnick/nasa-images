@@ -147,6 +147,24 @@ describe('PolygonEditorDialogComponent', () => {
         expect(dispatched.filter(a => a.type === annotationsActions.imageCleared.type)).toEqual([]);
     });
 
+    it('FR-003: Try again builds a fresh picture on purpose, without the NG0956 re-creation warning', async () => {
+        const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+        try {
+            await render(WITH_ONE);
+            const failed = image();
+            failed?.dispatchEvent(new Event('error'));
+            await fixture.whenStable();
+            Array.from(host.querySelectorAll('button'))
+                .find(b => /try again/i.test(b.textContent ?? ''))
+                ?.click();
+            await fixture.whenStable();
+            expect(image()).not.toBe(failed);
+            expect(warn.mock.calls.filter(args => String(args[0]).includes('NG0956'))).toEqual([]);
+        } finally {
+            warn.mockRestore();
+        }
+    });
+
     it('FR-007, FR-013: a closed polygon is added under a new id, for this image', async () => {
         await render(OPENED);
         await load();
