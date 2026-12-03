@@ -1,0 +1,29 @@
+@if (counts(); as counts) {
+    <p class="py-2 text-center text-sm text-muted-color">{{ counts.loaded | number }} of {{ counts.total | number }}</p>
+}
+
+@let state = tail();
+@switch (state.kind) {
+    @case ('loading') {
+        <div role="status" class="flex items-center justify-center gap-2 py-4 text-muted-color">
+            <p-progressspinner styleClass="h-6 w-6" strokeWidth="6" ariaLabel="Loading more results" />
+            <span>Loading more…</span>
+        </div>
+    }
+    @case ('end') {
+        <p class="py-4 text-center text-sm text-muted-color">End of results</p>
+    }
+    @case ('capped') {
+        <p class="px-4 py-4 text-center text-sm text-muted-color">
+            Showing the first {{ state.shown | number }} results. Narrow your phrase to see the rest.
+        </p>
+    }
+    @case ('error') {
+        <app-async-state
+            kind="error"
+            title="Could not load more results"
+            [message]="state.error.message"
+            (retry)="retry.emit()"
+        />
+    }
+}
