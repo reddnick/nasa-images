@@ -199,7 +199,8 @@ the same response.
 4. failure → count it for the email and the source → `401
 auth.invalid-credentials`;
 5. success → reset the email's pause, rehash if the stored cost is older
-   (ADR-0008), set `last_sign_in_at`, end the request's old session if
+   (ADR-0008; best effort — a failed rehash is logged and never fails the
+   sign-in), set `last_sign_in_at`, end the request's old session if
    any, create a session, set the cookie.
 
 **Response `201`:** the account, as for sign-up. **Errors:** 422 ·
@@ -229,7 +230,8 @@ already signed out. **Response `204`.**
 1. common new password → `422 auth.password-too-common` (not counted);
 2. per-email pause → `429`;
 3. wrong current password → counted → `403 auth.wrong-password`;
-4. store the new hash, delete every other session of the account.
+4. store the new hash and delete every other session of the account in
+   **one transaction** — both or neither (FR-015).
 
 **Response `204`.** **Errors:** 422 ×2 · 403 `auth.wrong-password` ·
 429 · 401 ×3.
@@ -397,16 +399,19 @@ client shares the proxy's address and its limits.
   preflight the allow-list refuses).
 - **Deletion without the password** (FR-017, changed 2026-12-03): whoever
   holds a signed-in device can delete the account by typing the email the
-  app shows. The spec accepts this; it is listed for the owner in
-  «Open questions».
+  app shows. The spec accepts this, and the owner kept it on 2026-12-04
+  («Open questions» 1).
 - **Restart:** attempt records are in memory, so a restart lifts every
   pause early. One process, restarts are rare; persisting them would
   mean a table the FR-024 sweep must also clean.
 - **Logged** (Nest `Logger`): start-up, migrations applied, account
   created / deleted (with the deletion way) / password changed — by
   account id; sign-in succeeded at `debug` by account id; sign-in failed
-  and every limit refusal by kind only; sessions swept (count); unexpected
-  errors by class, `code` and stack frames.
+  and every limit refusal by kind only; sessions swept (count); a failed
+  rehash (account id, error class) at `warn`; a failed limiter or session
+  sweep (which sweeper, error class) at `error`; a malformed session cookie
+  at `debug`, without its value; unexpected errors by class, `code` and
+  stack frames.
 - **Never logged or returned** (FR-018, FR-024): passwords (any of them),
   password hashes, session tokens and cookies, emails, source addresses,
   request bodies, and driver error **messages** (SQLite and Drizzle
@@ -451,7 +456,9 @@ client shares the proxy's address and its limits.
 
 ## Open questions
 
-Not blocking this step — the plan implements the spec as approved.
+Both answered by the owner on 2026-12-04 (`HANDOFF.md` → Decisions): 1 —
+option A stays, as built; 2 — the placeholder stays until a public
+deployment.
 
 1. **Who may delete without the password** (FR-017, changed 2026-12-03).
    A: any active session, as decided (implemented). B: only a session
@@ -483,6 +490,21 @@ Choices made while building, none of which changes the contract above:
   fakes impossible without casts; `test/support/auth-kit.ts` wires them.
 - **Swagger:** `@ApiValidationFailed(...codes)` takes the domain's extra
   422 codes, because OpenAPI keeps one response per status.
+
+Review fixes (2026-12-04):
+
+- **Password change is one transaction:**
+  `AccountRepository.replacePasswordEndingOtherSessions` writes the new
+  hash and deletes the other sessions inside one `db.transaction(...)`
+  (synchronous on `better-sqlite3`), so a failure in between leaves both
+  as they were (FR-015). It is the one account-repository method that
+  touches `sessions`; `AccountService` no longer depends on
+  `SessionRepository`.
+- **Rehash is best effort** (`CredentialCheck.rehashIfOutdated`), and the
+  limiter's scheduled sweep catches and logs its own failures, like the
+  session sweeper.
+- **Production config:** with `NODE_ENV=production`, `DATABASE_URL` and
+  `CORS_ORIGINS` have no defaults — the API refuses to start without them.
 
 ## Related
 

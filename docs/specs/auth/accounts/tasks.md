@@ -71,11 +71,12 @@ FR-009, FR-014, FR-023, SC-001, SC-008.
 ## Verification
 
 - [x] T340 `pnpm --filter api lint`, `typecheck`, `test`, `test:e2e`, `build` — all green on f1a1fa4: api unit 108/108 (12 files), api e2e 38/38 (4 files); root `prettier --check`, `eslint scripts` green; web untouched
-- [ ] T341 `/review` — findings fixed or answered
+- [x] T341 `/review` — 7 findings: transaction fc0a1b7, best-effort rehash d63af9c, limiter sweep fd8e9ee, malformed-cookie log d17c958, production env f7a9d11, docs this commit; lockfile readable by pnpm (two YAML documents by pnpm 12's design, as on `main`), `pnpm audit --prod` clean
 - [ ] T342 `/qa docs/specs/auth/accounts/spec.md` — after the web half exists
 
 ## Open
 
-1. Who may delete without the password (plan «Open questions» 1) — the
-   owner; not blocking, the approved spec is implemented.
-2. Operator contact in the privacy policy — the owner, before deploying.
+None. Both questions were answered by the owner on 2026-12-04: deletion
+without the password stays open to any active session (as built); the
+privacy policy keeps the operator-contact placeholder until a public
+deployment.
