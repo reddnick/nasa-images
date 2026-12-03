@@ -44,7 +44,7 @@ FR in its `it(...)`.
 
 ## Data
 
-- [ ] T020 `normalisePhrase` + tests: trim, collapse, lower-case, slice at 100 — FR-002, FR-004 · `apps/web/src/app/features/search/data/phrase.ts`, `.spec.ts`
+- [x] T020 — 83a5b2e (web 7/7) · `normalisePhrase` + tests: trim, collapse, lower-case, slice at 100 — FR-002, FR-004 · `apps/web/src/app/features/search/data/phrase.ts`, `.spec.ts`
 - [ ] T021 `search.models.ts`, `nasa-images.schemas.ts` (Zod, `passthrough`), `nasa-images.mapper.ts` + tests: variant preference, missing dims → `null`, `encodeURI`, host allow-list, missing preview → placeholder — FR-016, FR-022, FR-023 · plan «Data model», «API contract» · `apps/web/src/app/features/search/data/*`
 - [ ] T022 `NasaImagesApi.search(phrase, page)` + tests (`HttpTestingController`): query string, `CACHE_POLICY`/`RETRY_POLICY` contexts, schema failure → `response.invalid`; verify and record the real status of the API's cap answer in the plan's error table — FR-008 · `apps/web/src/app/features/search/data/nasa-images.api.ts`, `.spec.ts`, `plan.md` «API contract»
 
