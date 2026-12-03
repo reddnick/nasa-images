@@ -1,7 +1,7 @@
 ---
 id: ADR-0005
 title: Angular Material Over PrimeNG After The PrimeUI Licence Change
-status: Proposed
+status: Accepted
 date: 2026-12-03
 deciders: ['@reddnick']
 ---

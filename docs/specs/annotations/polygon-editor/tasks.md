@@ -79,4 +79,4 @@ carries its `.spec.ts`; the test is written first and names the FR.
 ## Open
 
 - [ ] `search/query-history` lands first (shared `BrowserStorage`, `ConfirmDialogComponent`). — owner
-- [ ] Plan status is `Draft` after the Material rewrite (2026-12-03); it becomes `Approved` when the owner says so. — owner
+- Resolved · Plan approved by the owner on 2026-12-03 ("plans OK").

@@ -75,5 +75,5 @@ Order: Core → Data → State → UI → e2e. Every code task carries its
 
 ## Open
 
-- [ ] `search/typeahead-results` must be merged to `main` first (QA re-test in progress on 2026-12-03). — owner
-- [ ] Plan status is `Draft` after the Material rewrite (2026-12-03); it becomes `Approved` when the owner says so. — owner
+- Resolved · `search/typeahead-results` merged to `main` on 2026-12-03.
+- Resolved · Plan approved by the owner on 2026-12-03 ("plans OK").

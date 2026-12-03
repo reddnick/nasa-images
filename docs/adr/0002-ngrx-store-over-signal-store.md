@@ -1,7 +1,7 @@
 ---
 id: ADR-0002
 title: NgRx Store Over Signal Store
-status: Proposed
+status: Accepted
 date: 2026-12-03
 deciders: ['@reddnick']
 ---

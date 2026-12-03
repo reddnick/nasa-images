@@ -11,8 +11,8 @@ changelog; git already has one. When a section passes ~300 lines, move it to
 
 ## Now
 
-- Branch: `feat/search-typeahead-results` — done: implemented, reviewed, QA-tested twice (8 + 1 bugs, all fixed with tests first), on Angular Material (ADR-0005); 176 unit, 28 e2e, 2 perf; task lists for the next two features written
-- Next step: owner merges to `main` (ADR-0002/0003/0005 → Accepted), then `/implement docs/specs/search/query-history/tasks.md`
+- Branch: `feat/search-query-history` — `search/query-history` starting (`/implement`); `search/typeahead-results` merged to `main` on 2026-12-03
+- Next step: T100 `BrowserStorage`, then the data layer of the history feature
 
 ## Decisions
 

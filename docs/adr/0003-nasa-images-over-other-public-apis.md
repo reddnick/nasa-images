@@ -1,7 +1,7 @@
 ---
 id: ADR-0003
 title: NASA Images Over Other Public APIs
-status: Proposed
+status: Accepted
 date: 2026-12-03
 deciders: ['@reddnick']
 ---
