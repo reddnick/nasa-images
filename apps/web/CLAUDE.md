@@ -119,7 +119,9 @@ ng g guard core/auth/auth --functional                  # auth.guard.ts
 - **Built-in control flow**: `@if`, `@for (…; track item.id)`, `@switch`,
   `@defer` for heavy below-the-fold parts. `track $index` only for static lists.
 - **Templates stay dumb**: no method calls except signal reads, no
-  arithmetic beyond trivial; derive in a `computed`.
+  arithmetic beyond trivial; derive in a `computed`. An event binding may
+  call a signal or model setter (`(input)="value.set(field.value)"`) or
+  emit an output — that is the whole of its logic.
 - **Every async view renders four states**: loading, error (with retry),
   empty, data. Model it as one discriminated union in the store, not three
   booleans.

@@ -506,6 +506,9 @@ Differences from the tree above, recorded as the code landed (docs/CLAUDE.md rul
 - `ListTailComponent` renders as a footer under the viewport, not inside it.
 - `src/test-setup.ts` stubs `Element.scrollTo` for jsdom; `e2e/tsconfig.json` is referenced from `tsconfig.json`; `playwright.perf.config.ts` + `e2e/perf/` hold the measurements (`pnpm --filter web perf`).
 - Live region = CDK `LiveAnnouncer` driven by the `announce` effect; the page has no region of its own.
+- `core/logging/app-logger.ts` is the only console writer: the API warns when NASA items are dropped (phrase, page, count — no payload), the announce effect logs a failed announcement. Review finding, 2026-12-03.
+- `SEARCH_CONFIG` has no production override on purpose: `DEFAULT_SEARCH_CONFIG` holds the agreed values; tests shrink them.
+- `core/http/interceptors.integration.spec.ts` proves two de-duplicated callers retry a failed shared request once (review finding, 2026-12-03).
 - Measured: initial 489 kB raw / 131 kB transfer; Lighthouse mobile 97 / 100 / 100; first results ≈ 835 ms with a 150 ms mocked round-trip; scrolling 2 000 rows p95 17.5 ms (vsync-bound, no dropped frame), 10 row nodes rendered. The cap (FR-011) is unit-tested only: an e2e would need 200 mocked pages.
 
 ## Related

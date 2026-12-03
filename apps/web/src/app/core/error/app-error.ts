@@ -57,7 +57,7 @@ export function isAppError(value: unknown): value is AppError {
         'code' in value &&
         'message' in value &&
         'retryable' in value &&
-        typeof (value as { code: unknown }).code === 'string'
+        typeof value.code === 'string'
     );
 }
 

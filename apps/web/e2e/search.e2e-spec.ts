@@ -145,6 +145,15 @@ test.describe('typeahead search', () => {
         expect(overflow).toBeLessThanOrEqual(0);
     });
 
+    test('FR-026: colours follow the system light or dark preference', async ({ page }) => {
+        await openSearch(page);
+        await page.emulateMedia({ colorScheme: 'light' });
+        const light = await page.evaluate(() => getComputedStyle(document.body).backgroundColor);
+        await page.emulateMedia({ colorScheme: 'dark' });
+        const dark = await page.evaluate(() => getComputedStyle(document.body).backgroundColor);
+        expect(dark).not.toBe(light);
+    });
+
     test('SC-007: no serious or critical accessibility violations with results shown', async ({ page }) => {
         await openSearch(page);
         await field(page).fill('moon');

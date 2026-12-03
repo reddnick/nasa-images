@@ -6,6 +6,7 @@ import { NASA_API_BASE_URL } from '../../../core/config/nasa-api-base-url.token'
 import { SEARCH_CONFIG } from '../../../core/config/search-config.token';
 import { createAppError } from '../../../core/error/app-error';
 import { CACHE_POLICY, RETRY_POLICY } from '../../../core/http/http-context.tokens';
+import { AppLogger } from '../../../core/logging/app-logger';
 
 import { toSearchBatch } from './nasa-images.mapper';
 import { nasaSearchResponseSchema } from './nasa-images.schemas';
@@ -23,6 +24,7 @@ export class NasaImagesApi {
     private readonly http = inject(HttpClient);
     private readonly baseUrl = inject(NASA_API_BASE_URL);
     private readonly config = inject(SEARCH_CONFIG);
+    private readonly logger = inject(AppLogger);
 
     search(phrase: string, page: number): Observable<SearchBatch> {
         const params = new HttpParams({
@@ -45,8 +47,14 @@ export class NasaImagesApi {
     /** AppError stays a plain object (it lives in NgRx state), so it is raised as a notification, never thrown. */
     private toBatch(body: unknown, phrase: string, page: number): Observable<SearchBatch> {
         const parsed = nasaSearchResponseSchema.safeParse(body);
-        return parsed.success
-            ? of(toSearchBatch(parsed.data, phrase, page))
-            : throwError(() => createAppError('response.invalid', { cause: parsed.error }));
+        if (!parsed.success) {
+            return throwError(() => createAppError('response.invalid', { cause: parsed.error }));
+        }
+        const { batch, dropped } = toSearchBatch(parsed.data, phrase, page);
+        if (dropped > 0) {
+            // A schema drift would otherwise shrink every page silently while the total still looks right.
+            this.logger.warn('NASA answer had items the app could not read', { phrase, page, dropped });
+        }
+        return of(batch);
     }
 }

@@ -7,6 +7,7 @@ import { NASA_API_BASE_URL } from '../../../core/config/nasa-api-base-url.token'
 import { SEARCH_CONFIG, SearchConfig } from '../../../core/config/search-config.token';
 import { isAppError } from '../../../core/error/app-error';
 import { CACHE_POLICY, RETRY_POLICY } from '../../../core/http/http-context.tokens';
+import { AppLogger } from '../../../core/logging/app-logger';
 
 import { NasaImagesApi } from './nasa-images.api';
 
@@ -46,6 +47,7 @@ describe('NasaImagesApi', () => {
                 provideHttpClientTesting(),
                 { provide: NASA_API_BASE_URL, useValue: BASE },
                 { provide: SEARCH_CONFIG, useValue: CONFIG },
+                { provide: AppLogger, useValue: { warn: vi.fn(), error: vi.fn() } },
             ],
         });
         api = TestBed.inject(NasaImagesApi);
@@ -86,6 +88,20 @@ describe('NasaImagesApi', () => {
             page: 2,
             total: 20_299,
             results: [{ id: 'PIA12235', title: 'Nearside of the Moon' }],
+        });
+    });
+
+    it('FR-008: items the app cannot read are dropped and counted in a warning; the batch still arrives', async () => {
+        const logger = TestBed.inject(AppLogger);
+        const call = firstValueFrom(api.search('moon', 2));
+        backend.expectOne(isSearch).flush({
+            collection: { metadata: { total_hits: 2 }, items: [VALID_BODY.collection.items[0], { nonsense: true }] },
+        });
+        await expect(call).resolves.toMatchObject({ results: [{ id: 'PIA12235' }] });
+        expect(logger.warn).toHaveBeenCalledWith(expect.stringMatching(/could not read/), {
+            phrase: 'moon',
+            page: 2,
+            dropped: 1,
         });
     });
 

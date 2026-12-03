@@ -7,15 +7,23 @@ const ASSET_HOST = 'https://images-assets.nasa.gov/';
 /** FR-023: the viewer wants a mid-sized picture; `orig` can exceed 8 000 px and is the last resort (ADR-0003). */
 const VARIANT_PREFERENCE: readonly string[] = ['medium', 'large', 'small', 'orig'];
 
-/** One page of NASA results → the app's batch. Malformed items are dropped, not fatal. */
-export function toSearchBatch(response: NasaSearchResponse, phrase: string, page: number): SearchBatch {
+export interface MappedBatch {
+    readonly batch: SearchBatch;
+    /** Items the app could not read — never fatal, but never silent either (the API logs the count). */
+    readonly dropped: number;
+}
+
+/** One page of NASA results → the app's batch. Malformed items are dropped and counted. */
+export function toSearchBatch(response: NasaSearchResponse, phrase: string, page: number): MappedBatch {
     const results: SearchResult[] = [];
+    let dropped = 0;
     for (const raw of response.collection.items) {
         const parsed = nasaItemSchema.safeParse(raw);
         const result = parsed.success ? toSearchResult(parsed.data) : null;
         if (result) results.push(result);
+        else dropped += 1;
     }
-    return { phrase, page, total: response.collection.metadata.total_hits, results };
+    return { batch: { phrase, page, total: response.collection.metadata.total_hits, results }, dropped };
 }
 
 /** One NASA item → one row, or `null` when it carries no data entry. */

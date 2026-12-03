@@ -7,6 +7,7 @@ import { TestScheduler } from 'rxjs/testing';
 
 import { DEFAULT_SEARCH_CONFIG, SearchConfig } from '../../../core/config/search-config.token';
 import { createAppError } from '../../../core/error/app-error';
+import { AppLogger } from '../../../core/logging/app-logger';
 import { NasaImagesApi } from '../data/nasa-images.api';
 import { SearchBatch } from '../data/search.models';
 
@@ -276,13 +277,31 @@ describe('search effects', () => {
                 searchActions.batchFailed({ phrase: 'moon', page: 1, error }),
                 searchActions.batchFailed({ phrase: 'moon', page: 2, error }),
             );
-            searchEffects.announce(actions$, announcer).subscribe();
+            const logger = { warn: vi.fn(), error: vi.fn() } as unknown as AppLogger;
+            searchEffects.announce(actions$, announcer, logger).subscribe();
             const spoken = (announcer.announce as ReturnType<typeof vi.fn>).mock.calls.map(call => String(call[0]));
             expect(spoken).toHaveLength(3);
             expect(spoken[0]).toMatch(/20[\s,  ]?299/);
             expect(spoken[0]).toContain('moon');
             expect(spoken[1]).toMatch(/no results/i);
             expect(spoken[2]).toContain(error.message);
+        });
+
+        it('FR-027: a failed announcement is logged with the action, never thrown', async () => {
+            const announcer = {
+                announce: vi.fn(() => Promise.reject(new Error('no live region'))),
+            } as unknown as LiveAnnouncer;
+            const logger = { warn: vi.fn(), error: vi.fn() } as unknown as AppLogger;
+            const error = createAppError('network.offline', { status: 0 });
+            searchEffects
+                .announce(of(searchActions.batchFailed({ phrase: 'moon', page: 1, error })), announcer, logger)
+                .subscribe();
+            await Promise.resolve();
+            await Promise.resolve();
+            expect(logger.error).toHaveBeenCalledWith(
+                'Announcement failed',
+                expect.objectContaining({ action: searchActions.batchFailed.type }),
+            );
         });
     });
 });

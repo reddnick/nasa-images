@@ -116,7 +116,7 @@ describe('toSearchBatch', () => {
         const parsed = nasaSearchResponseSchema.parse(
             response([item(), item({ data: [{ nasa_id: 'B', title: 'b', date_created: 'd' }] })], 20_299),
         );
-        const batch = toSearchBatch(parsed, 'moon', 3);
+        const { batch } = toSearchBatch(parsed, 'moon', 3);
         expect(batch).toMatchObject({ phrase: 'moon', page: 3, total: 20_299 });
         expect(batch.results.map(r => r.id)).toEqual(['PIA12235', 'B']);
     });
@@ -125,8 +125,9 @@ describe('toSearchBatch', () => {
         const parsed = nasaSearchResponseSchema.parse(
             response([{ data: [{ title: 'no id' }] }, item(), { nonsense: true }]),
         );
-        const batch = toSearchBatch(parsed, 'moon', 1);
+        const { batch, dropped } = toSearchBatch(parsed, 'moon', 1);
         expect(batch.results.map(r => r.id)).toEqual(['PIA12235']);
+        expect(dropped).toBe(2);
     });
 
     it('FR-008: the envelope itself must have the total and the items', () => {

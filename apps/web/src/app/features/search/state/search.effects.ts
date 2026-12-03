@@ -19,6 +19,7 @@ import {
 
 import { SEARCH_CONFIG, SearchConfig } from '../../../core/config/search-config.token';
 import { toAppError, withoutCause } from '../../../core/error/app-error';
+import { AppLogger } from '../../../core/logging/app-logger';
 import { NasaImagesApi } from '../data/nasa-images.api';
 import { normalisePhrase } from '../data/phrase';
 
@@ -136,7 +137,7 @@ const report = createEffect(
 type Announced = ReturnType<typeof searchActions.batchLoaded> | ReturnType<typeof searchActions.batchFailed>;
 
 function announcementFor(action: Announced): string {
-    if ('error' in action) return `Search failed. ${action.error.message}`;
+    if (action.type === searchActions.batchFailed.type) return `Search failed. ${action.error.message}`;
     const { batch } = action;
     return batch.total === 0
         ? `No results for "${batch.phrase}".`
@@ -145,11 +146,21 @@ function announcementFor(action: Announced): string {
 
 /** FR-027: phrase, count and failure announced once per search; later pages stay quiet. */
 const announce = createEffect(
-    (actions$ = inject(Actions), announcer: LiveAnnouncer = inject(LiveAnnouncer)) => {
+    (
+        actions$ = inject(Actions),
+        announcer: LiveAnnouncer = inject(LiveAnnouncer),
+        logger: AppLogger = inject(AppLogger),
+    ) => {
         return actions$.pipe(
             ofType(searchActions.batchLoaded, searchActions.batchFailed),
-            filter((action: Announced) => ('batch' in action ? action.batch.page === 1 : action.page === 1)),
-            tap(action => void announcer.announce(announcementFor(action))),
+            filter((action: Announced) =>
+                action.type === searchActions.batchLoaded.type ? action.batch.page === 1 : action.page === 1,
+            ),
+            tap(action => {
+                announcer.announce(announcementFor(action)).catch((error: unknown) => {
+                    logger.error('Announcement failed', { action: action.type, error });
+                });
+            }),
         );
     },
     { functional: true, dispatch: false },
