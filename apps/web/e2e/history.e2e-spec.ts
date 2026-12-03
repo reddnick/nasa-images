@@ -153,6 +153,15 @@ test.describe('query history', () => {
         await expect(results(page).getByRole('option')).toHaveCount(5);
     });
 
+    test('FR-017: a phrase typed while suggestions are open still searches after the pause, once', async ({ page }) => {
+        const nasa = await openSearch(page, SEEDED);
+        await expect(suggestions(page)).toHaveCount(3);
+        await field(page).pressSequentially('moon', { delay: 100 });
+        await expect(suggestions(page)).toHaveText(['moon landing']);
+        await expect(page.getByText('moon image 0')).toBeVisible();
+        expect(nasa.requests).toEqual([{ phrase: 'moon', page: 1 }]);
+    });
+
     test('FR-019: removing a suggestion forgets it and starts no search', async ({ page }) => {
         const nasa = await openSearch(page, SEEDED);
         await suggestions(page)

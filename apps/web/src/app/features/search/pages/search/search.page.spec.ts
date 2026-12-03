@@ -210,6 +210,18 @@ describe('SearchPage', () => {
             expect(optionTexts()).toEqual(['moon landing']);
         });
 
+        it('FR-017 (history): typing while the panel is open still dispatches the ordinary, paused search', async () => {
+            await render(initialSearchState, HISTORY);
+            expect(options().length).toBeGreaterThan(0);
+            const field = host.querySelector('input');
+            if (!field) throw new Error('no field');
+            field.value = 'mo';
+            field.dispatchEvent(new Event('input', { bubbles: true }));
+            await settle();
+            expect(dispatched).toEqual([searchActions.inputChanged({ raw: 'mo', immediate: false })]);
+            expect(optionTexts()).toEqual(['moon landing']);
+        });
+
         it('FR-014 (history): picking a suggestion fills the field and searches at once, without the pause', async () => {
             await render(initialSearchState, HISTORY);
             options()[1]?.click();
