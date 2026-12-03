@@ -495,18 +495,19 @@ Interceptor order in `app.config.ts` (outermost first):
   today.
 - `features/account/data/account-errors.ts` — `toAccountError(AppError)`:
 
-| `apiCode` / `code`                                                     | Reason                | Shown where             | Message (one place, `account-messages.ts`)                                      |
-| ---------------------------------------------------------------------- | --------------------- | ----------------------- | ------------------------------------------------------------------------------- |
-| `validation.failed`                                                    | `invalid`             | the fields in `details` | the client rule for that field (FR-002, FR-003)                                 |
-| `auth.password-too-common`                                             | `password-too-common` | password field          | "This password is too common. Choose one that is harder to guess."              |
-| `auth.sign-up-refused`                                                 | `sign-up-refused`     | form                    | "We could not create an account with these details." (FR-004, FR-019)           |
-| `auth.invalid-credentials`                                             | `invalid-credentials` | form                    | "The email or the password is not correct." (FR-012)                            |
-| `auth.wrong-password`                                                  | `wrong-password`      | password field          | "This password is not correct."                                                 |
-| `auth.email-mismatch`                                                  | `email-mismatch`      | email field             | "This is not the email of this account." (FR-017)                               |
-| `auth.too-many-attempts`                                               | `too-many-attempts`   | form, submit disabled   | "Too many attempts. Try again in N seconds." — counts down, re-enables (FR-011) |
-| `auth.session-expired` / `auth.account-deleted` / `auth.not-signed-in` | `session-ended`       | notice + sign-in        | see «Session lost while in use»                                                 |
-| `network.offline`, `network.unavailable` (no `apiCode`), timeout       | `unavailable`         | form                    | "The account service is unavailable. Everything else keeps working." (FR-022)   |
-| `response.invalid`, `unknown`                                          | `unknown`             | form                    | "Something went wrong. Please try again."                                       |
+| `apiCode` / `code`                                                             | Reason                | Shown where             | Message (one place, `account-messages.ts`)                                      |
+| ------------------------------------------------------------------------------ | --------------------- | ----------------------- | ------------------------------------------------------------------------------- |
+| `validation.failed`                                                            | `invalid`             | the fields in `details` | the client rule for that field (FR-002, FR-003)                                 |
+| `auth.password-too-common`                                                     | `password-too-common` | password field          | "This password is too common. Choose one that is harder to guess."              |
+| `auth.sign-up-refused`                                                         | `sign-up-refused`     | form                    | "We could not create an account with these details." (FR-004, FR-019)           |
+| `auth.invalid-credentials`                                                     | `invalid-credentials` | form                    | "The email or the password is not correct." (FR-012)                            |
+| `auth.wrong-password`                                                          | `wrong-password`      | password field          | "This password is not correct."                                                 |
+| `auth.email-mismatch`                                                          | `email-mismatch`      | email field             | "This is not the email of this account." (FR-017)                               |
+| `auth.too-many-attempts`                                                       | `too-many-attempts`   | form, submit disabled   | "Too many attempts. Try again in N seconds." — counts down, re-enables (FR-011) |
+| `auth.session-expired` / `auth.account-deleted` / `auth.not-signed-in`         | `session-ended`       | notice + sign-in        | see «Session lost while in use»                                                 |
+| `201` on sign-in/up, then `401` on the confirming `GET /accounts/me`           | `cookies-blocked`     | form                    | "Your browser blocked the sign-in. Allow cookies for this site to sign in."     |
+| `network.offline`, any `5xx`, `network.unavailable` without `apiCode`, timeout | `unavailable`         | form                    | "The account service is unavailable. Everything else keeps working." (FR-022)   |
+| `response.invalid`, `unknown`                                                  | `unknown`             | form                    | "Something went wrong. Please try again."                                       |
 
 No message mentions whether an email is registered (FR-019).
 

@@ -76,8 +76,8 @@ after the FR it proves.
 ### Web data
 
 - [x] T354 Models, `accountDtoSchema` + envelope, mapper + tests — FR-021 · plan «Web › HTTP and error mapping» · `apps/web/src/app/features/account/data/account.{models,schemas,mapper}.ts` — 5c72127 (web unit account.schemas 8/8, account.mapper 1/1)
-- [x] T355 `AccountApi`: seven methods, `withCredentials`, timeout, `204`, schema failure + tests — plan «API contract» · `apps/web/src/app/features/account/data/account.api.ts` — HASH (web unit account.api 12/12)
-- [ ] T356 `toAccountError`, `account-messages.ts`, form validators + tests — FR-002, FR-003, FR-004, FR-011, FR-012, FR-017, FR-019, FR-022 · `apps/web/src/app/features/account/data/{account-errors,account-messages,account.validators}.ts`
+- [x] T355 `AccountApi`: seven methods, `withCredentials`, timeout, `204`, schema failure + tests — plan «API contract» · `apps/web/src/app/features/account/data/account.api.ts` — 24db588 (web unit account.api 12/12)
+- [x] T356 `toAccountError`, `account-messages.ts`, form validators + tests — FR-002, FR-003, FR-004, FR-011, FR-012, FR-017, FR-019, FR-022 · `apps/web/src/app/features/account/data/{account-errors,account-messages,account.validators}.ts` — HASH (web unit account-errors 19/19, account.validators 15/15)
 
 ### Web state
 
