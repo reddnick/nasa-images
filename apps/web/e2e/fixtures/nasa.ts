@@ -9,7 +9,7 @@ interface NasaItem {
 export interface PhraseFixture {
     /** `total_hits` for the phrase; items are generated on demand per page. */
     readonly total: number;
-    /** HTTP statuses to answer before the first success (e.g. `[503, 503, 503]` → never succeeds within 2 retries). */
+    /** HTTP statuses to answer before the first success (e.g. `[503, 503, 503]` → never succeeds within 2 retries); `0` aborts the connection. */
     readonly failFirst?: readonly number[];
     /** Milliseconds to hold every answer. */
     readonly delayMs?: number;
@@ -72,6 +72,10 @@ export async function mockNasa(page: Page, phrases: Record<string, PhraseFixture
         const failures = pendingFailures.get(phrase) ?? [...(fixture.failFirst ?? [])];
         pendingFailures.set(phrase, failures);
         const status = failures.shift();
+        if (status === 0) {
+            await route.abort('failed');
+            return;
+        }
         if (status !== undefined) {
             await route.fulfill({
                 status,

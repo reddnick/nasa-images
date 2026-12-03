@@ -65,7 +65,7 @@ FR in its `it(...)`.
 
 ## e2e and performance
 
-- [ ] T050 Playwright setup: `playwright.config.ts` against `ng serve`, `test:e2e` script in `apps/web/package.json`, NASA mock fixtures (`page.route`) with a 20 000-hit phrase, an empty phrase and a failing phrase — plan «Verification» · `apps/web/playwright.config.ts`, `apps/web/e2e/fixtures/*`
+- [x] T050 — 1d3abdb (smoke e2e 2/2 on chromium + Pixel 7; `src/test-setup.ts` stubs `Element.scrollTo` for jsdom; `@types/node` added) · Playwright setup: `playwright.config.ts` against `ng serve`, `test:e2e` script in `apps/web/package.json`, NASA mock fixtures (`page.route`) with a 20 000-hit phrase, an empty phrase and a failing phrase — plan «Verification» · `apps/web/playwright.config.ts`, `apps/web/e2e/fixtures/*`
 - [ ] T051 `e2e/search.e2e-spec.ts`: SC-002 (one request per burst), SC-003 (cached phrase → zero requests), SC-005 (row 1 000 → 20 requests, no duplicates), FR-018 states (offline, empty, 500 ×3 → error → retry), FR-011 cap message, SC-008 keyboard-only flow, axe scan — SC-002, SC-003, SC-005, SC-007, SC-008, FR-011, FR-018 · `apps/web/e2e/search.e2e-spec.ts`
 - [ ] T052 Performance evidence: Lighthouse mobile on `/search` with results, frame timing while scrolling 2 000 rows, bundle size vs budget (raw and transfer); measure a trimmed Aura preset (`definePreset` with only the components in use — the full preset is 114 kB raw) and keep it if it saves ≥ 50 kB raw without visual regressions — written to the README performance section — SC-001, SC-004, SC-007 · `README.md`, `apps/web/src/app/app.config.ts`
 
