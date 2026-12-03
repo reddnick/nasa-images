@@ -1,7 +1,7 @@
 ---
 spec: ./spec.md
 plan: ./plan.md
-status: Done
+status: In progress
 owner: '@reddnick'
 created: 2026-12-03
 updated: 2026-12-03
@@ -72,6 +72,17 @@ Order: Core → Data → State → UI → e2e. Every code task carries its
 - [x] T161 — 871ad58 (`pnpm verify` green: format, lint, typecheck, web unit 257/257, api unit 1/1, api e2e 1/1, web e2e 48/48 on desktop + Pixel 7, build initial 376 kB raw / 101 kB transfer, no budget warning; the first run failed on the app-shell locator (96af7ad), the second showed the root registration at 602 kB → moved to the route (c94c695), the third hit SC-002 flakiness under parallel e2e → workspaces sequential (871ad58)) · `pnpm verify` once at the end
 - [x] T162 — fe9d2ad, 0621cde, a6f1a66 (web 269/269 after) · `/review` — three reviewers on `main...HEAD`: typescript-reviewer no CRITICAL/HIGH, 2 MEDIUM (one cap rule → `history-cap.ts`; `onPicked` not setting the model → answered in code: the page owns the model, a set would double-dispatch), 2 LOW (z.object rationale, SC-006 threshold → Known issues); silent-failure-hunter HIGH (`save()` could throw inside the persist effect → never throws, returns the persisted flag), 3 MEDIUM + 2 LOW (`BrowserStorage` logs the first refused read/removal/unreachable storage, announcement `.catch`); security-reviewer MEDIUM (cap not enforced at hydration → load + reducer), 2 LOW (`matchWords` early exit — the red test showed the backtracking was factorial; `z.object`). FR coverage check: FR-017 was the only FR without a test → fe9d2ad
 - [x] T163 — `.qa/reports/2026-12-03-1950-search-query-history.md`: 3 BUG (2 Medium, 1 Low) fixed with tests first in 8029fff (web unit 51/51 touched, e2e history 28/28); 1 SPEC-CONFLICT and 3 SPEC-GAP to the owner; re-test `.qa/reports/2026-12-03-2007-search-query-history-retest.md`: the 3 BUG confirmed fixed, 1 new BUG (Medium: a remove or clear right before a reload was lost) fixed with tests first in 6a2a46d (web unit 22/22 touched, e2e history 32/32); second re-test `.qa/reports/2026-12-03-2024-search-query-history-retest-2.md`: 0 BUG, the fast-reload fix confirmed (remove, clear, unload) · `/qa docs/specs/search/query-history/spec.md` — report path, BUGs fixed and re-tested
+
+## 2026-12-03 — QA spec gaps (owner: close all four, drop "exact first", then merge)
+
+Owner's answers to the gaps of `.qa/reports/2026-12-03-2024-search-query-history-retest-2.md`; changed FRs are marked in the spec.
+
+- [ ] T170 FR-003 (changed): a refreshed phrase also removes the single-use prefix remembered just before it — reducer + test · `history.reducer.ts`
+- [ ] T171 FR-010 (changed): no "exact first" in the ranking — `suggest.ts` + test
+- [ ] T172 FR-020 (changed): the confirmation starts on Cancel; after clearing, focus returns to the field — confirm dialog, page + tests, e2e
+- [ ] T173 FR-022 (changed): saved phrases normalised on load, equal ones merged, too short dropped — `history-storage.ts` + tests
+- [ ] T174 FR-025 (added): another tab's change re-hydrates the open page — `BrowserStorage.changes`, `sync` effect + tests, e2e with two pages
+- [ ] T175 `pnpm verify`, `/review` of the delta, `/qa --retest`, merge to `main`
 
 ## Open
 
