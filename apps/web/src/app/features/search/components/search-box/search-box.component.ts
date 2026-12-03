@@ -109,6 +109,12 @@ export class SearchBoxComponent {
         this.arrowDown.emit();
     }
 
+    /**
+     * Deliberately does not `value.set(phrase)`: the page owns the model and
+     * sets it on `suggestionPicked` in the same tick; a set here would emit a
+     * second `inputChanged` (not immediate) for the same phrase (review,
+     * 2026-12-03). Material has already written the native input.
+     */
     protected onPicked(event: MatAutocompleteSelectedEvent): void {
         const phrase: unknown = event.option.value;
         if (typeof phrase === 'string') this.suggestionPicked.emit(phrase);

@@ -4,6 +4,7 @@ import { HISTORY_CONFIG } from '../../../core/config/history-config.token';
 import { AppLogger } from '../../../core/logging/app-logger';
 import { BrowserStorage } from '../../../core/storage/browser-storage';
 
+import { keepMostRecentlyUsed } from './history-cap';
 import { RememberedQuery } from './history.models';
 import { persistedHistorySchema } from './history.schemas';
 import { splitWords } from './words';
@@ -40,13 +41,23 @@ export class HistoryStorage {
             return [];
         }
 
-        const valid = parsed.data.entries.filter(entry => entry !== null);
-        // A tampered or oversized profile must not cost more than the cap per keystroke (review, 2026-12-03):
-        // keep the most recently used, like the reducer's own eviction.
-        const kept =
-            valid.length > this.config.maxEntries
-                ? [...valid].sort((a, b) => b.lastUsedAt - a.lastUsedAt).slice(0, this.config.maxEntries)
-                : valid;
+        const valid = parsed.data.entries.flatMap(entry =>
+            entry === null
+                ? []
+                : [
+                      {
+                          phrase: entry.phrase,
+                          words: splitWords(entry.phrase),
+                          firstUsedAt: entry.firstUsedAt,
+                          lastUsedAt: entry.lastUsedAt,
+                          useCount: entry.useCount,
+                          openCount: entry.openCount,
+                          lastMatchCount: entry.lastMatchCount,
+                      },
+                  ],
+        );
+        // A tampered or oversized profile must not cost more than the cap per keystroke (review, 2026-12-03).
+        const kept = keepMostRecentlyUsed(valid, this.config.maxEntries);
         if (kept.length < valid.length) {
             this.logger.warn('Stored query history exceeds the maximum; keeping the most recently used', {
                 stored: valid.length,
@@ -54,15 +65,7 @@ export class HistoryStorage {
             });
         }
 
-        return kept.map(entry => ({
-            phrase: entry.phrase,
-            words: splitWords(entry.phrase),
-            firstUsedAt: entry.firstUsedAt,
-            lastUsedAt: entry.lastUsedAt,
-            useCount: entry.useCount,
-            openCount: entry.openCount,
-            lastMatchCount: entry.lastMatchCount,
-        }));
+        return kept;
     }
 
     /**

@@ -2,6 +2,7 @@ import { createEntityAdapter, EntityState } from '@ngrx/entity';
 import { Action, ActionReducer, createReducer, on } from '@ngrx/store';
 
 import { DEFAULT_HISTORY_CONFIG, HistoryConfig } from '../../../core/config/history-config.token';
+import { keepMostRecentlyUsed } from '../data/history-cap';
 import { RememberedQuery } from '../data/history.models';
 import { splitWords } from '../data/words';
 
@@ -28,15 +29,6 @@ export const initialHistoryState: HistoryState = historyAdapter.getInitialState(
 });
 
 /** A reducer cannot inject; the two limits arrive through this factory (plan § Reducer rules). */
-/** The entries that survive the cap — the least recently used go first — keeping the input order. */
-function withinCap(entries: readonly RememberedQuery[], maxEntries: number): RememberedQuery[] {
-    if (entries.length <= maxEntries) return [...entries];
-    const dropped = new Set(
-        [...entries].sort((a, b) => a.lastUsedAt - b.lastUsedAt).slice(0, entries.length - maxEntries),
-    );
-    return entries.filter(entry => !dropped.has(entry));
-}
-
 export function createHistoryReducer(
     config: Pick<HistoryConfig, 'maxEntries' | 'prefixWindowMs'>,
 ): ActionReducer<HistoryState, Action> {
@@ -55,7 +47,7 @@ export function createHistoryReducer(
 
         // FR-004 holds at hydration too: a profile over the cap keeps its most recently used entries, in order.
         on(historyActions.hydrated, (state, { entries }): HistoryState =>
-            historyAdapter.setAll(withinCap(entries, config.maxEntries), {
+            historyAdapter.setAll(keepMostRecentlyUsed(entries, config.maxEntries), {
                 ...state,
                 hydrated: true,
                 lastRemembered: null,
