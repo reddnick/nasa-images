@@ -11,7 +11,7 @@ async function openSearch(page: Page, extra: Parameters<typeof mockNasa>[1] = {}
     return nasa;
 }
 
-const field = (page: Page): ReturnType<Page['getByRole']> => page.getByRole('searchbox', { name: /search phrase/i });
+const field = (page: Page): ReturnType<Page['getByRole']> => page.getByRole('combobox', { name: /search phrase/i });
 const listbox = (page: Page): ReturnType<Page['getByRole']> => page.getByRole('listbox', { name: /results/i });
 const counts = (page: Page, loaded: string): ReturnType<Page['getByText']> =>
     page.getByText(new RegExp(`^\\s*${loaded} of 20,299\\s*$`));
