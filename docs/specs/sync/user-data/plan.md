@@ -1,0 +1,747 @@
+---
+spec: ./spec.md
+tasks: ./tasks.md
+status: Draft
+owner: '@reddnick'
+created: 2026-12-04
+updated: 2026-12-04
+related-adrs: [ADR-0002, ADR-0006, ADR-0007, ADR-0009]
+---
+
+# Plan: User Data Sync
+
+> **Purpose:** the technical mapping of [./spec.md](./spec.md) onto the
+> code — **HOW**. Every section cites the FRs it satisfies. Updated in the
+> same commit when the code diverges from it.
+
+## Summary
+
+The protocol is [ADR-0009](../../../adr/0009-per-item-sync-with-server-rebased-change-times.md):
+one record per item (phrase, annotated image, polygon) or its tombstone,
+ordered by an effective time the server derives from the device's clock
+corrected by the device's offset; devices push an idempotent change queue
+and pull every record changed since a cursor. **API** — a new `sync`
+module in `apps/api` with two routes on one collection, `POST` and `GET
+/api/v1/sync/changes`, behind `SessionGuard` (FR-003, FR-004, FR-008,
+FR-009, FR-011, FR-012, FR-014, FR-015, FR-019, FR-023, FR-025–FR-027),
+storing per-kind tables in the SQLite file of
+[ADR-0006](../../../adr/0006-sqlite-through-drizzle-on-better-sqlite3.md),
+every row cascading from `accounts.id` (FR-023). **Web** — a new
+`features/sync` domain (NgRx, ADR-0002) that tracks changes of the two
+tier 1 stores by diffing their state, keeps a persisted outbox, pushes,
+pulls and applies remote records through new actions of those stores
+once no gesture or suggestion panel is open (FR-005–FR-010, FR-013,
+FR-015–FR-022, FR-024, FR-027). First sign-in combining (FR-005–FR-007)
+is done on the device by pure functions and queued as ordinary changes,
+so a retried combine never adds counts twice. Sync reacts to the
+session through the root `account` state of the auth web half
+(`docs/specs/auth/accounts/plan.md` § Web) and never imports its
+internals. To run on every page — sign-out may happen on `/account` — the
+two tier 1 stores and sync move to a lazily loaded parent route that wraps
+all pages (see «Web → Registration»). Two owner questions are open
+(«Open questions»); the plan assumes the recommended answers.
+
+## Data model
+
+### API tables (`modules/sync/sync.tables.ts`, migration `0001_sync`)
+
+Times are integer milliseconds on the **server's** clock (ADR-0009: every
+timestamp of pushed data is rebased). Every table's `account_id` is a
+foreign key to `accounts.id` with `ON DELETE CASCADE` (FR-023, SC-009);
+nothing else ever deletes item rows (FR-025).
+
+#### `sync_accounts` — one per account, created on its first sync request
+
+| Column                | Type      | Constraints                                     | FR             |
+| --------------------- | --------- | ----------------------------------------------- | -------------- |
+| `account_id`          | `text`    | PK, FK → `accounts.id` cascade                  | FR-004, FR-023 |
+| `last_seq`            | `integer` | not null, default 0; the account's change order | FR-009, FR-014 |
+| `history_cleared_at`  | `integer` | null; effective time of the latest clear        | FR-012         |
+| `history_cleared_seq` | `integer` | null; `seq` of that clear (for `baseCursor`)    | FR-014         |
+
+#### Columns every item table has
+
+| Column         | Type      | Constraints                                                     | FR             |
+| -------------- | --------- | --------------------------------------------------------------- | -------------- |
+| `account_id`   | `text`    | FK → `accounts.id` cascade; part of the PK                      | FR-004         |
+| `seq`          | `integer` | not null; `sync_accounts.last_seq + 1` when this version landed | FR-009         |
+| `effective_at` | `integer` | not null; the version's effective time (ADR-0009)               | FR-011, FR-014 |
+| `change_id`    | `text`    | not null; the change that produced this version                 | FR-015         |
+| `removed`      | `integer` | 0/1; 1 = tombstone, data columns null                           | FR-012         |
+
+Index `(account_id, seq)` on each table serves the pull.
+
+#### `sync_phrases` — PK `(account_id, phrase)`
+
+`phrase` (normalised, 2–100 chars), `first_used_at`, `last_used_at`,
+`use_count` (≥ 1), `open_count` (≥ 0), `last_match_count` (≥ 0) — the
+`rememberedQueryDtoSchema` fields of `search/query-history` (FR-003,
+FR-006).
+
+#### `sync_images` — PK `(account_id, image_id)`; never tombstoned
+
+| Column                 | Type      | Constraints                                              | FR     |
+| ---------------------- | --------- | -------------------------------------------------------- | ------ |
+| `image_id`             | `text`    | the library's `nasa_id`, 1–200 chars                     | FR-003 |
+| `frame_width/height`   | `real`    | ≥ 1                                                      | FR-003 |
+| `title`                | `text`    | null; 1–500 chars; named in the FR-007 message           | FR-007 |
+| `live_polygons`        | `integer` | not null, default 0; maintained in the same transaction  | FR-027 |
+| `polygons_cleared_at`  | `integer` | null; effective time of the latest "remove all polygons" | FR-012 |
+| `polygons_cleared_seq` | `integer` | null                                                     | FR-014 |
+
+Index `(account_id, live_polygons)`: the quota is `count(*) where
+live_polygons > 0` (FR-027).
+
+#### `sync_polygons` — PK `(account_id, polygon_id)`
+
+`image_id` (not null, never changes; index `(account_id, image_id,
+removed)`), `vertices` (`text`, JSON of 3–50 `{ x, y }`), `rotation`
+(`real`), `color_index`, `order` (`integer` ≥ 0), `created_at`,
+`changed_at` (= `effective_at` of the last `put`, the "most recently
+changed" key of FR-006). The `persistedPolygonSchema` fields of
+`annotations/polygon-editor` plus `changedAt`.
+
+#### `sync_receipts` — PK `(account_id, change_id)`
+
+`outcome` (`applied` \| `superseded`), `kind`, `key`, `applied_at`; index
+`applied_at`. A repeated change id is answered from here (FR-015, FR-019).
+An hourly sweep deletes receipts older than 90 days (ADR-0009); an
+`over-quota` answer writes no receipt.
+
+### Constants (`modules/sync/sync.constants.ts`) — product rules
+
+| Constant                     | Value          | FR                      |
+| ---------------------------- | -------------- | ----------------------- |
+| `SYNC_DATA_VERSION`          | `1`            | FR-026                  |
+| `MAX_PHRASES`                | `100`          | FR-006 (history FR-004) |
+| `MAX_POLYGONS_PER_IMAGE`     | `20`           | FR-006 (editor FR-011)  |
+| `MIN_VERTICES` / `MAX_…`     | `3` / `50`     | FR-026                  |
+| `MAX_ANNOTATED_IMAGES`       | `500`          | FR-027                  |
+| `PUSH_MAX_CHANGES`           | `100`          | —                       |
+| `PULL_DEFAULT_LIMIT` / `MAX` | `500` / `1000` | —                       |
+| `RECEIPT_TTL_MS`             | 90 days        | FR-015                  |
+
+### Device storage (web, `localStorage` through `BrowserStorage`)
+
+| Key                               | Holds                                                                                                                                           | Written by           | FR             |
+| --------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------- | -------------------- | -------------- |
+| `nasa-search.history.v1`          | unchanged tier 1 shape — the device copy, anonymous or the owner's                                                                              | history `persist`    | FR-003         |
+| `nasa-search.annotations.v1`      | tier 1 shape + optional `title` (image) and `changedAt` (polygon), see below                                                                    | annotations          | FR-003, FR-006 |
+| `nasa-search.sync.v1`             | `SyncMeta`: `{ version: 1, owner: accountId \| null, cursor, phase: 'ready' \| 'combining', staged?, status, lastSuccessAt, quotaNoticeShown }` | sync                 | FR-018, FR-020 |
+| `nasa-search.sync.v1.outbox.<id>` | one `OutboxEntry` per queued change: `{ accountId, itemKey, held: boolean, change: WireChange }`                                                | the tab that made it | FR-015, FR-019 |
+
+One key per outbox entry keeps every write a single synchronous
+`setItem` that no other tab overwrites (FR-019); changes commute
+(ADR-0009), so their order in storage does not matter. `staged` holds a
+combine in progress: the combined snapshot and its changes, written in
+one `setItem` before anything else, so a reload half-way repeats the
+copy, never the summing (FR-005). `status` and `lastSuccessAt` are
+written by the leader tab so that every tab shows the same state
+(FR-019, FR-020).
+
+### Tier 1 model additions (both invisible without an account, FR-001)
+
+| Where                                     | Change                                                                                                                  | FR             |
+| ----------------------------------------- | ----------------------------------------------------------------------------------------------------------------------- | -------------- |
+| `Polygon.changedAt` (`number`)            | set to `createdAt` on add, to the action's `at` on move and rotate; persisted optional, read as `createdAt` when absent | FR-006, FR-026 |
+| `AnnotatedImage.title?` (`string`)        | from the search result at `viewerOpened` (1–500 chars, cut); persisted optional                                         | FR-007         |
+| `annotationsActions.polygonMoved/Rotated` | gain `at` (epoch ms), like the history actions already carry                                                            | FR-006         |
+| `selectPolygonsForImage`                  | ties of `order` broken by `createdAt`, then `id` — two devices may give two new polygons the same `order`               | FR-011         |
+
+Old saved data without the new fields loads and is upgraded on the next
+save (FR-026: older data is upgraded, never dropped); the persisted
+`version` stays `1` because both fields are optional.
+
+## API contract
+
+Base: `/api/v1`. Envelope: `{ data }` / `{ error: { code, message,
+details? } }`. **Auth: session** — the `__Host-session` cookie checked by
+`SessionGuard`; the account is always the session's, never a field of the
+body (FR-004, SC-007). `Cache-Control: no-store` as on every route.
+
+### Wire schemas (`sync.schemas.ts` — location per «Open questions» 1)
+
+The item shapes are the tier 1 persisted shapes, not copies of them:
+
+| Schema                | Built from                                                                                                                    |
+| --------------------- | ----------------------------------------------------------------------------------------------------------------------------- |
+| `phraseRecordSchema`  | `rememberedQueryDtoSchema` (`search/query-history`), phrase also normalised: no leading/trailing or double spaces, lower-case |
+| `imageRecordSchema`   | `persistedImageSchema` + `title?` 1–500                                                                                       |
+| `polygonRecordSchema` | `persistedPolygonSchema` (3–50 vertices, finite numbers) + `changedAt`                                                        |
+| `changeSchema`        | discriminated on `op`; every change has `id` (UUID), `madeAt` (epoch ms, device clock), `baseCursor` (int ≥ 0)                |
+
+| `op`             | Payload                                                    | Meaning                                                                                   |
+| ---------------- | ---------------------------------------------------------- | ----------------------------------------------------------------------------------------- |
+| `phrase.put`     | `phrase: phraseRecordSchema`                               | remembered, used, opened, match count lost                                                |
+| `phrase.remove`  | `phrase: string`                                           | removed, replaced (FR-003 of history), evicted by the cap                                 |
+| `history.clear`  | —                                                          | the whole history cleared                                                                 |
+| `image.put`      | `image: imageRecordSchema`                                 | frame or title of an annotated image                                                      |
+| `polygon.put`    | `polygon: polygonRecordSchema`, `image: imageRecordSchema` | closed, moved, rotated, rescaled; carries its image so the order of changes never matters |
+| `polygon.remove` | `polygonId`, `imageId`                                     | deleted                                                                                   |
+| `image.clear`    | `imageId`                                                  | every polygon of the image removed                                                        |
+
+`pushChangesSchema` = `{ dataVersion: int ≥ 1, sentAt: epoch ms, changes:
+changeSchema[1..100] }`, change ids unique within the body;
+`pullQuerySchema` = `{ since: int ≥ 0, limit?: 1..1000 (default 500),
+dataVersion: int ≥ 1 }`. All objects strict — unknown fields are a `422`
+(FR-026).
+
+`SyncRecord` (what a pull returns, and what a push answers with) —
+discriminated on `kind`: `{ seq, kind: 'phrase', key, removed: false,
+phrase }` \| `{ seq, kind: 'phrase', key, removed: true }` \| `{ seq, kind:
+'image', key, image }` \| `{ seq, kind: 'polygon', key, removed: false,
+polygon }` \| `{ seq, kind: 'polygon', key, removed: true, imageId }`.
+
+### Error codes (`SyncErrorCode` in `sync.errors.ts`, plus the shared ones)
+
+| Status | Code                         | When                                                                                           | FR             |
+| ------ | ---------------------------- | ---------------------------------------------------------------------------------------------- | -------------- |
+| 401    | `auth.not-signed-in`         | no (well-formed) session cookie                                                                | FR-004, FR-017 |
+| 401    | `auth.session-expired`       | the session ended or expired; the account exists — the device keeps its data                   | FR-017         |
+| 401    | `auth.account-deleted`       | the account no longer exists — the device discards its outbox and its copy                     | FR-024         |
+| 422    | `validation.failed`          | body or query fails its schema (shapes, limits, duplicate ids); `details: [{ path, message }]` | FR-026         |
+| 422    | `sync.polygon-image-changed` | a `polygon.put` names a different image than the account's polygon with that id                | FR-026         |
+| 409    | `sync.client-outdated`       | `dataVersion` is older than the server can answer in; `details: { serverVersion }` → reload    | FR-026         |
+| 409    | `sync.server-outdated`       | `dataVersion` is newer than the server's (a rollout in progress) → retry later                 | FR-026         |
+| 409    | `sync.cursor-ahead`          | `since` > the account's `last_seq` (data restored from a backup) → full pull from 0            | FR-009         |
+| 413    | `http.payload-too-large`     | body over 512 kB (a full batch of 100 polygons × 50 vertices is about 250 kB)                  | —              |
+| 500    | `internal.error`             | anything unexpected; logged, never described                                                   | —              |
+
+The quota is **not** an HTTP error: one change over the quota must not
+block the others in its batch, so it is a per-change outcome (FR-027).
+
+### `POST /sync/changes` — push — FR-008, FR-011, FR-012, FR-014, FR-015, FR-019, FR-026, FR-027
+
+**Request:** `pushChangesSchema`. The whole batch runs in one SQLite
+transaction (`better-sqlite3` is synchronous, ADR-0006), change by change
+in array order:
+
+1. **Receipt** — `(account, change id)` known → the stored outcome and the
+   item's current record; nothing is applied again (FR-015, FR-019).
+2. **Effective time** — `effectiveAt = madeAt + (receivedAt − sentAt)`,
+   at most `receivedAt`, at least `effective_at + 1` of the current item
+   version — or range marker — whose `seq ≤ baseCursor` (ADR-0009).
+   Every timestamp inside the payload is rebased by the same offset and
+   capped at `receivedAt`; `polygon.changedAt` becomes `effectiveAt`.
+3. **Decide** (`conflict.ts`, pure) — `superseded` when the current
+   version is newer (on a tie the tombstone wins, otherwise the arrival),
+   or when a range marker (`history_cleared_at`, the image's
+   `polygons_cleared_at`) is at or after `effectiveAt`; else apply:
+   - `phrase.put`/`phrase.remove`, `polygon.put`/`polygon.remove`,
+     `image.put` — write the new version or tombstone with `seq =
+++last_seq`; `polygon.put` creates its image row when missing and
+     keeps `live_polygons` in step;
+   - `history.clear` / `image.clear` — move the marker forward and
+     tombstone every live phrase / polygon of the image whose
+     `effective_at < effectiveAt`, each with its own `seq`;
+   - a `polygon.put` that would make a 501st annotated image (an image
+     whose `live_polygons` goes from 0 to 1 while the count is 500) →
+     outcome `over-quota`, nothing written (FR-027).
+4. **Caps** (after the batch) — more than 100 live phrases → the least
+   recently changed (`effective_at`, then `phrase`) become tombstones;
+   more than 20 live polygons on an image → the least recently changed
+   become tombstones and the image is listed in `trimmed` («Open
+   questions» 2). The same rules as the device's, so a device that
+   applies the result agrees (FR-006, FR-026).
+5. **Receipts** for `applied` and `superseded`.
+
+**Response `200`** (a batch of outcomes, nothing addressable is created):
+
+```json
+{
+  "data": {
+    "results": [
+      {
+        "id": "0b6d…",
+        "outcome": "applied",
+        "record": { "seq": 41, "kind": "polygon", "key": "7f3a…", "removed": false, "polygon": { "…": "…" } }
+      },
+      {
+        "id": "9c1e…",
+        "outcome": "superseded",
+        "record": { "seq": 38, "kind": "phrase", "key": "moon landing", "removed": true }
+      },
+      { "id": "a4f2…", "outcome": "over-quota" }
+    ],
+    "trimmed": [{ "imageId": "PIA12235", "title": "Gale crater" }],
+    "quota": { "annotatedImages": 500, "limit": 500 },
+    "serverTime": 1764850000000,
+    "dataVersion": 1
+  }
+}
+```
+
+**Errors:** 401 ×3 · 422 `validation.failed` · 422
+`sync.polygon-image-changed` · 409 ×2 (`client-outdated`,
+`server-outdated`) · 413.
+
+### `GET /sync/changes?since=&limit=&dataVersion=` — pull — FR-003, FR-009, FR-021 (first fill), FR-026
+
+**Request:** `pullQuerySchema`. Returns every record of the account —
+live or tombstone, of the three tables (`UNION ALL`) — with `seq > since`,
+in `seq` order, at most `limit`; `cursor` is the last returned `seq` (or
+`since` when none). `since = 0` is the full copy, used after sign-in and
+after `sync.cursor-ahead`.
+
+**Response `200`:**
+
+```json
+{
+  "data": {
+    "records": [
+      {
+        "seq": 42,
+        "kind": "phrase",
+        "key": "moon landing",
+        "removed": false,
+        "phrase": {
+          "phrase": "moon landing",
+          "firstUsedAt": 1764763200000,
+          "lastUsedAt": 1764850000000,
+          "useCount": 3,
+          "openCount": 1,
+          "lastMatchCount": 412
+        }
+      },
+      { "seq": 43, "kind": "polygon", "key": "7f3a…", "removed": true, "imageId": "PIA12235" }
+    ],
+    "cursor": 43,
+    "hasMore": false,
+    "quota": { "annotatedImages": 12, "limit": 500 },
+    "serverTime": 1764850000000,
+    "dataVersion": 1
+  }
+}
+```
+
+**Errors:** 401 ×3 · 422 `validation.failed` · 409 ×3 (`client-outdated`,
+`server-outdated`, `cursor-ahead`).
+
+### Swagger
+
+Both routes document their `2xx` with `@ApiDataResponse(View)`, `422`
+with `@ApiValidationFailed()`, the three `401`s with
+`@ApiSessionRequired()` (`auth.openapi.ts`) and the `409`s / `413` with
+`@ApiErrorResponse`. Views: `PushResultView`, `PullView`,
+`SyncRecordView` (`views/`).
+
+## Web
+
+### Dependencies on the auth web half (`docs/specs/auth/accounts/plan.md` § Web)
+
+Sync is built after it and uses only its public entry and core seams:
+
+| From the auth web half                                                                                     | Used for                                                   |
+| ---------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------- |
+| `selectSession` (`checking` \| `signed-in` + account \| `signed-out` + reason \| `unavailable`)            | the reconcile rules below (FR-017, FR-018, FR-021, FR-024) |
+| `accountActions.signInSucceeded`, `signUpSucceeded`, `signedOut`, `accountDeleted({ way })`, `sessionLost` | the same, as events                                        |
+| `ACCOUNT_API_BASE_URL` (`/api/v1`, dev proxy), `withCredentials: true`                                     | `SyncApi`                                                  |
+| `AppError.apiCode`; `core/http/session.interceptor.ts` reporting `401`s of sync's requests too             | error mapping, FR-017, FR-024                              |
+
+Two additions this plan asks of it (tasks T426, T427): the signed-out
+`reason` `deleted-here` keeps the deletion `way` in the state (FR-016 of
+accounts decides whether the device keeps its copy); and `signOut$` asks
+`SignOutChecks.confirm()` (`core/auth/sign-out-checks.ts`, a root service
+sync registers a check with) before `DELETE /sessions/current` — the
+FR-022 warning. Sync imports `features/account/index.ts` only; account
+never imports sync.
+
+### Registration (ADR-0002)
+
+`app.routes.ts` gets one componentless parent route around every page,
+lazily loading the search, annotations and sync domains together:
+`providers: [...HISTORY_PROVIDERS, ...ANNOTATIONS_PROVIDERS,
+...SYNC_PROVIDERS]`, children `search`, `account`, `privacy`. Reason:
+sign-out, deletion and the sign-out warning happen on `/account`, and a
+device copy must be removed there (FR-021, FR-022) — with the tier 1
+stores on `/search` only, a deep-linked `/account` would sign out with
+nothing listening. Root registration is ruled out by the measured cost
+(HANDOFF → Deviations, 2026-12-03: +229 kB raw). The history providers
+move out of `SEARCH_ROUTES` into `HISTORY_PROVIDERS` (search index); the
+typeahead state stays on `search`. The header's sync indicator is
+rendered inside `@defer (on idle)` in `app.component.html`, so no sync
+code reaches the initial bundle.
+
+### State (`features/sync/state/`, key `sync`)
+
+```ts
+interface SyncState {
+  readonly owner: string | null; // account id the device copy belongs to (FR-018)
+  readonly sessionAccountId: string | null; // last signed-in account, to know whose copy a sign-out removes
+  readonly cursor: number; // applied up to this seq
+  readonly pending: number; // outbox entries of the owner, held ones included
+  readonly held: number; // waiting for the quota (FR-027)
+  readonly inbox: readonly SyncRecord[]; // pulled, waiting for the user's action to end (FR-010)
+  readonly lastSuccessAt: number | null;
+  readonly phase: SyncPhase;
+}
+
+type SyncPhase =
+  | { status: 'off' } // not signed in, or a copy without an account
+  | { status: 'combining' }
+  | { status: 'up-to-date' }
+  | { status: 'sending' }
+  | { status: 'waiting'; reason: 'offline' | 'quota' }
+  | { status: 'failed'; reason: SyncFailure; retryAt: number | null };
+
+type SyncFailure =
+  | 'session-expired' // act: sign in again (FR-017)
+  | 'reload-required' // act: reload (FR-026: newer data, or the server refused this version)
+  | 'unreadable' // act: reload; the account holds data this version cannot read
+  | 'rejected' // act: reload; the server refused a batch (422)
+  | 'unavailable'; // no action: retrying (FR-016)
+```
+
+`selectSyncView` derives what the indicator renders: the label, the
+action (`sign-in` \| `reload` \| none) and the time of the last success
+(FR-020); "waiting — over the quota" whenever `held > 0` and nothing else
+is being sent (FR-027).
+
+### Actions (`sync.actions.ts`, `createActionGroup({ source: 'Sync' })`)
+
+`started({ meta })`, `ownerAdopted({ accountId })`, `combineStarted`,
+`combineFinished({ summary })`, `combineFailed({ error })`,
+`changesQueued({ count })`, `pushStarted`, `pushSucceeded({ results,
+trimmed, quota, at })`, `pushFailed({ error, retryAt })`, `pullStarted`,
+`pageReceived({ records, cursor, hasMore, quota })`, `inboxApplied({
+cursor })`, `pullFailed({ error, retryAt })`, `connectivityChanged({
+online })`, `deviceCopyRemoved({ reason })`, `otherAccountConfirmed`,
+`otherAccountCancelled`, `metaChangedElsewhere({ meta })`.
+
+New tier 1 actions, handled by their own reducers and persisted by their
+own `persist` effects, **never tracked** as local changes:
+`historyActions.remoteApplied({ upserts, removals })`,
+`historyActions.suggestionsToggled({ open })`,
+`annotationsActions.remoteApplied({ images, polygons, removedPolygonIds
+})`, `annotationsActions.gestureChanged({ active })`. `hydrated` (both)
+stays the way a whole copy is replaced (combine, sign-out, another tab).
+
+### Effects (`sync.effects.ts`, functional)
+
+| Effect         | On                                                                                                                                             | Does                                                                                                                                                                                                                                                                                                                                 | FR                                     |
+| -------------- | ---------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | -------------------------------------- |
+| `start`        | effects start (deferred one-shot)                                                                                                              | reads `SyncMeta` and the outbox count; a `phase: 'combining'` meta re-copies `staged` → `started`                                                                                                                                                                                                                                    | FR-005, FR-015                         |
+| `reconcile`    | `selectSession` (distinct), `started`                                                                                                          | applies the table in «Session reconcile»                                                                                                                                                                                                                                                                                             | FR-017, FR-018, FR-021, FR-024         |
+| `track`        | every action, with `concatLatestFrom` of the two persistable snapshots                                                                         | when `owner` is set: `diffSnapshots(previous, next)` → outbox entries (`madeAt = clock()`, `baseCursor = cursor`); `cleared` → one `history.clear`, `imageCleared` → one `image.clear`; untracked actions (`hydrated`, `remoteApplied`) only move the baseline; without an owner nothing is recorded (FR-001)                        | FR-001, FR-008, FR-013                 |
+| `push`         | `changesQueued` debounced `pushDelayMs` (1 s), `started`, `connectivityChanged(true)`, page return, quota freed, retry timer — leader tab only | batches of ≤ 100, newest entry per item only (older ones of the same item are deleted unsent — the later state wins whole, ADR-0009); `sentAt = clock()` at send; results applied as remote records unless a newer entry for that item waits; acknowledged entries deleted; `over-quota` entries marked `held`; then `pullRequested` | FR-008, FR-009, FR-015, FR-016, FR-027 |
+| `pull`         | `started`, page return (`visibilitychange` → visible), `connectivityChanged(true)`, after each push, retry timer — leader tab only             | pages until `hasMore` is false; every page validated (FR-026); records go to `inbox`; `exhaustMap` with one re-run if asked again while running                                                                                                                                                                                      | FR-009, FR-026                         |
+| `applyInbox`   | `inbox` non-empty and `selectUserBusy` false                                                                                                   | `applyRemote(inbox, pendingItemKeys)` → `historyActions.remoteApplied` + `annotationsActions.remoteApplied` → `inboxApplied({ cursor })`, cursor saved; items with a waiting local change are skipped — the push decides them                                                                                                        | FR-009, FR-010, FR-011                 |
+| `retry`        | `pushFailed`, `pullFailed` with a retryable error                                                                                              | `backoff(attempt)`: 5 s, 10 s, 20 s … at most 5 min; reset on success; an `online` event retries at once                                                                                                                                                                                                                             | FR-015, FR-016                         |
+| `combine`      | `combineStarted`                                                                                                                               | full pull (from 0) kept in memory → `combine(local, account, offset)` → `staged` written in one `setItem` → tier 1 keys + outbox entries written → `hydrated` (both) → `owner` set, `phase: 'ready'` → `combineFinished({ summary })` → push                                                                                         | FR-005, FR-006, FR-007                 |
+| `notify`       | `combineFinished`, first `held` > 0, `pushSucceeded` with `trimmed`, `deviceCopyRemoved({ reason: 'account-deleted' })`                        | one `MatSnackBar` message each, polite live region: "Added 12 phrases and 3 images to your account" + "Kept the 20 most recently changed polygons on: Gale crater, …" (FR-007); "An image did not fit in your account (500 images); its polygons wait on this device" — once until the quota frees (FR-027); the FR-024 notice       | FR-007, FR-024, FR-027                 |
+| `status`       | `online`/`offline` events, every sync action                                                                                                   | `connectivityChanged`; the leader writes `status` and `lastSuccessAt` into `SyncMeta`; other tabs follow through `metaChangedElsewhere` (storage event) — the same state in every tab within 1 s                                                                                                                                     | FR-019, FR-020                         |
+| `signOutCheck` | registered with `SignOutChecks` when effects start                                                                                             | `pending > 0` → dialog "N changes have not reached your account yet. Signing out now loses them." with **Wait for them** (default, `cdkFocusInitial`) and **Sign out anyway**; Wait resolves `false` and pushes at once                                                                                                              | FR-022                                 |
+| `otherAccount` | `reconcile` meeting another account's copy                                                                                                     | dialog "This device holds another account's data; its N unsent changes will be lost." — **Continue** → `deviceCopyRemoved`, then adopt (full pull); **Cancel** (default) → `accountActions.signOutRequested` for the new session, the old copy stays                                                                                 | FR-018                                 |
+
+The leader is elected with the Web Locks API (`navigator.locks.request(
+'nasa-search.sync.leader')`, held while the tab lives); without it every
+tab pushes and pulls, which receipts make harmless (FR-019).
+
+### Session reconcile (`reconcile`) — FR-005, FR-017, FR-018, FR-021, FR-024
+
+| Session (auth web half)                            | `owner`                 | Then                                                                                                                   |
+| -------------------------------------------------- | ----------------------- | ---------------------------------------------------------------------------------------------------------------------- |
+| `checking`, `unavailable`                          | any                     | nothing; with an owner the state is `waiting: offline` or `failed: unavailable`                                        |
+| `signed-in` (id)                                   | `id`                    | resume: push, then pull (FR-017 — waiting changes are sent after signing in again)                                     |
+| `signed-in` (id)                                   | `null`, device empty    | adopt: `owner = id`, `cursor = 0`, full pull                                                                           |
+| `signed-in` (id)                                   | `null`, device has data | `combineStarted` (FR-005)                                                                                              |
+| `signed-in` (id)                                   | another id              | `otherAccount` dialog (FR-018)                                                                                         |
+| `signed-out`: `signed-out`, `signed-out-elsewhere` | `sessionAccountId`      | `deviceCopyRemoved`: outbox, meta and both tier 1 keys removed, both stores `hydrated` empty (FR-021, SC-010)          |
+| `signed-out`: `deleted-here`, way `password`       | that account            | as sign-out (accounts FR-016)                                                                                          |
+| `signed-out`: `deleted-here`, way `email`          | that account            | outbox and meta removed, the copy stays as data without an account (accounts FR-016)                                   |
+| `signed-out`: `account-deleted`                    | any                     | outbox discarded, copy removed, notice "This account no longer exists; its data was removed from this device" (FR-024) |
+| `signed-out`: `session-expired`, `none`            | set                     | keep everything; `failed: session-expired` with "Sign in again" (FR-017)                                               |
+
+### Tracking — `data/diff.ts` (pure) — FR-008, FR-013
+
+`diffSnapshots(prev, next): LocalChange[]` compares the entity maps by
+reference (NgRx state is immutable): a phrase or polygon whose object
+changed → `put`; one that disappeared → `remove` (this covers the history
+reducer's prefix replacement and its 100-phrase eviction, and the editor's
+frame rescale, without repeating their rules); an image whose frame or
+title changed and that has a polygon → `image.put`. Images without
+polygons are never sent. Intermediate positions of a move or rotation
+never reach the store (editor FR-013), so they are never sent (FR-008).
+Cost: one pass over ≤ 100 phrases and the polygons of the store per
+tracked action, references only — no serialisation on the keystroke or
+pointer path (FR-013, SC-005).
+
+### Applying remote records — `data/apply-remote.ts` (pure) — FR-010, FR-011
+
+`applyRemote(records, pendingKeys)` → `{ history: { upserts, removals },
+annotations: { images, polygons, removedPolygonIds } }`, skipping every
+item with a waiting local change. Reducers apply `remoteApplied` as given
+— no prefix rule, no cap (the server applied them). **The gate**:
+`selectUserBusy = selectGestureActive || selectSuggestionsOpen`; the
+canvas reports `interactionChanged(boolean)` (any state but `idle`:
+drawing, dragging, rotating, nudging) and the dialog dispatches
+`gestureChanged`; the search page's existing `panelToggled` dispatches
+`suggestionsToggled`. A gesture's end dispatches `gestureChanged(false)`
+**before** its fact (`polygonMoved` …), so held records land first and the
+user's action is the newer change (spec Edge Cases, FR-011). The tier 1
+cross-tab `sync` effects wait for the same gate, so another tab's write
+never moves a polygon under the pointer either.
+
+### Combining — `data/combine.ts` (pure) — FR-005, FR-006, FR-007
+
+`combine(local, account, offsetMs)` where `offsetMs = serverTime −
+deviceNow` from the full pull; local times are rebased first, so both
+sides speak the server's clock:
+
+- **Phrases**: equal phrases become one — counts added, earliest
+  `firstUsedAt`, latest `lastUsedAt`, `lastMatchCount` of the newer use
+  (the rule `HistoryStorage.load()` already applies); then
+  `keepMostRecentlyUsed(…, 100)`. Changes: `phrase.put` for every phrase
+  new to the account or summed; `phrase.remove` for account phrases the
+  cap dropped.
+- **Polygons**: union by id (one id on both sides → the copy with the
+  later `changedAt`); per image, more than 20 → the 20 with the latest
+  `changedAt` stay. Account polygons keep their `order`; local ones are
+  appended above them in their own order (`order = max + 1 …`, colour
+  `order % palette`). An image's frame differs on the two sides → the
+  account's frame wins and local polygons are rescaled to it (the
+  `frameMeasured` rule). Changes: `polygon.put` for kept local polygons,
+  `polygon.remove` for dropped account polygons; dropped local polygons
+  are simply not sent.
+- **Summary**: phrases added (local phrases not in the account and
+  kept), images added (images with a kept local polygon that had none in
+  the account), and every image that lost polygons, with its title (the
+  account's, else the local one, else its id).
+
+### Configuration token (`core/config/sync-config.token.ts`)
+
+| Key             | Default                     | FR     |
+| --------------- | --------------------------- | ------ |
+| `pushDelayMs`   | `1000`                      | FR-008 |
+| `retryBaseMs`   | `5000`                      | FR-016 |
+| `retryMaxMs`    | `300000`                    | FR-016 |
+| `pushBatchSize` | `100`                       | —      |
+| `pullPageSize`  | `500`                       | —      |
+| `storageKey`    | `'nasa-search.sync.v1'`     | —      |
+| `leaderLock`    | `'nasa-search.sync.leader'` | FR-019 |
+
+### UI states
+
+| View                                   | Loading                                      | Error (action)                                                        | Empty               | Data                                                                |
+| -------------------------------------- | -------------------------------------------- | --------------------------------------------------------------------- | ------------------- | ------------------------------------------------------------------- |
+| Sync indicator (header, `@defer`)      | `combining`, `sending`: spinner + "Sending…" | `failed`: reason + **Sign in again** or **Reload**, last success time | `off`: not rendered | `up-to-date` ✓, `waiting` (offline / over the quota) with the count |
+| Sign-out warning, other-account dialog | —                                            | —                                                                     | —                   | the count and the two choices                                       |
+
+The indicator is a `<button>` that opens a small panel with the state in
+words, the last success time and the action; its label is announced
+politely on change (FR-020, SC-008). Text only — no colour-only state.
+
+## File structure
+
+```
+packages/contracts/                              # «Open questions» 1, answer A
+├── package.json, tsconfig.json, vitest.config.ts
+└── src/
+    ├── history.schemas.ts                       # moved from apps/web (rememberedQueryDtoSchema, persistedHistorySchema)
+    ├── annotations.schemas.ts                   # moved from apps/web (+ title?, changedAt?)
+    ├── sync.schemas.ts (+ .spec.ts)             # changeSchema, pushChangesSchema, pullQuerySchema, syncRecordSchema, push/pull data
+    └── index.ts
+apps/api/
+├── drizzle/0001_sync.sql (+ meta)
+├── src/app.setup.ts                             # JSON body limit 512 kB
+├── src/app.module.ts                            # + SyncModule
+├── src/modules/sync/
+│   ├── sync.module.ts
+│   ├── sync.constants.ts
+│   ├── sync.errors.ts
+│   ├── sync.schemas.ts                          # re-exports the contracts for @Body/@Query + Swagger
+│   ├── sync.tables.ts
+│   ├── sync.repository.ts (+ .spec.ts)          # the only Drizzle user; one transaction per push
+│   ├── effective-time.ts (+ .spec.ts)           # rebase + clamp (ADR-0009)
+│   ├── conflict.ts (+ .spec.ts)                 # decide(current, markers, change) → outcome
+│   ├── sync.service.ts (+ .spec.ts)             # push, pull, caps, quota, receipts, sweep
+│   ├── sync.controller.ts
+│   ├── views/{push-result.view.ts, pull.view.ts, sync-record.view.ts}
+│   └── index.ts
+└── test/
+    ├── support/sync-device.ts                   # a scripted device: outbox, cursor, skewed FakeClock
+    ├── sync.e2e-spec.ts
+    └── sync-convergence.e2e-spec.ts             # SC-004
+apps/web/
+├── e2e/{sync.e2e-spec.ts, sync-offline.e2e-spec.ts, fixtures/sync-api.ts}   # stateful mock of the two routes
+├── e2e/live/sync.live-spec.ts                   # two contexts against the real API
+└── src/app/
+    ├── app.routes.ts                            # parent route: history + annotations + sync providers
+    ├── app.component.html                       # @defer sync indicator
+    ├── core/
+    │   ├── auth/sign-out-checks.ts (+ .spec.ts)
+    │   ├── config/sync-config.token.ts
+    │   └── lifecycle/{page-return.token.ts, online.token.ts} (+ .spec.ts)
+    ├── features/search/                         # history: remoteApplied, suggestionsToggled, gated cross-tab sync,
+    │   ├── index.ts                             #   HISTORY_PROVIDERS, selectAllEntries, HistoryStorage, keepMostRecentlyUsed
+    │   ├── search.routes.ts                     #   history providers moved out
+    │   ├── data/history.schemas.ts              #   re-exports packages/contracts
+    │   ├── state/history.{actions,reducer,effects}.ts (+ specs)
+    │   └── pages/search/search.page.ts          #   panelToggled → suggestionsToggled
+    ├── features/annotations/                    # changedAt, title, at, remoteApplied, gestureChanged, gated sync
+    │   ├── index.ts                             #   + annotationsActions, selectPersistable, AnnotationsStorage
+    │   ├── data/{annotation.models.ts, annotations.schemas.ts}
+    │   ├── state/annotations.{actions,reducer,selectors,effects}.ts (+ specs)
+    │   └── components/{polygon-canvas, polygon-editor-dialog}/…   # interactionChanged output, at on gestures
+    ├── features/account/state/account.effects.ts   # signOut$ asks SignOutChecks (T427)
+    └── features/sync/
+        ├── data/
+        │   ├── sync.models.ts                   # SyncMeta, OutboxEntry, LocalChange, CombineSummary
+        │   ├── sync.api.ts (+ .spec.ts)         # SyncApi: push(), pull() — validated (FR-026)
+        │   ├── sync-errors.ts (+ .spec.ts)      # AppError → SyncFailure
+        │   ├── sync-storage.ts (+ .spec.ts)     # meta + per-entry outbox keys
+        │   ├── diff.ts (+ .spec.ts)
+        │   ├── apply-remote.ts (+ .spec.ts)
+        │   ├── combine.ts (+ .spec.ts)
+        │   ├── backoff.ts (+ .spec.ts)
+        │   └── sync-leader.ts (+ .spec.ts)      # Web Locks, fallback: every tab
+        ├── state/sync.{actions,reducer,selectors,effects}.ts (+ specs)
+        ├── components/
+        │   ├── sync-indicator/sync-indicator.component.{ts,html} (+ .spec.ts)
+        │   └── sync-dialogs.ts                  # sign-out warning, other account — openConfirm with labels
+        └── index.ts                             # SYNC_PROVIDERS, SyncIndicatorComponent
+apps/web/eslint.config.mjs                       # + features/sync zone (may import search, annotations, account index)
+docs/specs/auth/accounts/privacy-policy.md       # image titles and frames, server times (T431)
+```
+
+## Configuration
+
+| Variable | App | Description                                                                                       | Required | Default |
+| -------- | --- | ------------------------------------------------------------------------------------------------- | -------- | ------- |
+| —        | api | none new: limits are product rules (constants); the database and cookie come from `auth/accounts` | —        | —       |
+| —        | web | none new: `SYNC_CONFIG` (above) and `ACCOUNT_API_BASE_URL` (auth web half)                        | —        | —       |
+
+The API's JSON body limit becomes 512 kB for every route (a constant in
+`app.setup.ts`); the auth routes' bodies stay small by their schemas.
+
+## Edge cases & security
+
+- **Ownership (FR-004, SC-007).** Every query filters by the session's
+  account; primary keys include `account_id`, so two accounts with the
+  same polygon id or phrase never touch each other's rows. Nothing in a
+  body names an account.
+- **Repeats and races (FR-015, FR-019).** A lost response → the same
+  change id again → the receipt answers. Two tabs without Web Locks push
+  the same entry → one apply, one receipt answer. Two batches of one
+  account at once → SQLite serialises the transactions (ADR-0006).
+- **Clocks (FR-014).** A device an hour off: its offset cancels in
+  `effectiveAt`. A clock corrected while offline shifts the changes made
+  before the correction (ADR-0009, accepted). `madeAt` after `sentAt`
+  or in the future → capped at `receivedAt`.
+- **Removal versus later arrival (FR-012).** Tombstones and range markers
+  are kept for the account's life (ADR-0009); a change older than either
+  is `superseded` and its device receives the tombstone.
+- **Quota (FR-027).** Only a change that would annotate a 501st image is
+  answered `over-quota`; its entry is marked `held` and stays in the
+  outbox (a later change of the same polygon replaces it, as any newer
+  entry does), and the `quota` of every pull or push response releases
+  the held entries as soon as the count is below 500.
+- **Unreadable account data (FR-026, Edge Cases).** A record that fails
+  the client schema, or `dataVersion` above the client's → nothing of
+  that page is applied, the cursor does not move, the device keeps its
+  copy, `failed: unreadable` / `reload-required`. `409
+sync.client-outdated` → the same. Tier 1 data written by an older app
+  version (no `changedAt`, no `title`) is upgraded on load.
+- **Server down for hours (Edge Cases, FR-016).** `failed: unavailable`
+  with the last success time; retries at most every 5 min. FR-015's
+  "within 10 s of becoming reachable" is met for the device's own
+  reconnection (`online` event, retries at once); a server that comes back
+  while the device stays online is noticed on the next retry, page return
+  or own change.
+- **Large first sync (Edge Cases).** Pulls of 500 records per page and
+  pushes of 100 changes per request; the state is `sending` and the app
+  stays usable — no request blocks rendering. A device holding more than
+  `localStorage` can (`staged` too big) → `combineFailed`, the anonymous
+  copy untouched, the user told; retried on the next sign-in.
+- **Deep-linked `/account` and a tab closed right after sign-out.** The
+  parent route makes sync run on every page; if the tab closes between
+  the sign-out answer and the removal, the next start sees `none` with an
+  owner and keeps the copy (FR-017's rule) — a different account signing
+  in still never receives it (FR-018).
+- **Account deleted elsewhere while offline (FR-024).** The first sync
+  request answers `401 auth.account-deleted`; the session interceptor
+  reports it, the account state becomes `account-deleted`, `reconcile`
+  discards and removes.
+- **Combine and the history cap (Edge Cases).** Above 100 phrases the
+  least recently used go, as `search/query-history` FR-004 does.
+- **Server-side caps after concurrent adds** — the account never holds
+  more than 100 phrases or 20 polygons on an image (FR-026); which ones
+  go and whether the user is told: «Open questions» 2.
+- **Abuse.** Bodies ≤ 512 kB, ≤ 100 changes; each change writes O(1) rows
+  except the two clears (bounded by 100 phrases / 20 polygons); no route
+  enumerates other accounts. No rate limit beyond the session — noted as
+  a debt for a public deployment.
+- **Logged** (Nest `Logger`): per push the account id, counts per outcome
+  and `seq` range; per pull the account id and record count; refused
+  versions; sweeps. **Never logged or returned:** phrases, titles,
+  vertices, change payloads, cookies — the user's data is not log
+  material (privacy policy).
+- **Web.** The outbox and meta hold the user's data already in
+  `localStorage`; no token is stored (ADR-0007). Titles and phrases are
+  interpolated, never `innerHTML`.
+
+## Verification
+
+| FR / SC                | Unit                                                                                                                                                                                                  | e2e                                                                                                                                                                            |
+| ---------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| FR-001, SC-006         | `sync.effects.spec` — `track` records nothing without an owner                                                                                                                                        | web: signed-out run of the tier 1 journeys, zero requests to `/api/v1/sync` (route counter)                                                                                    |
+| FR-002, FR-003         | —                                                                                                                                                                                                     | api: push and pull of every kind; live: two contexts (User Story 1)                                                                                                            |
+| FR-004, SC-007         | `sync.repository.spec` — every query scoped                                                                                                                                                           | api: account B never reads or changes A's records (same polygon id, same phrase); 401 ×3 per route                                                                             |
+| FR-005–FR-007, SC-002  | `combine.spec` — sums, earliest/latest, 100 cap, union, same id once, 20 cap by `changedAt`, order, summary with titles; `sync.effects.spec` — staged combine survives a reload without summing twice | web: User Story 3 scenarios 1–4 against the mock                                                                                                                               |
+| FR-008                 | `diff.spec` — every tier 1 action → its change; `hydrated`/`remoteApplied` → none; marble: sent within 1 s                                                                                            | —                                                                                                                                                                              |
+| FR-009, SC-001         | marbles: pull on start, return, online, after push                                                                                                                                                    | web: second page shows a change within 5 s of returning to the foreground                                                                                                      |
+| FR-010                 | `sync.effects.spec` — inbox held while busy, applied after; gesture end order; tier 1 `sync` effects gated                                                                                            | web: a remote change during a drag lands after pointer-up                                                                                                                      |
+| FR-011, FR-012, FR-014 | `effective-time.spec`, `conflict.spec` — ADR-0009 «Who wins», markers, ties, skew                                                                                                                     | api: User Story 5 scenarios 1–4 with skewed `FakeClock`s                                                                                                                       |
+| SC-004                 | —                                                                                                                                                                                                     | api `sync-convergence.e2e-spec` — 200 seeded random changes, removals and conflicts on three devices skewed −60/0/+45 min; identical data, no resurrection without a newer use |
+| FR-013, SC-005         | existing `suggest.spec` benchmark and editor perf test re-run with sync active                                                                                                                        | web perf: drag p95 with the outbox filling                                                                                                                                     |
+| FR-015, SC-003         | `sync-storage.spec` — entries survive a reload; `sync.effects.spec` — ack deletes, failure keeps                                                                                                      | web: offline, 20 changes, reload, online → 20 changes received once, within 10 s; api: repeated ids answered from receipts                                                     |
+| FR-016                 | `backoff.spec` — 5, 10, 20 … 300 s; marbles: reset on success                                                                                                                                         | —                                                                                                                                                                              |
+| FR-017                 | `sync.effects.spec` — `session-expired` keeps outbox; same account → push                                                                                                                             | web: expire the session in the mock, sign in, changes arrive                                                                                                                   |
+| FR-018                 | `sync.effects.spec` — other account → dialog → remove / cancel                                                                                                                                        | web: sign in as B over A's copy                                                                                                                                                |
+| FR-019                 | `sync-leader.spec`; `sync.effects.spec` — follower pushes nothing                                                                                                                                     | web: two pages of one context, one request per change, same indicator                                                                                                          |
+| FR-020, SC-008         | `sync.reducer.spec`, `sync.selectors.spec` — every phase and its action; `sync-indicator.component.spec`                                                                                              | web: offline → "waiting" within 1 s, online → "up to date"                                                                                                                     |
+| FR-021, FR-022, SC-010 | `sync.effects.spec` — removal, warning default "Wait"                                                                                                                                                 | web: sign out with waiting changes, then without; storage empty                                                                                                                |
+| FR-023, SC-009         | —                                                                                                                                                                                                     | api: after `DELETE /accounts/me` every sync table holds no row of the account                                                                                                  |
+| FR-024                 | `sync.effects.spec` — `account-deleted` discards and removes, notice                                                                                                                                  | web: mock answers `account-deleted`                                                                                                                                            |
+| FR-025                 | `sync.service.spec` — the sweep touches receipts only                                                                                                                                                 | —                                                                                                                                                                              |
+| FR-026                 | contracts `sync.schemas.spec` — limits; `sync.api.spec` — invalid record → `unreadable`; tier 1 storage specs — old data upgraded                                                                     | api: 422 with `details`, 409 ×3                                                                                                                                                |
+| FR-027                 | `sync.service.spec` — 501st image held, released; `sync.effects.spec` — `held`, notice once                                                                                                           | api: 500 images then one more                                                                                                                                                  |
+
+QA: `/qa docs/specs/sync/user-data/spec.md` with both apps running.
+
+## Open questions
+
+Each blocks only the tasks it names; the plan assumes the recommendation.
+
+1. **Where the shared shapes live** (blocks T400). The wire schemas reuse
+   the tier 1 persisted shapes, and `HANDOFF.md` deferred
+   `packages/contracts` to tier 2. **A:** a `packages/contracts`
+   workspace package (Zod `zod/mini`, no Angular or Nest) holding the
+   history and annotations entry schemas — moved from `apps/web`, which
+   re-exports them — and the sync wire schemas; both apps depend on it.
+   **B:** no package — `apps/api` keeps its own Zod copies and a shared
+   set of JSON fixtures is validated by tests on both sides. **C:**
+   `apps/web` imports the API's schemas through a TypeScript path alias.
+   **Recommendation A** — one definition cannot drift; B catches drift
+   only where a fixture exists, C couples the web build to Nest's.
+2. **Too many polygons after concurrent adds** (blocks T404). Two
+   devices, each with 19 polygons on an image, each add one while
+   offline; the account would hold 21. **A:** the account keeps the 20
+   most recently changed (FR-006's rule); the others disappear
+   everywhere, silently, as the history drops its least recently used
+   phrase. **B:** A, and the device whose push caused it says "<title>
+   kept its 20 most recently changed polygons". **C:** the polygon that
+   arrives last is refused; its device removes it and says so.
+   **Recommendation B** — the same predictable rule as at sign-in, and a
+   polygon never vanishes without a word on the device that caused it.
+
+## Related
+
+- Spec: [./spec.md](./spec.md) · Tasks: [./tasks.md](./tasks.md)
+- ADRs: [ADR-0009](../../../adr/0009-per-item-sync-with-server-rebased-change-times.md)
+  (protocol), [ADR-0006](../../../adr/0006-sqlite-through-drizzle-on-better-sqlite3.md)
+  (storage), [ADR-0007](../../../adr/0007-opaque-session-cookie-over-jwt.md)
+  (session), [ADR-0002](../../../adr/0002-ngrx-store-over-signal-store.md) (state)
+- Upstream: [`auth/accounts` plan](../../auth/accounts/plan.md),
+  [`search/query-history` plan](../../search/query-history/plan.md),
+  [`annotations/polygon-editor` plan](../../annotations/polygon-editor/plan.md)

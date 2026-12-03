@@ -56,8 +56,9 @@ server-assigned cursor.
   order, every record — live or tombstone — with `seq > cursor`. A device
   that pulled up to `seq` N has seen every version up to N.
 - **Exactly once (FR-015, FR-019).** Each queued change has a random id.
-  The server records a receipt per applied change id for 90 days and
-  answers a repeat with the stored outcome without applying it again;
+  The server records a receipt per answered change id (applied or
+  superseded) for 90 days and answers a repeat with the stored outcome
+  without applying it again;
   beyond that a repeat is still harmless, because applying the same
   whole-item state twice yields the same item. A refused change
   (`over-quota`, FR-027) gets no receipt and is sent again later.

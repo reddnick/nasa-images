@@ -4,9 +4,9 @@ domain: sync
 status: Approved
 owner: '@reddnick'
 created: 2026-12-03
-updated: 2026-12-03
+updated: 2026-12-04
 plan: ./plan.md
-related-adrs: []
+related-adrs: [ADR-0006, ADR-0007, ADR-0009]
 supersedes: null
 ---
 
@@ -499,9 +499,11 @@ None. The owner answered all eleven on 2026-12-03 ("1. A 2. A 3. A 4. A 5. A 6. 
 
 ## Related
 
-- Plan: [./plan.md](./plan.md) (not yet written)
-- ADRs: backend shape and storage — to come (`HANDOFF.md` → Decisions,
-  2026-12-03)
+- Plan: [./plan.md](./plan.md) · Tasks: [./tasks.md](./tasks.md)
+- ADRs: [ADR-0006](../../../adr/0006-sqlite-through-drizzle-on-better-sqlite3.md)
+  (storage), [ADR-0007](../../../adr/0007-opaque-session-cookie-over-jwt.md)
+  (session), [ADR-0009](../../../adr/0009-per-item-sync-with-server-rebased-change-times.md)
+  (sync protocol)
 - Upstream: [`search/query-history`](../../search/query-history/spec.md)
   (FR-021, FR-022, FR-023, FR-025),
   [`annotations/polygon-editor`](../../annotations/polygon-editor/spec.md)
