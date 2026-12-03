@@ -73,6 +73,12 @@ account, your sessions, your history and your shapes are erased at once
 and for good. There is no backup and no way to restore them. Your email
 can then be used for a new account.
 
+If you have forgotten your password, a device that is still signed in can
+delete the account without it: choose **Forgot your password?** while
+deleting and type your account's email address. The same things are
+erased at once and for good; that device keeps its history and shapes,
+now without an account.
+
 Signing out removes your history and shapes from that device; they stay
 in your account.
 
@@ -83,9 +89,12 @@ check that an account is yours. This means:
 
 - your history and shapes on your devices keep working without an
   account;
-- the account, with its history and shapes, can no longer be reached or
-  deleted, by you or by us;
-- you can create a new account with a different email address.
+- while one of your devices is still signed in, you can delete the
+  account from it by typing your email address (see "Deleting
+  everything"); you can then sign up again with the same email;
+- once no device is signed in, the account, with its history and shapes,
+  can no longer be reached or deleted, by you or by us;
+- you can always create a new account with a different email address.
 
 Please keep your password in a password manager.
 

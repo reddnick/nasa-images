@@ -26,7 +26,10 @@ supersedes: null
 > answered by the owner on 2026-12-03 ("1. A 2. B 3. A 4. A 5. without forgot-password
 > 6. B 7. B so it works without Secure 8. B 9. if we can generate a policy
 > that fits this case, then we make the moment of sign-up
-> the acceptance of the policy 10. A"). `HANDOFF.md` → Decisions.
+> the acceptance of the policy 10. A"). `HANDOFF.md` → Decisions. Changed
+> 2026-12-03, owner on the forgotten password: "Deletion from an active session
+> without the password" —
+> FR-014, FR-016, FR-017, FR-022, FR-023 and the privacy policy.
 >
 > **Serves:** [`sync/user-data`](../../sync/user-data/spec.md) — this spec
 > provides exactly what sync needs (FR-002, FR-017, FR-018, FR-021,
@@ -137,29 +140,46 @@ waiting changes (`sync/user-data` FR-017).
 
 ---
 
-### User Story 4 — Forgotten password (Priority: P2)
+### User Story 4 — Forgotten password (Priority: P2) _(changed 2026-12-03)_
 
 There is no password recovery. The user who forgets their password learns
 this before signing up, and afterwards learns exactly what they can and
-cannot do.
+cannot do. A device that is still signed in is the one way out: from it
+the user can delete the account without the password, by typing the
+account's email.
 
 **Why this priority:** without a stated rule a forgotten password
 silently strands the user's synced data.
 
 **Independent Test:** the sign-up form and the sign-in form both state
 that a forgotten password cannot be recovered and what follows from it;
-no "forgot password" control exists.
+no control recovers or resets a password. On a signed-in device, "forgot
+your password?" next to the deletion's password field deletes the account
+once the account's email is typed; the device is signed out and keeps its
+history and polygons.
 
 **Acceptance Scenarios:**
 
 1. **Given** the sign-in form is shown, **When** the user looks for help
    with a forgotten password, **Then** a short note says it cannot be
    recovered, that their history and polygons on this device keep working
-   without an account, and that they can create a new account with a
+   without an account, that a device still signed in can delete the
+   account, and that they can otherwise create a new account with a
    different email (FR-014).
-2. **Given** the user has forgotten the password, **When** they try to
-   sign up again with the same email, **Then** they get the generic
-   refusal of FR-004; the old account stays (FR-014).
+2. **Given** the user has forgotten the password and the account was not
+   deleted, **When** they try to sign up again with the same email,
+   **Then** they get the generic refusal of FR-004; the old account stays
+   (FR-014).
+3. **Given** this device is still signed in and the user has forgotten the
+   password, **When** they choose "forgot your password?" while deleting
+   the account and type the account's email, **Then** the account, its
+   sessions and its synced data are erased at once, this device is signed
+   out and keeps its history and polygons as data without an account, and
+   the email is free for a new account (FR-016, FR-017).
+4. **Given** the email typed there is not the account's email (compared as
+   in FR-002), **When** they confirm, **Then** nothing is deleted and the
+   message says the email does not match; the attempt does not count
+   toward the limits of FR-011 (FR-017).
 
 ---
 
@@ -232,14 +252,25 @@ up with the same email creates a new, empty account.
   on the sign-up and sign-in forms and in the privacy policy:
   - the history and polygons on the device keep working without an
     account; the device stays signed in until its session expires (at
-    most 90 days) but cannot change the password or delete the account,
-    since both ask for the current password;
-  - the account cannot be deleted by the user, and the operator cannot
-    delete it on request either, because nothing proves who owns it;
-    it stays, unused, with its synced data (`sync/user-data` FR-025);
-  - signing up again with the same email is refused (FR-004), so starting
-    over needs a different email; the device's own data joins the new
-    account on its first sign-in (`sync/user-data` FR-005).
+    most 90 days) but cannot change the password, which asks for the
+    current one;
+  - while a device is still signed in, the user can delete the account
+    from it by typing the account's email (FR-017); that device keeps its
+    history and polygons as data without an account, and the email is
+    free again (changed 2026-12-03);
+  - once no device is signed in, the account cannot be deleted by the
+    user, and the operator cannot delete it on request either, because
+    nothing proves who owns it; it stays, unused, with its synced data
+    (`sync/user-data` FR-025);
+  - signing up again with an email whose account was not deleted is
+    refused (FR-004), so starting over needs a different email; the
+    device's own data joins the new account on its first sign-in
+    (`sync/user-data` FR-005).
+- **Someone else uses a device left signed in** → they can delete the
+  account by typing the email the app shows (FR-009, FR-017), as they can
+  already read and change its synced data. Signing out of shared devices
+  and "sign out of all other devices" (FR-013) are the protection
+  (changed 2026-12-03).
 - **Signing up with a registered email** → the generic refusal. Because a
   successful sign-up signs the user in, a refusal still hints that the
   email may be registered; the limit of 5 sign-ups per hour per source
@@ -313,10 +344,12 @@ up with the same email creates a new, empty account.
 
 **Passwords**
 
-- **FR-014**: There MUST be no password recovery. The sign-up form and the
-  sign-in form MUST say plainly that a forgotten password cannot be
-  recovered, that the account and its synced data then can neither be
-  reached nor deleted, and that a new account needs a different email.
+- **FR-014** _(changed 2026-12-03)_: There MUST be no password recovery.
+  The sign-up form and the sign-in form MUST say plainly that a forgotten
+  password cannot be recovered; that the account and its synced data can
+  then be deleted only from a device that is still signed in (FR-017) and
+  otherwise can neither be reached nor deleted; and that a new account
+  needs a different email unless the old account was deleted.
 - **FR-015**: A signed-in user MUST be able to change the password after
   entering the current one; the new password follows FR-003. Changing the
   password MUST end every other session of the account; the device that
@@ -324,12 +357,22 @@ up with the same email creates a new, empty account.
 
 **Deletion**
 
-- **FR-016**: A signed-in user MUST be able to delete their account; the
-  account, all its sessions and all its synced data MUST be erased at
-  once and permanently (`sync/user-data` FR-023), and the email becomes
-  free for a new account.
-- **FR-017**: Deleting MUST ask for the account's password again; a wrong
-  password deletes nothing and counts toward FR-011.
+- **FR-016** _(changed 2026-12-03)_: A signed-in user MUST be able to
+  delete their account; the account, all its sessions and all its synced
+  data MUST be erased at once and permanently (`sync/user-data` FR-023),
+  and the email becomes free for a new account. The device that deleted
+  it is signed out: after a deletion confirmed with the password it is
+  left without the account's data, as on sign-out (`sync/user-data`
+  FR-021); after a deletion confirmed with the email (FR-017) it keeps its
+  history and polygons as data without an account.
+- **FR-017** _(changed 2026-12-03)_: Deleting MUST ask for the account's
+  password again; a wrong password deletes nothing and counts toward
+  FR-011. A user who has forgotten the password MUST be able, from a
+  device still signed in to the account, to delete it instead by typing
+  the account's email, compared as in FR-002; this way is offered as
+  "forgot your password?" next to the deletion's password field, and the
+  ordinary deletion keeps asking for the password. An email that does not
+  match deletes nothing and does not count toward FR-011.
 
 **Privacy: what is stored, shown and published**
 
@@ -345,10 +388,10 @@ up with the same email creates a new, empty account.
   active sessions (each with its creation, last use and expiry times) —
   plus the synced data of `sync/user-data`. No name, no profile, no
   tracking.
-- **FR-022**: Every account error MUST carry a stable reason the app can
-  act on (wrong credentials, too many attempts, session expired, account
-  no longer exists, service unavailable, sign-up refused) and a message
-  for the user.
+- **FR-022** _(changed 2026-12-03)_: Every account error MUST carry a
+  stable reason the app can act on (wrong credentials, too many attempts,
+  session expired, account no longer exists, service unavailable, sign-up
+  refused, confirmation email does not match) and a message for the user.
 - **FR-023**: The app MUST offer a privacy policy page, readable without an
   account and reachable from the sign-up form and from the account area.
   It MUST state plainly: what is stored (FR-021, the synced history and
@@ -356,8 +399,10 @@ up with the same email creates a new, empty account.
   account is deleted; unused accounts are kept); that nothing is shared
   with third parties, and there are no analytics and no ads; that
   searches go from the browser straight to the image library; how to
-  delete everything (account deletion, immediate, FR-016); what a
-  forgotten password means (FR-014); and how to contact the operator. Its
+  delete everything (account deletion, immediate, FR-016, also without
+  the password from a device still signed in, FR-017 — changed
+  2026-12-03); what a forgotten password means (FR-014); and how to
+  contact the operator. Its
   content MUST match these requirements; a change to them changes the
   policy in the same step.
 - **FR-024**: Records kept for the limits of FR-011 (the email or the
@@ -431,8 +476,9 @@ up with the same email creates a new, empty account.
 - Profiles: names, avatars, preferences.
 - A list of signed-in devices with per-device sign-out (FR-013 offers
   only "all other devices").
-- Restoring a deleted account; deleting an account on request without its
-  password.
+- Restoring a deleted account; deleting an account without its password
+  on request to the operator or from a device that is not signed in
+  (changed 2026-12-03).
 - Erasing accounts nobody uses (`sync/user-data` FR-025 keeps them).
 - Captcha or bot detection beyond the limits of FR-011.
 - Age checks, terms of service, or a consent checkbox.
