@@ -1,7 +1,7 @@
 ---
 spec: ./spec.md
 plan: ./plan.md
-status: Done
+status: In progress
 owner: '@reddnick'
 created: 2026-12-03
 updated: 2026-12-04
