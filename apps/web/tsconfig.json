@@ -22,6 +22,7 @@
   },
   "files": [],
   "references": [
+    { "path": "./e2e/tsconfig.json" },
     {
       "path": "./tsconfig.app.json"
     },
