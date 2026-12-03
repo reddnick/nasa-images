@@ -16,8 +16,8 @@ signature are **`type`** imports (otherwise TS1272).
 
 ```
 src/
-├── main.ts                    # calls configureApp(app) and listens
-├── app.setup.ts               # configureApp(): prefix, pipe, filter, interceptor, Swagger — shared with e2e
+├── main.ts                    # calls configureApp(app), setupSwagger(app) and listens
+├── app.setup.ts               # configureApp(): prefix, pipe, filter, interceptor; setupSwagger() — shared with e2e
 ├── app.module.ts              # config, logger, domain modules
 ├── config/                    # typed config (registerAs) + env schema — fail fast on bad env
 ├── common/
@@ -105,8 +105,10 @@ Controller → Service → Repository → Entity
 
 ## Tests
 
-- **Unit** (`*.spec.ts` next to the file): services with a fake repository —
-  every rule, every error code.
+- **Unit** (`*.spec.ts` next to the file): services on the real
+  repositories over an in-memory SQLite database (`openDatabase(':memory:')`)
+  — every rule, every error code; fakes only for boundaries outside the
+  database.
 - Runner: **Vitest** (`vitest.config.ts`, `vitest.config.e2e.ts`).
 - **e2e** (`test/*.e2e-spec.ts`, supertest): every endpoint — happy path,
   validation (`422` and its `details`), not found, auth, and the envelope
