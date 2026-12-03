@@ -1,4 +1,5 @@
 import js from '@eslint/js';
+import ngrx from '@ngrx/eslint-plugin';
 import angular from 'angular-eslint';
 import prettier from 'eslint-config-prettier';
 import importX from 'eslint-plugin-import-x';
@@ -60,6 +61,11 @@ export default defineConfig(
             eqeqeq: ['error', 'always'],
             'no-console': ['error', { allow: ['warn', 'error'] }],
         },
+    },
+    {
+        // NgRx rules (ADR-0002), scoped to TypeScript so the plugin's parser never touches templates.
+        files: ['**/*.ts'],
+        extends: [...ngrx.configs.allTypeChecked],
     },
     {
         files: ['**/*.spec.ts'],
