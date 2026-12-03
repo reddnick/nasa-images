@@ -25,8 +25,8 @@ typed config, `AppException`, `GlobalExceptionFilter`,
 `ResponseInterceptor`, the health module, the database provider). The
 **web half** — the forms, the account area, the privacy-policy page,
 cross-tab sign-out, FR-006, FR-009, FR-014's notes, FR-023 and SC-001/SC-008
-— is **out of this step** and gets its own plan revision and tasks before
-it is built (see «Web»). Key decisions: SQLite through Drizzle on
+— is planned in «Web» (2026-12-04) with its own tasks, not built yet; six
+of its choices wait for the owner («Web › Owner questions (web)»). Key decisions: SQLite through Drizzle on
 `better-sqlite3` ([ADR-0006](../../../adr/0006-sqlite-through-drizzle-on-better-sqlite3.md)),
 an opaque `HttpOnly` session cookie stored hashed, not a JWT
 ([ADR-0007](../../../adr/0007-opaque-session-cookie-over-jwt.md)), scrypt
@@ -291,25 +291,488 @@ The sample `AppController`/`AppService` and their tests are removed.
 
 ## Web
 
-**Out of this step.** The owner asked for the backend first; the web half
-(sign-up and sign-in forms with FR-006/FR-014 notes, the account area with
-"sign out of all other devices", change password, delete with the "forgot
-your password?" way, the privacy-policy page FR-023, the signed-in
-indicator FR-009, cross-tab sign-out FR-010, the four UI states per form,
-SC-001/SC-008) gets a «Web» section here and its own tasks before it is
-built. What it will rely on from this API:
+Planned 2026-12-04, not built yet. The API half above is unchanged; this
+section maps the remaining FRs onto `apps/web` and names what the web half
+relies on from the contract. The UI choices that are the owner's are listed
+in «Owner questions (web)» at the end of this section; the routes and pages
+below assume the recommended answer to each and change with the owner's.
 
-- every call with `withCredentials: true`; the dev origin is in
-  `CORS_ORIGINS`;
-- error codes from the table above, `Retry-After`/`retryAfterSeconds` for
-  the "try again in N s" message;
-- `GET /accounts/me` on start to learn the session state; a `401` with
-  `auth.session-expired` keeps local data (sync FR-017), `auth.account-deleted`
-  discards it (sync FR-024);
-- the account `id` in every account response, to tie the device copy to
-  one account (sync FR-018).
+### What it covers
+
+| FR / SC                                 | Where in the web half                                                                              |
+| --------------------------------------- | -------------------------------------------------------------------------------------------------- |
+| FR-001, FR-002, FR-003, FR-004          | sign-up page; client checks mirror the length and shape rules, the common list stays on the server |
+| FR-006, FR-014                          | consent sentence + policy link on sign-up; forgotten-password note on sign-up and sign-in          |
+| FR-007, FR-011, FR-012, FR-019          | sign-in page; one message for unknown email and wrong password; "try again in N s"                 |
+| FR-008, FR-009                          | session check at start-up; the account menu in the header                                          |
+| FR-010                                  | sign-out from the header and the account page; every tab updates                                   |
+| FR-013, FR-015                          | account page: "sign out of all other devices", change password                                     |
+| FR-016, FR-017                          | account page: delete with the password, or "forgot your password?" with the email                  |
+| FR-018, FR-020                          | passwords never in state, storage or logs; the session cookie is never read by the app             |
+| FR-022                                  | every API code mapped to one reason and one message (`account-errors.ts`)                          |
+| FR-023                                  | `/privacy`, rendered from [`privacy-policy.md`](./privacy-policy.md)                               |
+| SC-001, SC-002, SC-008                  | e2e timings; axe audit and keyboard-only runs of every form and the policy page                    |
+| `sync/user-data` FR-017, FR-021, FR-024 | the session-lost reaction and the actions sync will listen to (seams only — sync is not built)     |
+
+### Domain and routes
+
+A new domain `features/account` (FR-001–FR-023 web side). The privacy
+policy belongs to it — it describes the account service — but has its own
+top-level path so its URL reads well and it loads without the forms.
+
+| Path               | Page                | Guard            | Title (route `title`)                 |
+| ------------------ | ------------------- | ---------------- | ------------------------------------- |
+| `/account/sign-in` | `SignInPage`        | `signedOutGuard` | Sign in · NASA Image Search           |
+| `/account/sign-up` | `SignUpPage`        | `signedOutGuard` | Create an account · NASA Image Search |
+| `/account`         | `AccountPage`       | `signedInGuard`  | Your account · NASA Image Search      |
+| `/privacy`         | `PrivacyPolicyPage` | —                | Privacy policy · NASA Image Search    |
+
+`app.routes.ts` gains `{ path: 'account', loadChildren: … ACCOUNT_ROUTES }`
+and `{ path: 'privacy', loadChildren: … PRIVACY_ROUTES }`; both route files
+hold only `loadComponent`, the guards and `title`.
+
+- `signedInGuard` (`CanActivateFn`) waits until the session is no longer
+  `checking`; `signed-in` passes; `signed-out` redirects to
+  `/account/sign-in?returnUrl=/account`; `unavailable` passes and the page
+  renders its error state with a retry.
+- `signedOutGuard` sends a signed-in user from the forms to `/account`.
+- `returnUrl` is accepted only when it starts with a single `/` and parses
+  as an app URL (no `//host`, no scheme) — otherwise `/search` (open
+  redirect).
+
+### State — NgRx at the root (ADR-0002)
+
+**NgRx, not a smaller signal store.** ADR-0002 makes NgRx the feature
+state of this app; a signal store here would be the one exception and need
+its own ADR. It also fits on the merits: the session is read by the header,
+by two guards and by the account pages, and `sync/user-data` must react to
+sign-in, sign-out, session loss and deletion (its FR-005, FR-017, FR-021,
+FR-024) — actions are that seam, without sync importing account internals.
+Unlike `search` and `annotations`, the state is provided **at the root**
+(`ACCOUNT_PROVIDERS` from `features/account/index.ts`, added in
+`app.config.ts`), because the header needs it on every page from start-up.
+Only state, effects, the api and the schemas are eager; every page is lazy.
+
+`state/account.reducer.ts` (`createFeature`, key `account`) — only
+serialisable data: the account keeps ISO strings, never `Date` (formatted
+with `DatePipe` in the template); no password ever enters the state.
+
+```ts
+type Session =
+  | { readonly status: 'checking' }
+  | { readonly status: 'signed-in'; readonly account: Account }
+  | { readonly status: 'signed-out'; readonly reason: SignedOutReason }
+  | { readonly status: 'unavailable'; readonly error: AccountError };
+
+type SignedOutReason =
+  | 'none' // never signed in on this device, or not-signed-in at start-up
+  | 'signed-out' // by this tab
+  | 'signed-out-elsewhere' // another tab of this profile
+  | 'session-expired' // FR-008; sync FR-017: keep data, ask to sign in again
+  | 'account-deleted' // deleted from another device; sync FR-024
+  | 'deleted-here'; // FR-016, with the way it was confirmed in the action
+
+type Operation =
+  | { readonly status: 'idle' }
+  | { readonly status: 'pending' }
+  | { readonly status: 'failed'; readonly error: AccountError }
+  | { readonly status: 'succeeded' };
+
+interface AccountState {
+  readonly session: Session;
+  readonly signIn: Operation;
+  readonly signUp: Operation;
+  readonly signOut: Operation;
+  readonly signOutOthers: Operation;
+  readonly changePassword: Operation;
+  readonly deleteAccount: Operation;
+}
+
+interface AccountError {
+  readonly reason: AccountErrorReason; // FR-022: one per API code + 'unavailable' + 'unknown'
+  readonly message: string;
+  readonly fieldIssues: readonly { readonly field: string; readonly message: string }[];
+  readonly retryAfterSeconds: number | null; // FR-011
+}
+```
+
+`state/account.actions.ts` — `createActionGroup({ source: 'Account' })`:
+`sessionCheckRequested`, `sessionConfirmed({ account })`,
+`sessionAbsent({ reason })`, `sessionCheckFailed({ error })`,
+`sessionLost({ reason })`, `sessionChangedElsewhere`;
+`signInSubmitted({ email, password, returnUrl })`, `signInSucceeded`,
+`signInFailed`, `signInCancelled`; the same four for `signUp`;
+`signOutRequested`, `signedOut`, `signOutFailed`;
+`signOutOthersRequested`, `…Succeeded`, `…Failed`;
+`passwordChangeSubmitted({ currentPassword, newPassword })`, `…Succeeded`,
+`…Failed`; `deletionSubmitted({ confirmation })` (the API's
+discriminated body), `accountDeleted({ way: 'password' | 'email' })`,
+`deletionFailed`; `operationReset({ operation })` when a form is left or
+edited after an error.
+
+**Passwords in actions (FR-018).** A submitted action carries the password
+to the effect — the page may not call the api. The reducer never copies it,
+and `provideStoreDevtools` gets an `actionSanitizer` that replaces
+`password`, `currentPassword` and `newPassword` with `'[redacted]'` in every
+action, so the devtools extension never receives one (it may connect even
+with `logOnly` in production). `AppLogger` never logs actions.
+
+`state/account.selectors.ts`: `selectSession`, `selectAccount`,
+`selectIsSignedIn`, `selectAccountHeader` (`checking` | `signed-out` |
+`signed-in` + email | `unavailable` — what the header renders),
+`selectSignInView`, `selectSignUpView`, `selectAccountPageView`, one per
+operation, and `selectSessionNotice` (the one-off message after
+`session-expired`, `account-deleted`, `signed-out-elsewhere`).
+
+`state/account.effects.ts` (functional):
+
+| Effect                                                | On                                                                                      | Does                                                                                                                                                                                                                                                                                             |
+| ----------------------------------------------------- | --------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `checkSession$`                                       | `ROOT_EFFECTS_INIT`, `sessionCheckRequested`, `sessionChangedElsewhere`, after a cancel | `switchMap` → `GET /accounts/me` → `sessionConfirmed` \| `sessionAbsent(reason from the 401 code)` \| `sessionCheckFailed` (status 0, 5xx, timeout, bad body)                                                                                                                                    |
+| `signIn$`, `signUp$`                                  | `…Submitted`                                                                            | `exhaustMap` (a double submit is ignored), `takeUntil(…Cancelled)` aborts the request (`withFetch`); a cancel is followed by `sessionCheckRequested`, because the server may have finished; a `201` is confirmed by `GET /accounts/me` — a `401` there means the browser refused the cookie (Q6) |
+| `signOut$`                                            | `signOutRequested`                                                                      | `DELETE /sessions/current` → `signedOut`; failure → `signOutFailed` ("still signed in", retry) — sync FR-022's warning will sit before this request                                                                                                                                              |
+| `signOutOthers$`, `changePassword$`, `deleteAccount$` | their submit actions                                                                    | `exhaustMap` → the endpoint → success \| failure                                                                                                                                                                                                                                                 |
+| `navigate$`                                           | `signInSucceeded`, `signUpSucceeded`, `signedOut`, `accountDeleted`                     | to the checked `returnUrl` (default `/search`) after sign-in/up; to `/search` after sign-out and deletion                                                                                                                                                                                        |
+| `broadcast$`                                          | every change of signed-in-ness in this tab                                              | writes `account.session-changed` = timestamp through `BrowserStorage` (FR-010, cross-tab)                                                                                                                                                                                                        |
+| `listenOtherTabs$`                                    | `BrowserStorage.changes('account.session-changed')`                                     | `sessionChangedElsewhere` → re-check with the server; a tab never hears its own write                                                                                                                                                                                                            |
+| `sessionLost$`                                        | `SessionEvents.lost$` (core)                                                            | `sessionLost({ reason })`                                                                                                                                                                                                                                                                        |
+| `notify$`                                             | `signedOut`, `sessionLost`, `accountDeleted`, `sessionAbsent` after a broadcast         | `MatSnackBar` with a polite live region; "Your session expired — sign in again", "This account no longer exists", "Signed out"                                                                                                                                                                   |
+
+The re-check after another tab's change asks the server instead of trusting
+the message, so a stale or forged storage value cannot sign a tab in.
+
+### Who is signed in at start-up (FR-008, FR-009)
+
+The cookie is `HttpOnly` (FR-020) — the app cannot read it and never tries.
+On `ROOT_EFFECTS_INIT` the session is `checking` and `GET /accounts/me`
+decides: `200` → `signed-in`; `401 auth.not-signed-in` → `signed-out`
+(`none`); `401 auth.session-expired` → `signed-out` (`session-expired`,
+notice shown once); `401 auth.account-deleted` → `signed-out`
+(`account-deleted`, notice); no answer, `5xx`, a timeout or a body that
+fails its schema → `unavailable` (the app keeps working, FR-022,
+User Story 2 scenario 4). The check carries `RETRY_POLICY` (one retry after
+1 s) — it is a safe `GET`; no other account request is retried
+automatically. Nothing about the session is persisted in the browser.
+
+### Session lost while in use (sync FR-017, FR-024)
+
+`core/http/session.interceptor.ts` watches every response that is an
+`AppError` with `apiCode` `auth.session-expired` or `auth.account-deleted`
+and reports it to `core/auth/session-events.ts` (`SessionEvents`, a root
+service with a `lost$` stream). The account effects turn it into
+`sessionLost`; core never imports a feature (lint zone). The interceptor
+reports regardless of which domain sent the request, so sync's requests
+get the same handling later. The start-up check sets the
+`REPORTS_SESSION_LOSS` context token to `false` — its own effect already
+handles the answer. On `session-expired` the device keeps everything
+(history, polygons, and later sync's waiting changes) and the header and a
+notice ask to sign in again; on `account-deleted` it says why — removing
+the account's synced copy is sync's job (its FR-024), not this step's.
+
+Interceptor order in `app.config.ts` (outermost first):
+`retry → cache → session → error`, so `session` sees mapped `AppError`s.
+
+### HTTP and error mapping
+
+- `features/account/data/account.api.ts` — `AccountApi`, one method per
+  endpoint of «API contract»: `me()`, `signUp()`, `signIn()`, `signOut()`,
+  `signOutOthers()`, `changePassword()`, `deleteAccount()`. URLs from the
+  new `ACCOUNT_API_BASE_URL` token (`core/config/`, default `/api/v1` from
+  `environment.accountApiBaseUrl`); every call `withCredentials: true` so a
+  split-origin deployment also works; `timeout(15 000)` → `network.unavailable`;
+  `204` → `void`; `{ data }` unwrapped and validated with
+  `account.schemas.ts` (`accountDtoSchema`: `id`, `email`, `createdAt`,
+  `lastSignInAt` as ISO strings; unknown fields stripped), mapped by
+  `account.mapper.ts`. A failed parse → `response.invalid`.
+- `core/http/error.interceptor.ts` learns the API's error envelope: when
+  the body matches `apiErrorBodySchema` (`core/http/api-error.schemas.ts`:
+  `{ error: { code, message, details? } }`), the `AppError` gains `apiCode`,
+  `fieldIssues` (from `validation.failed` / `auth.password-too-common`
+  details) and `retryAfterSeconds` (from `details.retryAfterSeconds`, else
+  the `Retry-After` header). The server's `message` is never kept — the
+  user reads the app's text. NASA errors carry no envelope and map as
+  today.
+- `features/account/data/account-errors.ts` — `toAccountError(AppError)`:
+
+| `apiCode` / `code`                                                     | Reason                | Shown where             | Message (one place, `account-messages.ts`)                                      |
+| ---------------------------------------------------------------------- | --------------------- | ----------------------- | ------------------------------------------------------------------------------- |
+| `validation.failed`                                                    | `invalid`             | the fields in `details` | the client rule for that field (FR-002, FR-003)                                 |
+| `auth.password-too-common`                                             | `password-too-common` | password field          | "This password is too common. Choose one that is harder to guess."              |
+| `auth.sign-up-refused`                                                 | `sign-up-refused`     | form                    | "We could not create an account with these details." (FR-004, FR-019)           |
+| `auth.invalid-credentials`                                             | `invalid-credentials` | form                    | "The email or the password is not correct." (FR-012)                            |
+| `auth.wrong-password`                                                  | `wrong-password`      | password field          | "This password is not correct."                                                 |
+| `auth.email-mismatch`                                                  | `email-mismatch`      | email field             | "This is not the email of this account." (FR-017)                               |
+| `auth.too-many-attempts`                                               | `too-many-attempts`   | form, submit disabled   | "Too many attempts. Try again in N seconds." — counts down, re-enables (FR-011) |
+| `auth.session-expired` / `auth.account-deleted` / `auth.not-signed-in` | `session-ended`       | notice + sign-in        | see «Session lost while in use»                                                 |
+| `network.offline`, `network.unavailable` (no `apiCode`), timeout       | `unavailable`         | form                    | "The account service is unavailable. Everything else keeps working." (FR-022)   |
+| `response.invalid`, `unknown`                                          | `unknown`             | form                    | "Something went wrong. Please try again."                                       |
+
+No message mentions whether an email is registered (FR-019).
+
+### Pages and their four states
+
+Forms are typed reactive forms; validators in `account.validators.ts`
+mirror FR-002 (trimmed, `something@something.something`, ≤ 254) and FR-003
+(8–128 for a new password, no trimming, no character-kind rules); the
+common-password check stays on the server. Messages come from
+`account-messages.ts` only.
+
+| View                | Loading                                                                 | Error (with retry)                                              | Empty / idle                                            | Data / done                                             |
+| ------------------- | ----------------------------------------------------------------------- | --------------------------------------------------------------- | ------------------------------------------------------- | ------------------------------------------------------- |
+| Header account menu | `checking`: a small spinner labelled "Checking sign-in"                 | `unavailable`: "Account unavailable", menu item "Try again"     | `signed-out`: "Not signed in", sign in / create account | `signed-in`: the email (truncated), account / sign out  |
+| Sign-in, sign-up    | submit shows a spinner, fields read-only, `aria-busy`, **Cancel** shown | error summary (`role="alert"`) + field errors; resubmit retries | the empty form with its notes                           | navigates on success                                    |
+| Account page        | `checking`: `app-async-state kind="loading"`                            | `unavailable`: `app-async-state kind="error"` → re-check        | — (signed-out never reaches it: guard)                  | email, created, last sign-in; the three action sections |
+| Each account action | its button busy, the section `aria-busy`                                | inline alert in the section; the button retries                 | the section's idle form                                 | a confirmation line (`role="status"`); the form clears  |
+| Privacy policy      | static — no async state                                                 | —                                                               | —                                                       | the text                                                |
+
+- **Sign-up** — email (`type="email"`, `autocomplete="username"`), new
+  password (`autocomplete="new-password"`) with the rule as hint text; next
+  to the submit button: "By creating an account you accept the
+  [privacy policy]." (FR-006, no checkbox); `ForgottenPasswordNoteComponent`
+  (FR-014); link to sign-in.
+- **Sign-in** — email, password (`autocomplete="current-password"`), the
+  same note under "Forgot your password?" (a disclosure, FR-014), link to
+  sign-up.
+- **Account** — the email it is signed in with (FR-009), sign out (FR-010),
+  "Sign out of all other devices" (FR-013), change password (current + new,
+  FR-015), "Delete account" (FR-016): the password field and, next to it, a
+  "Forgot your password?" button that switches the confirmation to typing
+  the shown email (FR-017); the delete button names what is erased. The
+  privacy link (FR-023). Later, sync's state (its FR-020) gets a section
+  here.
+- **Privacy policy** — see below.
+- **Password fields** (`PasswordFieldComponent`) — masked, a show/hide
+  toggle (`aria-pressed`), never trimmed, cleared after success and after
+  `invalid-credentials` / `wrong-password`, kept for the other errors so the
+  user can fix and resend; never stored anywhere (FR-018).
+- Every form resets its operation (`operationReset`) when left, so an old
+  error never greets a new visit.
+
+### Privacy policy page (FR-023, SC-009)
+
+`pages/privacy-policy/privacy-policy.page.html` is a static template
+transcribed from [`privacy-policy.md`](./privacy-policy.md): the same
+headings (`h1`, `h2`), paragraphs and lists, internal links as
+`routerLink`s. No Markdown library and no `innerHTML` — the text is ours
+and fixed, a parser would add a dependency and a sanitising path for one
+page. Drift is caught by an e2e test that reads `privacy-policy.md` from
+disk (Node side of Playwright), strips the Markdown syntax and expects
+every heading and every paragraph and list item on the page. The operator
+contact stays the placeholder until deployment («Open questions» 2). Readable
+signed out; linked from sign-up, sign-in, the account page and the account
+menu (per owner question 4).
+
+### Dev setup: proxy, not CORS
+
+`apps/web/proxy.conf.mjs` forwards `/api` to
+`process.env.API_PROXY_TARGET ?? 'http://localhost:3000'`; `angular.json`
+→ `serve.options.proxyConfig`. The browser sees one origin
+(`localhost:4200`), so the `SameSite=Strict`, host-only session cookie
+behaves as in a same-origin deployment, there is no preflight, and
+`CORS_ORIGINS` is not involved in development. Chromium and Firefox accept
+the `Secure` `__Host-session` cookie on `http://localhost`; for Safari,
+`SESSION_COOKIE_SECURE=false` in `apps/api/.env` (already documented there).
+`pnpm dev` already runs both apps in parallel. Deployment: serve the web
+app and `/api` from one origin behind a reverse proxy; a split origin works
+by setting `accountApiBaseUrl` to an absolute URL and `CORS_ORIGINS` on the
+API, as long as both stay on one site (`SameSite=Strict`). In development
+every request comes from one address, so the 5-sign-ups-per-hour limit
+(FR-011) applies to the developer too — restarting the API lifts it.
+
+### Lint zone
+
+`eslint.config.mjs` → `import-x/no-restricted-paths` gains
+`{ target: './features/account', from: './features', except: ['./account'] }`
+— the account domain imports no other domain. `app.config.ts`,
+`app.routes.ts` and `app.component.ts` import only
+`features/account/index.ts`. Core's existing zones keep `core/http` and
+`core/auth` free of the feature.
+
+### Accessibility (SC-008)
+
+- Every field has a visible `mat-label`; hints and errors are tied with
+  `aria-describedby` (Material's `mat-hint` / `mat-error`); `autocomplete`
+  on every credential field; email with `inputmode="email"`,
+  `autocapitalize="off"`, `spellcheck="false"`.
+- On a failed submit, focus moves to the error summary (`role="alert"`,
+  `tabindex="-1"`) whose items link to the fields; client-side errors show
+  on submit, not while typing.
+- The rate-limit countdown is announced once ("Try again in 30 seconds"),
+  not every second; the button's text carries the remaining time.
+- Each page sets its `title`; on navigation focus moves to the page's `h1`
+  (`tabindex="-1"`).
+- The account menu is a `mat-menu` on a `<button>` with an accessible name
+  that includes the state ("Account: signed in as ann@example.com").
+- Works at 360 px without horizontal scroll; the email truncates with the
+  full value in the accessible name. Keyboard alone completes every flow.
+
+### File structure (web)
+
+```
+apps/web/
+├── proxy.conf.mjs                              # /api → API_PROXY_TARGET (default :3000)
+├── angular.json                                # serve.options.proxyConfig
+├── eslint.config.mjs                           # + features/account zone
+├── playwright.config.ts                        # unchanged: mocked API
+├── playwright.live.config.ts                   # API + ng serve as two webServers
+├── e2e/
+│   ├── fixtures/{account.ts, test.ts}          # stateful account mock; default signed-out for every spec
+│   ├── account.e2e-spec.ts                     # sign-up, sign-in, sign-out, cross-tab, limits, unavailable
+│   ├── account-area.e2e-spec.ts                # others, change password, delete ×2, session lost
+│   ├── privacy-policy.e2e-spec.ts              # drift guard against privacy-policy.md, links
+│   ├── account-a11y.e2e-spec.ts                # axe + keyboard + 360 px
+│   └── live/account.live-spec.ts               # one journey against the real API
+└── src/
+    ├── environments/environment.ts             # + accountApiBaseUrl: '/api/v1'
+    └── app/
+        ├── app.config.ts                       # + ACCOUNT_PROVIDERS, session interceptor, devtools sanitizer
+        ├── app.routes.ts                       # + account, privacy
+        ├── app.component.{ts,html}             # header: <app-account-menu> fed by selectAccountHeader
+        ├── core/
+        │   ├── config/account-api-base-url.token.ts
+        │   ├── auth/session-events.ts (+ .spec.ts)
+        │   ├── error/app-error.ts              # + apiCode, fieldIssues, retryAfterSeconds
+        │   ├── http/{api-error.schemas.ts, session.interceptor.ts (+ .spec.ts)}
+        │   ├── http/error.interceptor.ts (+ .spec.ts)   # reads the API error envelope
+        │   └── store/devtools-sanitizer.ts (+ .spec.ts)
+        └── features/account/
+            ├── data/{account.models.ts, account.schemas.ts (+ .spec), account.mapper.ts,
+            │         account.api.ts (+ .spec), account-errors.ts (+ .spec),
+            │         account-messages.ts, account.validators.ts (+ .spec)}
+            ├── state/{account.actions.ts, account.reducer.ts (+ .spec), account.selectors.ts (+ .spec),
+            │          account.effects.ts (+ .spec)}
+            ├── guards/{signed-in.guard.ts, signed-out.guard.ts, return-url.ts} (+ .spec)
+            ├── pages/{sign-in, sign-up, account, privacy-policy}/<page>.page.{ts,html} (+ .spec)
+            ├── components/{account-menu, password-field, forgotten-password-note,
+            │               form-error-summary, delete-account-form}/ (+ .spec)
+            ├── account.routes.ts               # ACCOUNT_ROUTES, PRIVACY_ROUTES
+            └── index.ts                        # ACCOUNT_PROVIDERS, routes, AccountMenuComponent,
+                                                # accountActions, selectSession, selectIsSignedIn, Account
+```
+
+### Edge cases & security (web)
+
+- **Double submit** — `exhaustMap`; the button is disabled while pending.
+- **Slow service, cancel** — Cancel aborts the request; the outcome may
+  already be decided on the server, so the session is re-checked and the
+  header shows the truth (spec «Edge Cases»: no half-created account — the
+  API creates the account and its session in one request).
+- **Expired while a form is open** — a `401 auth.session-expired` on change
+  password or delete ends the session in the store; the page's guard state
+  changes and the user is sent to sign in with `returnUrl=/account`.
+- **Another tab signs in as a different account** — the re-check replaces
+  the account in this tab; sync FR-018's warning will sit in sync's plan.
+- **Browser refuses the cookie** (cookies blocked) — sign-in answers `201`
+  but the follow-up `GET /accounts/me` is `401 auth.not-signed-in`; the app
+  then says "Your browser blocked the sign-in. Allow cookies for this site
+  to sign in." and stays signed out. The spec's edge case ("signed in for
+  this page only") cannot be met with an `HttpOnly` cookie — «Owner
+  questions (web)» 6.
+- **Open redirect** — `returnUrl` checked as above.
+- **Never in the browser's storage, logs or state:** passwords (any of
+  them), the session token. Only `account.session-changed` (a timestamp) is
+  written to `localStorage`.
+- **Initial bundle** — the account state, api and Zod schemas become eager
+  (Zod was only in lazy chunks); measured against the 600 kB budget in the
+  verification task, `zod/mini` for the account schemas if it matters.
+
+### Verification (web)
+
+- **Unit** (Vitest): `account.schemas.spec.ts` (valid, missing field,
+  wrong type → `response.invalid`); `account.api.spec.ts` (each method:
+  verb, URL, body, `withCredentials`, `204`, timeout, schema failure);
+  `error.interceptor.spec.ts` (`apiCode`, `fieldIssues`,
+  `retryAfterSeconds` from details and header, NASA unchanged);
+  `session.interceptor.spec.ts` (reports the two codes, ignores the
+  opted-out check); `account-errors.spec.ts` (every row of the table;
+  FR-004/FR-012/FR-019: no message depends on whether the email exists);
+  `account.validators.spec.ts` (8/128 edges, spaces kept, 254-char email);
+  `account.reducer.spec.ts` (every action × every session state);
+  `account.selectors.spec.ts` (projector); `account.effects.spec.ts`
+  (marbles: start-up check × 4 outcomes, cancel → re-check, double submit
+  ignored, sign-out failure, broadcast/listen, `sessionLost`, `returnUrl`
+  sanitised); guards; `devtools-sanitizer.spec.ts` (FR-018); pages with
+  `provideMockStore` — each state renders and each event dispatches;
+  presentational components (inputs → DOM, events → outputs).
+- **e2e, API mocked** (`playwright.config.ts`, desktop + Pixel 7):
+  `e2e/fixtures/account.ts` is a stateful fake of the contract on
+  `context.route('**/api/v1/**')` (shared by every tab of the context);
+  `e2e/fixtures/test.ts` extends `test` with an automatic signed-out mock so
+  the existing specs never reach a missing API. Scenarios, named by FR:
+  sign up → header shows the email → reload → still signed in (FR-001,
+  FR-008, FR-009); short password named before sending, common password
+  named after (FR-003); refused sign-up generic (FR-004); unknown email and
+  wrong password give the same text (FR-012); `429` → countdown, button
+  re-enabled (FR-011); sign out → this and a second tab show "Not signed
+  in" without a reload (FR-010); API aborted → "unavailable", search still
+  works (US 2 #4, FR-022); slow sign-up → progress → cancel (edge case);
+  `/account` signed out → sign-in → back to `/account`; sign out of other
+  devices (FR-013); change password, wrong current (FR-015); delete with
+  password; "forgot your password?" with the email; mismatch (FR-016,
+  FR-017); a later `401 auth.session-expired` → notice, history kept (sync
+  FR-017); `auth.account-deleted` → notice (sync FR-024); the policy text
+  matches `privacy-policy.md`, is reachable signed out and linked from
+  sign-up and the account page (FR-023, SC-009); axe on sign-in, sign-up,
+  account and policy with no serious or critical violation, a keyboard-only
+  sign-up, no horizontal scroll at 360 px (SC-008).
+- **e2e, real API** (`playwright.live.config.ts`, Chromium only,
+  `pnpm --filter web test:e2e:live`, run by `pnpm verify` after the mocked
+  suite): two `webServer`s — the API built and started with
+  `node dist/main.js` on `:3100` (`DATABASE_URL=:memory:`, a fresh process
+  per run, `reuseExistingServer: false`), then `ng serve --port 4301` with
+  `API_PROXY_TARGET=http://localhost:3100`. One journey, one sign-up per
+  run (the per-source limit): sign up in under 30 s (SC-001) → the session
+  cookie is not in `document.cookie` (FR-020) → reload, still signed in →
+  sign out → wrong password refused → sign in → change password → delete
+  with the password → sign in with the old credentials fails (SC-007).
+- **QA:** `/qa docs/specs/auth/accounts/spec.md` (T342) once the web half
+  is in.
+
+### Owner questions (web)
+
+Each blocks only the UI tasks it names; the recommendation is what the
+routes above assume.
+
+1. **Where the account lives.** A: a page at `/account` (deep link, back
+   button, room for deletion and later sync state). B: a dialog opened from
+   the header. C: a side drawer. **Recommendation A** — deletion with its
+   "forgot your password?" switch and sync's state will not fit a dialog
+   comfortably, and a dialog has no URL for the guard's `returnUrl`.
+2. **What the header shows.** A: one menu button — signed out it reads "Not
+   signed in" with a menu of Sign in / Create account / Privacy policy;
+   signed in it shows the email (truncated) with Account / Sign out.
+   B: inline links — "Sign in" and "Sign up", or the email and "Sign out".
+   C: an icon-only button; the state is visible only on the account page.
+   **Recommendation A** — fits 360 px next to the app name (the
+   `images-api.nasa.gov` caption hides below `sm`), and still says the state
+   in words as FR-009 asks; C fails FR-009's "show".
+3. **Sign-in and sign-up.** A: two routes, `/account/sign-in` and
+   `/account/sign-up`, each linking to the other. B: one page with two tabs.
+   C: both inside the dialog of 1-B. **Recommendation A** — the two forms
+   carry different notes (FR-006 only on sign-up), each gets its own title,
+   URL and history entry, and tabs add focus rules for no gain.
+4. **Where the privacy policy is linked.** A: sign-up (required), the
+   account page (required), sign-in and the header menu. B: A plus a site
+   footer. C: only the two required places. **Recommendation A** — a footer
+   under the search page's endless result list is never reached; the
+   sign-up link opens the policy in a new tab (labelled so), so a
+   half-filled form is not lost.
+5. **How deletion is confirmed.** A: an inline section on the account page
+   that expands on "Delete account". B: a confirmation dialog. C: a
+   separate route `/account/delete`. **Recommendation A** — the
+   password/email switch and its messages have room, no focus trap, and the
+   rest of the page stays visible for "cancel".
+6. **Blocked cookies** (spec «Edge Cases», not a UI choice). The spec says
+   the user is "signed in for this page only" when the browser refuses to
+   keep the session; with an `HttpOnly` cookie (ADR-0007) a refused cookie
+   means not signed in at all. A: change the edge case to "sign-in fails
+   with a message to allow cookies" (spec change, dated). B: keep a
+   page-memory session token as a fallback — a second auth path, against
+   ADR-0007. **Recommendation A.**
 
 ## File structure
+
+The API half; the web half's tree is in «Web › File structure (web)».
 
 ```
 apps/api/
@@ -376,8 +839,11 @@ Read only in `src/config/` (`apps/api/CLAUDE.md`); validated at start-up.
 | `CORS_ORIGINS`          | api | comma-separated web origins allowed with credentials                            | in production | `http://localhost:4200` |
 | `SESSION_COOKIE_SECURE` | api | `false` only for plain-HTTP local runs; also drops the `__Host-` prefix         | no            | `true`                  |
 | `TRUST_PROXY`           | api | number of proxy hops whose `X-Forwarded-For` is trusted for the source (FR-011) | no            | `0`                     |
+| `API_PROXY_TARGET`      | web | dev server only (`proxy.conf.mjs`): where `/api` is forwarded                   | no            | `http://localhost:3000` |
 
-`apps/api/data/` is git-ignored. With `NODE_ENV=production` the API refuses to start unless `DATABASE_URL` and `CORS_ORIGINS` are set — the defaults are for development and test only. In production `CORS_ORIGINS` must name
+The web app's account base URL is `environment.accountApiBaseUrl`
+(`/api/v1`, relative — same origin), read only through
+`ACCOUNT_API_BASE_URL`. `apps/api/data/` is git-ignored. With `NODE_ENV=production` the API refuses to start unless `DATABASE_URL` and `CORS_ORIGINS` are set — the defaults are for development and test only. In production `CORS_ORIGINS` must name
 the deployed web origin and `TRUST_PROXY` the real hop count, or every
 client shares the proxy's address and its limits.
 
@@ -459,7 +925,8 @@ client shares the proxy's address and its limits.
   `no-store`, CORS preflight for the allowed and a foreign origin, a
   malformed JSON body.
 - **Manual / QA:** `/qa docs/specs/auth/accounts/spec.md` once the web half
-  exists; until then the API is checked through Swagger on `/docs`.
+  exists; until then the API is checked through Swagger on `/docs`. The web
+  half's tests are in «Web › Verification (web)».
 
 ## Open questions
 
@@ -476,6 +943,9 @@ deployment.
    long ago, password forgotten).
 2. **Operator contact in the privacy policy** — a placeholder until
    deployment; the owner fills it in.
+3. **The web half's UI choices** — six questions in «Web › Owner
+   questions (web)», each with options and a recommendation; they block
+   only the UI tasks that name them.
 
 ## As built (2026-12-04)
 
