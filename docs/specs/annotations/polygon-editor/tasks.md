@@ -90,6 +90,18 @@ Cases). Branch: `fix/polygon-editor-spec-gaps`.
 - [x] T282 Spec FRs marked `(changed 2026-12-03)`, plan § As built and § Interaction state machine, this section, HANDOFF Done — docs/CLAUDE.md rule 11 · web unit 491/491, `pnpm --filter web lint` and `typecheck` green
 - [x] T283 — `.qa/reports/2026-12-04-0025-annotations-polygon-editor-retest-3.md`: 0 BUG at 922c135; the changed FR-002, FR-004, FR-007, FR-009 confirmed; 3 new SPEC-GAP to the owner · QA re-test of the changed FRs (`/qa docs/specs/annotations/polygon-editor/spec.md`) — after the current QA run
 
+## Change 2026-12-04 — two vertices and a click on the first
+
+Owner, following up SPEC-GAP 2 (`HANDOFF.md` § Decisions, 2026-12-04): "Ignore
+a click on the first point at 2 points, with a hint" — with two vertices, a click on
+or near the first vertex adds nothing and shows the three-points hint. Changed
+in the spec: FR-007 (User Story 2 scenarios 4 and 9, Edge Cases). Branch:
+`fix/polygon-editor-two-vertices`.
+
+- [x] T290 With exactly two vertices a press within the close tolerance of the first goes to `closeDraft` (no vertex, `hinted`, three-points hint); one vertex unchanged, three and more close unchanged; unit tests seen failing first, the 2026-12-03 test that added a third vertex there replaced; e2e scenario — FR-007 · `apps/web/src/app/features/annotations/components/polygon-canvas/interaction.ts`, `interaction.spec.ts`, `apps/web/e2e/annotations.e2e-spec.ts`, spec FR-007, plan § Interaction state machine, § Edge cases, § As built — 971dc21 (web interaction 45/45, seen failing 2/45 first; whole web suite 500/500; e2e annotations 38/38; `pnpm --filter web lint` and `typecheck` green)
+- [x] T292 FR-005 had no test that names it (docs-hygiene audit: an earlier rename dropped it from the Escape test's title) — e2e: one polygon closed, a second started with two points, the viewer closed with its close button (not Escape), reopened: storage and painted pixels show only the closed polygon — FR-005 · `apps/web/e2e/annotations.e2e-spec.ts` — 041a99f (e2e annotations 40/40; FR-005 and FR-007 2026-12-04 scenarios 12/12 with `--repeat-each 3`; `pnpm --filter web lint` and `typecheck` green)
+- [ ] T291 QA re-test of FR-007 (`/qa docs/specs/annotations/polygon-editor/spec.md`) — after the current QA run
+
 ## Open
 
 - Resolved · `search/query-history` merged to `main` on 2026-12-03; this branch was rebased onto it.

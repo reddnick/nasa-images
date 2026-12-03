@@ -89,7 +89,10 @@ vertex dots; close and reopen the viewer; see the same three shapes.
 4. **Given** fewer than three vertices are placed, **When** the user
    double-clicks or presses Enter, **Then** nothing closes and a hint says
    three points are needed; **When** the user then adds the next vertex,
-   **Then** the hint goes away _(changed 2026-12-03)_.
+   **Then** the hint goes away _(changed 2026-12-03)_. The same refusal and
+   hint follow a click on — or within the close tolerance of — the first
+   vertex when exactly two vertices are placed; no vertex is added
+   _(changed 2026-12-04)_.
 5. **Given** a polygon is being drawn, **When** the user presses Escape,
    **Then** the draft is discarded, remembered polygons are untouched and
    the viewer stays open; a second Escape closes it _(changed 2026-12-03)_.
@@ -104,7 +107,8 @@ vertex dots; close and reopen the viewer; see the same three shapes.
 9. **Given** a single vertex is placed, **When** the user clicks close to
    it (but not so close that the click is ignored), **Then** a second
    vertex is added — clicking the first vertex closes a polygon only from
-   three vertices _(changed 2026-12-03)_.
+   three vertices _(changed 2026-12-03)_; with two vertices that click is
+   refused with the hint of scenario 4 _(changed 2026-12-04)_.
 
 ---
 
@@ -264,8 +268,9 @@ bracket keys.
   image's own pixels, so the choice of displayed size never moves them.
 - Two clicks land within the minimum distance of each other → the second
   is ignored; a click within the close tolerance of the first vertex closes
-  the polygon once it has three vertices, and before that adds a vertex like
-  any other click (changed 2026-12-03).
+  the polygon once it has three vertices; with two vertices it adds nothing
+  and shows the three-points hint (changed 2026-12-04); with one vertex it
+  adds a vertex like any other click (changed 2026-12-03).
 - Vertices are placed in a line (collinear) or the outline crosses itself
   → allowed; the polygon closes as drawn.
 - A polygon is dragged entirely outside the image → prevented by User
@@ -312,12 +317,15 @@ bracket keys.
 - **FR-006**: A click or tap on the image MUST add a vertex to the current
   draft; after the first vertex a line MUST follow the pointer, and after
   the second a translucent preview of the fill MUST be shown.
-- **FR-007** _(changed 2026-12-03)_: A draft of at least three vertices
-  MUST close into a polygon on a click within 8 screen pixels of its first
-  vertex, on a double-click, or on Enter. With fewer than three vertices a
-  double-click or Enter MUST be refused with a visible hint, which MUST go
-  away when the next vertex is added; a click near the first vertex is then
-  an ordinary click that adds a vertex (FR-008 still applies).
+- **FR-007** _(changed 2026-12-03, 2026-12-04)_: A draft of at least three
+  vertices MUST close into a polygon on a click within 8 screen pixels of
+  its first vertex, on a double-click, or on Enter. With fewer than three
+  vertices a double-click or Enter MUST be refused with a visible hint,
+  which MUST go away when the next vertex is added. With exactly two
+  vertices a click within 8 screen pixels of the first vertex MUST add
+  nothing and show the same hint _(changed 2026-12-04)_; with a single
+  vertex such a click is an ordinary click that adds a vertex (FR-008 still
+  applies).
 - **FR-008**: A click within 4 screen pixels of the previous vertex MUST
   be ignored.
 - **FR-009** _(changed 2026-12-03)_: Escape MUST discard the current draft
