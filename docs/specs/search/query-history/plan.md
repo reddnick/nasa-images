@@ -354,6 +354,7 @@ Differences from the tree above, recorded as the code landed (docs/CLAUDE.md rul
 - The "Clear history" button sits beside the field (icon-only below `sm`), because the panel covered it when it sat below.
 - `e2e/history.e2e-spec.ts` seeds `localStorage` through `addInitScript` only when the key is absent (the script re-runs on reload); SC-006 is measured inside the page with a `PerformanceObserver` from the click to the request start (< 100 ms; the pause would add 300).
 - The field's role is `combobox` now (`mat-autocomplete`), so the typeahead's e2e locators moved from `searchbox` to `combobox`.
+- Review (2026-12-03): `data/history-cap.ts` (`keepMostRecentlyUsed`) is the one FR-004 rule for the reducer's `hydrated` branch and `HistoryStorage.load()` — a stored history over the cap keeps its most recently used entries; `HistoryStorage.save()` never throws and returns whether the write reached the profile; `BrowserStorage` logs the first refused read, write, removal or unreachable storage of the session; `matchWords` returns early when more words are typed than the phrase has (the backtracking was factorial); `rememberedQueryDtoSchema` is `z.object` (unknown keys stripped).
 
 ## Related
 

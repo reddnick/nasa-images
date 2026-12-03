@@ -69,8 +69,8 @@ Order: Core → Data → State → UI → e2e. Every code task carries its
 ## Verification
 
 - [x] T160 — counts on each task above; whole web suite 256/256 (27 files) after T140 · Targeted tests of the touched files
-- [ ] T161 `pnpm verify` once at the end — web unit N/N, web e2e N/N, api unit N/N, build within budget
-- [ ] T162 `/review` — findings fixed or answered
+- [x] T161 — 871ad58 (`pnpm verify` green: format, lint, typecheck, web unit 257/257, api unit 1/1, api e2e 1/1, web e2e 48/48 on desktop + Pixel 7, build initial 376 kB raw / 101 kB transfer, no budget warning; the first run failed on the app-shell locator (96af7ad), the second showed the root registration at 602 kB → moved to the route (c94c695), the third hit SC-002 flakiness under parallel e2e → workspaces sequential (871ad58)) · `pnpm verify` once at the end
+- [x] T162 — fe9d2ad, 0621cde, a6f1a66 (web 269/269 after) · `/review` — three reviewers on `main...HEAD`: typescript-reviewer no CRITICAL/HIGH, 2 MEDIUM (one cap rule → `history-cap.ts`; `onPicked` not setting the model → answered in code: the page owns the model, a set would double-dispatch), 2 LOW (z.object rationale, SC-006 threshold → Known issues); silent-failure-hunter HIGH (`save()` could throw inside the persist effect → never throws, returns the persisted flag), 3 MEDIUM + 2 LOW (`BrowserStorage` logs the first refused read/removal/unreachable storage, announcement `.catch`); security-reviewer MEDIUM (cap not enforced at hydration → load + reducer), 2 LOW (`matchWords` early exit — the red test showed the backtracking was factorial; `z.object`). FR coverage check: FR-017 was the only FR without a test → fe9d2ad
 - [ ] T163 `/qa docs/specs/search/query-history/spec.md` — report path, BUGs fixed and re-tested
 
 ## Open
