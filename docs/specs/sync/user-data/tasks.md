@@ -33,11 +33,11 @@ code task carries its test, written first, named after the FR it proves.
 
 ## API
 
-- [ ] T400 Shared schemas: history and annotations entry schemas (+ `title?`, `changedAt?`) and the sync wire schemas + tests — FR-026 · «Open questions» 1 · `packages/contracts/` (answer A), `apps/web/src/app/features/{search,annotations}/data/*.schemas.ts` re-export
+- [ ] T400 Shared schemas: history and annotations entry schemas (+ `title?`, `changedAt?`) and the sync wire schemas + tests — FR-026 · «Open questions» 1 · `packages/contracts/` (owner's answer A), `apps/web/src/app/features/{search,annotations}/data/*.schemas.ts` re-export
 - [ ] T401 Constants, `SyncErrorCode`, request schemas for `@Body`/`@Query` — FR-026, FR-027 · `apps/api/src/modules/sync/sync.{constants,errors,schemas}.ts`
 - [ ] T402 Tables, migration `0001_sync`, `SyncRepository` (account-scoped queries, one transaction per push, `UNION ALL` pull) + tests — plan «Data model», FR-004, FR-023 · `apps/api/src/modules/sync/sync.{tables,repository}.ts`, `apps/api/drizzle/`
 - [ ] T403 Effective time (rebase, clamp, `baseCursor` floor) and conflict decisions, pure + tests — FR-011, FR-012, FR-014 · ADR-0009 · `apps/api/src/modules/sync/{effective-time,conflict}.ts`
-- [ ] T404 `SyncService.push`: receipts, decisions, range clears, quota, caps of 100 phrases and 20 polygons + tests — FR-006, FR-012, FR-015, FR-019, FR-026, FR-027 · «Open questions» 2 · `apps/api/src/modules/sync/sync.service.ts`
+- [ ] T404 `SyncService.push`: receipts, decisions, range clears, quota, caps of 100 phrases and 20 polygons + tests — FR-006, FR-012, FR-015, FR-019, FR-026, FR-027 · «Open questions» 2 (answer B) · `apps/api/src/modules/sync/sync.service.ts`
 - [ ] T405 `SyncService.pull`: pages by `seq`, `cursor-ahead`, data version checks + tests — FR-009, FR-026 · `sync.service.ts`
 - [ ] T406 Receipt sweep (hourly, 90 days) + tests — FR-015, FR-025 · `sync.service.ts`
 - [ ] T407 Controller, views, Swagger, `SyncModule`, `app.module.ts`, 512 kB JSON limit, `index.ts` — plan «API contract» · `apps/api/src/modules/sync/`, `apps/api/src/app.setup.ts`
@@ -90,10 +90,9 @@ code task carries its test, written first, named after the FR it proves.
 
 ## Open
 
-- «Open questions» 1 of the plan — where the shared shapes live — blocks
-  T400 (and the file locations of T401, T415). Owner.
-- «Open questions» 2 of the plan — too many polygons after concurrent
-  adds — blocks T404 (and the `trimmed` notice of T423). Owner.
+- «Open questions» 1 and 2 of the plan were answered by the owner on
+  2026-12-04 — "The packages/contracts package" (A, T400) and "20 most recent +
+  a message" (B, T404, T423); `HANDOFF.md` → Decisions, 2026-12-04.
 - T413–T427 need the auth web half (`features/account`, its root state,
   `ACCOUNT_API_BASE_URL`, the session interceptor) built first; T410–T412
   and the API tasks do not.

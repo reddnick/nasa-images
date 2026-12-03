@@ -38,8 +38,9 @@ session through the root `account` state of the auth web half
 (`docs/specs/auth/accounts/plan.md` § Web) and never imports its
 internals. To run on every page — sign-out may happen on `/account` — the
 two tier 1 stores and sync move to a lazily loaded parent route that wraps
-all pages (see «Web → Registration»). Two owner questions are open
-(«Open questions»); the plan assumes the recommended answers.
+all pages (see «Web → Registration»). The owner answered both open
+questions on 2026-12-04 («Open questions»): a `packages/contracts`
+package, and the 20 most recently changed polygons with a message.
 
 ## Data model
 
@@ -159,7 +160,7 @@ details? } }`. **Auth: session** — the `__Host-session` cookie checked by
 `SessionGuard`; the account is always the session's, never a field of the
 body (FR-004, SC-007). `Cache-Control: no-store` as on every route.
 
-### Wire schemas (`sync.schemas.ts` — location per «Open questions» 1)
+### Wire schemas (`packages/contracts` — «Open questions» 1, resolved)
 
 The item shapes are the tier 1 persisted shapes, not copies of them:
 
@@ -534,7 +535,7 @@ politely on change (FR-020, SC-008). Text only — no colour-only state.
 ## File structure
 
 ```
-packages/contracts/                              # «Open questions» 1, answer A
+packages/contracts/                              # «Open questions» 1: owner chose A
 ├── package.json, tsconfig.json, vitest.config.ts
 └── src/
     ├── history.schemas.ts                       # moved from apps/web (rememberedQueryDtoSchema, persistedHistorySchema)
@@ -665,8 +666,9 @@ sync.client-outdated` → the same. Tier 1 data written by an older app
 - **Combine and the history cap (Edge Cases).** Above 100 phrases the
   least recently used go, as `search/query-history` FR-004 does.
 - **Server-side caps after concurrent adds** — the account never holds
-  more than 100 phrases or 20 polygons on an image (FR-026); which ones
-  go and whether the user is told: «Open questions» 2.
+  more than 100 phrases or 20 polygons on an image (FR-026); the least
+  recently changed go, and the device whose push caused a polygon trim
+  names the image («Open questions» 2, owner 2026-12-04).
 - **Abuse.** Bodies ≤ 512 kB, ≤ 100 changes; each change writes O(1) rows
   except the two clears (bounded by 100 phrases / 20 polygons); no route
   enumerates other accounts. No rate limit beyond the session — noted as
@@ -711,9 +713,12 @@ QA: `/qa docs/specs/sync/user-data/spec.md` with both apps running.
 
 ## Open questions
 
-Each blocks only the tasks it names; the plan assumes the recommendation.
+Both resolved by the owner on 2026-12-04 (`HANDOFF.md` → Decisions,
+2026-12-04, "sync plan open questions 1–2"); the plan above already
+follows the chosen options.
 
-1. **Where the shared shapes live** (blocks T400). The wire schemas reuse
+1. **Where the shared shapes live** — _resolved 2026-12-04, A_. Owner:
+   "The packages/contracts package". The wire schemas reuse
    the tier 1 persisted shapes, and `HANDOFF.md` deferred
    `packages/contracts` to tier 2. **A:** a `packages/contracts`
    workspace package (Zod `zod/mini`, no Angular or Nest) holding the
@@ -724,7 +729,8 @@ Each blocks only the tasks it names; the plan assumes the recommendation.
    `apps/web` imports the API's schemas through a TypeScript path alias.
    **Recommendation A** — one definition cannot drift; B catches drift
    only where a fixture exists, C couples the web build to Nest's.
-2. **Too many polygons after concurrent adds** (blocks T404). Two
+2. **Too many polygons after concurrent adds** — _resolved 2026-12-04,
+   B_. Owner: "20 most recent + a message". Two
    devices, each with 19 polygons on an image, each add one while
    offline; the account would hold 21. **A:** the account keeps the 20
    most recently changed (FR-006's rule); the others disappear
