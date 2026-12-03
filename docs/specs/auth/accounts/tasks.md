@@ -104,11 +104,11 @@ after the FR it proves.
 - [x] T372 e2e account area: other devices, change password, delete ×2, mismatch, session expired / account deleted — FR-013, FR-015–FR-017, sync FR-017, sync FR-024 · `apps/web/e2e/account-area.e2e-spec.ts` — a1ae380 (web e2e account-area 14/14 (7 × chromium + mobile))
 - [x] T373 e2e privacy policy drift guard against `privacy-policy.md`, its links — FR-023, SC-009 · `apps/web/e2e/privacy-policy.e2e-spec.ts` — 3c2dea9 (web e2e privacy-policy 6/6 (3 × chromium + mobile); drift seen failing on an edited sentence)
 - [x] T374 e2e accessibility: axe on four pages, keyboard-only sign-up, 360 px — SC-008 · `apps/web/e2e/account-a11y.e2e-spec.ts` — b57800f (web e2e account-a11y 20/20 (10 × chromium + mobile))
-- [x] T375 Live e2e: `playwright.live.config.ts` with the API as a second `webServer`, one journey, `test:e2e:live` in `pnpm verify` — SC-001, SC-007, FR-020 · `apps/web/playwright.live.config.ts`, `apps/web/e2e/live/account.live-spec.ts`, `apps/web/package.json` — HASH (web live e2e 1/1 (API :3100 in-memory + ng serve :4301, 6.0 s journey))
+- [x] T375 Live e2e: `playwright.live.config.ts` with the API as a second `webServer`, one journey, `test:e2e:live` in `pnpm verify` — SC-001, SC-007, FR-020 · `apps/web/playwright.live.config.ts`, `apps/web/e2e/live/account.live-spec.ts`, `apps/web/package.json` — bc95fcd (web live e2e 1/1 (API :3100 in-memory + ng serve :4301, 6.0 s journey))
 
 ### Web docs and verification
 
-- [ ] T380 Plan «Web» matches the code; `apps/web/CLAUDE.md` structure (`core/auth`, `core/store`, proxy) — this feature's docs
+- [x] T380 Plan «Web» matches the code; `apps/web/CLAUDE.md` structure (`core/auth`, `core/store`, proxy) — this feature's docs — HASH (plan «Web» header, file tree and «As built (web)»; apps/web/CLAUDE.md structure and commands; HANDOFF Now, Deviations, Known issues, Done)
 - [ ] T381 `pnpm verify` green; initial bundle within budget with the account state eager (plan «Web › Edge cases & security») — evidence: counts and sizes
 - [ ] T382 `/review` on the web diff — findings fixed or answered
 

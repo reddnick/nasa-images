@@ -292,11 +292,12 @@ The sample `AppController`/`AppService` and their tests are removed.
 
 ## Web
 
-Planned 2026-12-04, not built yet. The API half above is unchanged; this
-section maps the remaining FRs onto `apps/web` and names what the web half
-relies on from the contract. The UI choices that were the owner's are in
-«Owner questions (web)» at the end of this section, all answered on
-2026-12-04; the routes and pages below follow those answers.
+Planned and built 2026-12-04 on `feat/auth-accounts` (tasks T350–T375). The
+API half above is unchanged; this section maps the remaining FRs onto
+`apps/web` and names what the web half relies on from the contract. The UI
+choices that were the owner's are in «Owner questions (web)» at the end of
+this section, all answered on 2026-12-04; the routes and pages below follow
+those answers. Choices made while building are in «As built (web)».
 
 ### What it covers
 
@@ -635,25 +636,29 @@ apps/web/
         ├── app.routes.ts                       # + account, privacy
         ├── app.component.{ts,html}             # header: <app-account-menu> fed by selectAccountHeader
         ├── core/
-        │   ├── config/account-api-base-url.token.ts
+        │   ├── config/account-api-base-url.token.ts (+ .spec.ts)
         │   ├── auth/session-events.ts (+ .spec.ts)
         │   ├── error/app-error.ts              # + apiCode, fieldIssues, retryAfterSeconds
         │   ├── http/{api-error.schemas.ts, session.interceptor.ts (+ .spec.ts)}
+        │   ├── http/http-context.tokens.ts     # + REPORTS_SESSION_LOSS
         │   ├── http/error.interceptor.ts (+ .spec.ts)   # reads the API error envelope
         │   └── store/devtools-sanitizer.ts (+ .spec.ts)
         └── features/account/
-            ├── data/{account.models.ts, account.schemas.ts (+ .spec), account.mapper.ts,
+            ├── data/{account.models.ts, account.schemas.ts (+ .spec), account.mapper.ts (+ .spec),
             │         account.api.ts (+ .spec), account-errors.ts (+ .spec),
             │         account-messages.ts, account.validators.ts (+ .spec)}
             ├── state/{account.actions.ts, account.reducer.ts (+ .spec), account.selectors.ts (+ .spec),
             │          account.effects.ts (+ .spec)}
-            ├── guards/{signed-in.guard.ts, signed-out.guard.ts, return-url.ts} (+ .spec)
+            ├── guards/{signed-in.guard.ts, signed-out.guard.ts, known-session.ts,
+            │           account.guards.spec.ts, return-url.ts (+ .spec)}
             ├── pages/{sign-in, sign-up, account, privacy-policy}/<page>.page.{ts,html} (+ .spec)
             ├── components/{account-menu, password-field, forgotten-password-note,
             │               form-error-summary, delete-account-form}/ (+ .spec)
-            ├── account.routes.ts               # ACCOUNT_ROUTES, PRIVACY_ROUTES
+            ├── components/form-feedback.ts     # field messages, FR-011 countdown — shared by the forms
+            ├── account.routes.ts (+ .spec)     # ACCOUNT_ROUTES, PRIVACY_ROUTES
+            ├── account.providers.spec.ts       # ACCOUNT_PROVIDERS at the root: the start-up check
             └── index.ts                        # ACCOUNT_PROVIDERS, routes, AccountMenuComponent,
-                                                # accountActions, selectSession, selectIsSignedIn, Account
+                                                # accountActions, selectors, Account, Session, AccountHeader
 ```
 
 ### Edge cases & security (web)
@@ -781,6 +786,42 @@ questions 1–6)"). The options are kept for the record.
    page-memory session token as a fallback — a second auth path, against
    ADR-0007. **Recommendation A.**
    **Resolved 2026-12-04 — A.** Owner: "Sign-in fails with a message" — the spec edge case is changed (2026-12-04); ADR-0007 stands.
+
+### As built (web, 2026-12-04)
+
+Choices made while building the web half (T350–T375), none of which changes
+the contract or an FR:
+
+- **Effect names** drop the `$` (the codebase's functional effects are
+  plain names): `checkSession`, `signIn`, `signUp`, `signOut`,
+  `signOutOthers`, `changePassword`, `deleteAccount`, `navigate`,
+  `broadcast`, `listenOtherTabs`, `notify`; `sessionLost$` is
+  `reportSessionLoss`. Two more: `recheckAfterCancel` (the cancel →
+  re-check of the table) and `leaveAccountPage` (the edge case "expired
+  while a form is open"). `broadcast` also fires on `sessionLost`, so the
+  other tabs re-check too; re-check results are never broadcast.
+- **Reducer:** a re-check is silent unless the session was `unavailable`;
+  a failed re-check keeps the known session; `signed-out-elsewhere` is
+  applied only to a tab that was signed in; signing in, out or another
+  account confirmed clears every operation of the previous account.
+- **`cookies-blocked`** is its own `AccountErrorReason` (row added to the
+  error table). A failure of the confirming `GET /accounts/me` other than
+  `401` keeps the sign-in answer and is logged.
+- **Forms:** `components/form-feedback.ts` holds `fieldMessage` (client
+  rule on submit, else the server's issue) and `retryCountdown` (FR-011,
+  a signal ticking once a second from the failure). The change-password
+  form lives in the account page; deletion is `DeleteAccountFormComponent`.
+  Clearing a refused password also clears the "submitted" flag, so the
+  emptied field never replaces the server's message (found by the FR-012
+  e2e test).
+- **Header:** the account menu's trigger is a plain `<button>`, not
+  `matButton`: Material's label box does not shrink, and a long email
+  overflowed 360 px by 131 px (found by the SC-008 e2e test).
+- **Error summary** items are buttons that focus their field, not
+  `#fragment` links — with `<base href="/">` a fragment would leave the page.
+- **Live e2e:** the API web server runs `pnpm run build && node dist/main.js`
+  in `apps/api`; the journey waits 1.5 s after the wrong password for the
+  real FR-011 pause before signing in.
 
 ## File structure
 
