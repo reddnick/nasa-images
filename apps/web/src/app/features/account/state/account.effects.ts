@@ -1,0 +1,282 @@
+import { inject } from '@angular/core';
+import { Router } from '@angular/router';
+import { Actions, createEffect, ofType, ROOT_EFFECTS_INIT } from '@ngrx/effects';
+import { Action } from '@ngrx/store';
+import { catchError, exhaustMap, filter, map, Observable, of, switchMap, takeUntil, tap, throwError } from 'rxjs';
+
+import { toAppError } from '../../../core/error/app-error';
+import { AppLogger } from '../../../core/logging/app-logger';
+import { AccountError, accountError, toAccountError } from '../data/account-errors';
+import { ACCOUNT_MESSAGES } from '../data/account-messages';
+import { AccountApi } from '../data/account.api';
+import { Account } from '../data/account.models';
+import { DEFAULT_RETURN_URL, safeReturnUrl } from '../guards/return-url';
+
+import { accountActions } from './account.actions';
+import { SignedOutReason } from './account.reducer';
+
+/** Where a signed-out user is sent from the account page (plan «Web › Edge cases»). */
+export const SIGN_IN_TO_ACCOUNT = '/account/sign-in?returnUrl=%2Faccount';
+
+const ABSENT_REASON_BY_API_CODE: Readonly<Record<string, SignedOutReason>> = {
+    'auth.not-signed-in': 'none',
+    'auth.session-expired': 'session-expired',
+    'auth.account-deleted': 'account-deleted',
+};
+
+/** An account error, logged when it is one nobody planned for — never with the cause's text. */
+function mapped(error: unknown, logger: AppLogger, what: string): AccountError {
+    const appError = toAppError(error);
+    const result = toAccountError(appError);
+    if (result.reason === 'unknown') {
+        logger.warn(`Account ${what} failed unexpectedly`, { code: appError.code, status: appError.status ?? null });
+    }
+    return result;
+}
+
+function isUnauthorised(error: unknown): boolean {
+    return toAppError(error).status === 401;
+}
+
+const CHECK_TRIGGERS: ReadonlySet<string> = new Set([
+    ROOT_EFFECTS_INIT,
+    accountActions.sessionCheckRequested.type,
+    accountActions.sessionChangedElsewhere.type,
+]);
+
+/**
+ * FR-008, FR-009: who is signed in — at start-up, on request ("Try again",
+ * after a cancelled sign-in) and when another tab changed the session
+ * (FR-010: the server is asked, the storage message is never trusted).
+ */
+const checkSession = createEffect(
+    (actions$ = inject(Actions), api: AccountApi = inject(AccountApi), logger: AppLogger = inject(AppLogger)) => {
+        return actions$.pipe(
+            filter((action: Action) => CHECK_TRIGGERS.has(action.type)),
+            switchMap((trigger: Action) =>
+                api.me().pipe(
+                    map(account => accountActions.sessionConfirmed({ account })),
+                    catchError((error: unknown) => {
+                        if (!isUnauthorised(error)) {
+                            return of(accountActions.sessionCheckFailed({ error: mapped(error, logger, 'check') }));
+                        }
+                        const reason = ABSENT_REASON_BY_API_CODE[toAppError(error).apiCode ?? ''] ?? 'none';
+                        const elsewhere = trigger.type === accountActions.sessionChangedElsewhere.type;
+                        return of(
+                            accountActions.sessionAbsent({
+                                reason: elsewhere && reason === 'none' ? 'signed-out-elsewhere' : reason,
+                            }),
+                        );
+                    }),
+                ),
+            ),
+        );
+    },
+    { functional: true },
+);
+
+/** Edge case "slow service, cancel": the server may have finished anyway, so the header asks it. */
+const recheckAfterCancel = createEffect(
+    (actions$ = inject(Actions)) => {
+        return actions$.pipe(
+            ofType(accountActions.signInCancelled, accountActions.signUpCancelled),
+            map(() => accountActions.sessionCheckRequested()),
+        );
+    },
+    { functional: true },
+);
+
+/**
+ * A `201` is confirmed by `GET /accounts/me`: a `401` there means the browser
+ * refused the cookie, and sign-in fails with a message to allow cookies
+ * (owner, 2026-12-04). Any other failure of the confirmation keeps the
+ * server's answer — the account was signed in, only the check is unknown.
+ */
+function confirmed(api: AccountApi, logger: AppLogger, account: Account): Observable<Account> {
+    return api.me().pipe(
+        catchError((error: unknown) => {
+            if (isUnauthorised(error)) {
+                return throwError(() => accountError('cookies-blocked', ACCOUNT_MESSAGES.cookiesBlocked));
+            }
+            logger.warn('Sign-in confirmation failed; trusting the sign-in answer', {
+                code: toAppError(error).code,
+            });
+            return of(account);
+        }),
+    );
+}
+
+function isAccountError(value: unknown): value is AccountError {
+    return typeof value === 'object' && value !== null && 'reason' in value && 'fieldIssues' in value;
+}
+
+/** FR-007: a double submit is ignored (`exhaustMap`); Cancel aborts the request. */
+const signIn = createEffect(
+    (actions$ = inject(Actions), api: AccountApi = inject(AccountApi), logger: AppLogger = inject(AppLogger)) => {
+        return actions$.pipe(
+            ofType(accountActions.signInSubmitted),
+            exhaustMap(({ email, password, returnUrl }) =>
+                api.signIn({ email, password }).pipe(
+                    switchMap(account => confirmed(api, logger, account)),
+                    map(account => accountActions.signInSucceeded({ account, returnUrl })),
+                    catchError((error: unknown) =>
+                        of(
+                            accountActions.signInFailed({
+                                error: isAccountError(error) ? error : mapped(error, logger, 'sign-in'),
+                            }),
+                        ),
+                    ),
+                    takeUntil(actions$.pipe(ofType(accountActions.signInCancelled))),
+                ),
+            ),
+        );
+    },
+    { functional: true },
+);
+
+/** FR-001: as sign-in — the API creates the account and its session in one request. */
+const signUp = createEffect(
+    (actions$ = inject(Actions), api: AccountApi = inject(AccountApi), logger: AppLogger = inject(AppLogger)) => {
+        return actions$.pipe(
+            ofType(accountActions.signUpSubmitted),
+            exhaustMap(({ email, password, returnUrl }) =>
+                api.signUp({ email, password }).pipe(
+                    switchMap(account => confirmed(api, logger, account)),
+                    map(account => accountActions.signUpSucceeded({ account, returnUrl })),
+                    catchError((error: unknown) =>
+                        of(
+                            accountActions.signUpFailed({
+                                error: isAccountError(error) ? error : mapped(error, logger, 'sign-up'),
+                            }),
+                        ),
+                    ),
+                    takeUntil(actions$.pipe(ofType(accountActions.signUpCancelled))),
+                ),
+            ),
+        );
+    },
+    { functional: true },
+);
+
+/** FR-010: a failure keeps this device signed in and says so. */
+const signOut = createEffect(
+    (actions$ = inject(Actions), api: AccountApi = inject(AccountApi), logger: AppLogger = inject(AppLogger)) => {
+        return actions$.pipe(
+            ofType(accountActions.signOutRequested),
+            exhaustMap(() =>
+                api.signOut().pipe(
+                    map(() => accountActions.signedOut()),
+                    catchError((error: unknown) =>
+                        of(accountActions.signOutFailed({ error: mapped(error, logger, 'sign-out') })),
+                    ),
+                ),
+            ),
+        );
+    },
+    { functional: true },
+);
+
+/** FR-013 */
+const signOutOthers = createEffect(
+    (actions$ = inject(Actions), api: AccountApi = inject(AccountApi), logger: AppLogger = inject(AppLogger)) => {
+        return actions$.pipe(
+            ofType(accountActions.signOutOthersRequested),
+            exhaustMap(() =>
+                api.signOutOthers().pipe(
+                    map(() => accountActions.signOutOthersSucceeded()),
+                    catchError((error: unknown) =>
+                        of(accountActions.signOutOthersFailed({ error: mapped(error, logger, 'sign-out of others') })),
+                    ),
+                ),
+            ),
+        );
+    },
+    { functional: true },
+);
+
+/** FR-015 */
+const changePassword = createEffect(
+    (actions$ = inject(Actions), api: AccountApi = inject(AccountApi), logger: AppLogger = inject(AppLogger)) => {
+        return actions$.pipe(
+            ofType(accountActions.passwordChangeSubmitted),
+            exhaustMap(({ currentPassword, newPassword }) =>
+                api.changePassword({ currentPassword, newPassword }).pipe(
+                    map(() => accountActions.passwordChangeSucceeded()),
+                    catchError((error: unknown) =>
+                        of(accountActions.passwordChangeFailed({ error: mapped(error, logger, 'password change') })),
+                    ),
+                ),
+            ),
+        );
+    },
+    { functional: true },
+);
+
+/** FR-016, FR-017 */
+const deleteAccount = createEffect(
+    (actions$ = inject(Actions), api: AccountApi = inject(AccountApi), logger: AppLogger = inject(AppLogger)) => {
+        return actions$.pipe(
+            ofType(accountActions.deletionSubmitted),
+            exhaustMap(({ confirmation }) =>
+                api.deleteAccount(confirmation).pipe(
+                    map(() => accountActions.accountDeleted({ way: confirmation.confirmation })),
+                    catchError((error: unknown) =>
+                        of(accountActions.deletionFailed({ error: mapped(error, logger, 'deletion') })),
+                    ),
+                ),
+            ),
+        );
+    },
+    { functional: true },
+);
+
+/** To the checked `returnUrl` after sign-in/up (open redirect); to the search after sign-out and deletion. */
+const navigate = createEffect(
+    (actions$ = inject(Actions), router: Router = inject(Router)) => {
+        return actions$.pipe(
+            ofType(
+                accountActions.signInSucceeded,
+                accountActions.signUpSucceeded,
+                accountActions.signedOut,
+                accountActions.accountDeleted,
+            ),
+            tap((action: Action) => {
+                const target =
+                    'returnUrl' in action && (typeof action.returnUrl === 'string' || action.returnUrl === null)
+                        ? safeReturnUrl(action.returnUrl)
+                        : DEFAULT_RETURN_URL;
+                void router.navigateByUrl(target);
+            }),
+        );
+    },
+    { functional: true, dispatch: false },
+);
+
+/**
+ * Edge case "expired while a form is open": the account page cannot stay
+ * once the session ended on its own; the user signs in again and returns.
+ */
+const leaveAccountPage = createEffect(
+    (actions$ = inject(Actions), router: Router = inject(Router)) => {
+        return actions$.pipe(
+            ofType(accountActions.sessionLost, accountActions.sessionAbsent),
+            filter(action => action.reason !== 'none'),
+            filter(() => router.url.split(/[?#]/)[0] === '/account'),
+            tap(() => void router.navigateByUrl(SIGN_IN_TO_ACCOUNT)),
+        );
+    },
+    { functional: true, dispatch: false },
+);
+
+export const accountEffects = {
+    checkSession,
+    recheckAfterCancel,
+    signIn,
+    signUp,
+    signOut,
+    signOutOthers,
+    changePassword,
+    deleteAccount,
+    navigate,
+    leaveAccountPage,
+};

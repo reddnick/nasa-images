@@ -81,8 +81,8 @@ after the FR it proves.
 
 ### Web state
 
-- [x] T357 Actions, reducer (session union + six operations), selectors + tests — plan «Web › State» · `apps/web/src/app/features/account/state/account.{actions,reducer,selectors}.ts` — HASH (web unit account.reducer 39/39, account.selectors 11/11)
-- [ ] T358 Effects: start-up check, sign-in/up with cancel and re-check and the blocked-cookie check (sign-in fails with a message to allow cookies), sign-out, sign-out-others, change password, delete, navigation with a checked `returnUrl` + marble tests — FR-001, FR-007–FR-010, FR-013, FR-015–FR-017 · `apps/web/src/app/features/account/state/account.effects.ts`, `apps/web/src/app/features/account/guards/return-url.ts`
+- [x] T357 Actions, reducer (session union + six operations), selectors + tests — plan «Web › State» · `apps/web/src/app/features/account/state/account.{actions,reducer,selectors}.ts` — 9ec8073 (web unit account.reducer 39/39, account.selectors 11/11)
+- [x] T358 Effects: start-up check, sign-in/up with cancel and re-check and the blocked-cookie check (sign-in fails with a message to allow cookies), sign-out, sign-out-others, change password, delete, navigation with a checked `returnUrl` + marble tests — FR-001, FR-007–FR-010, FR-013, FR-015–FR-017 · `apps/web/src/app/features/account/state/account.effects.ts`, `apps/web/src/app/features/account/guards/return-url.ts` — HASH (web unit account.effects 28/28, return-url 14/14, account.reducer 41/41)
 - [ ] T359 Effects: cross-tab broadcast and listen, `sessionLost`, notices + tests — FR-010, sync FR-017, sync FR-024 · `apps/web/src/app/features/account/state/account.effects.ts`
 - [ ] T360 `ACCOUNT_PROVIDERS` at the root, `index.ts`, lint zone — plan «Web › Lint zone» · `apps/web/src/app/features/account/index.ts`, `apps/web/src/app/app.config.ts`, `apps/web/eslint.config.mjs`
 

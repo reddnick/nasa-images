@@ -57,9 +57,28 @@ describe('account reducer', () => {
             });
         });
 
-        it.each(ALL_SESSIONS)('FR-010: an absent session from %o is signed out with its reason', session => {
-            const next = reduce(withSession(session), accountActions.sessionAbsent({ reason: 'signed-out-elsewhere' }));
+        it.each(ALL_SESSIONS)('FR-008: an absent session from %o is signed out with its reason', session => {
+            const next = reduce(withSession(session), accountActions.sessionAbsent({ reason: 'session-expired' }));
+            expect(next.session).toEqual({ status: 'signed-out', reason: 'session-expired' });
+        });
+
+        it('FR-010: "signed out elsewhere" applies to a tab that was signed in', () => {
+            const next = reduce(
+                withSession(SESSIONS['signed-in']),
+                accountActions.sessionAbsent({ reason: 'signed-out-elsewhere' }),
+            );
             expect(next.session).toEqual({ status: 'signed-out', reason: 'signed-out-elsewhere' });
+        });
+
+        it('FR-010: a tab that was not signed in is not told it was signed out elsewhere', () => {
+            const signedOutState = withSession(SESSIONS['signed-out']);
+            expect(reduce(signedOutState, accountActions.sessionAbsent({ reason: 'signed-out-elsewhere' }))).toBe(
+                signedOutState,
+            );
+            expect(
+                reduce(withSession(SESSIONS.checking), accountActions.sessionAbsent({ reason: 'signed-out-elsewhere' }))
+                    .session,
+            ).toEqual({ status: 'signed-out', reason: 'none' });
         });
 
         it('a later plain "absent" keeps the reason the device was signed out for', () => {
