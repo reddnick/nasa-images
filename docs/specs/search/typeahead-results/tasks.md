@@ -79,7 +79,7 @@ FR in its `it(...)`.
 
 - [x] T070 Targeted tests of the touched files — run per task with `pnpm --filter web exec ng test --include '**/<file>.spec.ts'` (counts on each task above; 159/159 together)
 - [x] T071 `pnpm verify` once at the end — green on 2026-12-03 after b16a944: format ✓, lint ✓, typecheck ✓, web unit 159/159, web e2e 26/26 (chromium + Pixel 7), api unit 1/1, api e2e 1/1, build initial 489 kB raw / 131 kB transfer (budget warn 600 kB)
-- [ ] T072 `/review` — findings fixed or answered
+- [x] T072 `/review` — d90c746 · typescript-reviewer, silent-failure-hunter, security-reviewer on `main...HEAD`: 0 CRITICAL; HIGH (cache × retry duplicate) disproved by `interceptors.integration.spec.ts`; MEDIUM dropped-items logging → `AppLogger` in the API; MEDIUM `'error' in action` → `action.type`; LOW announce `.catch`, `isAppError` without cast, template-rule wording, `SEARCH_CONFIG` note in plan; `createFeature` deviation answered (documented in plan + CLAUDE.md); FR-026 test added — unit 164/164, e2e 28/28 after fixes
 - [ ] T073 `/qa docs/specs/search/typeahead-results/spec.md` — report path, BUGs fixed and re-tested
 
 ## Open
