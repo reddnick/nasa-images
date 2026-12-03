@@ -87,6 +87,7 @@ What is knowingly not done or not right, and what it would take.
 - SC-004 is measured with `requestAnimationFrame` deltas, which are vsync-bound (16.7 ms at 60 Hz) — impact: the spec's literal "95 % under 16 ms" cannot be read from that method; the perf test asserts no dropped frame (max < 33 ms) and p95 < 20 ms, measured p95 17.4 ms — fix: a long-animation-frame observer if a stricter reading is ever needed
 - `auth/accounts` attempt limits live in process memory (2026-12-04) — impact: an API restart lifts every per-email pause and per-source window early; one process only — fix: an `attempts` table swept by the same FR-024 job, if the API ever runs as several processes
 - `auth/accounts` web half not planned yet (2026-12-04) — impact: the API is reachable only through Swagger on `/docs`; FR-006, FR-009, FR-014, FR-023, SC-001, SC-008 untested — fix: plan «Web» + tasks, then `/qa docs/specs/auth/accounts/spec.md`
+- `e2e/annotations.e2e-spec.ts` › SC-007, FR-031 (keyboard nudge) failed once on chromium inside a full `pnpm verify` (2026-12-04, `feat/sync-user-data`, T400): the stored first vertex stayed at x 200 instead of 210 within the 5 s poll; 10/10 green alone (`--repeat-each=5`) and green on the next full run — impact: an occasional red `verify`; fix: find what the nudge's persist waits on under load (debounce vs. key-up flush) before it becomes a habit to re-run
 
 ## Environment traps
 

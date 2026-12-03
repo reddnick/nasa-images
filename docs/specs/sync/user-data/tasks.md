@@ -1,11 +1,11 @@
 ---
 spec: ./spec.md
 plan: ./plan.md
-status: Open
+status: In progress
 owner: '@reddnick'
 created: 2026-12-04
 updated: 2026-12-04
-branch: null
+branch: feat/sync-user-data
 ---
 
 # Tasks: User Data Sync
@@ -33,7 +33,7 @@ code task carries its test, written first, named after the FR it proves.
 
 ## API
 
-- [ ] T400 Shared schemas: history and annotations entry schemas (+ `title?`, `changedAt?`) and the sync wire schemas + tests — FR-026 · «Open questions» 1 · `packages/contracts/` (owner's answer A), `apps/web/src/app/features/{search,annotations}/data/*.schemas.ts` re-export
+- [x] T400 Shared schemas: history and annotations entry schemas (+ `title?`, `changedAt?`) and the sync wire schemas + tests — FR-026 · «Open questions» 1 · `packages/contracts/` (owner's answer A, `@nasa-search/contracts`), `apps/web/src/app/features/{search,annotations}/data/*.schemas.ts` re-export — 0a67fc9 (contracts 35/35, web unit 476/476 unchanged, api unit 114/114, api e2e 42/42, web e2e 88/88; initial bundle 380.18 kB raw before and after)
 - [ ] T401 Constants, `SyncErrorCode`, request schemas for `@Body`/`@Query` — FR-026, FR-027 · `apps/api/src/modules/sync/sync.{constants,errors,schemas}.ts`
 - [ ] T402 Tables, migration `0001_sync`, `SyncRepository` (account-scoped queries, one transaction per push, `UNION ALL` pull) + tests — plan «Data model», FR-004, FR-023 · `apps/api/src/modules/sync/sync.{tables,repository}.ts`, `apps/api/drizzle/`
 - [ ] T403 Effective time (rebase, clamp, `baseCursor` floor) and conflict decisions, pure + tests — FR-011, FR-012, FR-014 · ADR-0009 · `apps/api/src/modules/sync/{effective-time,conflict}.ts`
