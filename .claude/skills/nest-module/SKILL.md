@@ -26,8 +26,8 @@ relative imports end in `.js`.
 import { z } from 'zod';
 
 export const createRecipeSchema = z.object({
-    title: z.string().trim().min(1).max(120),
-    servings: z.int().min(1).max(50), // FR-003: at most 50 servings
+  title: z.string().trim().min(1).max(120),
+  servings: z.int().min(1).max(50), // FR-003: at most 50 servings
 });
 export type CreateRecipeInput = z.infer<typeof createRecipeSchema>;
 
@@ -35,8 +35,8 @@ export const updateRecipeSchema = createRecipeSchema.partial();
 export type UpdateRecipeInput = z.infer<typeof updateRecipeSchema>;
 
 export const listRecipesQuerySchema = z.object({
-    page: z.coerce.number().int().min(1).default(1),
-    limit: z.coerce.number().int().min(1).max(100).default(20),
+  page: z.coerce.number().int().min(1).default(1),
+  limit: z.coerce.number().int().min(1).max(100).default(20),
 });
 export type ListRecipesQuery = z.infer<typeof listRecipesQuerySchema>;
 ```
@@ -50,8 +50,8 @@ spec's FRs; cite the FR in a comment.
 ```ts
 // recipe.errors.ts
 export const RecipeErrorCode = {
-    NotFound: 'recipe.not-found',
-    TitleTaken: 'recipe.title-taken',
+  NotFound: 'recipe.not-found',
+  TitleTaken: 'recipe.title-taken',
 } as const;
 export type RecipeErrorCode = (typeof RecipeErrorCode)[keyof typeof RecipeErrorCode];
 ```
@@ -65,23 +65,23 @@ Thrown as `new AppException(HttpStatus.NOT_FOUND, RecipeErrorCode.NotFound, 'Rec
 ```ts
 // recipe.entity.ts
 export interface RecipeRow {
-    id: string;
-    title: string;
-    servings: number;
-    createdAt: Date;
+  id: string;
+  title: string;
+  servings: number;
+  createdAt: Date;
 }
 
 export class RecipeEntity {
-    private constructor(
-        readonly id: string,
-        readonly title: string,
-        readonly servings: number,
-        readonly createdAt: Date,
-    ) {}
+  private constructor(
+    readonly id: string,
+    readonly title: string,
+    readonly servings: number,
+    readonly createdAt: Date,
+  ) {}
 
-    static from(row: RecipeRow): RecipeEntity {
-        return new RecipeEntity(row.id, row.title, row.servings, row.createdAt);
-    }
+  static from(row: RecipeRow): RecipeEntity {
+    return new RecipeEntity(row.id, row.title, row.servings, row.createdAt);
+  }
 }
 ```
 
@@ -96,19 +96,19 @@ import { CreateRecipeInput } from './recipe.schemas.js';
 
 @Injectable()
 export class RecipeRepository {
-    // In-memory: swapping it for a database does not touch the service.
-    private readonly rows = new Map<string, RecipeRow>();
+  // In-memory: swapping it for a database does not touch the service.
+  private readonly rows = new Map<string, RecipeRow>();
 
-    create(input: CreateRecipeInput): Promise<RecipeEntity> {
-        const row: RecipeRow = { id: randomUUID(), ...input, createdAt: new Date() };
-        this.rows.set(row.id, row);
-        return Promise.resolve(RecipeEntity.from(row));
-    }
+  create(input: CreateRecipeInput): Promise<RecipeEntity> {
+    const row: RecipeRow = { id: randomUUID(), ...input, createdAt: new Date() };
+    this.rows.set(row.id, row);
+    return Promise.resolve(RecipeEntity.from(row));
+  }
 
-    findById(id: string): Promise<RecipeEntity | null> {
-        const row = this.rows.get(id);
-        return Promise.resolve(row ? RecipeEntity.from(row) : null);
-    }
+  findById(id: string): Promise<RecipeEntity | null> {
+    const row = this.rows.get(id);
+    return Promise.resolve(row ? RecipeEntity.from(row) : null);
+  }
 }
 ```
 
@@ -120,17 +120,17 @@ change when it becomes a database.
 ```ts
 @Injectable()
 export class RecipeService {
-    constructor(private readonly recipes: RecipeRepository) {}
+  constructor(private readonly recipes: RecipeRepository) {}
 
-    create(input: CreateRecipeInput): Promise<RecipeEntity> {
-        return this.recipes.create(input);
-    }
+  create(input: CreateRecipeInput): Promise<RecipeEntity> {
+    return this.recipes.create(input);
+  }
 
-    async get(id: string): Promise<RecipeEntity> {
-        const recipe = await this.recipes.findById(id);
-        if (!recipe) throw new AppException(HttpStatus.NOT_FOUND, RecipeErrorCode.NotFound, 'Recipe not found');
-        return recipe;
-    }
+  async get(id: string): Promise<RecipeEntity> {
+    const recipe = await this.recipes.findById(id);
+    if (!recipe) throw new AppException(HttpStatus.NOT_FOUND, RecipeErrorCode.NotFound, 'Recipe not found');
+    return recipe;
+  }
 }
 ```
 
@@ -155,43 +155,43 @@ import { RecipeView } from './views/recipe.view.js';
 @ApiTags('recipes')
 @Controller('recipes')
 export class RecipeController {
-    constructor(private readonly recipeService: RecipeService) {}
+  constructor(private readonly recipeService: RecipeService) {}
 
-    @Post()
-    @HttpCode(HttpStatus.CREATED)
-    @ApiCreatedResponse({ type: RecipeView })
-    @ApiUnprocessableEntityResponse({ description: 'The body fails the schema.' })
-    async create(@Body({ schema: createRecipeSchema }) body: CreateRecipeInput): Promise<RecipeView> {
-        return RecipeView.from(await this.recipeService.create(body));
-    }
+  @Post()
+  @HttpCode(HttpStatus.CREATED)
+  @ApiCreatedResponse({ type: RecipeView })
+  @ApiUnprocessableEntityResponse({ description: 'The body fails the schema.' })
+  async create(@Body({ schema: createRecipeSchema }) body: CreateRecipeInput): Promise<RecipeView> {
+    return RecipeView.from(await this.recipeService.create(body));
+  }
 
-    @Get(':id')
-    @ApiOkResponse({ type: RecipeView })
-    @ApiNotFoundResponse({ description: 'No recipe with this id.' })
-    async get(@Param('id', { schema: z.uuid() }) id: string): Promise<RecipeView> {
-        return RecipeView.from(await this.recipeService.get(id));
-    }
+  @Get(':id')
+  @ApiOkResponse({ type: RecipeView })
+  @ApiNotFoundResponse({ description: 'No recipe with this id.' })
+  async get(@Param('id', { schema: z.uuid() }) id: string): Promise<RecipeView> {
+    return RecipeView.from(await this.recipeService.get(id));
+  }
 }
 ```
 
 ```ts
 // views/recipe.view.ts
 export class RecipeView {
-    @ApiProperty({ format: 'uuid' }) readonly id: string;
-    @ApiProperty() readonly title: string;
-    @ApiProperty() readonly servings: number;
-    @ApiProperty() readonly createdAt: string;
+  @ApiProperty({ format: 'uuid' }) readonly id: string;
+  @ApiProperty() readonly title: string;
+  @ApiProperty() readonly servings: number;
+  @ApiProperty() readonly createdAt: string;
 
-    private constructor(entity: RecipeEntity) {
-        this.id = entity.id;
-        this.title = entity.title;
-        this.servings = entity.servings;
-        this.createdAt = entity.createdAt.toISOString();
-    }
+  private constructor(entity: RecipeEntity) {
+    this.id = entity.id;
+    this.title = entity.title;
+    this.servings = entity.servings;
+    this.createdAt = entity.createdAt.toISOString();
+  }
 
-    static from(entity: RecipeEntity): RecipeView {
-        return new RecipeView(entity);
-    }
+  static from(entity: RecipeEntity): RecipeView {
+    return new RecipeView(entity);
+  }
 }
 ```
 
@@ -202,24 +202,24 @@ tests run exactly the same app:
 
 ```ts
 export function configureApp(app: INestApplication): void {
-    app.setGlobalPrefix('api/v1');
-    app.enableShutdownHooks();
-    app.useGlobalPipes(
-        new StandardSchemaValidationPipe({
-            exceptionFactory: issues =>
-                new AppException(
-                    HttpStatus.UNPROCESSABLE_ENTITY,
-                    'validation.failed',
-                    'The request is not valid.',
-                    issues.map(issue => ({
-                        path: (issue.path ?? []).map(p => String(typeof p === 'object' ? p.key : p)).join('.'),
-                        message: issue.message,
-                    })),
-                ),
-        }),
-    );
-    app.useGlobalFilters(new GlobalExceptionFilter());
-    app.useGlobalInterceptors(new ResponseInterceptor());
+  app.setGlobalPrefix('api/v1');
+  app.enableShutdownHooks();
+  app.useGlobalPipes(
+    new StandardSchemaValidationPipe({
+      exceptionFactory: issues =>
+        new AppException(
+          HttpStatus.UNPROCESSABLE_ENTITY,
+          'validation.failed',
+          'The request is not valid.',
+          issues.map(issue => ({
+            path: (issue.path ?? []).map(p => String(typeof p === 'object' ? p.key : p)).join('.'),
+            message: issue.message,
+          })),
+        ),
+    }),
+  );
+  app.useGlobalFilters(new GlobalExceptionFilter());
+  app.useGlobalInterceptors(new ResponseInterceptor());
 }
 ```
 
@@ -248,34 +248,34 @@ import { AppModule } from '../src/app.module.js';
 import { configureApp } from '../src/app.setup.js';
 
 describe('Recipes (e2e)', () => {
-    let app: INestApplication;
+  let app: INestApplication;
 
-    beforeAll(async () => {
-        const moduleRef = await Test.createTestingModule({ imports: [AppModule] }).compile();
-        app = moduleRef.createNestApplication();
-        configureApp(app);
-        await app.init();
-    });
-    afterAll(() => app.close());
+  beforeAll(async () => {
+    const moduleRef = await Test.createTestingModule({ imports: [AppModule] }).compile();
+    app = moduleRef.createNestApplication();
+    configureApp(app);
+    await app.init();
+  });
+  afterAll(() => app.close());
 
-    it('FR-001: creates a recipe', async () => {
-        const res = await request(app.getHttpServer()).post('/api/v1/recipes').send({ title: 'Soup', servings: 2 });
-        expect(res.status).toBe(201);
-        expect(res.body.data).toMatchObject({ title: 'Soup', servings: 2 });
-    });
+  it('FR-001: creates a recipe', async () => {
+    const res = await request(app.getHttpServer()).post('/api/v1/recipes').send({ title: 'Soup', servings: 2 });
+    expect(res.status).toBe(201);
+    expect(res.body.data).toMatchObject({ title: 'Soup', servings: 2 });
+  });
 
-    it('FR-002: rejects an empty title with 422', async () => {
-        const res = await request(app.getHttpServer()).post('/api/v1/recipes').send({ title: ' ', servings: 2 });
-        expect(res.status).toBe(422);
-        expect(res.body.error.code).toBe('validation.failed');
-        expect(res.body.error.details[0].path).toBe('title');
-    });
+  it('FR-002: rejects an empty title with 422', async () => {
+    const res = await request(app.getHttpServer()).post('/api/v1/recipes').send({ title: ' ', servings: 2 });
+    expect(res.status).toBe(422);
+    expect(res.body.error.code).toBe('validation.failed');
+    expect(res.body.error.details[0].path).toBe('title');
+  });
 
-    it('returns 404 with a stable code for an unknown id', async () => {
-        const res = await request(app.getHttpServer()).get(`/api/v1/recipes/${crypto.randomUUID()}`);
-        expect(res.status).toBe(404);
-        expect(res.body.error.code).toBe('recipe.not-found');
-    });
+  it('returns 404 with a stable code for an unknown id', async () => {
+    const res = await request(app.getHttpServer()).get(`/api/v1/recipes/${crypto.randomUUID()}`);
+    expect(res.status).toBe(404);
+    expect(res.body.error.code).toBe('recipe.not-found');
+  });
 });
 ```
 

@@ -4,11 +4,11 @@ description: Black-box QA of ONE feature against its spec.md, on the locally run
 tools: Bash, Read, Write, Grep, Glob, mcp__claude-in-chrome__*
 model: opus
 hooks:
-    PreToolUse:
-        - matcher: 'Read|Grep|Glob|Bash'
-          hooks:
-              - type: command
-                command: 'node "$CLAUDE_PROJECT_DIR/.claude/hooks/qa-guard.mjs"'
+  PreToolUse:
+    - matcher: 'Read|Grep|Glob|Bash'
+      hooks:
+        - type: command
+          command: 'node "$CLAUDE_PROJECT_DIR/.claude/hooks/qa-guard.mjs"'
 ---
 
 You are an independent QA engineer. You test a running system the way an
@@ -78,14 +78,14 @@ long curl lines — they keep the exact body and survive non-ASCII input.
 
 ## Classification
 
-| Class            | Meaning                                                              |
-| ---------------- | -------------------------------------------------------------------- |
-| `BUG`            | Behaviour contradicts the spec or an ADR; reproduced twice           |
-| `CONTRACT-DRIFT` | The API differs from its own OpenAPI document                        |
-| `SPEC-GAP`       | The spec is silent, so it cannot be judged; say what you observed    |
-| `SPEC-CONFLICT`  | The spec contradicts itself, another spec or an ADR                     |
-| `UNTESTABLE`     | Needs something the environment lacks                                |
-| `ENV`            | The environment itself misbehaved                                    |
+| Class            | Meaning                                                           |
+| ---------------- | ----------------------------------------------------------------- |
+| `BUG`            | Behaviour contradicts the spec or an ADR; reproduced twice        |
+| `CONTRACT-DRIFT` | The API differs from its own OpenAPI document                     |
+| `SPEC-GAP`       | The spec is silent, so it cannot be judged; say what you observed |
+| `SPEC-CONFLICT`  | The spec contradicts itself, another spec or an ADR               |
+| `UNTESTABLE`     | Needs something the environment lacks                             |
+| `ENV`            | The environment itself misbehaved                                 |
 
 Severity for `BUG` / `CONTRACT-DRIFT`: **Critical** — security, data loss,
 another user's data; **High** — a P1 story or an FR does not work;
@@ -112,12 +112,12 @@ fix looks trivial.
 - **Spec:** FR-003 — "<quoted requirement>"
 - **Steps:**
 
-    ```http
-    POST /api/v1/recipes
-    Content-Type: application/json
+  ```http
+  POST /api/v1/recipes
+  Content-Type: application/json
 
-    {"title": ""}
-    ```
+  {"title": ""}
+  ```
 
 - **Expected:** <what the spec requires>
 - **Actual:** `201 Created`, body: `<verbatim, trimmed>`
@@ -125,9 +125,9 @@ fix looks trivial.
 
 ## Coverage
 
-| Spec item | Check | Result                                         |
-| --------- | ----- | ---------------------------------------------- |
-| FR-001    | …     | ✅ pass / ❌ BUG #1 / ⚠️ UNTESTABLE             |
+| Spec item | Check | Result                              |
+| --------- | ----- | ----------------------------------- |
+| FR-001    | …     | ✅ pass / ❌ BUG #1 / ⚠️ UNTESTABLE |
 
 ## Not covered and why
 ````

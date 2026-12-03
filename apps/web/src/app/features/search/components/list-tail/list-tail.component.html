@@ -1,0 +1,31 @@
+@if (counts(); as counts) {
+    @let state = tail();
+    <div
+        class="flex h-12 shrink-0 items-center justify-between gap-3 border-t border-outline-variant px-3 text-sm text-on-surface-variant"
+    >
+        <span class="tabular-nums">{{ counts.loaded | number }} of {{ counts.total | number }}</span>
+
+        @switch (state.kind) {
+            @case ('loading') {
+                <span role="status" class="flex items-center gap-2">
+                    <mat-spinner diameter="16" aria-label="Loading more results" />
+                    Loading more…
+                </span>
+            }
+            @case ('end') {
+                <span>End of results</span>
+            }
+            @case ('capped') {
+                <span class="truncate">
+                    Showing the first {{ state.shown | number }} results — narrow your phrase to see the rest.
+                </span>
+            }
+            @case ('error') {
+                <span role="alert" class="flex min-w-0 items-center gap-2">
+                    <span class="truncate">{{ state.error.message }}</span>
+                    <button matButton type="button" (click)="retry.emit()">Try again</button>
+                </span>
+            }
+        }
+    </div>
+}

@@ -1,0 +1,47 @@
+/*
+ * Tailwind entry (ADR-0005). Layout and spacing are utilities; every colour
+ * comes from the Material 3 theme in styles.scss through the `@theme inline`
+ * tokens below, which map Tailwind names onto `--mat-sys-*` variables. Light
+ * and dark are decided once, by `light-dark()` in the theme.
+ */
+@import 'tailwindcss';
+
+/* Project tokens — not colours (plan § Styling). */
+@theme {
+    --row-height: 88px;
+    --thumb-size: 72px;
+    --z-sticky: 10;
+}
+
+/* Colour names resolve at runtime to the Material system variables. */
+@theme inline {
+    --color-surface: var(--mat-sys-surface);
+    --color-surface-container: var(--mat-sys-surface-container);
+    --color-surface-container-high: var(--mat-sys-surface-container-high);
+    --color-on-surface: var(--mat-sys-on-surface);
+    --color-on-surface-variant: var(--mat-sys-on-surface-variant);
+    --color-outline: var(--mat-sys-outline);
+    --color-outline-variant: var(--mat-sys-outline-variant);
+    --color-primary: var(--mat-sys-primary);
+    --color-on-primary: var(--mat-sys-on-primary);
+    --color-primary-container: var(--mat-sys-primary-container);
+    --color-on-primary-container: var(--mat-sys-on-primary-container);
+    --color-secondary-container: var(--mat-sys-secondary-container);
+    --color-on-secondary-container: var(--mat-sys-on-secondary-container);
+    --color-error: var(--mat-sys-error);
+}
+
+body {
+    @apply bg-surface text-on-surface antialiased;
+}
+
+/* FR-026 / reduced motion: no animated state transitions when the OS asks for calm. */
+@media (prefers-reduced-motion: reduce) {
+    *,
+    *::before,
+    *::after {
+        animation-duration: 0.01ms !important;
+        animation-iteration-count: 1 !important;
+        transition-duration: 0.01ms !important;
+    }
+}

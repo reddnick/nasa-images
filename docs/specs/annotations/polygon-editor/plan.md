@@ -5,7 +5,7 @@ status: Draft
 owner: '@reddnick'
 created: 2026-12-03
 updated: 2026-12-03
-related-adrs: [ADR-0001, ADR-0002, ADR-0003, ADR-0004]
+related-adrs: [ADR-0001, ADR-0002, ADR-0003, ADR-0005]
 ---
 
 # Plan: Polygon Editor
@@ -16,7 +16,7 @@ related-adrs: [ADR-0001, ADR-0002, ADR-0003, ADR-0004]
 
 ## Summary
 
-The viewer is a PrimeNG DynamicDialog (ADR-0004) opened by an effect of a new NgRx feature
+The viewer is a Material dialog (`MatDialog`, ADR-0005) opened by an effect of a new NgRx feature
 `annotations` (`features/annotations/`, ADR-0002) when the search feature
 dispatches `resultActivated` (FR-001). The photo is an `<img>` sized by its
 known proportions (FR-002); a transparent `<canvas>` covers it and draws
@@ -47,30 +47,30 @@ Key decisions:
   the draft, the drag offset, the selection and the hover live in signals
   of the canvas component; the store sees one action per finished gesture.
 - **The dialog component is lazy-loaded** by the effect
-  (`import()` before `DialogService.open`), so canvas code is not in the initial
+  (`import()` before `MatDialog.open`), so canvas code is not in the initial
   bundle of the search page.
 
 ## Data model
 
 ### `Polygon` (entity, `features/annotations/data/annotation.models.ts`)
 
-| Field        | Type                 | Constraints                                                   | FR                     |
-| ------------ | -------------------- | ------------------------------------------------------------- | ---------------------- |
-| `id`         | `string`             | `IdGenerator.next()` (`crypto.randomUUID`), entity key         | FR-013                 |
-| `imageId`    | `string`             | NASA `nasa_id` of the image; index for selectors               | FR-014                 |
-| `vertices`   | `Vertex[]`           | 3–50 points `{ x, y }` in image px, unrotated, insertion order  | FR-007, FR-011, FR-023 |
-| `rotation`   | `number`             | radians, normalised to `(-π, π]`, around `centroid(vertices)`   | FR-020, FR-022         |
-| `colorIndex` | `number`             | `0 … palette.length − 1`, assigned `count % palette.length`     | FR-010                 |
-| `order`      | `number`             | draw order within the image; `max + 1` on insert               | FR-015, FR-018         |
-| `createdAt`  | `number` (epoch ms)  | set on insert                                                  | —                      |
+| Field        | Type                | Constraints                                                    | FR                     |
+| ------------ | ------------------- | -------------------------------------------------------------- | ---------------------- |
+| `id`         | `string`            | `IdGenerator.next()` (`crypto.randomUUID`), entity key         | FR-013                 |
+| `imageId`    | `string`            | NASA `nasa_id` of the image; index for selectors               | FR-014                 |
+| `vertices`   | `Vertex[]`          | 3–50 points `{ x, y }` in image px, unrotated, insertion order | FR-007, FR-011, FR-023 |
+| `rotation`   | `number`            | radians, normalised to `(-π, π]`, around `centroid(vertices)`  | FR-020, FR-022         |
+| `colorIndex` | `number`            | `0 … palette.length − 1`, assigned `count % palette.length`    | FR-010                 |
+| `order`      | `number`            | draw order within the image; `max + 1` on insert               | FR-015, FR-018         |
+| `createdAt`  | `number` (epoch ms) | set on insert                                                  | —                      |
 
 ### `AnnotatedImage` (entity)
 
-| Field         | Type     | Constraints                                            | FR             |
-| ------------- | -------- | ------------------------------------------------------ | -------------- |
-| `id`          | `string` | NASA `nasa_id`, entity key                              | FR-014         |
-| `frameWidth`  | `number` | natural width of the viewer image in px (> 0)           | FR-023, FR-024 |
-| `frameHeight` | `number` | natural height in px (> 0)                              | FR-023, FR-024 |
+| Field         | Type     | Constraints                                   | FR             |
+| ------------- | -------- | --------------------------------------------- | -------------- |
+| `id`          | `string` | NASA `nasa_id`, entity key                    | FR-014         |
+| `frameWidth`  | `number` | natural width of the viewer image in px (> 0) | FR-023, FR-024 |
+| `frameHeight` | `number` | natural height in px (> 0)                    | FR-023, FR-024 |
 
 Only the frame is persisted; the image URL and title come from the
 `SearchResult` the viewer is opened with.
@@ -79,9 +79,9 @@ Only the frame is persisted; the image URL and title come from the
 
 ```ts
 interface AnnotationsState {
-    images: EntityState<AnnotatedImage>;
-    polygons: EntityState<Polygon>;
-    hydrated: boolean;
+  images: EntityState<AnnotatedImage>;
+  polygons: EntityState<Polygon>;
+  hydrated: boolean;
 }
 ```
 
@@ -91,7 +91,25 @@ Adapters: `createEntityAdapter<AnnotatedImage>()` and
 ### Persisted shape (`annotations.schemas.ts`, key `nasa-search.annotations.v1`)
 
 ```json
-{ "version": 1, "images": [ { "id": "PIA12235", "frameWidth": 859, "frameHeight": 1280 } ], "polygons": [ { "id": "…", "imageId": "PIA12235", "vertices": [ { "x": 120, "y": 80 }, { "x": 300, "y": 90 }, { "x": 210, "y": 260 } ], "rotation": 0.26, "colorIndex": 0, "order": 0, "createdAt": 1764766800000 } ] }
+{
+  "version": 1,
+  "images": [{ "id": "PIA12235", "frameWidth": 859, "frameHeight": 1280 }],
+  "polygons": [
+    {
+      "id": "…",
+      "imageId": "PIA12235",
+      "vertices": [
+        { "x": 120, "y": 80 },
+        { "x": 300, "y": 90 },
+        { "x": 210, "y": 260 }
+      ],
+      "rotation": 0.26,
+      "colorIndex": 0,
+      "order": 0,
+      "createdAt": 1764766800000
+    }
+  ]
+}
 ```
 
 Zod with per-entry `.catch(null)` as in the history plan; a polygon whose
@@ -101,11 +119,11 @@ Zod with per-entry `.catch(null)` as in the history plan; a polygon whose
 
 ```ts
 type Interaction =
-    | { kind: 'idle' }
-    | { kind: 'drawing'; vertices: Vertex[]; pointer: Vertex | null }
-    | { kind: 'dragging'; id: string; grab: Vertex; delta: Vertex }
-    | { kind: 'rotating'; id: string; startAngle: number; startRotation: number; rotation: number }
-    | { kind: 'nudging'; id: string; vertices: Vertex[]; rotation: number }; // keyboard, flushed on keyup
+  | { kind: 'idle' }
+  | { kind: 'drawing'; vertices: Vertex[]; pointer: Vertex | null }
+  | { kind: 'dragging'; id: string; grab: Vertex; delta: Vertex }
+  | { kind: 'rotating'; id: string; startAngle: number; startRotation: number; rotation: number }
+  | { kind: 'nudging'; id: string; vertices: Vertex[]; rotation: number }; // keyboard, flushed on keyup
 ```
 
 Plus `selectedId: signal<string | null>`, `imageStatus: 'loading' |
@@ -113,21 +131,21 @@ Plus `selectedId: signal<string | null>`, `imageStatus: 'loading' |
 
 `ANNOTATIONS_CONFIG` (`core/config/annotations-config.token.ts`):
 
-| Key                         | Default                                                                   | FR             |
-| --------------------------- | ------------------------------------------------------------------------- | -------------- |
-| `palette`                   | 6 entries `{ fill: 'rgba(255,193,7,.35)', stroke: '#FFC107' }`… — amber, green, blue, pink, purple, teal (reference colours first) | FR-010 |
-| `maxPolygonsPerImage`       | `20`                                                                      | FR-011         |
-| `maxVertices`               | `50`                                                                      | FR-011         |
-| `closeTolerancePx`          | `8` (display px)                                                          | FR-007         |
-| `minVertexDistancePx`       | `4` (display px)                                                          | FR-008         |
-| `hitTolerancePx`            | `8` (display px)                                                          | FR-025         |
-| `handleOffsetPx`            | `40` (display px above the centroid)                                      | FR-020         |
-| `rotationSnapDeg`           | `15`                                                                      | FR-021         |
-| `nudgePx` / `nudgeFastPx`   | `1` / `10` (image px)                                                     | FR-031         |
-| `rotateStepDeg` / `rotateFastDeg` | `1` / `15`                                                          | FR-031         |
-| `fallbackAspect`            | `4 / 3`                                                                   | FR-002         |
-| `persistDebounceMs`         | `250`                                                                     | FR-016         |
-| `storageKey`                | `'nasa-search.annotations.v1'`                                            | FR-016         |
+| Key                               | Default                                                                                                                            | FR     |
+| --------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------- | ------ |
+| `palette`                         | 6 entries `{ fill: 'rgba(255,193,7,.35)', stroke: '#FFC107' }`… — amber, green, blue, pink, purple, teal (reference colours first) | FR-010 |
+| `maxPolygonsPerImage`             | `20`                                                                                                                               | FR-011 |
+| `maxVertices`                     | `50`                                                                                                                               | FR-011 |
+| `closeTolerancePx`                | `8` (display px)                                                                                                                   | FR-007 |
+| `minVertexDistancePx`             | `4` (display px)                                                                                                                   | FR-008 |
+| `hitTolerancePx`                  | `8` (display px)                                                                                                                   | FR-025 |
+| `handleOffsetPx`                  | `40` (display px above the centroid)                                                                                               | FR-020 |
+| `rotationSnapDeg`                 | `15`                                                                                                                               | FR-021 |
+| `nudgePx` / `nudgeFastPx`         | `1` / `10` (image px)                                                                                                              | FR-031 |
+| `rotateStepDeg` / `rotateFastDeg` | `1` / `15`                                                                                                                         | FR-031 |
+| `fallbackAspect`                  | `4 / 3`                                                                                                                            | FR-002 |
+| `persistDebounceMs`               | `250`                                                                                                                              | FR-016 |
+| `storageKey`                      | `'nasa-search.annotations.v1'`                                                                                                     | FR-016 |
 
 Storage: `localStorage` through the shared `BrowserStorage` (see the
 history plan for the reasoning and the degraded mode).
@@ -141,41 +159,40 @@ storage key and shape above are the only contract; `sync/user-data`
 
 ## Web
 
-No new route: the viewer is a PrimeNG `DynamicDialog` over `/search` (FR-001, FR-004).
+No new route: the viewer is a `MatDialog` over `/search` (FR-001, FR-004).
 Feature state and effects are registered at the root (`app.config.ts`) so
 hydration happens at start-up and the dialog can open from any route later.
 
 ### Actions (`annotations.actions.ts`, `createActionGroup({ source: 'Annotations' })`)
 
-| Action                                              | Who                          | FR                     |
-| --------------------------------------------------- | ---------------------------- | ---------------------- |
-| `hydrated({ images, polygons })`                    | hydrate effect               | FR-016, FR-017         |
-| `viewerOpened({ image: AnnotatedImage \| { id } })` | openViewer effect            | FR-001, FR-014         |
-| `frameMeasured({ imageId, width, height })`         | dialog, on `<img>` `load`    | FR-002, FR-023, FR-024 |
+| Action                                              | Who                            | FR                             |
+| --------------------------------------------------- | ------------------------------ | ------------------------------ |
+| `hydrated({ images, polygons })`                    | hydrate effect                 | FR-016, FR-017                 |
+| `viewerOpened({ image: AnnotatedImage \| { id } })` | openViewer effect              | FR-001, FR-014                 |
+| `frameMeasured({ imageId, width, height })`         | dialog, on `<img>` `load`      | FR-002, FR-023, FR-024         |
 | `polygonAdded({ polygon })`                         | dialog ← canvas `polygonDrawn` | FR-007, FR-010, FR-011, FR-013 |
-| `polygonMoved({ id, vertices })`                    | dialog ← canvas              | FR-013, FR-018, FR-019 |
-| `polygonRotated({ id, rotation })`                  | dialog ← canvas              | FR-013, FR-020         |
-| `polygonRemoved({ id })`                            | dialog                       | FR-027                 |
-| `imageCleared({ imageId })`                         | dialog, after confirm        | FR-027                 |
+| `polygonMoved({ id, vertices })`                    | dialog ← canvas                | FR-013, FR-018, FR-019         |
+| `polygonRotated({ id, rotation })`                  | dialog ← canvas                | FR-013, FR-020                 |
+| `polygonRemoved({ id })`                            | dialog                         | FR-027                         |
+| `imageCleared({ imageId })`                         | dialog, after confirm          | FR-027                         |
 
 ### Effects (`annotations.effects.ts`, functional; root)
 
 1. **openViewer** — `ofType(searchActions.resultActivated)` →
    `concatLatestFrom(({ id }) => store.select(selectResultById(id)))` →
    `exhaustMap` (one dialog at a time) → `from(import('…/polygon-editor-
-   dialog.component'))` → `dialogService.open(PolygonEditorDialogComponent,
-   { data: { result }, header: result.title, modal: true, closable: false,
-   dismissableMask: true, closeOnEscape: true, focusOnShow: true,
-   focusTrap: true, width: 'min(96vw, 1200px)', styleClass:
-   'app-polygon-editor' })` (PrimeNG `DialogService`, ADR-0004) → `map(() =>
-   viewerOpened({ image: fromResult(result) }))` where `fromResult` builds
+dialog.component'))` → `dialog.open(PolygonEditorDialogComponent, { data: { result },
+maxWidth: '96vw', width: 'min(96vw, 1200px)', panelClass:
+'app-polygon-editor', restoreFocus: true, autoFocus: 'first-tabbable' })`
+   (`MatDialog`, ADR-0005) → `map(() =>
+viewerOpened({ image: fromResult(result) }))` where `fromResult` builds
    `{ id, frameWidth, frameHeight }` from `result.image` dims, or `{ id }`
    when unknown (FR-001, FR-002). The effect returns `viewerOpened`; the
-   dialog's `ref.onClose` is not needed by the store.
+   dialog's `afterClosed` is not needed by the store.
 2. **hydrate** — `ofType(rootEffectsInit)` → `AnnotationsStorage.load()` →
    `hydrated`.
 3. **persist** — `ofType(polygonAdded, polygonMoved, polygonRotated,
-   polygonRemoved, imageCleared, frameMeasured)` →
+polygonRemoved, imageCleared, frameMeasured)` →
    `debounceTime(persistDebounceMs)` → `concatLatestFrom(selectPersistable)`
    → `AnnotationsStorage.save(...)`, `{ dispatch: false }` (FR-016).
 
@@ -198,7 +215,7 @@ hydration happens at start-up and the dialog can open from any route later.
 - `polygonMoved` → `updateOne({ vertices })`; `polygonRotated` →
   `updateOne({ rotation })` normalised to `(-π, π]`.
 - `polygonRemoved` → `removeOne`; `imageCleared` → `removeMany(ids of
-  image)`; images without polygons are kept (frame is cheap and useful).
+image)`; images without polygons are kept (frame is cheap and useful).
 
 ### Selectors (`annotations.selectors.ts`)
 
@@ -209,18 +226,18 @@ arrays for storage).
 
 ### Geometry (`data/geometry.ts`, pure)
 
-| Function                                   | Behaviour                                                                              | FR             |
-| ------------------------------------------ | -------------------------------------------------------------------------------------- | -------------- |
-| `centroid(vertices)`                       | area centroid (shoelace); falls back to the vertex mean when the area is ~0            | FR-020, FR-022 |
-| `rotatePoint(p, c, θ)` / `worldVertices(polygon)` | vertices rotated by `rotation` around `centroid(vertices)`                       | FR-022, FR-024 |
-| `bbox(points)`                             | min/max                                                                                 | FR-019         |
-| `translate(vertices, d)`                   | new array                                                                               | FR-018         |
-| `clampDelta(worldBbox, d, frame)`          | shrinks `d` so the bbox stays inside `[0, w] × [0, h]`                                  | FR-019         |
-| `angleAt(c, p)`                            | `atan2`                                                                                 | FR-020         |
-| `snap(θ, stepRad)`                         | nearest multiple                                                                        | FR-021         |
-| `distance(a, b)`                           |                                                                                         | FR-007, FR-008 |
-| `pointInPolygon(p, points)`                | ray casting — tests and the keyboard path; the canvas uses `Path2D.isPointInPath` at runtime | FR-018, FR-026 |
-| `toImage(pt, view)` / `toDisplay(pt, view)`| `view = { scale, offsetX, offsetY }`, `scale = displayWidth / frameWidth`               | FR-023, FR-025 |
+| Function                                          | Behaviour                                                                                    | FR             |
+| ------------------------------------------------- | -------------------------------------------------------------------------------------------- | -------------- |
+| `centroid(vertices)`                              | area centroid (shoelace); falls back to the vertex mean when the area is ~0                  | FR-020, FR-022 |
+| `rotatePoint(p, c, θ)` / `worldVertices(polygon)` | vertices rotated by `rotation` around `centroid(vertices)`                                   | FR-022, FR-024 |
+| `bbox(points)`                                    | min/max                                                                                      | FR-019         |
+| `translate(vertices, d)`                          | new array                                                                                    | FR-018         |
+| `clampDelta(worldBbox, d, frame)`                 | shrinks `d` so the bbox stays inside `[0, w] × [0, h]`                                       | FR-019         |
+| `angleAt(c, p)`                                   | `atan2`                                                                                      | FR-020         |
+| `snap(θ, stepRad)`                                | nearest multiple                                                                             | FR-021         |
+| `distance(a, b)`                                  |                                                                                              | FR-007, FR-008 |
+| `pointInPolygon(p, points)`                       | ray casting — tests and the keyboard path; the canvas uses `Path2D.isPointInPath` at runtime | FR-018, FR-026 |
+| `toImage(pt, view)` / `toDisplay(pt, view)`       | `view = { scale, offsetX, offsetY }`, `scale = displayWidth / frameWidth`                    | FR-023, FR-025 |
 
 ### Interaction state machine (`components/polygon-canvas/interaction.ts`, pure)
 
@@ -246,7 +263,7 @@ FR-021, FR-026, FR-031):
 - `dragging` + move → `delta = clampDelta(...)` (FR-019); up → `moved`
   with translated vertices (FR-013); Escape → `idle` without emit.
 - `rotating` + move → `rotation = startRotation + (angleAt(c, pt) −
-  startAngle)`, snapped when `shift` (FR-021); up → `rotated` (FR-013).
+startAngle)`, snapped when `shift` (FR-021); up → `rotated` (FR-013).
 - `idle` with a selection + arrows / `[` `]` → `nudging` accumulating in
   local state; `keyup` → `moved` / `rotated` (FR-031); Delete / Backspace
   → `remove` (FR-027).
@@ -265,37 +282,35 @@ store updates are immutable, so a new polygon object means a new path
 
 ### Components
 
-| Component                        | Kind           | Inputs / outputs                                                                                                                                      | FR                                   |
-| -------------------------------- | -------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------ |
-| `PolygonEditorDialogComponent`   | container (lazy) | `DynamicDialogConfig.data { result }` and `DynamicDialogRef`; reads `selectImage`, `selectPolygonsForImage`, `selectPolygonCount`; `imageStatus`, `attempt`, `selectedId`, `angle`, `hint` signals; `<img ngSrc fill priority (load)="onLoad" (error)="onError">` in a `figure` with `aspect-ratio` from the frame or `fallbackAspect` and `max-height: 80vh`; `<app-polygon-canvas>` over it; overlays for loading / error + "Try again" (`attempt++` → `?r=n` on the URL); toolbar: hint, angle readout (`aria-live="polite"`), count (`aria-live`), "Delete selected", "Remove all" (→ `ConfirmationService.confirm` → `imageCleared`); close button last in DOM, top-right by CSS; `LiveAnnouncer` on count change | FR-001–FR-005, FR-011, FR-027, FR-029, FR-032 |
-| `PolygonCanvasComponent`         | presentational | `polygons`, `frame`, `selectedId` (model), `palette`, `config` inputs; `polygonDrawn`, `polygonMoved`, `polygonRotated`, `hint`, `limitHit` outputs; host `<canvas tabindex="0" role="application" aria-label>` with `touch-action: none`; `ResizeObserver` → `displaySize`; `devicePixelRatio` scaling; Pointer Events with `setPointerCapture`; keydown/keyup; rAF scheduler (`dirty` flag, one frame per change) | FR-006–FR-009, FR-012, FR-018–FR-026, FR-028, FR-030, FR-031 |
-| `EditorToolbarComponent`         | presentational | `count`, `angle`, `hint`, `hasSelection` inputs; `deleteSelected`, `removeAll` outputs                                                                | FR-027, FR-029                       |
-| `p-confirmdialog` + `ConfirmationService` (PrimeNG, shell-level) | — | from the history plan                                                                                                                                 | FR-027                               |
+| Component                         | Kind             | Inputs / outputs                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     | FR                                                           |
+| --------------------------------- | ---------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------ |
+| `PolygonEditorDialogComponent`    | container (lazy) | `MAT_DIALOG_DATA { result }` and `MatDialogRef`; reads `selectImage`, `selectPolygonsForImage`, `selectPolygonCount`; `imageStatus`, `attempt`, `selectedId`, `angle`, `hint` signals; `<img ngSrc fill priority (load)="onLoad" (error)="onError">` in a `figure` with `aspect-ratio` from the frame or `fallbackAspect` and `max-height: 80vh`; `<app-polygon-canvas>` over it; overlays for loading / error + "Try again" (`attempt++` → `?r=n` on the URL); toolbar: hint, angle readout (`aria-live="polite"`), count (`aria-live`), "Delete selected", "Remove all" (→ `ConfirmDialogComponent` via `MatDialog` → `imageCleared`); close button last in DOM, top-right by CSS; `LiveAnnouncer` on count change | FR-001–FR-005, FR-011, FR-027, FR-029, FR-032                |
+| `PolygonCanvasComponent`          | presentational   | `polygons`, `frame`, `selectedId` (model), `palette`, `config` inputs; `polygonDrawn`, `polygonMoved`, `polygonRotated`, `hint`, `limitHit` outputs; host `<canvas tabindex="0" role="application" aria-label>` with `touch-action: none`; `ResizeObserver` → `displaySize`; `devicePixelRatio` scaling; Pointer Events with `setPointerCapture`; keydown/keyup; rAF scheduler (`dirty` flag, one frame per change)                                                                                                                                                                                                                                                                                                  | FR-006–FR-009, FR-012, FR-018–FR-026, FR-028, FR-030, FR-031 |
+| `EditorToolbarComponent`          | presentational   | `count`, `angle`, `hint`, `hasSelection` inputs; `deleteSelected`, `removeAll` outputs                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               | FR-027, FR-029                                               |
+| `ConfirmDialogComponent` (shared) | presentational   | from the history plan                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                | FR-027                                                       |
 
 UI states of the dialog: image loading (reserved area + spinner) · image
 error (retry; polygons still drawn over the reserved area) · ready. Tail
 feedback: hint line, angle readout while rotating, limit notice (FR-011).
 
-Keyboard and focus (FR-004, FR-031, FR-032): PrimeNG's DynamicDialog traps
-focus (`focusTrap`), closes on Escape (`closeOnEscape`) and on the mask
-(`dismissableMask`). Focus restoration to the row is verified at
-implementation: if the dialog does not restore it, the `openViewer` effect
-records `inject(DOCUMENT).activeElement` before opening and `ref.onClose`
-focuses it (ADR-0004). `closable: false` removes PrimeNG's header close
-icon so the dialog's own close button can be last in the Tab order: canvas
-→ delete → remove all → close. Escape on the canvas while drawing discards
-the draft and does **not** close the dialog (`stopPropagation` only in that
-case — FR-005, FR-009); with no draft, Escape bubbles and closes.
+Keyboard and focus (FR-004, FR-031, FR-032): `MatDialog` traps focus,
+closes on Escape and on the backdrop, and restores focus to the row
+(`restoreFocus: true`). The dialog has no header close icon of its own, so
+the close button can be last in the Tab order: canvas → delete → remove all
+→ close. Escape on the canvas while drawing discards the draft and does
+**not** close the dialog (`stopPropagation` only in that case — FR-005,
+FR-009); with no draft, Escape bubbles and closes.
 
 Touch (FR-030): Pointer Events cover mouse, pen and touch; `touch-action:
 none` on the canvas stops scrolling; the rotation handle is 14 px wide for
 fingers; no pinch gestures.
 
-Styling: the dialog uses the Aura surface tokens through
-`tailwindcss-primeui` utilities (`bg-surface-0 dark:bg-surface-900`); the
-canvas colours are the palette (programmatic, not CSS); when
-`prefers-reduced-motion` matches, the effect passes `transitionOptions:
-'0ms'` in the dialog config so it opens and closes without animation.
+Styling: the dialog uses the Material surface tokens through the
+` inline` utilities (`bg-surface`, `text-on-surface`); the canvas
+colours are the palette (programmatic, not CSS); when
+`prefers-reduced-motion` matches, the effect passes
+`enterAnimationDuration: 0` and `exitAnimationDuration: 0` in the dialog
+config so it opens and closes without animation.
 
 ## File structure
 
@@ -338,9 +353,9 @@ through `features/search/index.ts` only.
 
 ## Configuration
 
-| Variable                          | App | Description                      | Required | Default                        |
-| --------------------------------- | --- | -------------------------------- | -------- | ------------------------------ |
-| `ANNOTATIONS_CONFIG.storageKey`   | web | `localStorage` key, versioned    | yes      | `nasa-search.annotations.v1`   |
+| Variable                        | App | Description                   | Required | Default                      |
+| ------------------------------- | --- | ----------------------------- | -------- | ---------------------------- |
+| `ANNOTATIONS_CONFIG.storageKey` | web | `localStorage` key, versioned | yes      | `nasa-search.annotations.v1` |
 
 No environment variables, no secrets.
 
@@ -442,7 +457,7 @@ No environment variables, no secrets.
 - ADRs: [ADR-0001](../../../adr/0001-file-names-keep-type-suffixes.md),
   [ADR-0002](../../../adr/0002-ngrx-store-over-signal-store.md),
   [ADR-0003](../../../adr/0003-nasa-images-over-other-public-apis.md),
-  [ADR-0004](../../../adr/0004-primeng-tailwind-over-angular-material.md)
+  [ADR-0005](../../../adr/0005-angular-material-over-primeng-after-licence-change.md)
 - Upstream plans: [`search/typeahead-results`](../../search/typeahead-results/plan.md),
   [`search/query-history`](../../search/query-history/plan.md) (shared
   `BrowserStorage`, the confirm dialog)

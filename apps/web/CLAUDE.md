@@ -31,6 +31,12 @@ src/
         └── index.ts           # public API: routes + what other features may use
 ```
 
+Dependencies point down — `features → shared → core` — and a domain
+reaches another domain only through its `index.ts`. ESLint enforces it
+(`import-x/no-restricted-paths` in `eslint.config.mjs`): when you add a
+domain, add its zone there (`target: './features/<new>'`, `from:
+'./features'`, `except: ['./<new>', './<other>/index.ts', …]`).
+
 ## Layers
 
 ```
@@ -69,24 +75,24 @@ Route → Page → Store (NgRx) → Effects → Api → HttpClient
 
 ## Naming
 
-| Kind              | File                          | Class / symbol          |
-| ----------------- | ----------------------------- | ----------------------- |
-| Page              | `recipe-list.page.ts`         | `RecipeListPage`        |
-| Component         | `recipe-card.component.ts`    | `RecipeCardComponent`   |
-| Actions           | `recipe.actions.ts`           | `recipeActions`         |
-| Reducer / feature | `recipe.reducer.ts`           | `recipeFeature`, `recipeReducer`, `recipeAdapter` |
-| Selectors         | `recipe.selectors.ts`         | `selectRecipes`, `selectRecipeById` |
-| Effects           | `recipe.effects.ts`           | `recipeEffects` (object of `createEffect`s) |
-| Schemas           | `recipe.schemas.ts`           | `recipeDtoSchema`       |
-| Api               | `recipe.api.ts`               | `RecipeApi`             |
-| Models            | `recipe.models.ts`            | `Recipe`, `RecipeDto`   |
-| Mapper            | `recipe.mapper.ts`            | `toRecipe(dto)`         |
-| Routes            | `recipe.routes.ts`            | `RECIPE_ROUTES`         |
-| Guard             | `auth.guard.ts`               | `authGuard` (function)  |
-| Interceptor       | `error.interceptor.ts`        | `errorInterceptor`      |
-| Pipe / Directive  | `duration.pipe.ts`            | `DurationPipe`          |
-| Injection token   | `api-base-url.token.ts`       | `API_BASE_URL`          |
-| Component selector| —                             | `app-recipe-card`       |
+| Kind               | File                       | Class / symbol                                    |
+| ------------------ | -------------------------- | ------------------------------------------------- |
+| Page               | `recipe-list.page.ts`      | `RecipeListPage`                                  |
+| Component          | `recipe-card.component.ts` | `RecipeCardComponent`                             |
+| Actions            | `recipe.actions.ts`        | `recipeActions`                                   |
+| Reducer / feature  | `recipe.reducer.ts`        | `recipeFeature`, `recipeReducer`, `recipeAdapter` |
+| Selectors          | `recipe.selectors.ts`      | `selectRecipes`, `selectRecipeById`               |
+| Effects            | `recipe.effects.ts`        | `recipeEffects` (object of `createEffect`s)       |
+| Schemas            | `recipe.schemas.ts`        | `recipeDtoSchema`                                 |
+| Api                | `recipe.api.ts`            | `RecipeApi`                                       |
+| Models             | `recipe.models.ts`         | `Recipe`, `RecipeDto`                             |
+| Mapper             | `recipe.mapper.ts`         | `toRecipe(dto)`                                   |
+| Routes             | `recipe.routes.ts`         | `RECIPE_ROUTES`                                   |
+| Guard              | `auth.guard.ts`            | `authGuard` (function)                            |
+| Interceptor        | `error.interceptor.ts`     | `errorInterceptor`                                |
+| Pipe / Directive   | `duration.pipe.ts`         | `DurationPipe`                                    |
+| Injection token    | `api-base-url.token.ts`    | `API_BASE_URL`                                    |
+| Component selector | —                          | `app-recipe-card`                                 |
 
 The CLI is configured to generate these suffixes (`angular.json` →
 `schematics`, set by `scripts/bootstrap.sh`; ADR-0001). For the kinds the
@@ -119,7 +125,9 @@ ng g guard core/auth/auth --functional                  # auth.guard.ts
 - **Built-in control flow**: `@if`, `@for (…; track item.id)`, `@switch`,
   `@defer` for heavy below-the-fold parts. `track $index` only for static lists.
 - **Templates stay dumb**: no method calls except signal reads, no
-  arithmetic beyond trivial; derive in a `computed`.
+  arithmetic beyond trivial; derive in a `computed`. An event binding may
+  call a signal or model setter (`(input)="value.set(field.value)"`) or
+  emit an output — that is the whole of its logic.
 - **Every async view renders four states**: loading, error (with retry),
   empty, data. Model it as one discriminated union in the store, not three
   booleans.
@@ -139,20 +147,27 @@ ng g guard core/auth/auth --functional                  # auth.guard.ts
 
 ## Styles
 
-- **PrimeNG + Tailwind** (ADR-0004). Components come from PrimeNG, imported
-  one by one (`import { Button } from 'primeng/button'`); layout and
-  spacing are Tailwind utilities in the template. Colours come from the
-  PrimeNG theme (Aura) through `tailwindcss-primeui` utilities
-  (`bg-surface-0`, `text-primary`, `text-muted-color`, `dark:`) — no
-  hardcoded hex anywhere, no `--p-*` variables read by hand.
+- **Angular Material + Tailwind** (ADR-0005). Components come from
+  Angular Material, imported one by one (`MatButton`, `MatInput`,
+  `MatFormField`, `MatProgressSpinner`, `MatDialog`…); layout and spacing
+  are Tailwind utilities in the template. Colours come from the Material 3
+  theme in `src/styles.scss` (palettes generated from Aura's seeds, emerald
+  - slate, `theme-type: color-scheme`) and reach templates through the
+    `@theme inline` tokens that map Tailwind names onto `--mat-sys-*`
+    variables: `bg-surface`, `bg-surface-container`, `text-on-surface`,
+    `text-on-surface-variant`, `border-outline-variant`, `bg-primary`,
+    `bg-secondary-container`. No hardcoded hex anywhere, no `--mat-sys-*`
+    read by hand in components.
+- Aura's look is reproduced with `mat.*-overrides` mixins in
+  `src/styles.scss` (6 px radii, thin outlines, density 0) — one file,
+  never per component.
+- Icons are inline SVG in the template (`aria-hidden="true"`); no icon
+  font and no network request for an icon.
 - Project tokens (row height, thumbnail size, z-indices) are `@theme`
-  variables in `src/styles/styles.css`, used as `h-[var(--row-height)]`.
+  variables in `src/styles.css`, used as `h-[var(--row-height)]`.
 - A component has an SCSS file only for what utilities cannot express
   (`contain`, grid areas, canvas sizing). `prettier-plugin-tailwindcss`
   orders classes; do not hand-sort them.
-- PrimeNG is used in styled mode; no unstyled mode, no PrimeFlex, no
-  PrimeNG `pt` pass-through for styling where a Tailwind class on the host
-  does the job.
 - Mobile-first; the layout works at 360 px without horizontal scroll.
 - No `::ng-deep`. No inline `style=""` in templates.
 

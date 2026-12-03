@@ -12,14 +12,14 @@ test whose name starts with its id, so `grep -rn "FR-004"` finds the proof.
 
 ## Pyramid
 
-| Layer                   | App | Tool                       | Covers                                         |
-| ----------------------- | --- | -------------------------- | ---------------------------------------------- |
-| Service unit            | api | Vitest                     | every domain rule and error code               |
-| Endpoint e2e            | api | Vitest + supertest         | status, envelope, 422 details, 404, auth       |
-| Store unit              | web | Vitest + HttpTestingController | each action, each state of the union       |
-| Page                    | web | Vitest + TestBed           | what the user sees in each of the four states  |
-| Component               | web | Vitest + TestBed           | inputs → DOM, events → outputs                 |
-| Black-box               | all | `/qa <spec>`               | the spec against the running app               |
+| Layer        | App | Tool                           | Covers                                        |
+| ------------ | --- | ------------------------------ | --------------------------------------------- |
+| Service unit | api | Vitest                         | every domain rule and error code              |
+| Endpoint e2e | api | Vitest + supertest             | status, envelope, 422 details, 404, auth      |
+| Store unit   | web | Vitest + HttpTestingController | each action, each state of the union          |
+| Page         | web | Vitest + TestBed               | what the user sees in each of the four states |
+| Component    | web | Vitest + TestBed               | inputs → DOM, events → outputs                |
+| Black-box    | all | `/qa <spec>`                   | the spec against the running app              |
 
 No test for: framework wiring that the compiler checks, trivial getters,
 third-party behaviour.
@@ -41,31 +41,33 @@ third-party behaviour.
 
 ```ts
 describe('RecipeStore', () => {
-    let store: RecipeStore;
-    let http: HttpTestingController;
+  let store: RecipeStore;
+  let http: HttpTestingController;
 
-    beforeEach(() => {
-        TestBed.configureTestingModule({
-            providers: [RecipeStore, provideHttpClient(), provideHttpClientTesting()],
-        });
-        store = TestBed.inject(RecipeStore);
-        http = TestBed.inject(HttpTestingController);
+  beforeEach(() => {
+    TestBed.configureTestingModule({
+      providers: [RecipeStore, provideHttpClient(), provideHttpClientTesting()],
     });
-    afterEach(() => http.verify());
+    store = TestBed.inject(RecipeStore);
+    http = TestBed.inject(HttpTestingController);
+  });
+  afterEach(() => http.verify());
 
-    it('FR-001: shows recipes after loading', async () => {
-        const done = store.load();
-        http.expectOne('/recipes').flush({ data: [{ id: '1', title: 'Soup', createdAt: '2026-01-01T00:00:00Z' }] });
-        await done;
-        expect(store.view()).toMatchObject({ status: 'ready', items: [{ title: 'Soup' }] });
-    });
+  it('FR-001: shows recipes after loading', async () => {
+    const done = store.load();
+    http.expectOne('/recipes').flush({ data: [{ id: '1', title: 'Soup', createdAt: '2026-01-01T00:00:00Z' }] });
+    await done;
+    expect(store.view()).toMatchObject({ status: 'ready', items: [{ title: 'Soup' }] });
+  });
 
-    it('FR-001: shows an error when the server fails', async () => {
-        const done = store.load();
-        http.expectOne('/recipes').flush({ error: { code: 'internal.error', message: 'x' } }, { status: 500, statusText: 'x' });
-        await done;
-        expect(store.view().status).toBe('error');
-    });
+  it('FR-001: shows an error when the server fails', async () => {
+    const done = store.load();
+    http
+      .expectOne('/recipes')
+      .flush({ error: { code: 'internal.error', message: 'x' } }, { status: 500, statusText: 'x' });
+    await done;
+    expect(store.view().status).toBe('error');
+  });
 });
 ```
 

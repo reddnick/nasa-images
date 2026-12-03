@@ -6,6 +6,8 @@
     "tabWidth": 4,
     "bracketSpacing": true,
     "arrowParens": "avoid",
+    "plugins": ["prettier-plugin-tailwindcss"],
+    "tailwindStylesheet": "./apps/web/src/styles.css",
     "overrides": [
         { "files": "*.html", "options": { "parser": "angular" } },
         { "files": ["*.json", "*.yml", "*.yaml", "*.md"], "options": { "tabWidth": 2 } }

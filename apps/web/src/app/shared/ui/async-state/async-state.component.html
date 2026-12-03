@@ -1,0 +1,25 @@
+@switch (kind()) {
+    @case ('loading') {
+        <div role="status" class="flex flex-col items-center gap-3 py-12 text-on-surface-variant">
+            <mat-spinner diameter="40" [attr.aria-label]="title()" />
+            <p>{{ title() }}</p>
+        </div>
+    }
+    @case ('error') {
+        <div role="alert" class="flex flex-col items-center gap-3 py-12 text-center">
+            <p class="font-medium text-on-surface">{{ title() }}</p>
+            @if (message()) {
+                <p class="max-w-md text-on-surface-variant">{{ message() }}</p>
+            }
+            <button matButton="outlined" type="button" (click)="retry.emit()">{{ retryLabel() }}</button>
+        </div>
+    }
+    @default {
+        <div class="flex flex-col items-center gap-2 py-12 text-center">
+            <p class="font-medium text-on-surface">{{ title() }}</p>
+            @if (message()) {
+                <p class="max-w-md text-on-surface-variant">{{ message() }}</p>
+            }
+        </div>
+    }
+}

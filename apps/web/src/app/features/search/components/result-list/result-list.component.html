@@ -1,0 +1,20 @@
+<cdk-virtual-scroll-viewport
+    [itemSize]="rowHeight()"
+    role="listbox"
+    tabindex="0"
+    aria-label="Search results"
+    [attr.aria-activedescendant]="activeDescendant()"
+    class="min-h-0 flex-1 outline-none focus-visible:ring-2 focus-visible:ring-primary"
+    (keydown)="onKeydown($event)"
+    (click)="onClick($event)"
+    (scrolledIndexChange)="scrollIndex.emit($event)"
+>
+    <app-result-row
+        *cdkVirtualFor="let result of results(); trackBy: trackById"
+        [result]="result"
+        [rowId]="'result-' + result.id"
+        [active]="result.id === activeResultId()"
+    />
+</cdk-virtual-scroll-viewport>
+
+<app-list-tail [tail]="tail()" [counts]="counts()" (retry)="retryTail.emit()" />

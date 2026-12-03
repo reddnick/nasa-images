@@ -1,0 +1,238 @@
+import { Action } from '@ngrx/store';
+
+import { AppError, createAppError } from '../../../core/error/app-error';
+import { SearchBatch, SearchResult } from '../data/search.models';
+
+import { searchActions } from './search.actions';
+import { createSearchReducer, initialSearchState, SearchState } from './search.reducer';
+
+const result = (id: string): SearchResult => ({
+    id,
+    title: `Title ${id}`,
+    dateCreated: '2020-01-01T00:00:00Z',
+    center: null,
+    thumbnailUrl: null,
+    image: null,
+});
+
+const batch = (phrase: string, page: number, total: number, ids: readonly string[]): SearchBatch => ({
+    phrase,
+    page,
+    total,
+    results: ids.map(result),
+});
+
+const error: AppError = createAppError('network.unavailable', { status: 503 });
+
+/** batchSize 2 and browseCap 4 keep the fixtures tiny. */
+const reducer = createSearchReducer({ batchSize: 2, browseCap: 4 });
+
+function reduce(...actions: Action[]): SearchState {
+    return actions.reduce((state, action) => reducer(state, action), initialSearchState);
+}
+
+const ids = (state: SearchState): readonly string[] =>
+    state.status === 'ready' ? (state.results.ids as string[]) : [];
+
+describe('search reducer', () => {
+    it('starts idle', () => {
+        expect(reduce()).toEqual({ status: 'idle' });
+    });
+
+    it('FR-004: a phrase below the minimum length is remembered as too short, not searched', () => {
+        expect(reduce(searchActions.inputTooShort({ phrase: 'm' }))).toEqual({ status: 'too-short', phrase: 'm' });
+    });
+
+    it('FR-005: a requested search is loading and drops the previous results', () => {
+        const state = reduce(
+            searchActions.searchRequested({ phrase: 'moon' }),
+            searchActions.batchLoaded({ batch: batch('moon', 1, 3, ['a', 'b']) }),
+            searchActions.searchRequested({ phrase: 'mars' }),
+        );
+        expect(state).toEqual({ status: 'loading', phrase: 'mars' });
+    });
+
+    it('FR-006: clearing the input returns to idle from any state', () => {
+        const state = reduce(
+            searchActions.searchRequested({ phrase: 'moon' }),
+            searchActions.batchLoaded({ batch: batch('moon', 1, 3, ['a', 'b']) }),
+            searchActions.inputCleared(),
+        );
+        expect(state).toEqual({ status: 'idle' });
+    });
+
+    it('FR-008: the first batch becomes a ready list in source order with the total and the next page', () => {
+        const state = reduce(
+            searchActions.searchRequested({ phrase: 'moon' }),
+            searchActions.batchLoaded({ batch: batch('moon', 1, 10, ['b', 'a']) }),
+        );
+        expect(state).toMatchObject({
+            status: 'ready',
+            phrase: 'moon',
+            total: 10,
+            nextPage: 2,
+            tail: { kind: 'idle' },
+            scrollIndex: 0,
+        });
+        expect(ids(state)).toEqual(['b', 'a']);
+    });
+
+    it('FR-020: a first batch with no matches is the empty state', () => {
+        const state = reduce(
+            searchActions.searchRequested({ phrase: 'xqzv' }),
+            searchActions.batchLoaded({ batch: batch('xqzv', 1, 0, []) }),
+        );
+        expect(state).toEqual({ status: 'empty', phrase: 'xqzv' });
+    });
+
+    it('FR-005: a batch for a phrase that is no longer current is ignored', () => {
+        const state = reduce(
+            searchActions.searchRequested({ phrase: 'mars' }),
+            searchActions.batchLoaded({ batch: batch('moon', 1, 10, ['a']) }),
+        );
+        expect(state).toEqual({ status: 'loading', phrase: 'mars' });
+    });
+
+    it('FR-005: a batch arriving while idle is ignored', () => {
+        expect(reduce(searchActions.batchLoaded({ batch: batch('moon', 1, 10, ['a']) }))).toEqual({ status: 'idle' });
+    });
+
+    it('FR-008: later batches append in order and duplicate ids are kept once', () => {
+        const state = reduce(
+            searchActions.searchRequested({ phrase: 'moon' }),
+            searchActions.batchLoaded({ batch: batch('moon', 1, 10, ['a', 'b']) }),
+            searchActions.loadMore(),
+            searchActions.batchLoaded({ batch: batch('moon', 2, 10, ['b', 'c']) }),
+        );
+        expect(ids(state)).toEqual(['a', 'b', 'c']);
+        expect(state).toMatchObject({ nextPage: 3 });
+    });
+
+    it('FR-010: the tail is the end once every match is loaded', () => {
+        const state = reduce(
+            searchActions.searchRequested({ phrase: 'moon' }),
+            searchActions.batchLoaded({ batch: batch('moon', 1, 3, ['a', 'b']) }),
+            searchActions.loadMore(),
+            searchActions.batchLoaded({ batch: batch('moon', 2, 3, ['c']) }),
+        );
+        expect(state).toMatchObject({ tail: { kind: 'end' } });
+    });
+
+    it('FR-010: a later batch replaces the total with the latest count', () => {
+        const state = reduce(
+            searchActions.searchRequested({ phrase: 'moon' }),
+            searchActions.batchLoaded({ batch: batch('moon', 1, 10, ['a', 'b']) }),
+            searchActions.loadMore(),
+            searchActions.batchLoaded({ batch: batch('moon', 2, 9, ['c', 'd']) }),
+        );
+        expect(state).toMatchObject({ total: 9 });
+    });
+
+    it('FR-010: a source count below the rows already loaded is raised to the loaded rows (QA re-test)', () => {
+        const state = reduce(
+            searchActions.searchRequested({ phrase: 'moon' }),
+            searchActions.batchLoaded({ batch: batch('moon', 1, 10, ['a', 'b']) }),
+            searchActions.loadMore(),
+            searchActions.batchLoaded({ batch: batch('moon', 2, 1, ['c', 'd']) }),
+        );
+        expect(state).toMatchObject({ total: 4, tail: { kind: 'end' } });
+    });
+
+    it('FR-011: the tail is capped when the next page would pass the browse cap', () => {
+        const state = reduce(
+            searchActions.searchRequested({ phrase: 'moon' }),
+            searchActions.batchLoaded({ batch: batch('moon', 1, 100, ['a', 'b']) }),
+            searchActions.loadMore(),
+            searchActions.batchLoaded({ batch: batch('moon', 2, 100, ['c', 'd']) }),
+        );
+        expect(state).toMatchObject({ tail: { kind: 'capped', shown: 4 } });
+    });
+
+    it('FR-010: a batch with no rows while matches remain ends the list instead of looping', () => {
+        const state = reduce(
+            searchActions.searchRequested({ phrase: 'moon' }),
+            searchActions.batchLoaded({ batch: batch('moon', 1, 10, ['a', 'b']) }),
+            searchActions.loadMore(),
+            searchActions.batchLoaded({ batch: batch('moon', 2, 10, []) }),
+        );
+        expect(state).toMatchObject({ tail: { kind: 'end' } });
+    });
+
+    it('FR-018: a failed first batch is the error state for that phrase', () => {
+        const state = reduce(
+            searchActions.searchRequested({ phrase: 'moon' }),
+            searchActions.batchFailed({ phrase: 'moon', page: 1, error }),
+        );
+        expect(state).toEqual({ status: 'error', phrase: 'moon', error });
+    });
+
+    it('FR-019: a failed later batch keeps the rows and puts the error in the tail', () => {
+        const state = reduce(
+            searchActions.searchRequested({ phrase: 'moon' }),
+            searchActions.batchLoaded({ batch: batch('moon', 1, 10, ['a', 'b']) }),
+            searchActions.loadMore(),
+            searchActions.batchFailed({ phrase: 'moon', page: 2, error }),
+        );
+        expect(ids(state)).toEqual(['a', 'b']);
+        expect(state).toMatchObject({ status: 'ready', nextPage: 2, tail: { kind: 'error', error } });
+    });
+
+    it('FR-005: a failure for another phrase is ignored', () => {
+        const state = reduce(
+            searchActions.searchRequested({ phrase: 'mars' }),
+            searchActions.batchFailed({ phrase: 'moon', page: 1, error }),
+        );
+        expect(state).toEqual({ status: 'loading', phrase: 'mars' });
+    });
+
+    it('FR-009: load more marks the tail as loading only when it is idle', () => {
+        const ready = reduce(
+            searchActions.searchRequested({ phrase: 'moon' }),
+            searchActions.batchLoaded({ batch: batch('moon', 1, 10, ['a', 'b']) }),
+        );
+        const loading = reducer(ready, searchActions.loadMore());
+        expect(loading).toMatchObject({ tail: { kind: 'loading' } });
+        expect(reducer(loading, searchActions.loadMore())).toBe(loading);
+
+        const ended = reduce(
+            searchActions.searchRequested({ phrase: 'moon' }),
+            searchActions.batchLoaded({ batch: batch('moon', 1, 2, ['a', 'b']) }),
+        );
+        expect(reducer(ended, searchActions.loadMore())).toBe(ended);
+    });
+
+    it('FR-019: retrying the tail turns a failed tail back into loading', () => {
+        const failed = reduce(
+            searchActions.searchRequested({ phrase: 'moon' }),
+            searchActions.batchLoaded({ batch: batch('moon', 1, 10, ['a', 'b']) }),
+            searchActions.loadMore(),
+            searchActions.batchFailed({ phrase: 'moon', page: 2, error }),
+        );
+        expect(reducer(failed, searchActions.retryTail())).toMatchObject({ tail: { kind: 'loading' } });
+    });
+
+    it('FR-021: the scroll index is kept on a ready list and ignored otherwise', () => {
+        const ready = reduce(
+            searchActions.searchRequested({ phrase: 'moon' }),
+            searchActions.batchLoaded({ batch: batch('moon', 1, 10, ['a', 'b']) }),
+        );
+        expect(reducer(ready, searchActions.scrollIndexSaved({ index: 42 }))).toMatchObject({ scrollIndex: 42 });
+        expect(reducer(initialSearchState, searchActions.scrollIndexSaved({ index: 42 }))).toEqual({ status: 'idle' });
+    });
+
+    it('does not react to actions meant for effects or other features', () => {
+        const ready = reduce(
+            searchActions.searchRequested({ phrase: 'moon' }),
+            searchActions.batchLoaded({ batch: batch('moon', 1, 10, ['a', 'b']) }),
+        );
+        for (const action of [
+            searchActions.inputChanged({ raw: 'moon', immediate: false }),
+            searchActions.retry(),
+            searchActions.searchSucceeded({ phrase: 'moon', total: 10, at: 1 }),
+            searchActions.searchEmpty({ phrase: 'moon', at: 1 }),
+            searchActions.resultActivated({ id: 'a' }),
+        ]) {
+            expect(reducer(ready, action)).toBe(ready);
+        }
+    });
+});

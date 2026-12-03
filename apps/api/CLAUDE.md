@@ -60,14 +60,14 @@ Controller → Service → Repository → Entity
 
 ## Naming
 
-| Kind           | Pattern                                            | Example                            |
-| -------------- | -------------------------------------------------- | ---------------------------------- |
-| Zod schema     | `{action}{Name}Schema` in `<domain>.schemas.ts`    | `createRecipeSchema`               |
-| Input type     | `{Action}{Name}Input = z.infer<…>`                 | `CreateRecipeInput`                |
-| Outbound view  | `{Name}View` with `static from(entity)`            | `RecipeView`                       |
-| Error codes    | `{Domain}ErrorCode` in `<domain>.errors.ts`        | `RecipeErrorCode.NotFound`         |
-| Error value    | `'<domain>.<kebab-reason>'`                        | `'recipe.not-found'`               |
-| e2e test       | `test/<domain>.e2e-spec.ts`                        | `test/recipes.e2e-spec.ts`         |
+| Kind          | Pattern                                         | Example                    |
+| ------------- | ----------------------------------------------- | -------------------------- |
+| Zod schema    | `{action}{Name}Schema` in `<domain>.schemas.ts` | `createRecipeSchema`       |
+| Input type    | `{Action}{Name}Input = z.infer<…>`              | `CreateRecipeInput`        |
+| Outbound view | `{Name}View` with `static from(entity)`         | `RecipeView`               |
+| Error codes   | `{Domain}ErrorCode` in `<domain>.errors.ts`     | `RecipeErrorCode.NotFound` |
+| Error value   | `'<domain>.<kebab-reason>'`                     | `'recipe.not-found'`       |
+| e2e test      | `test/<domain>.e2e-spec.ts`                     | `test/recipes.e2e-spec.ts` |
 
 ## Contract rules
 

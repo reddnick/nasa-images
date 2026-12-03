@@ -22,7 +22,7 @@ description: Audits docs/ for rot — broken spec/plan/tasks links, status drift
 4. **FR coverage.** For each FR in an `Approved`/`Implemented` spec:
    - some task names it, and
    - some test names it (`grep -rn "FR-00N" apps/*/src apps/*/test`).
-   Report **FR without task** / **FR without test**.
+     Report **FR without task** / **FR without test**.
 5. **Plan vs code.** Paths in the plan's «File structure» and routes in
    «API contract» exist in the code (`grep` the controller decorators).
    Mostly missing → **plan drift**.
