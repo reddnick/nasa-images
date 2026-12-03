@@ -1,12 +1,13 @@
-import { Component, signal } from '@angular/core';
-import { RouterOutlet } from '@angular/router';
+import { Component } from '@angular/core';
+import { RouterLink, RouterOutlet } from '@angular/router';
 
+/** The shell: a sticky header and the routed page. No logic lives here. */
 @Component({
-    imports: [RouterOutlet],
     selector: 'app-root',
-    styleUrl: './app.component.scss',
+    imports: [RouterOutlet, RouterLink],
     templateUrl: './app.component.html',
+    styleUrl: './app.component.scss',
 })
 export class AppComponent {
-    protected readonly title = signal('web');
+    protected readonly appName = 'NASA Image Search';
 }

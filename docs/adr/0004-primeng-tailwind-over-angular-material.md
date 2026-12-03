@@ -53,9 +53,15 @@ double the styling work for no gain on a reference implementation.
   the Tailwind utilities through the plugin, so no hex values in code.
 - ✅ PrimeNG components are standalone and tree-shakable; the per-component
   import keeps the bundle to what is used.
-- ⚠️ PrimeNG components are heavier than their Material twins; the initial
-  bundle budget in `angular.json` (warn 400 kB, error 500 kB) is the
-  guard, and raising it needs a line in `HANDOFF.md`.
+- ⚠️ PrimeNG components are heavier than their Material twins, and the
+  styled mode ships the whole Aura preset (design tokens for every
+  component, 114 kB raw measured on 2026-12-03) plus a 17 kB licence
+  manager. The initial bundle budget in `angular.json` is the guard — set
+  to warn 600 kB / error 700 kB raw after that measurement (the first plan
+  said 400/500; `HANDOFF.md` → Deviations) — and the transfer size
+  (112 kB gzip before any feature code) is the number the README reports.
+  Trimming the preset to the components in use is a measured optimisation
+  of the performance task, not a default.
 - ⚠️ `p-autocomplete` owns the keyboard on the field; the typeahead's
   "Arrow Down into the results" must go through its API (panel closed or
   no suggestions), not a custom handler.

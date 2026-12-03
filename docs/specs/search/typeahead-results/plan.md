@@ -339,7 +339,7 @@ Files that appear or change — the PR breakdown unit:
 
 ```
 apps/web/
-├── angular.json                                   # bootstrap sets schematics; add budgets (initial ≤ 500 kB, warn 400 kB)
+├── angular.json                                   # bootstrap sets schematics; budgets: initial warn 600 kB / error 700 kB raw (see HANDOFF → Deviations, 2026-12-03)
 ├── package.json                                   # + primeng @primeuix/themes primeicons @angular/cdk @ngrx/{store,effects,entity,store-devtools} zod; dev: tailwindcss @tailwindcss/postcss tailwindcss-primeui prettier-plugin-tailwindcss @ngrx/eslint-plugin @playwright/test
 ├── eslint.config.mjs                              # + @ngrx/eslint-plugin recommended
 ├── playwright.config.ts                           # e2e against `ng serve`, NASA mocked with page.route

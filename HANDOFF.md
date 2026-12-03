@@ -44,7 +44,7 @@ is reflected.
 
 Deliberate departures from a `plan.md`, with the reason.
 
-- YYYY-MM-DD · `<plan path>` § <section> — <what changed and why>
+- 2026-12-03 · `docs/specs/search/typeahead-results/plan.md` § File structure (`angular.json` budgets) — initial budget raised from warn 400 kB / error 500 kB to warn 600 kB / error 700 kB raw. Measured right after T003, before any feature code: 480 kB raw / 112 kB transfer, of which the Aura preset is 114 kB (tokens for every PrimeNG component), `@primeuix/styled` 22 kB, `@primeui/license-manager` 17 kB. The old numbers would have failed the build on the first PrimeNG component. Transfer size stays the reported metric; trimming the preset to used components is a T052 measurement.
 
 ## Known issues & debts
 
