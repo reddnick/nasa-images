@@ -48,7 +48,7 @@ Tier 1 — the assignment, no backend:
 | Feature                                                                       | State                                                                     |
 | ----------------------------------------------------------------------------- | ------------------------------------------------------------------------- |
 | [`search/typeahead-results`](docs/specs/search/typeahead-results/spec.md)     | implemented — 171 unit tests, 28 browser tests, QA-tested, measured below |
-| [`search/query-history`](docs/specs/search/query-history/spec.md)             | implemented — 85 unit tests, 20 browser tests, QA next                    |
+| [`search/query-history`](docs/specs/search/query-history/spec.md)             | implemented, QA-tested (3 rounds, 4 bugs fixed)                           |
 | [`annotations/polygon-editor`](docs/specs/annotations/polygon-editor/spec.md) | spec and plan approved, after query history                               |
 
 Tier 2 (accounts and per-user sync through `apps/api`) and tier 3 (PWA,
