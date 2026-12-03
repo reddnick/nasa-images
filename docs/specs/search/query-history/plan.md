@@ -132,7 +132,7 @@ and reuse `persistedHistorySchema` as its payload.
 
 ## Web
 
-No new route. The feature extends the `/search` page and `app.config.ts`.
+No new route. The feature extends the `/search` page and its route providers (`search.routes.ts`).
 
 ### Actions (`history.actions.ts`, `createActionGroup({ source: 'History' })`)
 
@@ -142,6 +142,7 @@ No new route. The feature extends the `/search` page and `app.config.ts`.
 | `remembered({ phrase, matchCount, at })` | remember effect                  | FR-001, FR-002 |
 | `imageOpened({ phrase, at })`            | weigh effect                     | FR-006         |
 | `removed({ phrase })`                    | page ← search box                | FR-019         |
+| `matchesLost({ phrase })`                | unmatched effect                 | Edge Cases     |
 | `clearRequested()`                       | page ("Clear history" button)    | FR-020         |
 | `cleared()`                              | confirmClear effect, after a yes | FR-020         |
 
@@ -156,10 +157,11 @@ No new route. The feature extends the `/search` page and `app.config.ts`.
 3. **weigh** — `ofType(searchActions.resultActivated)` →
    `concatLatestFrom(() => store.select(selectPhrase))` → `filter(phrase
 is remembered)` → `imageOpened({ phrase, at })` (FR-006).
-4. **persist** — `ofType(remembered, imageOpened, removed, cleared)` →
+4. **persist** — `ofType(remembered, imageOpened, matchesLost, removed, cleared)` →
    `debounceTime(persistDebounceMs)` → `concatLatestFrom(selectAllEntries)`
    → `HistoryStorage.save(entries)`, `{ dispatch: false }` (FR-021).
-5. **confirmClear** — `ofType(clearRequested)` → `exhaustMap(openConfirm(MatDialog, …))`
+5. **unmatched** — `ofType(searchActions.searchEmpty)` → `concatLatestFrom(selectAllEntries)` → `filter(phrase is remembered)` → `matchesLost({ phrase })`; the reducer sets `lastMatchCount: 0`, never touching `useCount` (spec Edge Cases, QA BUG-3).
+6. **confirmClear** — `ofType(clearRequested)` → `exhaustMap(openConfirm(MatDialog, …))`
    → `filter(yes)` → `cleared()` (FR-020). The page never opens the dialog
    itself (`apps/web/CLAUDE.md`: effects are the only place that calls a
    dialog).
@@ -355,6 +357,7 @@ Differences from the tree above, recorded as the code landed (docs/CLAUDE.md rul
 - `e2e/history.e2e-spec.ts` seeds `localStorage` through `addInitScript` only when the key is absent (the script re-runs on reload); SC-006 is measured inside the page with a `PerformanceObserver` from the click to the request start (< 100 ms; the pause would add 300).
 - The field's role is `combobox` now (`mat-autocomplete`), so the typeahead's e2e locators moved from `searchbox` to `combobox`.
 - Review (2026-12-03): `data/history-cap.ts` (`keepMostRecentlyUsed`) is the one FR-004 rule for the reducer's `hydrated` branch and `HistoryStorage.load()` — a stored history over the cap keeps its most recently used entries; `HistoryStorage.save()` never throws and returns whether the write reached the profile; `BrowserStorage` logs the first refused read, write, removal or unreachable storage of the session; `matchWords` returns early when more words are typed than the phrase has (the backtracking was factorial); `rememberedQueryDtoSchema` is `z.object` (unknown keys stripped).
+- QA (2026-12-03, `.qa/reports/2026-12-03-1950-search-query-history.md`): `historyActions.matchesLost` + the `unmatched` effect (BUG-3); the suggestion host prevents the default of a `mousedown` on the remove hit area so the field keeps the focus (BUG-2); `src/styles.scss` lets `.suggestion-panel .mat-mdc-option .mdc-list-item__primary-text` shrink (`min-width: 0`) — global because the panel lives in an overlay (BUG-1).
 
 ## Related
 
