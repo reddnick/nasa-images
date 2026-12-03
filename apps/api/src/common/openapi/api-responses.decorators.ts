@@ -52,11 +52,14 @@ export function ApiErrorResponse(
     });
 }
 
-/** Every route that validates input documents its 422. */
-export function ApiValidationFailed(): MethodDecorator & ClassDecorator {
+/**
+ * Every route that validates input documents its 422 — with the domain's own
+ * 422 codes in the same entry, since OpenAPI keeps one response per status.
+ */
+export function ApiValidationFailed(...domainCodes: readonly string[]): MethodDecorator & ClassDecorator {
     return ApiErrorResponse(
         HttpStatus.UNPROCESSABLE_ENTITY,
-        [CommonErrorCode.ValidationFailed],
-        'The request fails its schema; `details` lists `{ path, message }` per field.',
+        [CommonErrorCode.ValidationFailed, ...domainCodes],
+        'The request fails its schema or a rule; `details` lists `{ path, message }` per field.',
     );
 }

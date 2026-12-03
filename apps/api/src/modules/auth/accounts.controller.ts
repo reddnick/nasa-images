@@ -38,12 +38,7 @@ export class AccountsController {
     @HttpCode(HttpStatus.CREATED)
     @ApiOperation({ summary: 'Sign up — creates the account and signs this device in (FR-001–FR-004)' })
     @ApiDataResponse(AccountView, { status: HttpStatus.CREATED, description: 'Created; the session cookie is set.' })
-    @ApiValidationFailed()
-    @ApiErrorResponse(
-        HttpStatus.UNPROCESSABLE_ENTITY,
-        [AuthErrorCode.PasswordTooCommon],
-        'The password is one of the most common.',
-    )
+    @ApiValidationFailed(AuthErrorCode.PasswordTooCommon)
     @ApiErrorResponse(HttpStatus.CONFLICT, [AuthErrorCode.SignUpRefused], 'Generic refusal (FR-004).')
     @ApiTooManyAttempts()
     async signUp(
@@ -70,12 +65,7 @@ export class AccountsController {
     @HttpCode(HttpStatus.NO_CONTENT)
     @ApiOperation({ summary: 'Change the password; every other session ends (FR-015)' })
     @ApiNoContentResponse({ description: 'Changed.' })
-    @ApiValidationFailed()
-    @ApiErrorResponse(
-        HttpStatus.UNPROCESSABLE_ENTITY,
-        [AuthErrorCode.PasswordTooCommon],
-        'The new password is one of the most common.',
-    )
+    @ApiValidationFailed(AuthErrorCode.PasswordTooCommon)
     @ApiErrorResponse(HttpStatus.FORBIDDEN, [AuthErrorCode.WrongPassword], 'The current password is wrong.')
     @ApiTooManyAttempts()
     @ApiSessionRequired()
