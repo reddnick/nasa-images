@@ -11,9 +11,8 @@ changelog; git already has one. When a section passes ~300 lines, move it to
 
 ## Now
 
-- Branch: `main` (git initialised 2026-12-03, nothing committed yet) — tier 1 specs all Approved, all three plans Draft; ADR-0002, ADR-0003 and ADR-0004 Proposed; `apps/web/CLAUDE.md` rewritten for NgRx and PrimeNG + Tailwind; no code written
-- Tasks: `search/typeahead-results` Open (T001–T073); the other two features get their tasks after this one lands
-- Next step: owner installs Node 24 and pnpm ≥ 10, then `/implement docs/specs/search/typeahead-results/tasks.md`
+- Branch: `feat/search-typeahead-results` — `search/typeahead-results` implemented (T001–T052, T060–T062 done; 159 unit, 26 e2e, 2 perf), verification (T070–T073) in progress; ADR-0002/0003/0004 Proposed until merge
+- Next step: `pnpm verify`, `/review`, `/qa docs/specs/search/typeahead-results/spec.md`, then merge to `main` and `/new-tasks` for `search/query-history`
 
 ## Decisions
 
@@ -53,7 +52,10 @@ What is knowingly not done or not right, and what it would take.
 - Git initialised but empty (2026-12-03) — impact: `simple-git-hooks` / commitlint are inactive until the first `pnpm install` after bootstrap — fix: T001 makes the first commit; hooks install with `prepare`
 - No public deploy (owner: "not now", 2026-12-03) — impact: demo runs locally only — fix: Cloudflare Pages / Netlify for `apps/web`, a Node host for `apps/api`
 - Capacitor postponed (owner: "postponing for now", 2026-12-03) — impact: none for the browser reference — fix: separate feature later, needs Xcode / Android Studio
-- `scripts/bootstrap.sh` no longer runs `git init`; its closing message still says "First commit: git add -A && git commit …" — impact: none until git is initialised — fix: wording, when git is lifted
+- `scripts/bootstrap.sh` no longer runs `git init`; its closing message still says "First commit: git add -A && git commit …" — impact: none now that git exists — fix: wording
+- FR-011 (browse cap message) is covered by reducer and component unit tests only — impact: no browser test of the cap — fix: an e2e would need 200 mocked pages, or a test-time `SEARCH_CONFIG` override through the environment
+- The Aura preset is trimmed to button, iconfield, inputtext and progressspinner (`core/theme/aura.preset.ts`) — impact: a new PrimeNG component renders unstyled until its tokens are added there (query history needs `autocomplete`, the polygon editor `dialog` and `confirmdialog`) — fix: add the entry in the task that introduces the component
+- SC-004 is measured with `requestAnimationFrame` deltas, which are vsync-bound (16.7 ms at 60 Hz) — impact: the spec's literal "95 % under 16 ms" cannot be read from that method; the perf test asserts no dropped frame (max < 33 ms) and p95 < 20 ms, measured p95 17.4 ms — fix: a long-animation-frame observer if a stricter reading is ever needed
 
 ## Environment traps
 
@@ -64,7 +66,13 @@ Something that cost time and will cost it again.
 - NASA search API refuses to page past 10 000 results (`page × page_size > 10000` → `{"reason":"Maximum number of search results have been displayed…"}`) — cap batch pagination at `min(total_hits, 10000)`
 - NASA asset `href`s may contain spaces (6 of 100 sampled) — pass them through `encodeURI` before use
 - `~medium` variant exists for only 14 of 100 sampled items (`~small` 75, `~large` 10, `~thumb` and `~orig` 100) — pick the dialog image by preference order, do not hard-code a variant
+- `pnpm --filter web test -- --include …` fails with "Unknown argument: watch" — pnpm's `--` forwarding confuses the Angular CLI parser — run `pnpm --filter web exec ng test --watch=false --include '**/x.spec.ts'` instead
+- Vitest exits 1 with every test green when jsdom throws after a test (`el.scrollTo is not a function` from the CDK viewport) — look for "Unhandled Errors" above the summary — `src/test-setup.ts` stubs the missing DOM APIs
+- commitlint rejects a subject that starts with a capital letter (`subject-case`) — write `feat(web): app error type…`, not `feat(web): AppError…`
+- A Playwright upgrade needs its own browser build (`chromium_headless_shell-1255` for 1.65) — `pnpm --filter web exec playwright install chromium` once per version
+- NgRx 22: `createEntityAdapter<T>({ selectId: r => r.id })` leaves `r` implicitly `any` — annotate the parameter; `createFeature` cannot type a union state — use `createReducer` + `createFeatureSelector`; `inject(Actions)` is `Actions<any>` — do not annotate the effect's default parameters or `no-unsafe-assignment` fires
+- `page.evaluate(fn, a, b)` takes one argument — wrap several in an object
 
 ## Done
 
-- YYYY-MM-DD — <feature> — <PR / commit range> — <one line worth knowing>
+- 2026-12-03 — `search/typeahead-results` — `d67b3aa..HEAD` on `feat/search-typeahead-results` — the data chunk went from 444 kB to 34 kB raw by switching to `zod/mini`, and the initial bundle lost 92 kB by composing the Aura preset from the four components in use; Lighthouse mobile 97/100/100 on the production build

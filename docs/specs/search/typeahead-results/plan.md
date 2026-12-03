@@ -1,7 +1,7 @@
 ---
 spec: ./spec.md
 tasks: ./tasks.md
-status: Draft
+status: Implemented
 owner: '@reddnick'
 created: 2026-12-03
 updated: 2026-12-03
@@ -494,6 +494,19 @@ in the web app.
   on the page with results, frame timing from the Performance panel while
   scrolling 2 000 rows, recorded in the README's performance section.
 - **Manual / QA:** `/qa docs/specs/search/typeahead-results/spec.md`
+
+## As built (2026-12-03)
+
+Differences from the tree above, recorded as the code landed (docs/CLAUDE.md rule 10):
+
+- `search.reducer.ts`: `createSearchReducer(config)` + `createFeatureSelector`; no `createFeature` (it cannot type a union state).
+- `nasa-images.schemas.ts` uses `zod/mini`; the chainable build was 488 kB raw in the lazy chunk (T052).
+- `core/theme/aura.preset.ts`: Aura trimmed to base + button, iconfield, inputtext, progressspinner (−92 kB raw initial); add an entry per new PrimeNG component.
+- `core/http/http-cache.ts` holds the LRU and the in-flight map for `cache.interceptor.ts`; `AppError` codes are `network.offline`, `network.unavailable`, `request.rejected`, `response.invalid`, `unknown`.
+- `ListTailComponent` renders as a footer under the viewport, not inside it.
+- `src/test-setup.ts` stubs `Element.scrollTo` for jsdom; `e2e/tsconfig.json` is referenced from `tsconfig.json`; `playwright.perf.config.ts` + `e2e/perf/` hold the measurements (`pnpm --filter web perf`).
+- Live region = CDK `LiveAnnouncer` driven by the `announce` effect; the page has no region of its own.
+- Measured: initial 489 kB raw / 131 kB transfer; Lighthouse mobile 97 / 100 / 100; first results ≈ 835 ms with a 150 ms mocked round-trip; scrolling 2 000 rows p95 17.5 ms (vsync-bound, no dropped frame), 10 row nodes rendered. The cap (FR-011) is unit-tested only: an e2e would need 200 mocked pages.
 
 ## Related
 
