@@ -99,6 +99,7 @@ in the spec: FR-007 (User Story 2 scenarios 4 and 9, Edge Cases). Branch:
 `fix/polygon-editor-two-vertices`.
 
 - [ ] T290 With exactly two vertices a press within the close tolerance of the first goes to `closeDraft` (no vertex, `hinted`, three-points hint); one vertex unchanged, three and more close unchanged; unit tests seen failing first, the 2026-12-03 test that added a third vertex there replaced; e2e scenario — FR-007 · `apps/web/src/app/features/annotations/components/polygon-canvas/interaction.ts`, `interaction.spec.ts`, `apps/web/e2e/annotations.e2e-spec.ts`, spec FR-007, plan § Interaction state machine, § Edge cases, § As built
+- [ ] T292 FR-005 had no test that names it (docs-hygiene audit: an earlier rename dropped it from the Escape test's title) — e2e: one polygon closed, a second started with two points, the viewer closed with its close button (not Escape), reopened: storage and painted pixels show only the closed polygon — FR-005 · `apps/web/e2e/annotations.e2e-spec.ts`
 - [ ] T291 QA re-test of FR-007 (`/qa docs/specs/annotations/polygon-editor/spec.md`) — after the current QA run
 
 ## Open

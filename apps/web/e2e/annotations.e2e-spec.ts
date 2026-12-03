@@ -253,6 +253,27 @@ test.describe('polygon editor', () => {
         await expect(page.getByRole('listbox', { name: /results/i })).toBeFocused();
     });
 
+    test('FR-005: closing the viewer drops the unfinished polygon and keeps the closed ones', async ({ page }) => {
+        await openSearch(page);
+        let surface = await openEditor(page);
+        await drawPolygon(page, surface, TRIANGLE, 'first');
+        await expect.poll(async () => (await stored(page)).map(p => p.vertices.length)).toEqual([3]);
+        const draftStart = SQUARE[0] ?? { x: 0, y: 0 };
+        await clickAt(page, surface, draftStart);
+        await clickAt(page, surface, SQUARE[2] ?? { x: 0, y: 0 });
+        await expect.poll(() => paintedAt(surface, draftStart)).toBeGreaterThan(0); // the draft's vertex dot
+        await dialog(page).getByRole('button', { name: 'Close the editor' }).click();
+        await expect(dialog(page)).toBeHidden();
+
+        surface = await openEditor(page);
+        await expect.poll(() => paintedAt(surface, centre(TRIANGLE))).toBeGreaterThan(0);
+        expect(await paintedAt(surface, draftStart)).toBe(0);
+        const polygons = await stored(page);
+        expect(polygons).toHaveLength(1);
+        expectNear(polygons[0]?.vertices, TRIANGLE);
+        await expect(dialog(page).getByTestId('count')).toHaveText('1 polygon');
+    });
+
     test('QA re-test BUG-1 (FR-004): Escape closes the viewer even while a polygon is selected', async ({ page }) => {
         await openSearch(page, seeded());
         const surface = await openEditor(page);
