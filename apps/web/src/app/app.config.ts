@@ -9,6 +9,7 @@ import { cacheInterceptor } from './core/http/cache.interceptor';
 import { errorInterceptor } from './core/http/error.interceptor';
 import { retryInterceptor } from './core/http/retry.interceptor';
 import { sessionInterceptor } from './core/http/session.interceptor';
+import { redactSecrets } from './core/store/devtools-sanitizer';
 
 export const appConfig: ApplicationConfig = {
     providers: [
@@ -34,6 +35,12 @@ export const appConfig: ApplicationConfig = {
                 },
             },
         ),
-        provideStoreDevtools({ maxAge: 50, logOnly: !isDevMode(), connectInZone: false }),
+        // FR-018 (auth/accounts): no password ever reaches the devtools extension, even with logOnly.
+        provideStoreDevtools({
+            maxAge: 50,
+            logOnly: !isDevMode(),
+            connectInZone: false,
+            actionSanitizer: redactSecrets,
+        }),
     ],
 };
