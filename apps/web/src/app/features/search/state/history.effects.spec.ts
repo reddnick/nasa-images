@@ -89,6 +89,30 @@ describe('history effects', () => {
         });
     });
 
+    it('QA BUG-3 (Edge Cases): an empty search for a remembered phrase zeroes its match count; other empty searches do nothing', () => {
+        store.overrideSelector(selectAllEntries, [entry('zzqx frumble')]);
+        scheduler.run(({ hot, expectObservable }) => {
+            const actions$ = hot('a-b', {
+                a: searchActions.searchEmpty({ phrase: 'zzqx frumble', at: T0 }),
+                b: searchActions.searchEmpty({ phrase: 'xqzv', at: T0 }),
+            });
+            expectObservable(historyEffects.unmatched(actions$, store as Store)).toBe('m', {
+                m: historyActions.matchesLost({ phrase: 'zzqx frumble' }),
+            });
+        });
+    });
+
+    it('QA BUG-3: a zeroed match count is written to storage like any other change', () => {
+        store.overrideSelector(selectAllEntries, [entry('moon')]);
+        const storage = { load: vi.fn(() => []), save: vi.fn() } as unknown as HistoryStorage;
+        scheduler.run(({ hot, flush }) => {
+            const actions$ = hot('a', { a: historyActions.matchesLost({ phrase: 'moon' }) });
+            historyEffects.persist(actions$, store as Store, storage, DEFAULT_HISTORY_CONFIG).subscribe();
+            flush();
+        });
+        expect(storage.save).toHaveBeenCalledTimes(1);
+    });
+
     it('FR-021: a burst of history changes is written once, after the debounce, with the current entries', () => {
         store.overrideSelector(selectAllEntries, [entry('moon'), entry('mars')]);
         const storage = { load: vi.fn(() => []), save: vi.fn() } as unknown as HistoryStorage;

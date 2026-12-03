@@ -109,6 +109,13 @@ export function createHistoryReducer(
             );
         }),
 
+        // Spec Edge Cases: the source stopped matching — the record stays, its use count untouched.
+        on(historyActions.matchesLost, (state, { phrase }): HistoryState =>
+            state.entities[phrase]
+                ? historyAdapter.updateOne({ id: phrase, changes: { lastMatchCount: 0 } }, state)
+                : state,
+        ),
+
         on(historyActions.removed, (state, { phrase }): HistoryState =>
             historyAdapter.removeOne(phrase, {
                 ...state,

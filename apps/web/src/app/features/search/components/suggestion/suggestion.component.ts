@@ -12,7 +12,11 @@ import { Suggestion } from '../../data/history.models';
  */
 @Component({
     selector: 'app-suggestion',
-    host: { class: 'flex w-full items-center gap-2', '(click)': 'onClick($event)' },
+    host: {
+        class: 'flex w-full min-w-0 items-center gap-2',
+        '(click)': 'onClick($event)',
+        '(mousedown)': 'onMouseDown($event)',
+    },
     templateUrl: './suggestion.component.html',
     styleUrl: './suggestion.component.scss',
 })
@@ -23,9 +27,22 @@ export class SuggestionComponent {
     protected readonly removeTitle = computed(() => `Remove '${this.suggestion().phrase}' from history`);
 
     protected onClick(event: Event): void {
-        if (!(event.target instanceof Element) || event.target.closest('[data-remove]') === null) return;
+        if (!this.isOnRemove(event)) return;
         event.stopPropagation();
         event.preventDefault();
         this.removed.emit();
+    }
+
+    /**
+     * QA BUG-2: pressing the hit area must not move the focus out of the
+     * search field — the panel would stay open with nothing driving it and
+     * the arrows would stop working (FR-015, FR-016).
+     */
+    protected onMouseDown(event: Event): void {
+        if (this.isOnRemove(event)) event.preventDefault();
+    }
+
+    private isOnRemove(event: Event): boolean {
+        return event.target instanceof Element && event.target.closest('[data-remove]') !== null;
     }
 }

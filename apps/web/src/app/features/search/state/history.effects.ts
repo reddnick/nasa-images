@@ -39,6 +39,23 @@ const remember = createEffect(
 );
 
 /** FR-006: an image opened from a remembered phrase weighs that phrase. */
+/**
+ * Spec Edge Cases (QA BUG-3): a remembered phrase that now finds nothing is
+ * kept with a match count of zero. An empty search is still not a use
+ * (FR-001), and phrases that were never remembered are not touched.
+ */
+const unmatched = createEffect(
+    (actions$ = inject(Actions), store = inject(Store)) => {
+        return actions$.pipe(
+            ofType(searchActions.searchEmpty),
+            concatLatestFrom(() => store.select(selectAllEntries)),
+            filter(([{ phrase }, entries]) => entries.some(entry => entry.phrase === phrase)),
+            map(([{ phrase }]) => historyActions.matchesLost({ phrase })),
+        );
+    },
+    { functional: true },
+);
+
 const weigh = createEffect(
     (actions$ = inject(Actions), store = inject(Store), now: () => number = Date.now) => {
         return actions$.pipe(
@@ -63,6 +80,7 @@ const persist = createEffect(
             ofType(
                 historyActions.remembered,
                 historyActions.imageOpened,
+                historyActions.matchesLost,
                 historyActions.removed,
                 historyActions.cleared,
             ),
@@ -104,4 +122,4 @@ const confirmClear = createEffect(
  * restored before the first keystroke (FR-021), and nothing of the history
  * — storage, schema, dialog — reaches the initial bundle.
  */
-export const historyEffects = { hydrate, remember, weigh, persist, confirmClear };
+export const historyEffects = { hydrate, remember, unmatched, weigh, persist, confirmClear };

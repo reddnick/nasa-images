@@ -53,6 +53,16 @@ describe('SuggestionComponent', () => {
         expect(bubbled).not.toHaveBeenCalled();
     });
 
+    it('QA BUG-2 (FR-015, FR-016): pressing the remove control keeps the focus in the search field', () => {
+        const onRemove = new MouseEvent('mousedown', { bubbles: true, cancelable: true });
+        host.querySelector<HTMLElement>('[data-testid="remove"] svg')?.dispatchEvent(onRemove);
+        expect(onRemove.defaultPrevented).toBe(true);
+
+        const onPhrase = new MouseEvent('mousedown', { bubbles: true, cancelable: true });
+        host.querySelector<HTMLElement>('[data-testid="phrase"]')?.dispatchEvent(onPhrase);
+        expect(onPhrase.defaultPrevented).toBe(false);
+    });
+
     it('FR-014: a click on the phrase itself is left to the option', () => {
         const removed = vi.fn();
         fixture.componentInstance.removed.subscribe(removed);

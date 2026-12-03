@@ -162,6 +162,51 @@ test.describe('query history', () => {
         expect(nasa.requests).toEqual([{ phrase: 'moon', page: 1 }]);
     });
 
+    test('QA BUG-1 (FR-019): at 360 px a long phrase is cut, and its remove control stays inside the panel and works', async ({
+        page,
+    }) => {
+        await page.setViewportSize({ width: 360, height: 740 });
+        const long = entry('apollo 11 lunar module eagle descent over the sea of tranquility', T0 + 5_000);
+        await openSearch(page, [...SEEDED, long]);
+        const option = suggestions(page).filter({ hasText: 'apollo 11' });
+        const remove = option.getByTitle(/remove/i);
+        await expect(remove).toBeVisible();
+
+        const panelBox = await panel(page).boundingBox();
+        const removeBox = await remove.boundingBox();
+        if (!panelBox || !removeBox) throw new Error('panel or remove control not laid out');
+        expect(removeBox.x + removeBox.width).toBeLessThanOrEqual(panelBox.x + panelBox.width);
+
+        await remove.click();
+        await expect(suggestions(page)).toHaveText(['mars rover', 'moon landing', 'moon']);
+    });
+
+    test('QA BUG-2 (FR-015, FR-016): after the remove control is clicked, the field keeps the focus and the arrows still move the highlight', async ({
+        page,
+    }) => {
+        await openSearch(page, SEEDED);
+        await field(page).fill('mo');
+        await expect(suggestions(page)).toHaveText(['moon', 'moon landing']);
+        await suggestions(page)
+            .filter({ hasText: 'moon landing' })
+            .getByTitle(/remove/i)
+            .click();
+        await expect(suggestions(page)).toHaveText(['moon']);
+        await expect(field(page)).toBeFocused();
+        await page.keyboard.press('ArrowDown');
+        await expect(field(page)).toHaveAttribute('aria-activedescendant', /.+/);
+    });
+
+    test('QA BUG-3 (Edge Cases): a remembered phrase that now finds nothing is kept with a match count of zero', async ({
+        page,
+    }) => {
+        await openSearch(page, [entry('zzqx frumble', T0, 2)]);
+        await search(page, 'zzqx frumble');
+        await expect
+            .poll(async () => (await stored(page)).map(e => [e.phrase, e.useCount, e.lastMatchCount]))
+            .toEqual([['zzqx frumble', 2, 0]]);
+    });
+
     test('FR-019: removing a suggestion forgets it and starts no search', async ({ page }) => {
         const nasa = await openSearch(page, SEEDED);
         await suggestions(page)
