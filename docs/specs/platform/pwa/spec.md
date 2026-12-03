@@ -1,0 +1,586 @@
+---
+title: PWA
+domain: platform
+status: Draft
+owner: '@reddnick'
+created: 2026-12-04
+updated: 2026-12-04
+plan: ./plan.md
+related-adrs: []
+supersedes: null
+---
+
+# Feature Specification: PWA
+
+> **Purpose:** **WHAT** users need and **WHY**. Technology-agnostic — no
+> endpoints, tables, file paths, library names or code. Those go to
+> [`plan.md`](./plan.md).
+>
+> **Angle:** performance and reliability. The app is already fast on a
+> first visit (`search/typeahead-results` SC-007); this feature makes the
+> second visit faster still, makes the app start and stay useful without a
+> network, and makes it installable — without changing any behaviour of
+> the features it wraps.
+
+## User Scenarios & Testing _(mandatory)_
+
+The user is the same person as in the tier 1 and tier 2 specs: someone who
+searches the NASA image library, keeps a history of phrases and outlines
+regions on images. Today every visit downloads the app again, and with no
+network the app does not open at all — even though their history and
+polygons are already stored on the device.
+
+What the app holds on a device after this feature, in domain terms:
+
+- **the app itself** — everything needed to start it and show every
+  screen, including screens not yet opened;
+- **the user's own data** — query history and polygons (already kept on
+  the device by `search/query-history` and `annotations/polygon-editor`),
+  and, when signed in, the changes waiting to be sent (`sync/user-data`);
+- **saved public content** — search results and images the user has
+  already seen, kept so they can be seen again offline.
+
+### User Story 1 — A repeat visit opens at once (Priority: P1)
+
+The user opened the app yesterday. Today they open it again on a slow
+mobile connection, and the search page is usable straight away — the app
+does not wait for the network to show itself. Only the search itself goes
+to the network.
+
+**Why this priority:** performance is the owner's first quality
+(2026-12-03); a repeat visit that downloads nothing for the app is the
+largest gain this feature can offer, and every other story depends on the
+app being available from the device.
+
+**Independent Test:** open the app once and let it finish; close it;
+throttle the connection to a slow mobile profile and open it again;
+measure the time until the search field accepts typing and count the
+requests made for the app itself.
+
+**Acceptance Scenarios:**
+
+1. **Given** the user completed one visit of the current version, **When**
+   they open the app again on a slow connection, **Then** the search page
+   is usable within the limit of SC-001 and no part of the app itself is
+   downloaded again.
+2. **Given** the user has never opened any screen but the search page,
+   **When** they later open a result's viewer or an account form, **Then**
+   that screen appears without downloading any part of the app (FR-002).
+3. **Given** it is the user's very first visit, **When** the page loads,
+   **Then** it is as fast as without this feature (SC-002): preparing the
+   app for later visits happens only after the search page is usable.
+
+---
+
+### User Story 2 — The app opens and works offline (Priority: P1)
+
+The user is on a plane. They open the app — from the browser or the
+installed icon — and it starts. Their past phrases are suggested, phrases
+searched before still show the results they showed then, images opened
+before still open, and they can draw, move and rotate polygons on them.
+A new phrase cannot be searched, and the app says so plainly instead of
+showing a generic error.
+
+**Why this priority:** history and polygons are already on the device;
+an app that refuses to open without a network hides the user's own data
+from them. This is the reliability half of the feature.
+
+**Independent Test:** search "moon" and open two of its images; draw a
+polygon on one; go offline; reload; type "mo" and pick "moon"; see the
+saved results; open both images; draw and move a polygon; type "jupiter"
+and see the offline message.
+
+**Acceptance Scenarios:**
+
+1. **Given** the user completed one visit, **When** they open the app with
+   no network, **Then** the search page appears within the limit of
+   SC-003, with the offline state shown (FR-019) and the history
+   suggested as usual (`search/query-history` User Story 2).
+2. **Given** results of "moon" were saved for offline use (FR-007),
+   **When** the user searches "moon" offline, **Then** those results are
+   shown with the time they were saved, and scrolling stops at the last
+   saved row with a message instead of requesting the next batch.
+3. **Given** the user is offline, **When** they search a phrase with no
+   saved results, **Then** the list shows an offline state naming the
+   phrase — not the error state, no retries are made (FR-009), and the
+   phrase is not remembered in the history.
+4. **Given** an image was opened in the viewer before and saved (FR-011),
+   **When** the user opens it offline, **Then** the image appears with its
+   polygons and every action of `annotations/polygon-editor` works.
+5. **Given** an image was never opened, or was dropped from storage,
+   **When** the user opens it offline, **Then** the viewer says the image
+   is not available offline, offers "Try again", and its polygons are kept
+   (`annotations/polygon-editor` User Story 1, scenario 3).
+6. **Given** the user is offline with a search on screen, **When** the
+   network returns, **Then** the offline state disappears within 1 s and
+   the next search goes to the network as usual; nothing is reloaded.
+
+---
+
+### User Story 3 — A new version arrives without breaking work (Priority: P1)
+
+A new version of the app is published while the user has it open, or
+between two of their visits. The user learns that it is available, gets
+it at a moment that does not interrupt them, and never runs half of the
+old version and half of the new.
+
+**Why this priority:** once the app starts from the device (User Story
+1), a missing or careless update path either strands users on an old
+version forever or reloads the page under their hands. It ships together
+with User Story 1 or not at all.
+
+**Independent Test:** open the app; publish a new version; observe how
+the app announces it; accept it while no drawing is in progress; confirm
+the new version runs in every open tab and that the history and polygons
+are intact.
+
+**Acceptance Scenarios:**
+
+1. **Given** the app is open and a new version is published, **When** the
+   app next checks for one (FR-013), **Then** the user is told a new
+   version is available in the way of FR-014. [NEEDS CLARIFICATION: how
+   the update is offered and applied — Q8]
+2. **Given** a polygon is being drawn, moved or rotated, or a sync change
+   is waiting to be applied after an action (`sync/user-data` FR-010),
+   **When** a new version becomes available, **Then** nothing is reloaded
+   or replaced until that action ends.
+3. **Given** two tabs of the app are open, **When** the new version is
+   applied, **Then** no tab keeps running the old version alongside the
+   new one against the same stored data (FR-016).
+4. **Given** the new version is applied, **When** the app starts again,
+   **Then** the history, the polygons and any waiting sync changes are all
+   still there, and saved results and images of the old version are
+   either still usable or removed — never shown broken (FR-017).
+5. **Given** the device is offline, **When** the user opens the app,
+   **Then** the version already on the device starts; no update is
+   required to start.
+
+---
+
+### User Story 4 — Install the app (Priority: P2)
+
+The user who returns often installs the app. It gets its own icon and
+window, opens straight on the search page, and behaves exactly as in the
+browser — including offline.
+
+**Why this priority:** a visible sign of the extra and a convenience for
+repeat users, but User Stories 1 and 2 deliver the performance and
+reliability without it.
+
+**Independent Test:** in a browser that offers installation, install the
+app; open it from its icon; see its name, icon and its own window; search,
+open an image, draw; go offline and open it again from the icon.
+
+**Acceptance Scenarios:**
+
+1. **Given** a browser that offers installation, **When** the user visits
+   the app, **Then** the app can be installed in the way of FR-020.
+   [NEEDS CLARIFICATION: own install control, browser menu only, or a
+   later hint — Q1]
+2. **Given** the app is installed, **When** the user opens it from its
+   icon, **Then** it opens in its own window on the search page, with its
+   name and icon, following the system light or dark preference.
+3. **Given** the app is installed, **When** it is opened with no network,
+   **Then** it behaves as in User Story 2.
+4. **Given** the app is already installed, **When** the user opens it in
+   the browser, **Then** it does not offer to install it again.
+
+---
+
+### User Story 5 — Signed in and offline (Priority: P2)
+
+The user is signed in (tier 2). They open the app offline: their account's
+history and polygons are there, the app shows that changes will wait, and
+nothing about the account is lost or leaked because the network is gone.
+
+**Why this priority:** `sync/user-data` User Story 4 already promises
+that offline work loses nothing; this story makes it hold when the app
+itself starts offline. It matters only once tier 2 ships.
+
+**Independent Test:** sign in; draw a polygon; go offline; restart the
+browser; open the app; see the polygon and the "waiting" sync state; draw
+another; go online; see both reach a second device.
+
+**Acceptance Scenarios:**
+
+1. **Given** the user was signed in when the app was last open, **When**
+   it starts offline, **Then** it shows the account's history and polygons
+   and the sync state "waiting — offline" (`sync/user-data` FR-020); it
+   does not show the user as signed out.
+2. **Given** the app is offline, **When** the user tries to sign in or
+   sign up, **Then** they are told this needs a connection, and the app
+   keeps working (`auth/accounts` User Story 2, scenario 4).
+3. **Given** the app started offline with waiting changes, **When** the
+   network returns, **Then** the changes are sent within the limit of
+   `sync/user-data` FR-015 and, if the session expired meanwhile, the user
+   is asked to sign in again with nothing lost (`sync/user-data` FR-017).
+4. **Given** the user is offline and signed in, **When** they sign out,
+   **Then** the app behaves as in FR-024. [NEEDS CLARIFICATION: is
+   sign-out allowed offline, and what happens to the session — Q11]
+5. **Given** a response about the account (who is signed in, the synced
+   data), **When** the app saves content for offline use, **Then** that
+   response is never served from saved content to anyone, and never
+   outlives the sign-out (FR-023).
+
+---
+
+### User Story 6 — Saved content stays bounded, user data comes first (Priority: P3)
+
+The user searches and opens images for weeks. The space the app takes on
+the device stays under a known limit, the oldest saved content gives way
+to the newest, and the history and polygons are never the thing that is
+dropped.
+
+**Why this priority:** without limits an offline store grows until the
+browser clears it — possibly together with the user's own data. Rarely
+seen, but a silent loss of polygons is the worst failure this feature can
+cause.
+
+**Independent Test:** with a lowered limit for the test, search and open
+images until saved content exceeds it; confirm the total stays under the
+limit, the least recently used items went first, and every phrase and
+polygon is still there.
+
+**Acceptance Scenarios:**
+
+1. **Given** saved content is at its limit (FR-026), **When** new results
+   or a new image are saved, **Then** the least recently used saved
+   content is removed first and the total stays within the limit.
+2. **Given** the device is low on space and the browser refuses to save
+   more, **When** a result or image cannot be saved, **Then** the app
+   works on as if it had not been offered for offline use, without an
+   error shown; history, polygons and waiting changes are not affected.
+3. **Given** saved content must be dropped, **When** choosing what goes,
+   **Then** images with polygons are kept longer than images without
+   (FR-028).
+
+---
+
+### Edge Cases
+
+- **Never visited, or the first visit did not finish** before going
+  offline → the app cannot start offline; the browser's own offline page
+  is shown. The app is offline-ready only after one complete visit
+  (FR-003).
+- **The connection is present but useless** (captive portal, a request
+  that never ends) → the app itself still starts from the device within
+  SC-001; searches follow the existing timeout and retry rules
+  (`search/typeahead-results` FR-017) and then the error state.
+- **Saved results are old** → shown with the time they were saved; when
+  older than the maximum age of FR-008 they are not shown at all.
+  [NEEDS CLARIFICATION: maximum age — Q4]
+- **Online, a phrase has saved results** → the app searches the network as
+  today; saved results are used online only as FR-010 decides. [NEEDS
+  CLARIFICATION: Q5]
+- **Saved results reach a batch that was never loaded** → the list ends
+  with "More results need a connection"; on reconnect, scrolling resumes
+  loading batches.
+- **An image is saved at one size, and the window now asks for another**
+  → offline, the saved size is shown scaled to fit; polygons stay in place
+  because they refer to the image's own pixels
+  (`annotations/polygon-editor` FR-023).
+- **Only a thumbnail of a result is saved, not its larger image** → offline,
+  the viewer follows User Story 2, scenario 5; the thumbnail is not
+  stretched into the viewer.
+- **A new version is published while the device is offline** → the device
+  keeps the version it has until it is online again and the update flow
+  runs.
+- **A new version reads stored history or polygons in a newer form** →
+  data from the older version is upgraded, never dropped (as
+  `sync/user-data` FR-026 already requires for synced data); a tab still on
+  the old version does not overwrite data it cannot read (FR-016).
+- **Two versions are published before the user accepts the first** → the
+  user gets the latest one; never an intermediate version.
+- **The update itself fails half-way** (connection lost while downloading
+  the new version) → the old version keeps running and starts next time;
+  the update is tried again at the next check.
+- **The browser clears the app's storage** (low space, the user clears
+  site data) → if the history and polygons survive, saved content is
+  simply rebuilt; if everything is gone, the app starts like a first
+  visit. Whether the app asks the browser to protect the user's data:
+  FR-029. [NEEDS CLARIFICATION: Q9]
+- **Private or incognito browsing** → the app works online; offline
+  readiness lasts only as long as the private session, as the browser
+  decides.
+- **The browser does not support starting offline or installation** → the
+  app works exactly as before this feature, online; nothing breaks and
+  nothing offers what cannot work.
+- **A shared computer, signed out** → saved results and images from the
+  signed-in user's visits are handled as FR-025 decides. [NEEDS
+  CLARIFICATION: Q10]
+- **Signed in, offline, and the account was deleted on another device** →
+  on reconnect, `sync/user-data` FR-024 applies; saved content follows
+  FR-025.
+- **The account service is unreachable but the image library is
+  reachable** → search works; sign-in reports the service as unavailable
+  (`sync/user-data` User Story 2); this feature changes nothing there.
+
+## Requirements _(mandatory)_
+
+### Functional Requirements
+
+**The app on the device**
+
+- **FR-001**: After one complete visit, the app MUST start from the
+  device: opening it again MUST NOT wait for the network to show the
+  search page, and MUST NOT download any part of the app while the
+  version on the device is current.
+- **FR-002**: Every screen of the app — search, viewer with the editor,
+  account forms and the privacy policy — MUST be available from the device
+  after one complete visit, including screens the user has not opened yet.
+- **FR-003**: Preparing the app for later visits MUST start only after the
+  search page of the first visit is usable, and MUST NOT delay the first
+  search.
+- **FR-004**: The data the app sends to the network on a repeat visit MUST
+  be only what the features themselves need — searches, images not yet
+  saved, sync — plus the check for a new version (FR-013).
+
+**Offline content**
+
+- **FR-005**: Offline, the history MUST be suggested, remembered phrases
+  removed and the history cleared exactly as `search/query-history`
+  specifies.
+- **FR-006**: Offline, every action of `annotations/polygon-editor` MUST
+  work on every image whose larger image is saved on the device, and
+  polygons MUST be remembered as usual.
+- **FR-007**: Results of searched phrases MUST be saved for offline use
+  within the scope of FR-008, each with the time it was fetched.
+- **FR-008**: Saved results MUST be bounded by the number of phrases, the
+  number of rows per phrase and a maximum age. [NEEDS CLARIFICATION:
+  which phrases and how much of each are saved, and for how long — Q4]
+- **FR-009**: Offline, a search for a phrase with saved results MUST show
+  them with the time they were saved; a search for a phrase without them
+  MUST show an offline state that names the phrase, MUST NOT be retried,
+  and MUST NOT be remembered in the history (it found nothing because it
+  could not search, not because nothing matched).
+- **FR-010**: Online, saved results MUST be used as decided by the owner.
+  [NEEDS CLARIFICATION: only offline, shown first then refreshed, or
+  within the existing 5-minute rule — Q5]
+- **FR-011**: The larger image of every result opened in the viewer, and
+  the thumbnails of saved results, MUST be saved for offline use within
+  the limits of FR-026. [NEEDS CLARIFICATION: which images are saved —
+  Q6]
+- **FR-012**: Offline, an image or thumbnail that is not saved MUST show
+  the existing placeholder or viewer error, with wording that says it
+  needs a connection; no request MUST be retried while the device reports
+  itself offline.
+
+**Updates**
+
+- **FR-013**: The app MUST check for a new version when it is opened and
+  periodically while it stays open, without slowing any screen. [NEEDS
+  CLARIFICATION: how often while open — Q8]
+- **FR-014**: When a new version is available, the user MUST be offered it
+  in the way the owner decides. [NEEDS CLARIFICATION: a "new version —
+  reload" notice, silently on next start, or automatic reload when idle —
+  Q8]
+- **FR-015**: A new version MUST NOT be applied while a polygon is being
+  drawn, moved or rotated, while a suggestion list is open, or while an
+  account form is being submitted; it MUST wait until the action ends.
+- **FR-016**: Once a new version is applied, no open tab of the app MUST
+  keep running the old version against the same stored data; a tab that
+  cannot switch MUST stop changing stored data and ask the user to reload.
+- **FR-017**: Applying a new version MUST keep the history, the polygons
+  and waiting sync changes; saved content the new version cannot use MUST
+  be removed, never shown broken.
+- **FR-018**: The user SHOULD be able to see which version of the app is
+  running.
+
+**State and installation**
+
+- **FR-019**: The app MUST show when the device is offline, on every
+  screen, within 1 s of the change, and MUST stop showing it within 1 s of
+  the connection returning; signed in, this is the sync state of
+  `sync/user-data` FR-020, not a second indicator.
+- **FR-020**: In browsers that offer installation, users MUST be able to
+  install the app, and the installed app MUST have a name, an icon, its
+  own window, open on the search page, and follow the system light or dark
+  preference. [NEEDS CLARIFICATION: how installation is offered — Q1;
+  which browsers must support it — Q2; the installed app's name — Q3]
+- **FR-021**: The installed app MUST behave exactly as the app in the
+  browser, online and offline; no feature MAY depend on being installed.
+
+**Accounts and sync while offline** (applies once tier 2 ships)
+
+- **FR-022**: A device that was signed in MUST start offline with the
+  account's history and polygons and the sync state "waiting — offline";
+  it MUST NOT show the user as signed out because the account cannot be
+  reached. Sign-in and sign-up offline MUST say that they need a
+  connection.
+- **FR-023**: Responses about the account — who is signed in, synced
+  data, account forms' answers — MUST NOT be saved as offline content and
+  MUST NOT be served to the app from it; offline, the account's data comes
+  only from the device copy defined by `sync/user-data`.
+- **FR-024**: Signing out while offline MUST follow the owner's decision.
+  [NEEDS CLARIFICATION: allowed offline with the session ended on
+  reconnect, refused until online, or local only — Q11]
+- **FR-025**: Signing out (and the account's removal under
+  `sync/user-data` FR-024) MUST treat saved results and images as the
+  owner decides. [NEEDS CLARIFICATION: removed with the account's data,
+  kept, or only those saved while signed in removed — Q10]
+
+**Storage limits**
+
+- **FR-026**: Saved content — results and images, not the user's own data
+  — MUST stay under a total limit, and the least recently used saved
+  content MUST be removed first when a new item would exceed it. [NEEDS
+  CLARIFICATION: the limit — Q7]
+- **FR-027**: The history, the polygons and waiting sync changes MUST
+  never be removed to make room for saved content; when the browser
+  refuses to save content, the app MUST go on without it and without an
+  error.
+- **FR-028**: When saved content must be removed, images with polygons
+  MUST be removed after images without them. [NEEDS CLARIFICATION: Q6]
+- **FR-029**: The app MUST ask the browser to protect the user's own data
+  from automatic clearing at the moment the owner decides. [NEEDS
+  CLARIFICATION: always, never, or once installed — Q9]
+- **FR-030**: Waiting sync changes MUST be sent as `sync/user-data`
+  FR-015 already specifies, while the app is open. [NEEDS
+  CLARIFICATION: also in the background after the app is closed, where
+  the browser allows it — Q12]
+
+### Key Entities _(if the feature involves data)_
+
+- **App Version**: one published build of the whole app; identified so it
+  can be shown (FR-018) and compared; exactly one runs in all tabs at a
+  time after an update (FR-016).
+- **Saved Results**: the results of one normalised phrase kept for
+  offline use — its batches, the total matches, the time fetched; same
+  identity as a Search of `search/typeahead-results`; bounded by FR-008.
+- **Saved Image**: one larger image or thumbnail of a Result, kept for
+  offline use — its size on the device, its last use, and whether its
+  Annotated Image (`annotations/polygon-editor`) has polygons.
+- **Offline Store**: all Saved Results and Saved Images of the device;
+  bounded by FR-026; never holds the user's own data or anything about the
+  account.
+- **User Data**: the history, the polygons and waiting sync changes —
+  defined by their own specs; this feature only promises never to drop it
+  for space (FR-027).
+- **Connection State**: online or offline, as the device reports it and as
+  the app last experienced it; drives FR-009, FR-012 and FR-019.
+
+## Success Criteria _(mandatory)_
+
+- **SC-001**: On a throttled mobile profile, a repeat visit of an unchanged
+  version makes the search field accept typing within **T1** of opening,
+  with zero requests for the app itself. [NEEDS CLARIFICATION: T1 — Q13]
+- **SC-002**: The first visit's performance score on a throttled mobile
+  profile stays at 90 or above (`search/typeahead-results` SC-007), and the
+  time until the search field accepts typing grows by no more than 5 %
+  compared with the app without this feature.
+- **SC-003**: With the network off, after one complete visit, the app —
+  in the browser or installed — shows the search page with history
+  suggestions within **T2** of opening, in 100 % of 20 attempts across
+  restarts. [NEEDS CLARIFICATION: T2 — Q13]
+- **SC-004**: Offline, a phrase with saved results shows them in under
+  100 ms (the bar of `search/typeahead-results` SC-003), and opening a
+  saved image shows it with its polygons in under 500 ms.
+- **SC-005**: Offline, every acceptance scenario of
+  `annotations/polygon-editor` passes on a saved image, and every
+  scenario of `search/query-history` that does not need a new search
+  passes.
+- **SC-006**: After a new version is published, an open app offers it
+  within the check interval of FR-013 plus 1 minute; after it is applied,
+  100 % of open tabs run the new version or show the reload request, and
+  no phrase, polygon or waiting change is lost.
+- **SC-007**: After any sequence of searches and opened images, the Offline
+  Store never exceeds the limit of FR-026, and no phrase or polygon is
+  ever removed to make room.
+- **SC-008**: An automated installability check reports no missing
+  requirement in the browsers of FR-020, and the installed app's own
+  window passes the accessibility bar of the tier 1 specs (no "serious"
+  or "critical" violation).
+- **SC-009**: Signed in, a session started offline shows the account's
+  data and "waiting — offline" in 100 % of attempts, and 20 changes made
+  in that session reach the account within `sync/user-data` SC-003 after
+  reconnecting.
+- **SC-010**: Zero responses about the account are found in the Offline
+  Store after any scripted run of sign-in, sync, sign-out and account
+  deletion.
+
+## Assumptions
+
+- The features this one wraps are `search/typeahead-results`,
+  `search/query-history`, `annotations/polygon-editor` (tier 1, shipped)
+  and `auth/accounts`, `sync/user-data` (tier 2, in progress). Their
+  behaviour does not change; FR-009 (offline search) is the only new state
+  a user can see in them, plus the offline indicator (FR-019).
+- History and polygons are already kept on the device and survive reloads
+  (`search/query-history` FR-021, `annotations/polygon-editor` FR-016);
+  this feature only makes the app start without a network to show them.
+- Waiting sync changes already survive reloads and restarts
+  (`sync/user-data` FR-015); this feature does not redefine them.
+- The image library's content is public, so saved results and images hold
+  nothing secret about the library; what they reveal is what the user
+  looked at (FR-025).
+- The app is served over a secure connection when deployed and from the
+  local machine in development; both allow starting offline. Public
+  deployment is a separate extra, postponed ("may be useful, but not
+  now", 2026-12-03).
+- One person uses a browser profile, possibly in several tabs at once (as
+  in `search/query-history`).
+- Browsers decide how much space a site may use and may clear it; the
+  limits of FR-026 are the app's own, set below what browsers usually
+  grant.
+
+## Out of Scope
+
+- Native mobile apps and app-store distribution — Capacitor, postponed
+  (owner, 2026-12-03).
+- Push notifications of any kind.
+- Searching offline across the library — only saved results can be shown.
+- Downloading content the user has not seen ("save this search for
+  offline", prefetching images or whole result lists).
+- Sharing to the app from other apps, opening files with it, app
+  shortcuts, or a link that opens the installed app on a given phrase
+  (needs URL sync — a separate extra).
+- Saving the viewer's draft polygon across a reload or an update
+  (`annotations/polygon-editor` keeps the draft out of storage).
+- A page listing what is saved offline or a control to clear it by hand.
+- Changing how the image library is reached (an image proxy is a separate
+  extra).
+- Background sending of waiting changes after the app is closed, unless
+  the owner chooses it (Q12).
+
+## Open Questions
+
+Each blocks `Approved`; the owner answers, the answer goes to
+`HANDOFF.md` → Decisions, and the matching `[NEEDS CLARIFICATION]` is
+replaced.
+
+- [ ] **Q1** — How installation is offered (FR-020). Owner.
+- [ ] **Q2** — Which browsers must support installation and offline start
+      (FR-020, SC-008). Owner.
+- [ ] **Q3** — The installed app's name and short name (FR-020). Owner.
+- [ ] **Q4** — Which results are saved for offline use, how much of each,
+      and their maximum age (FR-008, Edge Cases). Owner.
+- [ ] **Q5** — Whether saved results are used while online (FR-010).
+      Owner.
+- [ ] **Q6** — Which images are saved, and whether annotated images are
+      kept longer (FR-011, FR-028). Owner.
+- [ ] **Q7** — The total limit of saved content (FR-026). Owner.
+- [ ] **Q8** — How a new version is offered and applied, and how often an
+      open app checks for one (FR-013, FR-014, User Story 3). Owner.
+- [ ] **Q9** — Whether and when the app asks the browser to protect the
+      user's data from automatic clearing (FR-029). Owner.
+- [ ] **Q10** — What sign-out does to saved results and images (FR-025).
+      Owner.
+- [ ] **Q11** — Whether sign-out works offline (FR-024). Owner.
+- [ ] **Q12** — Whether waiting changes are sent after the app is closed
+      (FR-030). Owner.
+- [ ] **Q13** — The targets T1 (repeat visit) and T2 (offline start) of
+      SC-001 and SC-003. Owner.
+
+## Related
+
+- Plan: [./plan.md](./plan.md) (not started)
+- ADRs: none yet
+- Wraps: [`search/typeahead-results`](../../search/typeahead-results/spec.md)
+  (FR-014, FR-016, FR-017, FR-021, SC-003, SC-007),
+  [`search/query-history`](../../search/query-history/spec.md) (FR-021,
+  FR-025), [`annotations/polygon-editor`](../../annotations/polygon-editor/spec.md)
+  (FR-016, FR-023, SC-004)
+- Tier 2 (on their branches): `auth/accounts` (User Story 2, scenario 4),
+  `sync/user-data` (FR-010, FR-015, FR-017, FR-020, FR-024, FR-026)
+- Owner's words: `HANDOFF.md` → Decisions, 2026-12-03 (extras, Capacitor
+  postponed, order of work), 2026-12-04 (draft requested)
