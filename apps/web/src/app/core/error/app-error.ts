@@ -17,12 +17,27 @@ export type AppErrorCode =
     | 'response.invalid'
     | 'unknown';
 
+/** One field the account API refused (`validation.failed`, `auth.password-too-common` details). */
+export interface FieldIssue {
+    readonly field: string;
+    readonly message: string;
+}
+
 export interface AppError {
     readonly code: AppErrorCode;
     /** Plain language for the user; never contains server output. */
     readonly message: string;
     /** HTTP status when there was one. */
     readonly status?: number;
+    /**
+     * The stable machine code of our own API's error envelope (auth/accounts FR-022), e.g.
+     * `auth.invalid-credentials`. Absent for answers without the envelope (the NASA API).
+     */
+    readonly apiCode?: string;
+    /** Per-field refusals from the envelope's `details`; present only with `apiCode`. */
+    readonly fieldIssues?: readonly FieldIssue[];
+    /** When a limit lifts (FR-011): `details.retryAfterSeconds`, else the `Retry-After` header. */
+    readonly retryAfterSeconds?: number;
     /** Whether an automatic retry is reasonable — drives `retry.interceptor.ts`. */
     readonly retryable: boolean;
     /** The original failure, for logging only — never rendered. */
@@ -37,15 +52,25 @@ const MESSAGES: Readonly<Record<AppErrorCode, string>> = {
     unknown: 'Something went wrong. Please try again.',
 };
 
+/** What the error interceptor read from our API's error envelope. */
+export interface ApiErrorFields {
+    readonly apiCode: string;
+    readonly fieldIssues: readonly FieldIssue[];
+    readonly retryAfterSeconds?: number;
+}
+
 export function createAppError(
     code: AppErrorCode,
-    details: { readonly status?: number; readonly cause?: unknown } = {},
+    details: { readonly status?: number; readonly cause?: unknown; readonly api?: ApiErrorFields } = {},
 ): AppError {
+    const { api } = details;
     return {
         code,
         message: MESSAGES[code],
         retryable: code === 'network.offline' || code === 'network.unavailable',
         ...(details.status === undefined ? {} : { status: details.status }),
+        ...(api === undefined ? {} : { apiCode: api.apiCode, fieldIssues: api.fieldIssues }),
+        ...(api?.retryAfterSeconds === undefined ? {} : { retryAfterSeconds: api.retryAfterSeconds }),
         ...(details.cause === undefined ? {} : { cause: details.cause }),
     };
 }
