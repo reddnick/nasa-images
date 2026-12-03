@@ -200,8 +200,8 @@ documented maximum.
 | ----------------------------------------------- | --------------------- | ---------------- | ------------------------------------------------------------------------ |
 | network failure, status `0`                     | `network.offline`     | yes              | error / tail error                                                       |
 | `429`, `5xx`                                    | `network.unavailable` | yes              | error / tail error                                                       |
-| `4xx` other (incl. the `{ reason }` cap answer) | `search.rejected`     | no               | error; cap is pre-empted by `tail: capped` so this only happens on a bug |
-| `200` but schema parse fails                    | `search.bad-response` | no               | error                                                                    |
+| `4xx` other (incl. the `{ reason }` cap answer) | `request.rejected`    | no               | error; cap is pre-empted by `tail: capped` so this only happens on a bug |
+| `200` but schema parse fails                    | `response.invalid`    | no               | error                                                                    |
 
 The exact status of the "Maximum number of search results have been
 displayed" answer is unverified; the effect never requests past the cap, so
@@ -431,13 +431,13 @@ in the web app.
   because the subscription is abandoned.
 - **Browse cap.** `tail: capped` is computed from `nextPage` so the app
   never asks the API for page 201 of 50; the API's cap answer is still
-  mapped (`search.rejected`) in case the API changes.
+  mapped (`request.rejected`) in case the API changes.
 - **Total drift between batches.** `addMany` ignores duplicate ids; `total`
   is replaced by the latest `total_hits`; `end` is recomputed each batch.
 - **Untrusted URLs.** The mapper accepts only `https://images-assets.nasa.gov/`
   hrefs; anything else becomes `null` → placeholder. `encodeURI` fixes the
   spaces. Titles render through interpolation only (no `innerHTML`).
-- **Schema failure** (`search.bad-response`) is logged through the global
+- **Schema failure** (`response.invalid`) is logged through the global
   `ErrorHandler` with the phrase and page, never with the raw body in the
   UI; the user sees "Something is wrong with the data source".
 - **Thumbnail failure** → the row swaps to the placeholder; no retry storm.
@@ -456,7 +456,7 @@ in the web app.
     preference, missing dims → `null`, spaces encoded, foreign host
     rejected, missing preview → placeholder.
   - `nasa-images.api.spec.ts` — FR-008: query string, `HttpContext`
-    policies set, schema failure → `search.bad-response`.
+    policies set, schema failure → `response.invalid`.
   - `lru-cache.spec.ts`, `cache.interceptor.spec.ts` — FR-014, FR-015:
     hit within TTL, miss after TTL, 51st phrase evicts the LRU one,
     identical in-flight requests share one response, non-GET untouched.
