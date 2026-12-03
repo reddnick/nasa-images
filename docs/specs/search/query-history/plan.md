@@ -161,7 +161,8 @@ is remembered)` → `imageOpened({ phrase, at })` (FR-006).
    `debounce(() => merge(timer(persistDebounceMs), PAGE_LEAVE))` (a pending write is flushed at once on `pagehide` or when the tab is hidden, QA re-test BUG-1) → `concatLatestFrom(selectAllEntries)`
    → `HistoryStorage.save(entries)`, `{ dispatch: false }` (FR-021).
 5. **unmatched** — `ofType(searchActions.searchEmpty)` → `concatLatestFrom(selectAllEntries)` → `filter(phrase is remembered)` → `matchesLost({ phrase })`; the reducer sets `lastMatchCount: 0`, never touching `useCount` (spec Edge Cases, QA BUG-3).
-6. **confirmClear** — `ofType(clearRequested)` → `exhaustMap(openConfirm(MatDialog, …))`
+6. **sync** _(FR-025, 2026-12-03)_ — `HistoryStorage.changes()` (`BrowserStorage.changes(key)`: the `storage` event another document sends for the key, or for a whole-storage clear) → `hydrated({ entries: load() })`; `hydrated` is not persisted, so tabs never ping-pong.
+7. **confirmClear** — `ofType(clearRequested)` → `exhaustMap(openConfirm(MatDialog, …))`
    → `filter(yes)` → `cleared()` (FR-020). The page never opens the dialog
    itself (`apps/web/CLAUDE.md`: effects are the only place that calls a
    dialog).
@@ -359,6 +360,7 @@ Differences from the tree above, recorded as the code landed (docs/CLAUDE.md rul
 - Review (2026-12-03): `data/history-cap.ts` (`keepMostRecentlyUsed`) is the one FR-004 rule for the reducer's `hydrated` branch and `HistoryStorage.load()` — a stored history over the cap keeps its most recently used entries; `HistoryStorage.save()` never throws and returns whether the write reached the profile; `BrowserStorage` logs the first refused read, write, removal or unreachable storage of the session; `matchWords` returns early when more words are typed than the phrase has (the backtracking was factorial); `rememberedQueryDtoSchema` is `z.object` (unknown keys stripped).
 - QA (2026-12-03, `.qa/reports/2026-12-03-1950-search-query-history.md`): `historyActions.matchesLost` + the `unmatched` effect (BUG-3); the suggestion host prevents the default of a `mousedown` on the remove hit area so the field keeps the focus (BUG-2); `src/styles.scss` lets `.suggestion-panel .mat-mdc-option .mdc-list-item__primary-text` shrink (`min-width: 0`) — global because the panel lives in an overlay (BUG-1).
 - QA re-test (2026-12-03, `.qa/reports/2026-12-03-2007-search-query-history-retest.md`): `core/lifecycle/page-leave.token.ts` (`PAGE_LEAVE`: `pagehide` or `visibilitychange` → hidden) flushes the persist debounce; `openConfirm` answers from `beforeClosed()` (the decision) instead of `afterClosed()` (after the exit animation), so a clear followed by a reload is kept.
+- Owner's spec changes (2026-12-03, after the second re-test): the reducer's FR-003 rule now runs before the "already remembered" branch, so a refreshed phrase also removes the half-typed one; `rankSuggestions(a, b)` lost its `typedPhrase` argument (FR-010); `cdkFocusInitial` moved to Cancel and the page focuses the field when `selectHistoryCount` drops to 0 (FR-020); `HistoryStorage.load()` normalises with `normalisePhrase` and merges equal phrases (FR-022, injects `SEARCH_CONFIG` for the length limits); the `sync` effect (FR-025).
 
 ## Related
 

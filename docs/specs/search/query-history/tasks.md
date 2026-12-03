@@ -77,11 +77,11 @@ Order: Core → Data → State → UI → e2e. Every code task carries its
 
 Owner's answers to the gaps of `.qa/reports/2026-12-03-2024-search-query-history-retest-2.md`; changed FRs are marked in the spec.
 
-- [ ] T170 FR-003 (changed): a refreshed phrase also removes the single-use prefix remembered just before it — reducer + test · `history.reducer.ts`
-- [ ] T171 FR-010 (changed): no "exact first" in the ranking — `suggest.ts` + test
-- [ ] T172 FR-020 (changed): the confirmation starts on Cancel; after clearing, focus returns to the field — confirm dialog, page + tests, e2e
-- [ ] T173 FR-022 (changed): saved phrases normalised on load, equal ones merged, too short dropped — `history-storage.ts` + tests
-- [ ] T174 FR-025 (added): another tab's change re-hydrates the open page — `BrowserStorage.changes`, `sync` effect + tests, e2e with two pages
+- [x] T170 — a3057e3 (web reducer 17/17) · FR-003 (changed): a refreshed phrase also removes the single-use prefix remembered just before it — reducer + test · `history.reducer.ts`
+- [x] T171 — a6ee7e6 (web suggest 16/16) · FR-010 (changed): no "exact first" in the ranking — `suggest.ts` + test
+- [x] T172 — 2d54631 (web confirm dialog + page 27/27, e2e history 72/72 run twice) · FR-020 (changed): the confirmation starts on Cancel; after clearing, focus returns to the field — confirm dialog, page + tests, e2e
+- [x] T173 — bcb691a (web history storage 12/12) · FR-022 (changed): saved phrases normalised on load, equal ones merged, too short dropped — `history-storage.ts` + tests
+- [x] T174 — 30b8265 (web 288/288, e2e history 76/76 run twice) · FR-025 (added): another tab's change re-hydrates the open page — `BrowserStorage.changes`, `sync` effect + tests, e2e with two pages
 - [ ] T175 `pnpm verify`, `/review` of the delta, `/qa --retest`, merge to `main`
 
 ## Open
