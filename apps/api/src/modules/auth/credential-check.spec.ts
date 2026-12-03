@@ -1,3 +1,5 @@
+import { Logger } from '@nestjs/common';
+
 import { FakeClock } from '../../../test/support/fake-clock.js';
 import { AppException } from '../../common/errors/app.exception.js';
 import { openDatabase } from '../../database/database.js';
@@ -14,6 +16,8 @@ describe('CredentialCheck', () => {
     let accounts: AccountRepository;
     let hasher: PasswordHasher;
     let check: CredentialCheck;
+
+    afterEach(() => vi.restoreAllMocks());
 
     beforeEach(async () => {
         clock = new FakeClock();
@@ -80,6 +84,23 @@ describe('CredentialCheck', () => {
 
         await expect(check.verify('ann@example.com', 'correct horse battery')).rejects.toThrow('disk I/O error');
         expect(await check.verify('ann@example.com', 'correct horse battery')).not.toBeNull();
+    });
+
+    it('review: a failed rehash never turns a correct password into an error, and logs no secret', async () => {
+        const stronger = new PasswordHasher({ N: 2 ** 11, r: 8, p: 1 });
+        const upgraded = new CredentialCheck(stronger, new AttemptLimiter(clock), accounts);
+        await upgraded.onModuleInit();
+        vi.spyOn(accounts, 'updatePasswordHash').mockRejectedValueOnce(new Error('database is locked'));
+        const warned = vi.spyOn(Logger.prototype, 'warn').mockImplementation(() => undefined);
+
+        const account = await upgraded.verify('ann@example.com', 'correct horse battery');
+
+        expect(account?.email).toBe('ann@example.com');
+        expect(warned).toHaveBeenCalledTimes(1);
+        const logged = warned.mock.calls.flat().join(' ');
+        expect(logged).not.toContain('correct horse battery');
+        expect(logged).not.toContain('ann@example.com');
+        expect(await upgraded.verify('ann@example.com', 'correct horse battery')).not.toBeNull();
     });
 
     it('ADR-0008: rehashes a password stored with an older cost after a successful check', async () => {

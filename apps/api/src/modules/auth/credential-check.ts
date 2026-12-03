@@ -1,6 +1,6 @@
 import { randomBytes } from 'node:crypto';
 
-import { Injectable, OnModuleInit } from '@nestjs/common';
+import { Injectable, Logger, OnModuleInit } from '@nestjs/common';
 
 import { AccountEntity } from './account.entity.js';
 import { AccountRepository } from './account.repository.js';
@@ -15,6 +15,7 @@ import { PasswordHasher } from './passwords/password-hasher.js';
  */
 @Injectable()
 export class CredentialCheck implements OnModuleInit {
+    private readonly logger = new Logger(CredentialCheck.name);
     private dummyHash: Promise<string> | undefined;
 
     constructor(
@@ -37,19 +38,33 @@ export class CredentialCheck implements OnModuleInit {
     async verify(email: string, password: string): Promise<AccountEntity | null> {
         const gate = this.limiter.beginPasswordCheck(email);
         if (!gate.allowed) throw AuthErrors.tooManyAttempts(gate.retryAfterMs);
+        let account: AccountEntity | null;
         try {
-            const account = await this.accounts.findByEmail(email);
+            account = await this.accounts.findByEmail(email);
             const stored = account?.passwordHash ?? (await this.dummy());
             const isMatch = (await this.hasher.verify(password, stored)) && account !== null;
             this.limiter.endPasswordCheck(email, isMatch);
             if (!isMatch || !account) return null;
-            if (this.hasher.needsRehash(account.passwordHash)) {
-                await this.accounts.updatePasswordHash(account.id, await this.hasher.hash(password));
-            }
-            return account;
         } catch (error) {
             this.limiter.cancelPasswordCheck(email);
             throw error;
+        }
+        await this.rehashIfOutdated(account, password);
+        return account;
+    }
+
+    /**
+     * ADR-0008: a password stored with an older cost is rehashed after a
+     * successful check — best effort: a failure is logged (account id and
+     * error class only) and never changes the check's result.
+     */
+    private async rehashIfOutdated(account: AccountEntity, password: string): Promise<void> {
+        if (!this.hasher.needsRehash(account.passwordHash)) return;
+        try {
+            await this.accounts.updatePasswordHash(account.id, await this.hasher.hash(password));
+        } catch (error) {
+            const kind = error instanceof Error ? error.name : 'unknown';
+            this.logger.warn(`Password rehash failed for account ${account.id}: ${kind}; the old hash stays`);
         }
     }
 
