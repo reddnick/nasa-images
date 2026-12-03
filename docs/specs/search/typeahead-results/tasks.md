@@ -102,7 +102,7 @@ Owner, on the QA re-test SPEC-GAP (`a!` searched — punctuation counted
 toward the two-character minimum): "Only letters and digits". Changed in the
 spec: FR-004 and an Edge Case. Branch: `fix/polygon-editor-spec-gaps`.
 
-- [ ] T090 — not committed yet (web unit 495/495; e2e annotations + search 62/62; lint, typecheck green) · `isTooShort` counts `\p{L}\p{N}` only; the typeahead effect and the history load use it; `normalisePhrase` unchanged; e2e "a!" shows the minimum hint and sends no request, seen failing before the fix — FR-004, FR-022 · `apps/web/src/app/features/search/data/phrase.ts`, `history-storage.ts`, `state/search.effects.ts`, their `.spec.ts`, `apps/web/e2e/search.e2e-spec.ts`
+- [x] T090 — 3efc1f2 (web unit 495/495; e2e annotations + search 62/62; lint, typecheck green) · `isTooShort` counts `\p{L}\p{N}` only; the typeahead effect and the history load use it; `normalisePhrase` unchanged; e2e "a!" shows the minimum hint and sends no request, seen failing before the fix — FR-004, FR-022 · `apps/web/src/app/features/search/data/phrase.ts`, `history-storage.ts`, `state/search.effects.ts`, their `.spec.ts`, `apps/web/e2e/search.e2e-spec.ts`
 
 ## Open
 
