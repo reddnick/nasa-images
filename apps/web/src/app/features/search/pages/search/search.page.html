@@ -1,0 +1,39 @@
+<section class="flex h-[calc(100dvh-7.5rem)] min-h-80 flex-col gap-4">
+    <app-search-box
+        [value]="input()"
+        [maxLength]="maxLength"
+        (valueChange)="onInput($event)"
+        (arrowDown)="focusList()"
+    />
+
+    @switch (status()) {
+        @case ('loading') {
+            <app-async-state kind="loading" [title]="loadingTitle()" />
+        }
+        @case ('error') {
+            <app-async-state kind="error" title="The search failed" [message]="errorMessage()" (retry)="onRetry()" />
+        }
+        @case ('empty') {
+            <app-async-state kind="empty" [title]="emptyTitle()" message="Try another phrase." />
+        }
+        @case ('ready') {
+            <app-result-list
+                class="min-h-0 flex-1"
+                [results]="results()"
+                [counts]="counts()"
+                [tail]="tail()"
+                [prefetchRows]="prefetchRows"
+                [rowHeight]="rowHeight"
+                [initialScrollIndex]="restoreIndex"
+                (loadMore)="onLoadMore()"
+                (activate)="onActivate($event)"
+                (retryTail)="onRetryTail()"
+                (scrollIndex)="onScrollIndex($event)"
+                (escape)="focusBox()"
+            />
+        }
+        @default {
+            <app-async-state kind="hint" [title]="hintTitle()" [message]="hintMessage()" />
+        }
+    }
+</section>

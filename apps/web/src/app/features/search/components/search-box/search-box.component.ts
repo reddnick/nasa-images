@@ -23,7 +23,12 @@ export class SearchBoxComponent {
     private readonly field = viewChild.required<ElementRef<HTMLInputElement>>('field');
 
     constructor() {
-        afterNextRender(() => this.field().nativeElement.focus());
+        afterNextRender(() => this.focus());
+    }
+
+    /** The page calls this when Escape leaves the result list (FR-024). */
+    focus(): void {
+        this.field().nativeElement.focus();
     }
 
     protected onArrowDown(event: Event): void {
