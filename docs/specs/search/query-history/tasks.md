@@ -1,0 +1,79 @@
+---
+spec: ./spec.md
+plan: ./plan.md
+status: Open
+owner: '@reddnick'
+created: 2026-12-03
+updated: 2026-12-03
+branch: null
+---
+
+# Tasks: Query History
+
+> **Purpose:** the checklist — what is left, what is done, where it landed.
+> Not the WHAT (spec) and not the HOW (plan): a task names an FR or a plan
+> section and the files it touches, nothing more.
+>
+> **Ticking:** `[x]` only with evidence after it — a commit hash for code,
+> test counts for tests. Example:
+> `- [x] T112 suggest.ts + tests — FR-008 · apps/web/src/app/features/search/data/suggest.ts — a1b2c3d (web 14/14)`
+
+From the spec's FRs and ADR-0002: only meaningful typeahead queries (those
+that returned results) are saved in the NgRx store through the entity
+adapter, and past queries are suggested for later searches, matched word by
+word. For the user: phrases that produced
+results are remembered, suggested by word prefixes in any order as they
+type, picked with Enter or a click, removed one by one or cleared, and kept
+across reloads. Second feature of tier 1; depends on
+`search/typeahead-results` (actions `searchSucceeded`, `resultActivated`,
+`inputChanged` with `immediate`, `selectPhrase`, `normalisePhrase`,
+`SearchBoxComponent`, `SearchPage`). Branch: `feat/search-query-history`.
+
+Order: Core → Data → State → UI → e2e. Every code task carries its
+`.spec.ts`; the test is written first and names the FR in its `it(...)`.
+
+## Core
+
+- [ ] T100 `BrowserStorage` + tests: `get` / `set` / `remove` / `isAvailable` over `inject(DOCUMENT).defaultView?.localStorage`, every call in `try/catch`, degrades to in-memory when storage throws or is missing — FR-021, FR-022 · plan «Data model» (Storage) · `apps/web/src/app/core/storage/browser-storage.ts`, `.spec.ts`
+- [ ] T101 `HISTORY_CONFIG` + `DEFAULT_HISTORY_CONFIG` (`maxEntries` 100, `maxSuggestions` 8, `prefixWindowMs` 10 000, `persistDebounceMs` 250, `storageKey`) — FR-003, FR-004, FR-007, FR-021 · plan «Data model» · `apps/web/src/app/core/config/history-config.token.ts`
+
+## Data
+
+- [ ] T110 `splitWords` + tests: lower-case, split on `/[^\p{L}\p{N}]+/u`, drop empties — FR-008 · `apps/web/src/app/features/search/data/words.ts`, `.spec.ts`
+- [ ] T111 `history.models.ts` (`RememberedQuery`, `IndexEntry`, `Suggestion`), `history.schemas.ts` (`persistedHistorySchema`, `zod/mini`, per-entry `catch(null)`, `version: 1`, `min(2).max(100)` on the phrase), `HistoryStorage.load()` / `save()` + tests: round-trip, corrupted JSON → `[]`, invalid entry dropped, `words` recomputed on load, storage throwing — FR-005, FR-021, FR-022 · plan «Data model» (Persisted shape) · `apps/web/src/app/features/search/data/history.models.ts`, `history.schemas.ts`, `history-storage.ts`, `.spec.ts`
+- [ ] T112 `suggest.ts` + tests: `matchWords` (each typed word prefixes a distinct phrase word, any order — "ro ma" → "mars rover", "mo mo" ≠ "moon"), `rankSuggestions` (exact first, weight desc, recency desc), `suggest` (empty typed → recent 8; current phrase excluded; partial matches excluded; limit 8), `segments` for `<mark>`; a 100-entry × 20-keystroke benchmark under 50 ms per call — FR-007, FR-008, FR-009, FR-010, FR-011, FR-012, FR-013, FR-023 · plan «Suggestion engine» · `apps/web/src/app/features/search/data/suggest.ts`, `.spec.ts`
+
+## State
+
+- [ ] T120 `history.actions.ts` (`hydrated`, `remembered`, `imageOpened`, `removed`, `cleared`) + `history.reducer.ts` (`createHistoryFeature(config)`, entity adapter keyed by phrase, `lastRemembered`) + tests: insert with counts 1/0, repeat updates `useCount` / `lastUsedAt` / `lastMatchCount`, prefix replacement inside and outside the 10 s window and for `useCount > 1`, LRU eviction at 101 (least recently _used_), `imageOpened` weight, `removed`, `cleared`, `hydrated` as `setAll` — FR-001, FR-002, FR-003, FR-004, FR-005, FR-006 · plan «Reducer rules» · `apps/web/src/app/features/search/state/history.actions.ts`, `history.reducer.ts`, `.spec.ts`
+- [ ] T121 `history.selectors.ts` + tests: `selectHistoryHydrated`, `selectAllEntries`, `selectEntriesByRecency`, `selectWordIndex` (same reference while entries unchanged), `selectHistoryCount` — FR-010, FR-011, FR-024 · `apps/web/src/app/features/search/state/history.selectors.ts`, `.spec.ts`
+- [ ] T122 `history.effects.ts` + marble tests: `hydrate` on `rootEffectsInit`, `remember` on `searchSucceeded` only (not `searchEmpty` / `batchFailed`), `weigh` on `resultActivated` when the current phrase is remembered, `persist` debounced to one write per burst — FR-001, FR-006, FR-021 · plan «Effects» · `apps/web/src/app/features/search/state/history.effects.ts`, `.spec.ts`
+- [ ] T123 Root registration: `provideState(HISTORY_FEATURE_KEY, historyReducer)` + `provideEffects(historyEffects)` in `app.config.ts`; `features/search/index.ts` exports what `app.config` needs — plan «Summary» (root registration) · `apps/web/src/app/app.config.ts`, `apps/web/src/app/features/search/index.ts`
+
+## UI
+
+- [ ] T130 Shared `ConfirmDialogComponent` (`MatDialog`, `MAT_DIALOG_DATA { title, message, confirmLabel }`, returns `boolean`) + tests — FR-020 · `apps/web/src/app/shared/ui/confirm-dialog/`, `shared/index.ts`
+- [ ] T131 `SuggestionComponent` + tests: `segments` rendered with `<mark>`, "remove" icon button with `aria-label="Remove '<phrase>' from history"` that stops propagation and is `tabindex="-1"` — FR-013, FR-019 · `apps/web/src/app/features/search/components/suggestion/`
+- [ ] T132 `SearchBoxComponent` + `mat-autocomplete` + tests: `suggestions` input, `suggestionPicked` / `suggestionRemoved` outputs, panel opens on focus and whenever there are suggestions, `(optionSelected)` → picked, Shift+Delete on the active option → removed, Escape closes without changing the field, Arrow Down emits `arrowDown` only when the panel is closed or empty, "N suggestions" announced once per change — FR-007, FR-011, FR-013, FR-014, FR-015, FR-016, FR-018 · plan «Components» · `apps/web/src/app/features/search/components/search-box/`
+- [ ] T133 `SearchPage` + tests: `typed` signal, `index = selectSignal(selectWordIndex)`, `suggestions = computed(suggest(...))`, pick → `searchActions.inputChanged({ raw, immediate: true })` and the field shows the phrase, remove → `historyActions.removed`, "Clear history" button (visible when `selectHistoryCount() > 0`) → `ConfirmDialogComponent` → `historyActions.cleared`; the minimum-length hint hides while the panel is open — FR-014, FR-017, FR-019, FR-020 · `apps/web/src/app/features/search/pages/search/`
+
+## e2e
+
+- [ ] T140 `e2e/history.e2e-spec.ts` (NASA mocked, `localStorage` read for assertions): SC-001 (moon / xqzv / mars / moon → two entries, "moon" ×2), SC-002 ("land moo" → "moon landing" first), SC-004 (reload keeps entries and order), SC-005 (no duplicates after pick / remove / reload), SC-006 (pick → request within 100 ms, no pause), SC-007 (keyboard-only pick / remove / clear; axe scan) — SC-001, SC-002, SC-004, SC-005, SC-006, SC-007 · `apps/web/e2e/history.e2e-spec.ts`
+
+## Docs
+
+- [ ] T150 README feature row and a short "query history" paragraph; plan § As built; `docs/specs/README.md` row — `README.md`, `docs/specs/search/query-history/plan.md`
+- [ ] T151 `HANDOFF.md`: decisions, deviations, known issues, environment traps
+
+## Verification
+
+- [ ] T160 Targeted tests of the touched files (counts on each task above)
+- [ ] T161 `pnpm verify` once at the end — web unit N/N, web e2e N/N, api unit N/N, build within budget
+- [ ] T162 `/review` — findings fixed or answered
+- [ ] T163 `/qa docs/specs/search/query-history/spec.md` — report path, BUGs fixed and re-tested
+
+## Open
+
+- [ ] `search/typeahead-results` must be merged to `main` first (QA re-test in progress on 2026-12-03). — owner
+- [ ] Plan status is `Draft` after the Material rewrite (2026-12-03); it becomes `Approved` when the owner says so. — owner

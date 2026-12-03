@@ -1,0 +1,82 @@
+---
+spec: ./spec.md
+plan: ./plan.md
+status: Open
+owner: '@reddnick'
+created: 2026-12-03
+updated: 2026-12-03
+branch: null
+---
+
+# Tasks: Polygon Editor
+
+> **Purpose:** the checklist — what is left, what is done, where it landed.
+> Not the WHAT (spec) and not the HOW (plan): a task names an FR or a plan
+> section and the files it touches, nothing more.
+>
+> **Ticking:** `[x]` only with evidence after it — a commit hash for code,
+> test counts for tests. Example:
+> `- [x] T211 geometry.ts + tests — FR-020 · apps/web/src/app/features/annotations/data/geometry.ts — a1b2c3d (web 18/18)`
+
+From the spec's FRs: a row opens its image in a dialog; polygons are drawn
+on a canvas, kept in the store, moved by drag and drop, rotated around their
+centre, and keep their proportions when the image is resized. For the user: a row opens the image in a dialog; polygons are drawn by
+clicking points, moved by dragging, rotated by a handle, kept per image and
+across reloads, and stay over the same pixels whatever the window size.
+Third feature of tier 1; depends on `search/typeahead-results`
+(`resultActivated`, `selectResultById`, `SearchResult.image`) and on
+`search/query-history` for `BrowserStorage` and `ConfirmDialogComponent`.
+Branch: `feat/annotations-polygon-editor`.
+
+Order: Core → Data → State → Canvas → Dialog → e2e. Every code task
+carries its `.spec.ts`; the test is written first and names the FR.
+
+## Core
+
+- [ ] T200 `ANNOTATIONS_CONFIG` + defaults (palette of 6 `{ fill, stroke }`, `maxPolygonsPerImage` 20, `maxVertices` 50, `closeTolerancePx` 8, `minVertexDistancePx` 4, `hitTolerancePx` 8, `handleOffsetPx` 40, `rotationSnapDeg` 15, nudge 1/10 px, rotate 1/15°, `fallbackAspect` 4/3, `persistDebounceMs` 250, `storageKey`) — FR-002, FR-007, FR-008, FR-010, FR-011, FR-021, FR-025, FR-031 · plan «Data model» · `apps/web/src/app/core/config/annotations-config.token.ts`
+- [ ] T201 `IdGenerator` (`crypto.randomUUID` behind a service) + tests — FR-013 · `apps/web/src/app/core/id/id-generator.ts`, `.spec.ts`
+
+## Data
+
+- [ ] T210 `annotation.models.ts` (`Vertex`, `Polygon`, `AnnotatedImage`, `Frame`), `annotations.schemas.ts` (`persistedAnnotationsSchema`, `zod/mini`, per-entry `catch(null)`, polygons with < 3 / > 50 vertices or an unknown image dropped), `AnnotationsStorage.load()` / `save()` + tests — FR-014, FR-016, FR-017 · plan «Data model» (Persisted shape) · `apps/web/src/app/features/annotations/data/annotation.models.ts`, `annotations.schemas.ts`, `annotations-storage.ts`, `.spec.ts`
+- [ ] T211 `geometry.ts` + tests: `centroid` (area centroid, mean fallback for ~0 area), `rotatePoint` / `worldVertices`, `bbox`, `translate`, `clampDelta`, `angleAt`, `snap`, `distance`, `pointInPolygon`, `toImage` / `toDisplay` — rotation keeps the centroid within 1e-9, a square stays a square at 37° on a 2:1 frame, clamp at each edge, round-trip at scales 0.25–3 — FR-018, FR-019, FR-020, FR-021, FR-022, FR-023, FR-024, FR-025, FR-026 · plan «Geometry» · `apps/web/src/app/features/annotations/data/geometry.ts`, `.spec.ts`
+
+## State
+
+- [ ] T220 `annotations.actions.ts` (`hydrated`, `viewerOpened`, `frameMeasured`, `polygonAdded`, `polygonMoved`, `polygonRotated`, `polygonRemoved`, `imageCleared`) + `annotations.reducer.ts` (`createAnnotationsFeature(config)`, two adapters) + tests: add / move / rotate / remove / clear / hydrate, `frameMeasured` rescales existing polygons, `viewerOpened` never overwrites a frame, over-limit `polygonAdded` ignored, `order` assignment, rotation normalised to `(-π, π]` — FR-011, FR-013, FR-014, FR-015, FR-017, FR-023, FR-024, FR-027 · plan «Reducer rules» · `apps/web/src/app/features/annotations/state/annotations.actions.ts`, `annotations.reducer.ts`, `.spec.ts`
+- [ ] T221 `annotations.selectors.ts` + tests: `selectImage(id)`, `selectPolygonsForImage(id)` (filtered, by `order`), `selectPolygonCount(id)`, `selectPersistable`, `selectAnnotationsHydrated` — FR-014, FR-015 · `apps/web/src/app/features/annotations/state/annotations.selectors.ts`, `.spec.ts`
+- [ ] T222 `annotations.effects.ts` + marble tests: `openViewer` on `searchActions.resultActivated` (lazy `import()` of the dialog, `MatDialog.open` with the plan's config, `exhaustMap` so one dialog at a time, emits `viewerOpened`), `hydrate` on `rootEffectsInit`, `persist` debounced; `enterAnimationDuration: 0` when `prefers-reduced-motion` matches — FR-001, FR-002, FR-016 · plan «Effects» · `apps/web/src/app/features/annotations/state/annotations.effects.ts`, `.spec.ts`
+- [ ] T223 Root registration in `app.config.ts`; `features/annotations/index.ts` exports only what `app.config` needs; the search domain's `index.ts` already exposes `resultActivated` and `selectResultById` — plan «Web», root CLAUDE.md rule 2 · `apps/web/src/app/app.config.ts`, `apps/web/src/app/features/annotations/index.ts`
+
+## Canvas
+
+- [ ] T230 `interaction.ts` (pure state machine: `idle` / `drawing` / `dragging` / `rotating` / `nudging`; `step(state, event, ctx)` → `{ state, emit }`) + tests: add vertex, ignore within 4 px, close on first vertex within 8 px / double-click / Enter with ≥ 3 vertices else `hint`, Escape discards, presses on polygons add vertices while drawing, drag clamped and emitted on release, rotate around the centroid with Shift snapping to 15°, top-most hit moves, nudging flushed on `keyup`, limits → `limit` — FR-006, FR-007, FR-008, FR-009, FR-011, FR-012, FR-013, FR-018, FR-019, FR-020, FR-021, FR-026, FR-031 · plan «Interaction state machine» · `apps/web/src/app/features/annotations/components/polygon-canvas/interaction.ts`, `.spec.ts`
+- [ ] T231 `canvas-renderer.ts` (pure `render(ctx, scene)` over a 2D-context interface; `Path2D` cached in a `WeakMap` by polygon reference and scale) + tests on a fake context: fills and strokes from the palette, a dot per vertex, handle only for the selection, dashed draft segment, `Path2D` reused across frames — FR-006, FR-010, FR-026, FR-028 · plan «Rendering» · `apps/web/src/app/features/annotations/components/polygon-canvas/canvas-renderer.ts`, `.spec.ts`
+- [ ] T232 `PolygonCanvasComponent` + tests (stubbed 2D context, `Path2D` backed by `pointInPolygon`, `ResizeObserver` from `test-setup`): inputs `polygons` / `frame` / `selectedId` (model) / `palette` / `config`, outputs `polygonDrawn` / `polygonMoved` / `polygonRotated` / `hint` / `limitHit`; host `<canvas tabindex="0" role="application" aria-label>` with `touch-action: none`; `ResizeObserver` → `displaySize`, `devicePixelRatio` scaling, Pointer Events with `setPointerCapture`, `pointercancel` → cancel, keyboard nudging, rAF scheduler with a dirty flag — FR-006, FR-018, FR-020, FR-023, FR-024, FR-025, FR-028, FR-030, FR-031 · plan «Components» · `apps/web/src/app/features/annotations/components/polygon-canvas/polygon-canvas.component.{ts,scss}`, `.spec.ts`
+
+## Dialog
+
+- [ ] T240 `EditorToolbarComponent` + tests: `count` / `angle` / `hint` / `hasSelection` inputs, `deleteSelected` / `removeAll` outputs, angle readout and count as `aria-live` — FR-021, FR-027, FR-029, FR-032 · `apps/web/src/app/features/annotations/components/editor-toolbar/`
+- [ ] T241 `PolygonEditorDialogComponent` (lazy) + tests with `provideMockStore`: `MAT_DIALOG_DATA { result }`, figure with `aspect-ratio` from the frame or 4:3, `<img ngSrc fill priority>` with `(load)` → `frameMeasured` and `(error)` → error overlay with "Try again" (`?r=n`), loading overlay, polygons untouched on error, delete and remove-all (via `ConfirmDialogComponent`) flows, `LiveAnnouncer` on count change, Tab order canvas → delete → remove all → close, Escape precedence (draft → selection → close), `.app-polygon-editor` panel class in `styles.css` — FR-001, FR-002, FR-003, FR-004, FR-005, FR-011, FR-027, FR-029, FR-032 · plan «Components» · `apps/web/src/app/features/annotations/components/polygon-editor-dialog/`, `apps/web/src/styles.css`
+
+## e2e
+
+- [ ] T250 `e2e/annotations.e2e-spec.ts` (NASA mocked with a 400×300 test image; `localStorage` and canvas pixel probes for assertions): SC-001 (the three reference shapes with `page.mouse`), SC-002 (close, reopen → identical), SC-003 (viewport 1 280 → 600, vertices over the same points), SC-005 (rotation keeps the centroid within 1 px), SC-006 (reload keeps polygons), SC-007 (touch context; keyboard select / nudge / rotate / delete; axe on the open dialog), SC-008 (no layout shift after `load`) — SC-001, SC-002, SC-003, SC-005, SC-006, SC-007, SC-008 · `apps/web/e2e/annotations.e2e-spec.ts`
+- [ ] T251 Perf measurement: a Playwright trace while dragging with 20 polygons × 50 vertices; 95 % of frames under 16.7 ms (vsync-bound reading as in the typeahead plan) — SC-004 · `apps/web/e2e/perf/polygons.perf-spec.ts`, `README.md`
+
+## Docs
+
+- [ ] T260 README feature row and a "polygon editor" paragraph (image pixels + frame as the coordinate system, rotation around the centroid, transient state outside the store); plan § As built; `docs/specs/README.md` row — `README.md`, `docs/specs/annotations/polygon-editor/plan.md`
+- [ ] T261 `HANDOFF.md`: decisions, deviations, known issues, environment traps; verify whether `MatDialog` restores focus to the row (plan «Keyboard and focus»)
+
+## Verification
+
+- [ ] T270 Targeted tests of the touched files (counts on each task above)
+- [ ] T271 `pnpm verify` once at the end — web unit N/N, web e2e N/N, api unit N/N, build within budget (the dialog is a lazy chunk)
+- [ ] T272 `/review` — findings fixed or answered
+- [ ] T273 `/qa docs/specs/annotations/polygon-editor/spec.md` — report path, BUGs fixed and re-tested
+
+## Open
+
+- [ ] `search/query-history` lands first (shared `BrowserStorage`, `ConfirmDialogComponent`). — owner
+- [ ] Plan status is `Draft` after the Material rewrite (2026-12-03); it becomes `Approved` when the owner says so. — owner

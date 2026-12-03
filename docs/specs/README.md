@@ -6,8 +6,8 @@ Every feature lives in `specs/<domain>/<feature>/` with `spec.md`,
 | Domain      | Feature                                               | Spec        | Plan                                            | Tasks                                            | Updated    |
 | ----------- | ----------------------------------------------------- | ----------- | ----------------------------------------------- | ------------------------------------------------ | ---------- |
 | search      | [typeahead-results](search/typeahead-results/spec.md) | Implemented | [Implemented](search/typeahead-results/plan.md) | [In progress](search/typeahead-results/tasks.md) | 2026-12-03 |
-| search      | [query-history](search/query-history/spec.md)         | Approved    | [Draft](search/query-history/plan.md)           | —                                                | 2026-12-03 |
-| annotations | [polygon-editor](annotations/polygon-editor/spec.md)  | Approved    | [Draft](annotations/polygon-editor/plan.md)     | —                                                | 2026-12-03 |
+| search      | [query-history](search/query-history/spec.md)         | Approved    | [Draft](search/query-history/plan.md)           | [Open](search/query-history/tasks.md)            | 2026-12-03 |
+| annotations | [polygon-editor](annotations/polygon-editor/spec.md)  | Approved    | [Draft](annotations/polygon-editor/plan.md)     | [Open](annotations/polygon-editor/tasks.md)      | 2026-12-03 |
 
 <!-- Row example:
 | recipe | [list](recipe/list/spec.md) | Approved | Draft | Open | 2026-12-03 |
