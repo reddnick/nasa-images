@@ -71,11 +71,11 @@ after the FR it proves.
 - [x] T350 Dev proxy (`proxy.conf.mjs`, `angular.json` `proxyConfig`), `environment.accountApiBaseUrl`, `ACCOUNT_API_BASE_URL` token — plan «Web › Dev setup», «Configuration» · `apps/web/proxy.conf.mjs`, `apps/web/angular.json`, `apps/web/src/environments/environment.ts`, `apps/web/src/app/core/config/account-api-base-url.token.ts` — fd4627c (web unit account-api-base-url.token 1/1)
 - [x] T351 Error interceptor reads the API error envelope: `apiCode`, `fieldIssues`, `retryAfterSeconds` on `AppError`; NASA errors unchanged + tests — FR-011, FR-022 · `apps/web/src/app/core/error/app-error.ts`, `apps/web/src/app/core/http/{api-error.schemas.ts,error.interceptor.ts}` — ad587ef (web unit error.interceptor 18/18)
 - [x] T352 `SessionEvents` + `session.interceptor.ts` (`REPORTS_SESSION_LOSS` context token), registered between cache and error + tests — FR-010, sync FR-017, sync FR-024 · `apps/web/src/app/core/auth/session-events.ts`, `apps/web/src/app/core/http/session.interceptor.ts`, `apps/web/src/app/app.config.ts` — d392865 (web unit session.interceptor 5/5, session-events 2/2)
-- [x] T353 Devtools action sanitizer redacting password fields + test — FR-018 · `apps/web/src/app/core/store/devtools-sanitizer.ts`, `apps/web/src/app/app.config.ts` — HASH (web unit devtools-sanitizer 4/4)
+- [x] T353 Devtools action sanitizer redacting password fields + test — FR-018 · `apps/web/src/app/core/store/devtools-sanitizer.ts`, `apps/web/src/app/app.config.ts` — 80b6643 (web unit devtools-sanitizer 4/4)
 
 ### Web data
 
-- [ ] T354 Models, `accountDtoSchema` + envelope, mapper + tests — FR-021 · plan «Web › HTTP and error mapping» · `apps/web/src/app/features/account/data/account.{models,schemas,mapper}.ts`
+- [x] T354 Models, `accountDtoSchema` + envelope, mapper + tests — FR-021 · plan «Web › HTTP and error mapping» · `apps/web/src/app/features/account/data/account.{models,schemas,mapper}.ts` — HASH (web unit account.schemas 8/8, account.mapper 1/1)
 - [ ] T355 `AccountApi`: seven methods, `withCredentials`, timeout, `204`, schema failure + tests — plan «API contract» · `apps/web/src/app/features/account/data/account.api.ts`
 - [ ] T356 `toAccountError`, `account-messages.ts`, form validators + tests — FR-002, FR-003, FR-004, FR-011, FR-012, FR-017, FR-019, FR-022 · `apps/web/src/app/features/account/data/{account-errors,account-messages,account.validators}.ts`
 
