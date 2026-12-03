@@ -14,7 +14,9 @@ import { accountFeature } from './state/account.reducer';
  */
 export const ACCOUNT_PROVIDERS: EnvironmentProviders[] = [provideState(accountFeature), provideEffects(accountEffects)];
 
+export { AccountMenuComponent } from './components/account-menu/account-menu.component';
 export type { Account } from './data/account.models';
 export { accountActions } from './state/account.actions';
 export type { Session, SignedOutReason } from './state/account.reducer';
-export { selectAccount, selectIsSignedIn, selectSession } from './state/account.selectors';
+export type { AccountHeader } from './state/account.selectors';
+export { selectAccount, selectAccountHeader, selectIsSignedIn, selectSession } from './state/account.selectors';

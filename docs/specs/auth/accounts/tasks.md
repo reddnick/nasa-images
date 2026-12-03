@@ -88,8 +88,8 @@ after the FR it proves.
 
 ### Web UI
 
-- [x] T361 Presentational components: password field, forgotten-password note, form error summary + tests — FR-003, FR-014, FR-018, SC-008 · `apps/web/src/app/features/account/components/` — HASH (web unit password-field 5/5, forgotten-password-note 5/5, form-error-summary 2/2)
-- [ ] T362 Account menu in the header — one menu button: "Not signed in" or the email — fed by `selectAccountHeader` + tests — FR-009, FR-010 · `apps/web/src/app/features/account/components/account-menu/`, `apps/web/src/app/app.component.{ts,html}`
+- [x] T361 Presentational components: password field, forgotten-password note, form error summary + tests — FR-003, FR-014, FR-018, SC-008 · `apps/web/src/app/features/account/components/` — 5b2ea16 (web unit password-field 5/5, forgotten-password-note 5/5, form-error-summary 2/2)
+- [x] T362 Account menu in the header — one menu button: "Not signed in" or the email — fed by `selectAccountHeader` + tests — FR-009, FR-010 · `apps/web/src/app/features/account/components/account-menu/`, `apps/web/src/app/app.component.{ts,html}` — HASH (web unit account-menu 5/5, app.component 5/5)
 - [ ] T363 Guards, `ACCOUNT_ROUTES` (`/account`, `/account/sign-in`, `/account/sign-up`), `app.routes.ts` + tests — plan «Web › Domain and routes» · `apps/web/src/app/features/account/guards/`, `apps/web/src/app/features/account/account.routes.ts`, `apps/web/src/app/app.routes.ts`
 - [ ] T364 Sign-in page (own route, links to sign-up), four states + tests — FR-007, FR-011, FR-012, FR-014, FR-019, FR-022 · `apps/web/src/app/features/account/pages/sign-in/`
 - [ ] T365 Sign-up page (own route, links to sign-in; policy link opens in a new tab), four states + tests — FR-001–FR-004, FR-006, FR-014 · `apps/web/src/app/features/account/pages/sign-up/`

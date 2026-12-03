@@ -1,0 +1,31 @@
+@let state = header();
+<button
+    matButton
+    type="button"
+    class="max-w-48 sm:max-w-64"
+    [matMenuTriggerFor]="menu"
+    [attr.aria-label]="label()"
+    [disabled]="state.status === 'checking'"
+>
+    @if (state.status === 'checking') {
+        <mat-spinner diameter="16" aria-label="Checking sign-in" class="mr-2 inline-block align-middle" />
+    }
+    <span class="block truncate">{{ text() }}</span>
+</button>
+
+<mat-menu #menu="matMenu" xPosition="before">
+    @switch (state.status) {
+        @case ('signed-out') {
+            <a mat-menu-item routerLink="/account/sign-in">Sign in</a>
+            <a mat-menu-item routerLink="/account/sign-up">Create account</a>
+        }
+        @case ('signed-in') {
+            <a mat-menu-item routerLink="/account">Account</a>
+            <button mat-menu-item type="button" (click)="signOut.emit()">Sign out</button>
+        }
+        @case ('unavailable') {
+            <button mat-menu-item type="button" (click)="retry.emit()">Try again</button>
+        }
+    }
+    <a mat-menu-item routerLink="/privacy">Privacy policy</a>
+</mat-menu>
