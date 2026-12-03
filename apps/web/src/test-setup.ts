@@ -7,3 +7,18 @@
 if (typeof Element.prototype.scrollTo !== 'function') {
     Element.prototype.scrollTo = (): void => undefined;
 }
+
+// Angular Material measures form fields with ResizeObserver, which jsdom lacks.
+if (typeof globalThis.ResizeObserver === 'undefined') {
+    globalThis.ResizeObserver = class {
+        observe(): void {
+            return undefined;
+        }
+        unobserve(): void {
+            return undefined;
+        }
+        disconnect(): void {
+            return undefined;
+        }
+    };
+}

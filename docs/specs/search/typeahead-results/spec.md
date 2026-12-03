@@ -325,7 +325,9 @@ only; run an automated accessibility audit on the page with results shown.
   16 ms, and no more than three viewports' worth of rows exist at any time.
 - **SC-005**: Scrolling from the top to the 1 000th row of a 20 000-match
   phrase issues exactly the number of batch requests needed (1 000 / batch
-  size), with no duplicates.
+  size) plus the one prefetch FR-009 requires at the end, with no
+  duplicates. (changed 2026-12-03 — QA SPEC-CONFLICT: the prefetch
+  distance makes the extra request unavoidable)
 - **SC-006**: Every state in FR-018 is reachable in a test and visible in
   the running app; each has an automated test naming its FR.
 - **SC-007**: An automated accessibility audit of the page with results

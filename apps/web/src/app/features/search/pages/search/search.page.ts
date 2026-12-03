@@ -103,7 +103,7 @@ export class SearchPage {
     }
 
     protected focusList(): void {
-        this.list()?.focus();
+        this.list()?.enterFromField();
     }
 
     protected focusBox(): void {

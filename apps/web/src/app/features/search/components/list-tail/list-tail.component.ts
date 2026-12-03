@@ -1,18 +1,19 @@
 import { DecimalPipe } from '@angular/common';
 import { Component, input, output } from '@angular/core';
-import { ProgressSpinner } from 'primeng/progressspinner';
+import { MatButton } from '@angular/material/button';
+import { MatProgressSpinner } from '@angular/material/progress-spinner';
 
-import { AsyncStateComponent } from '../../../../shared';
 import { Tail } from '../../state/search.reducer';
 
 /**
- * The end of the result list: the counts (FR-010) and whatever the tail
- * is doing — loading more, the end, the browse cap (FR-011) or a failed
- * page with a retry (FR-019). Presentational.
+ * The end of the result list as a bar of fixed height, so a loading or
+ * failed tail never changes the list's size (FR-018 "layout stable"):
+ * the counts (FR-010) and whatever the tail is doing — loading more, the
+ * end, the browse cap (FR-011) or a failed page with a retry (FR-019).
  */
 @Component({
     selector: 'app-list-tail',
-    imports: [DecimalPipe, ProgressSpinner, AsyncStateComponent],
+    imports: [DecimalPipe, MatButton, MatProgressSpinner],
     templateUrl: './list-tail.component.html',
     styleUrl: './list-tail.component.scss',
 })

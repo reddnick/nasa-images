@@ -1,29 +1,31 @@
 @if (counts(); as counts) {
-    <p class="py-2 text-center text-sm text-muted-color">{{ counts.loaded | number }} of {{ counts.total | number }}</p>
-}
+    @let state = tail();
+    <div
+        class="flex h-12 shrink-0 items-center justify-between gap-3 border-t border-outline-variant px-3 text-sm text-on-surface-variant"
+    >
+        <span class="tabular-nums">{{ counts.loaded | number }} of {{ counts.total | number }}</span>
 
-@let state = tail();
-@switch (state.kind) {
-    @case ('loading') {
-        <div role="status" class="flex items-center justify-center gap-2 py-4 text-muted-color">
-            <p-progressspinner styleClass="h-6 w-6" strokeWidth="6" ariaLabel="Loading more results" />
-            <span>Loading more…</span>
-        </div>
-    }
-    @case ('end') {
-        <p class="py-4 text-center text-sm text-muted-color">End of results</p>
-    }
-    @case ('capped') {
-        <p class="px-4 py-4 text-center text-sm text-muted-color">
-            Showing the first {{ state.shown | number }} results. Narrow your phrase to see the rest.
-        </p>
-    }
-    @case ('error') {
-        <app-async-state
-            kind="error"
-            title="Could not load more results"
-            [message]="state.error.message"
-            (retry)="retry.emit()"
-        />
-    }
+        @switch (state.kind) {
+            @case ('loading') {
+                <span role="status" class="flex items-center gap-2">
+                    <mat-spinner diameter="16" aria-label="Loading more results" />
+                    Loading more…
+                </span>
+            }
+            @case ('end') {
+                <span>End of results</span>
+            }
+            @case ('capped') {
+                <span class="truncate">
+                    Showing the first {{ state.shown | number }} results — narrow your phrase to see the rest.
+                </span>
+            }
+            @case ('error') {
+                <span role="alert" class="flex min-w-0 items-center gap-2">
+                    <span class="truncate">{{ state.error.message }}</span>
+                    <button matButton type="button" (click)="retry.emit()">Try again</button>
+                </span>
+            }
+        }
+    </div>
 }

@@ -4,13 +4,11 @@ import { provideRouter } from '@angular/router';
 import { provideEffects } from '@ngrx/effects';
 import { provideStore } from '@ngrx/store';
 import { provideStoreDevtools } from '@ngrx/store-devtools';
-import { providePrimeNG } from 'primeng/config';
 
 import { routes } from './app.routes';
 import { cacheInterceptor } from './core/http/cache.interceptor';
 import { errorInterceptor } from './core/http/error.interceptor';
 import { retryInterceptor } from './core/http/retry.interceptor';
-import { AuraPreset } from './core/theme/aura.preset';
 
 export const appConfig: ApplicationConfig = {
     providers: [
@@ -34,16 +32,5 @@ export const appConfig: ApplicationConfig = {
         ),
         provideEffects(),
         provideStoreDevtools({ maxAge: 50, logOnly: !isDevMode(), connectInZone: false }),
-        // ADR-0004: PrimeNG styled mode, Aura preset, dark mode follows the OS.
-        providePrimeNG({
-            ripple: false,
-            theme: {
-                preset: AuraPreset,
-                options: {
-                    darkModeSelector: 'system',
-                    cssLayer: { name: 'primeng', order: 'theme, base, primeng' },
-                },
-            },
-        }),
     ],
 };

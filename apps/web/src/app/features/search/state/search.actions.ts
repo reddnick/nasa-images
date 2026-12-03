@@ -27,7 +27,7 @@ export const searchActions = createActionGroup({
         'Retry Tail': emptyProps(),
         /** FR-007: a search completed with matches — query history listens. */
         'Search Succeeded': props<{ phrase: string; total: number; at: number }>(),
-        'Search Empty': props<{ phrase: string }>(),
+        'Search Empty': props<{ phrase: string; at: number }>(),
         /** FR-023: a row was activated — the annotations feature opens the viewer. */
         'Result Activated': props<{ id: string }>(),
         'Scroll Index Saved': props<{ index: number }>(),

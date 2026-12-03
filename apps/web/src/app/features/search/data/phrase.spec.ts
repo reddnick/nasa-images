@@ -22,6 +22,12 @@ describe('normalisePhrase', () => {
         expect(normalisePhrase('')).toBe('');
     });
 
+    it('FR-002: punctuation-only input is the empty phrase too (spec Edge Cases)', () => {
+        for (const raw of ['...', '!!!', '- -', '#$%', ' ;; ', '?!.,;', '??']) expect(normalisePhrase(raw)).toBe('');
+        expect(normalisePhrase('c&d')).toBe('c&d');
+        expect(normalisePhrase('φεγγάρι 🌕')).toBe('φεγγάρι 🌕');
+    });
+
     it('FR-004: cuts the phrase at the maximum length after normalising', () => {
         expect(normalisePhrase('a'.repeat(150))).toHaveLength(100);
         expect(normalisePhrase('   ' + 'b'.repeat(150), 10)).toBe('b'.repeat(10));

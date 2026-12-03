@@ -156,7 +156,10 @@ describe('SearchPage', () => {
         await render(READY);
         const field = host.querySelector('input');
         field?.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true, cancelable: true }));
-        expect(document.activeElement).toBe(host.querySelector('[role="listbox"]'));
+        await fixture.whenStable();
+        const box = host.querySelector('[role="listbox"]');
+        expect(document.activeElement).toBe(box);
+        expect(box?.getAttribute('aria-activedescendant')).toBe('result-a');
     });
 
     it('FR-025: the page has no horizontal overflow classes and the list fills the remaining height', async () => {

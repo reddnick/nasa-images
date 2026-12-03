@@ -64,7 +64,7 @@ describe('search effects', () => {
         it('FR-006: clearing the field (or typing only spaces) clears the search', () => {
             scheduler.run(({ hot, expectObservable }) => {
                 const actions$ = hot('a 400ms b', { a: input('moon'), b: input('   ') });
-                expectObservable(searchEffects.typeahead(actions$, CONFIG)).toBe('300ms r 400ms c', {
+                expectObservable(searchEffects.typeahead(actions$, CONFIG)).toBe('300ms r 100ms c', {
                     r: searchActions.searchRequested({ phrase: 'moon' }),
                     c: searchActions.inputCleared(),
                 });
@@ -119,6 +119,19 @@ describe('search effects', () => {
                 expectObservable(searchEffects.loadFirstPage(actions$, api)).toBe('----l', {
                     l: searchActions.batchLoaded({ batch: batch('mars', 1, 5) }),
                 });
+                expectSubscriptions(moon.subscriptions).toBe('^-!');
+            });
+        });
+
+        it('FR-006: clearing the field abandons the page-1 request in flight', () => {
+            scheduler.run(({ hot, cold, expectObservable, expectSubscriptions }) => {
+                const moon = cold('----b|', { b: batch('moon', 1, 10) });
+                const api = { search: vi.fn(() => moon) } as unknown as NasaImagesApi;
+                const actions$ = hot('a-c', {
+                    a: searchActions.searchRequested({ phrase: 'moon' }),
+                    c: searchActions.inputCleared(),
+                });
+                expectObservable(searchEffects.loadFirstPage(actions$, api)).toBe('');
                 expectSubscriptions(moon.subscriptions).toBe('^-!');
             });
         });
@@ -260,7 +273,7 @@ describe('search effects', () => {
                 const now = (): number => 1_700_000_000_000;
                 expectObservable(searchEffects.report(actions$, now)).toBe('s-e', {
                     s: searchActions.searchSucceeded({ phrase: 'moon', total: 10, at: 1_700_000_000_000 }),
-                    e: searchActions.searchEmpty({ phrase: 'xqzv' }),
+                    e: searchActions.searchEmpty({ phrase: 'xqzv', at: 1_700_000_000_000 }),
                 });
             });
         });

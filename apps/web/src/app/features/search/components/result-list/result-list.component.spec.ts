@@ -3,7 +3,7 @@ import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { SearchResult } from '../../data/search.models';
 import { Tail } from '../../state/search.reducer';
 
-import { ResultListComponent } from './result-list.component';
+import { ResultListComponent, shouldLoadMore } from './result-list.component';
 
 const results = (count: number): SearchResult[] =>
     Array.from({ length: count }, (_, i) => ({
@@ -147,6 +147,34 @@ describe('ResultListComponent', () => {
         fixture.componentRef.setInput('prefetchRows', 10);
         await fixture.whenStable();
         expect(asked).not.toHaveBeenCalled();
+    });
+
+    it('FR-024: entering from the field focuses the list and activates the first row at once', async () => {
+        await render(results(5));
+        fixture.componentInstance.enterFromField();
+        await fixture.whenStable();
+        expect(document.activeElement).toBe(listbox);
+        expect(listbox.getAttribute('aria-activedescendant')).toBe('result-id-0');
+        key('ArrowDown');
+        await fixture.whenStable();
+        expect(listbox.getAttribute('aria-activedescendant')).toBe('result-id-1');
+    });
+
+    it('FR-024: entering again keeps the row the user was on', async () => {
+        await render(results(5));
+        fixture.componentInstance.enterFromField();
+        key('ArrowDown');
+        key('ArrowDown');
+        fixture.componentInstance.enterFromField();
+        await fixture.whenStable();
+        expect(listbox.getAttribute('aria-activedescendant')).toBe('result-id-2');
+    });
+
+    it('FR-009: the threshold counts from the last visible row, not from the rendered buffer', () => {
+        expect(shouldLoadMore(39, 50, 10)).toBe(true); // 10 rows remain below the visible one
+        expect(shouldLoadMore(38, 50, 10)).toBe(false); // 11 remain — too early
+        expect(shouldLoadMore(49, 50, 10)).toBe(true);
+        expect(shouldLoadMore(0, 0, 10)).toBe(false);
     });
 
     it('FR-019: a retry from the tail is forwarded', async () => {

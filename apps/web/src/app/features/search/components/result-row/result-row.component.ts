@@ -14,10 +14,10 @@ import { SearchResult } from '../../data/search.models';
     imports: [DatePipe, NgOptimizedImage],
     host: {
         role: 'option',
-        class: 'grid h-[var(--row-height)] cursor-pointer grid-cols-[var(--thumb-size)_1fr] items-center gap-3 rounded-md px-2 hover:bg-emphasis',
+        class: 'grid h-[var(--row-height)] cursor-pointer grid-cols-[var(--thumb-size)_1fr] items-center gap-3 rounded-md px-2 hover:bg-surface-container',
         '[id]': 'rowId()',
         '[attr.aria-selected]': 'active()',
-        '[class.bg-highlight]': 'active()',
+        '[class.bg-secondary-container]': 'active()',
     },
     templateUrl: './result-row.component.html',
     styleUrl: './result-row.component.scss',

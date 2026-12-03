@@ -219,7 +219,7 @@ describe('search reducer', () => {
             searchActions.inputChanged({ raw: 'moon', immediate: false }),
             searchActions.retry(),
             searchActions.searchSucceeded({ phrase: 'moon', total: 10, at: 1 }),
-            searchActions.searchEmpty({ phrase: 'moon' }),
+            searchActions.searchEmpty({ phrase: 'moon', at: 1 }),
             searchActions.resultActivated({ id: 'a' }),
         ]) {
             expect(reducer(ready, action)).toBe(ready);

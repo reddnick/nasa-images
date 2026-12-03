@@ -1,24 +1,24 @@
 @switch (kind()) {
     @case ('loading') {
-        <div role="status" class="flex flex-col items-center gap-3 py-12 text-muted-color">
-            <p-progressspinner styleClass="h-10 w-10" strokeWidth="6" [ariaLabel]="title()" />
+        <div role="status" class="flex flex-col items-center gap-3 py-12 text-on-surface-variant">
+            <mat-spinner diameter="40" [attr.aria-label]="title()" />
             <p>{{ title() }}</p>
         </div>
     }
     @case ('error') {
         <div role="alert" class="flex flex-col items-center gap-3 py-12 text-center">
-            <p class="font-medium text-color">{{ title() }}</p>
+            <p class="font-medium text-on-surface">{{ title() }}</p>
             @if (message()) {
-                <p class="max-w-md text-muted-color">{{ message() }}</p>
+                <p class="max-w-md text-on-surface-variant">{{ message() }}</p>
             }
-            <p-button [label]="retryLabel()" severity="secondary" [outlined]="true" (onClick)="retry.emit()" />
+            <button matButton="outlined" type="button" (click)="retry.emit()">{{ retryLabel() }}</button>
         </div>
     }
     @default {
         <div class="flex flex-col items-center gap-2 py-12 text-center">
-            <p class="font-medium text-color">{{ title() }}</p>
+            <p class="font-medium text-on-surface">{{ title() }}</p>
             @if (message()) {
-                <p class="max-w-md text-muted-color">{{ message() }}</p>
+                <p class="max-w-md text-on-surface-variant">{{ message() }}</p>
             }
         </div>
     }

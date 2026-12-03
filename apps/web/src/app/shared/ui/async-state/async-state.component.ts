@@ -1,6 +1,6 @@
 import { Component, input, output } from '@angular/core';
-import { Button } from 'primeng/button';
-import { ProgressSpinner } from 'primeng/progressspinner';
+import { MatButton } from '@angular/material/button';
+import { MatProgressSpinner } from '@angular/material/progress-spinner';
 
 export type AsyncStateKind = 'hint' | 'loading' | 'empty' | 'error';
 
@@ -11,7 +11,7 @@ export type AsyncStateKind = 'hint' | 'loading' | 'empty' | 'error';
  */
 @Component({
     selector: 'app-async-state',
-    imports: [Button, ProgressSpinner],
+    imports: [MatButton, MatProgressSpinner],
     templateUrl: './async-state.component.html',
     styleUrl: './async-state.component.scss',
 })

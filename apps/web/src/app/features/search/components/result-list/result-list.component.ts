@@ -1,4 +1,3 @@
-import { ListRange } from '@angular/cdk/collections';
 import { CdkVirtualScrollViewport, ScrollingModule } from '@angular/cdk/scrolling';
 import {
     afterNextRender,
@@ -22,9 +21,9 @@ import { ResultRowComponent } from '../result-row/result-row.component';
 
 const ROW_ID_PREFIX = 'result-';
 
-/** FR-009: ask for the next batch once the rendered window reaches `prefetchRows` before the loaded end. */
-export function shouldLoadMore(range: ListRange, loaded: number, prefetchRows: number): boolean {
-    return loaded > 0 && range.end >= loaded - prefetchRows;
+/** FR-009: ask for the next batch once the last *visible* row is within `prefetchRows` of the last loaded row. */
+export function shouldLoadMore(lastVisibleIndex: number, loaded: number, prefetchRows: number): boolean {
+    return loaded > 0 && loaded - 1 - lastVisibleIndex <= prefetchRows;
 }
 
 /**
@@ -74,21 +73,26 @@ export class ResultListComponent {
             if (this.initialScrollIndex() > 0) viewport.scrollToIndex(this.initialScrollIndex());
             viewport.renderedRangeStream
                 .pipe(takeUntilDestroyed(this.destroyRef))
-                .subscribe(range => this.checkPrefetch(range));
-            this.checkPrefetch(viewport.getRenderedRange());
+                .subscribe(() => this.checkPrefetch());
+            this.checkPrefetch();
         });
-        // New rows or a tail back to idle without a range change (a short list) must be checked too.
+        // New rows or a tail back to idle without a scroll (a short list) must be checked too.
         effect(() => {
             this.results();
             this.tail();
-            const viewport = untracked(this.viewport);
-            if (viewport) this.checkPrefetch(viewport.getRenderedRange());
+            untracked(() => this.checkPrefetch());
         });
     }
 
-    /** Called by the page when Arrow Down leaves the search field (FR-024). */
+    /** Called by the page when Escape returns from the list, or to focus without moving the active row. */
     focus(): void {
         this.viewport()?.elementRef.nativeElement.focus();
+    }
+
+    /** FR-024: Arrow Down from the field lands on the first row, not merely on the list (QA bug, 2026-12-03). */
+    enterFromField(): void {
+        this.focus();
+        if (this.activeIndex() < 0 && this.results().length > 0) this.moveTo(0);
     }
 
     protected trackById(_index: number, result: SearchResult): string {
@@ -101,6 +105,11 @@ export class ResultListComponent {
         const option = event.target.closest('[role="option"]');
         if (!option || !option.id.startsWith(ROW_ID_PREFIX)) return;
         this.activate.emit(option.id.slice(ROW_ID_PREFIX.length));
+    }
+
+    protected onScrolledIndex(index: number): void {
+        this.scrollIndex.emit(index);
+        this.checkPrefetch();
     }
 
     protected onKeydown(event: KeyboardEvent): void {
@@ -142,10 +151,18 @@ export class ResultListComponent {
         if (index < range.start || index >= range.end) viewport.scrollToIndex(index);
     }
 
-    private checkPrefetch(range: ListRange): void {
+    /** The last row whose top is inside the viewport — measured, not the rendered buffer. */
+    private lastVisibleIndex(viewport: CdkVirtualScrollViewport): number {
+        const bottom = viewport.measureScrollOffset() + viewport.getViewportSize();
+        return Math.max(0, Math.ceil(bottom / this.rowHeight()) - 1);
+    }
+
+    private checkPrefetch(): void {
+        const viewport = this.viewport();
+        if (!viewport) return;
         const loaded = this.results().length;
         if (this.tail().kind !== 'idle' || this.lastRequestedAt === loaded) return;
-        if (shouldLoadMore(range, loaded, this.prefetchRows())) {
+        if (shouldLoadMore(this.lastVisibleIndex(viewport), loaded, this.prefetchRows())) {
             this.lastRequestedAt = loaded;
             this.loadMore.emit();
         }

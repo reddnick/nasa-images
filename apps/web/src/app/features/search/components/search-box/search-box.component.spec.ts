@@ -56,6 +56,16 @@ describe('SearchBoxComponent', () => {
         expect(field.type).toBe('search');
     });
 
+    it('FR-004: reaching the maximum length shows why the field stops, tied to the field for assistive technology', async () => {
+        expect((fixture.nativeElement as HTMLElement).textContent).not.toMatch(/limited to/i);
+        field.value = 'x'.repeat(20);
+        field.dispatchEvent(new Event('input', { bubbles: true }));
+        await fixture.whenStable();
+        const hint = (fixture.nativeElement as HTMLElement).querySelector('mat-hint');
+        expect(hint?.textContent).toMatch(/limited to 20 characters/i);
+        expect(field.getAttribute('aria-describedby')).toContain(hint?.id ?? 'missing');
+    });
+
     it('FR-014 (history): a value set from outside shows in the field without emitting a change', async () => {
         const changes: string[] = [];
         fixture.componentInstance.value.subscribe((value: string) => changes.push(value));

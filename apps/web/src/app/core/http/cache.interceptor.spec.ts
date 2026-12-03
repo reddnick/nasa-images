@@ -123,6 +123,25 @@ describe('cacheInterceptor', () => {
         await expect(second).resolves.toEqual({ survived: true });
     });
 
+    it('FR-015: a subscriber that leaves and an identical one that arrives in the same tick share the request (QA bug)', async () => {
+        const first = http.get('/search?q=moon&page=1', cached('moon')).subscribe();
+        first.unsubscribe();
+        const second = firstValueFrom(http.get('/search?q=moon&page=1', cached('moon')));
+        const request = backend.expectOne('/search?q=moon&page=1');
+        expect(request.cancelled).toBe(false);
+        request.flush({ joined: true });
+        await expect(second).resolves.toEqual({ joined: true });
+    });
+
+    it('FR-005: a request abandoned by every subscriber is aborted on the next tick', async () => {
+        const subscription = http.get('/search?q=moon&page=1', cached('moon')).subscribe();
+        const request = backend.expectOne('/search?q=moon&page=1');
+        subscription.unsubscribe();
+        expect(request.cancelled).toBe(false);
+        await new Promise(resolve => setTimeout(resolve, 5));
+        expect(request.cancelled).toBe(true);
+    });
+
     it('FR-014: a failed response is not cached and the next GET tries again', async () => {
         const first = firstValueFrom(http.get('/search?q=moon&page=1', cached('moon')));
         backend.expectOne('/search?q=moon&page=1').flush(null, { status: 503, statusText: 'down' });

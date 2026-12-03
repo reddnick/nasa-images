@@ -28,16 +28,17 @@ import { selectLoadRequest, selectPhrase } from './search.selectors';
 
 /**
  * The typeahead pipeline (FR-001–FR-006): normalise, wait for the pause
- * (unless a suggestion was picked), ignore a phrase equal to the previous
- * one, then clear / too-short / request. `distinctUntilChanged` sits after
- * the pause so ' Moon ' typed after 'moon' never searches twice (FR-002).
+ * (unless a suggestion was picked, or the field was cleared — clearing is
+ * immediate, FR-006), ignore a phrase equal to the previous one, then
+ * clear / too-short / request. `distinctUntilChanged` sits after the pause
+ * so ' Moon ' typed after 'moon' never searches twice (FR-002).
  */
 const typeahead = createEffect(
     (actions$ = inject(Actions), config: SearchConfig = inject(SEARCH_CONFIG)) => {
         return actions$.pipe(
             ofType(searchActions.inputChanged),
             map(({ raw, immediate }) => ({ phrase: normalisePhrase(raw, config.maxLength), immediate })),
-            debounce(({ immediate }) => (immediate ? of(0) : timer(config.pauseMs))),
+            debounce(({ phrase, immediate }) => (immediate || phrase === '' ? of(0) : timer(config.pauseMs))),
             distinctUntilChanged((previous, current) => previous.phrase === current.phrase),
             map(({ phrase }): Action => {
                 if (phrase === '') return searchActions.inputCleared();
@@ -49,7 +50,11 @@ const typeahead = createEffect(
     { functional: true },
 );
 
-/** Page 1 of a new phrase. `switchMap` abandons the previous phrase's request — with fetch, it is really aborted (FR-005). */
+/**
+ * Page 1 of a new phrase. `switchMap` abandons the previous phrase's
+ * request — with fetch, it is really aborted (FR-005) — and clearing the
+ * field abandons it too (FR-006).
+ */
 const loadFirstPage = createEffect(
     (actions$ = inject(Actions), api: NasaImagesApi = inject(NasaImagesApi)) => {
         return actions$.pipe(
@@ -60,6 +65,7 @@ const loadFirstPage = createEffect(
                     catchError((error: unknown) =>
                         of(searchActions.batchFailed({ phrase, page: 1, error: withoutCause(toAppError(error)) })),
                     ),
+                    takeUntil(actions$.pipe(ofType(searchActions.inputCleared))),
                 ),
             ),
         );
@@ -127,7 +133,7 @@ const report = createEffect(
             map(({ batch }): Action =>
                 batch.total > 0
                     ? searchActions.searchSucceeded({ phrase: batch.phrase, total: batch.total, at: now() })
-                    : searchActions.searchEmpty({ phrase: batch.phrase }),
+                    : searchActions.searchEmpty({ phrase: batch.phrase, at: now() }),
             ),
         );
     },

@@ -1,10 +1,22 @@
-<p-iconfield class="block">
-    <p-inputicon class="pi pi-search" />
+<mat-form-field appearance="outline" subscriptSizing="dynamic" class="w-full">
+    <svg
+        matPrefix
+        class="mx-3 h-5 w-5 text-on-surface-variant"
+        viewBox="0 0 24 24"
+        fill="none"
+        stroke="currentColor"
+        stroke-width="2"
+        stroke-linecap="round"
+        stroke-linejoin="round"
+        aria-hidden="true"
+    >
+        <circle cx="11" cy="11" r="8" />
+        <path d="m21 21-4.3-4.3" />
+    </svg>
     <input
         #field
-        pInputText
+        matInput
         type="search"
-        class="w-full"
         placeholder="Search NASA images…"
         aria-label="Search phrase"
         autocomplete="off"
@@ -14,4 +26,7 @@
         (input)="value.set(field.value)"
         (keydown.arrowDown)="onArrowDown($event)"
     />
-</p-iconfield>
+    @if (atLimit()) {
+        <mat-hint>Phrases are limited to {{ maxLength() }} characters.</mat-hint>
+    }
+</mat-form-field>

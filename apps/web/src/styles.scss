@@ -1,0 +1,41 @@
+// Material 3 theme tuned after PrimeNG's Aura preset (ADR-0005): emerald
+// primary and slate neutrals from the generated palettes, system colour
+// scheme, Inter-or-system type, compact density, 6 px corners.
+// Tailwind gets these colours through the `@theme inline` tokens in
+// styles.css — no colour is written anywhere else.
+@use '@angular/material' as mat;
+@use './styles/theme-colors' as palette;
+
+$font-family: ('Inter', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif);
+
+html {
+    @include mat.theme(
+        (
+            color: (
+                primary: palette.$primary-palette,
+                tertiary: palette.$tertiary-palette,
+                theme-type: color-scheme,
+            ),
+            typography: (
+                plain-family: $font-family,
+                brand-family: $font-family,
+            ),
+            density: 0,
+        )
+    );
+    // `light-dark()` in the theme follows this (FR-026).
+    color-scheme: light dark;
+
+    // Aura's shapes: controls are 6 px rounded, not pills.
+    @include mat.button-overrides(
+        (
+            outlined-container-shape: 6px,
+            filled-container-shape: 6px,
+        )
+    );
+    @include mat.form-field-overrides(
+        (
+            outlined-container-shape: 6px,
+        )
+    );
+}

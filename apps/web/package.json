@@ -21,6 +21,7 @@
     "@angular/compiler": "^22.3.0",
     "@angular/core": "^22.3.0",
     "@angular/forms": "^22.3.0",
+    "@angular/material": "22.3.2",
     "@angular/platform-browser": "^22.3.0",
     "@angular/router": "^22.3.0",
     "@ngrx/effects": "^22.0.1",
@@ -28,9 +29,6 @@
     "@ngrx/operators": "^22.0.1",
     "@ngrx/store": "^22.0.1",
     "@ngrx/store-devtools": "^22.0.1",
-    "@primeuix/themes": "^3.1.1",
-    "primeicons": "^8.1.0",
-    "primeng": "^22.1.6",
     "rxjs": "~7.8.0",
     "tslib": "^2.3.0",
     "zod": "^4.6.7"
@@ -48,7 +46,6 @@
     "jsdom": "^31.0.0",
     "prettier": "^3.8.1",
     "tailwindcss": "^4.3.5",
-    "tailwindcss-primeui": "^0.6.1",
     "typescript": "~6.0.2",
     "vitest": "^5.0.0"
   }

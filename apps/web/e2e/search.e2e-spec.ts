@@ -67,16 +67,18 @@ test.describe('typeahead search', () => {
         await field(page).fill('moon');
         await expect(counts(page, '50')).toBeVisible();
 
+        // 20 batches reach row 1 000; being within 10 rows of the end prefetches the 21st (FR-009, SC-005).
         const box = listbox(page);
-        for (let i = 0; i < 40; i++) {
+        for (let i = 0; i < 40 && nasa.requestsFor('moon') < 21; i++) {
             await box.evaluate(el => el.scrollTo(0, el.scrollHeight));
             await page.waitForTimeout(120);
-            if ((await counts(page, '1,000').count()) > 0) break;
         }
-        await expect(counts(page, '1,000')).toBeVisible();
+        await expect.poll(() => nasa.requestsFor('moon')).toBe(21);
+        await expect(page.getByText(/^\s*1,050 of 20,299\s*$/)).toBeVisible();
+        await page.waitForTimeout(500);
 
         const pages = nasa.requests.filter(r => r.phrase === 'moon').map(r => r.page);
-        expect(pages).toEqual(Array.from({ length: 20 }, (_, i) => i + 1));
+        expect(pages).toEqual(Array.from({ length: 21 }, (_, i) => i + 1));
         expect(await page.getByRole('option').count()).toBeLessThan(60);
     });
 
@@ -123,10 +125,11 @@ test.describe('typeahead search', () => {
 
         await page.keyboard.press('ArrowDown');
         await expect(listbox(page)).toBeFocused();
+        await expect(listbox(page)).toHaveAttribute('aria-activedescendant', 'result-moon-0');
         await page.keyboard.press('ArrowDown');
         await page.keyboard.press('ArrowDown');
-        await expect(listbox(page)).toHaveAttribute('aria-activedescendant', 'result-moon-1');
-        await expect(page.locator('#result-moon-1')).toHaveAttribute('aria-selected', 'true');
+        await expect(listbox(page)).toHaveAttribute('aria-activedescendant', 'result-moon-2');
+        await expect(page.locator('#result-moon-2')).toHaveAttribute('aria-selected', 'true');
 
         await page.keyboard.press('End');
         await expect(listbox(page)).toHaveAttribute('aria-activedescendant', /result-moon-\d+/);
