@@ -1,0 +1,72 @@
+<h2 mat-dialog-title class="pr-12">{{ result.title }}</h2>
+
+<mat-dialog-content>
+    <figure class="editor-figure relative overflow-hidden rounded-md bg-surface-container">
+        @for (src of sources(); track src) {
+            <img [ngSrc]="src" fill priority [alt]="result.title" (load)="onLoad($event)" (error)="onError()" />
+        }
+
+        @if (frame(); as frame) {
+            <app-polygon-canvas
+                [polygons]="polygons()"
+                [frame]="frame"
+                [config]="config"
+                [(selectedId)]="selectedId"
+                (polygonDrawn)="onDrawn($event)"
+                (polygonMoved)="onMoved($event)"
+                (polygonRotated)="onRotated($event)"
+                (polygonRemoved)="onRemoved($event)"
+                (hint)="hint.set($event)"
+                (limitHit)="onLimit($event)"
+                (angleChange)="angle.set($event)"
+            />
+        }
+
+        @switch (status()) {
+            @case ('loading') {
+                <div role="status" class="pointer-events-none absolute inset-0 grid place-items-center">
+                    <mat-progress-spinner mode="indeterminate" diameter="36" aria-hidden="true" />
+                    <span class="sr-only">Loading the image…</span>
+                </div>
+            }
+            @case ('error') {
+                <div
+                    role="alert"
+                    class="absolute inset-0 grid place-content-center gap-3 bg-surface-container text-center text-sm"
+                >
+                    <p>The image could not load.</p>
+                    @if (sources().length > 0) {
+                        <button matButton="outlined" type="button" (click)="retry()">Try again</button>
+                    }
+                </div>
+            }
+        }
+    </figure>
+
+    <app-editor-toolbar
+        class="mt-3"
+        [count]="count()"
+        [angle]="angle()"
+        [hint]="hint()"
+        [hasSelection]="hasSelection()"
+        (deleteSelected)="onDeleteSelected()"
+        (removeAll)="onRemoveAll()"
+    />
+</mat-dialog-content>
+
+<!-- Last in the Tab order (canvas → delete → remove all → close), top-right by position. -->
+<button matIconButton type="button" mat-dialog-close aria-label="Close the editor" class="close-button">
+    <svg
+        class="h-5 w-5"
+        viewBox="0 0 24 24"
+        fill="none"
+        stroke="currentColor"
+        stroke-width="2"
+        stroke-linecap="round"
+        stroke-linejoin="round"
+        aria-hidden="true"
+    >
+        <path d="M18 6 6 18" />
+        <path d="m6 6 12 12" />
+    </svg>
+</button>

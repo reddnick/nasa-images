@@ -28,6 +28,8 @@ export const annotationsActions = createActionGroup({
         'Polygon Rotated': props<{ id: string; rotation: number }>(),
         /** The selected polygon was deleted (FR-027). */
         'Polygon Removed': props<{ id: string }>(),
+        /** The user asked to remove every polygon of an image; the confirmClear effect asks first (FR-027). */
+        'Clear Requested': props<{ imageId: string }>(),
         /** Every polygon of one image was removed, after a confirmation (FR-027). */
         'Image Cleared': props<{ imageId: string }>(),
     },

@@ -1,10 +1,13 @@
+import { Component } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
+import { MatDialog, MatDialogConfig } from '@angular/material/dialog';
 import { Store } from '@ngrx/store';
 import { MockStore, provideMockStore } from '@ngrx/store/testing';
-import { NEVER } from 'rxjs';
+import { NEVER, Observable, of } from 'rxjs';
 import { TestScheduler } from 'rxjs/testing';
 
 import { DEFAULT_ANNOTATIONS_CONFIG } from '../../../core/config/annotations-config.token';
+import { searchActions, SearchResult } from '../../search';
 import { AnnotatedImage, Polygon } from '../data/annotation.models';
 import { AnnotationsSnapshot, AnnotationsStorage } from '../data/annotations-storage';
 
@@ -27,6 +30,34 @@ const POLYGON: Polygon = {
     createdAt: 1,
 };
 const SNAPSHOT: AnnotationsSnapshot = { images: [IMAGE], polygons: [POLYGON] };
+
+const result = (id: string, width: number | null, height: number | null): SearchResult => ({
+    id,
+    title: `Title ${id}`,
+    dateCreated: '2020-01-01T00:00:00Z',
+    center: null,
+    thumbnailUrl: null,
+    image: { url: `https://images-assets.nasa.gov/image/${id}/${id}~medium.jpg`, width, height },
+});
+
+@Component({ template: '' })
+class FakeEditorComponent {}
+
+interface OpenCall {
+    readonly component: unknown;
+    readonly config: MatDialogConfig<{ result: SearchResult }>;
+}
+
+function fakeDialog(closed: () => Observable<unknown>): { dialog: MatDialog; calls: OpenCall[] } {
+    const calls: OpenCall[] = [];
+    const dialog = {
+        open: (component: unknown, config: MatDialogConfig<{ result: SearchResult }>) => {
+            calls.push({ component, config });
+            return { afterClosed: closed, beforeClosed: closed };
+        },
+    } as unknown as MatDialog;
+    return { dialog, calls };
+}
 
 describe('annotations effects', () => {
     let scheduler: TestScheduler;
@@ -103,5 +134,86 @@ describe('annotations effects', () => {
             flush();
         });
         expect(storage.save).not.toHaveBeenCalled();
+    });
+
+    it('FR-001, FR-002: activating a result opens the editor over the page, with its title and known proportions', () => {
+        const moon = result('PIA1', 640, 480);
+        const find = (id: string): Observable<SearchResult | null> => of(id === 'PIA1' ? moon : null);
+        const { dialog, calls } = fakeDialog(() => NEVER);
+        scheduler.run(({ hot, expectObservable }) => {
+            const actions$ = hot('-a', { a: searchActions.resultActivated({ id: 'PIA1' }) });
+            expectObservable(
+                annotationsEffects.openViewer(actions$, dialog, () => of(FakeEditorComponent), false, find),
+            ).toBe('-v', {
+                v: annotationsActions.viewerOpened({ image: { id: 'PIA1', frameWidth: 640, frameHeight: 480 } }),
+            });
+        });
+        expect(calls).toHaveLength(1);
+        expect(calls[0]?.component).toBe(FakeEditorComponent);
+        expect(calls[0]?.config).toMatchObject({
+            data: { result: moon },
+            panelClass: 'app-polygon-editor',
+            restoreFocus: true,
+            autoFocus: 'first-tabbable',
+        });
+        expect(calls[0]?.config.enterAnimationDuration).toBeUndefined();
+    });
+
+    it('FR-001: one viewer at a time — an activation while it is open is ignored, the next one after it closes opens', () => {
+        const find = (): Observable<SearchResult | null> => of(result('PIA1', 640, 480));
+        scheduler.run(({ hot, cold, expectObservable }) => {
+            const { dialog, calls } = fakeDialog(() => cold('---c|', { c: undefined }));
+            const actions$ = hot('-a-a---a', { a: searchActions.resultActivated({ id: 'PIA1' }) });
+            const opened = annotationsActions.viewerOpened({
+                image: { id: 'PIA1', frameWidth: 640, frameHeight: 480 },
+            });
+            expectObservable(
+                annotationsEffects.openViewer(actions$, dialog, () => of(FakeEditorComponent), false, find),
+            ).toBe('-v-----v', { v: opened });
+            scheduler.flush();
+            expect(calls).toHaveLength(2);
+        });
+    });
+
+    it('FR-002: without known proportions the frame waits for the picture; an unknown result opens nothing', () => {
+        const find = (id: string): Observable<SearchResult | null> =>
+            of(id === 'PIA2' ? result('PIA2', null, null) : null);
+        const { dialog, calls } = fakeDialog(() => NEVER);
+        scheduler.run(({ hot, expectObservable }) => {
+            const actions$ = hot('-g-a', {
+                g: searchActions.resultActivated({ id: 'gone' }),
+                a: searchActions.resultActivated({ id: 'PIA2' }),
+            });
+            expectObservable(
+                annotationsEffects.openViewer(actions$, dialog, () => of(FakeEditorComponent), false, find),
+            ).toBe('---v', { v: annotationsActions.viewerOpened({ image: { id: 'PIA2' } }) });
+        });
+        expect(calls).toHaveLength(1);
+    });
+
+    it('plan § Styling: with reduced motion the editor opens and closes without animation', () => {
+        const find = (): Observable<SearchResult | null> => of(result('PIA1', 640, 480));
+        const { dialog, calls } = fakeDialog(() => NEVER);
+        scheduler.run(({ hot, expectObservable }) => {
+            const actions$ = hot('-a', { a: searchActions.resultActivated({ id: 'PIA1' }) });
+            expectObservable(
+                annotationsEffects.openViewer(actions$, dialog, () => of(FakeEditorComponent), true, find),
+            ).toBe('-v', {
+                v: annotationsActions.viewerOpened({ image: { id: 'PIA1', frameWidth: 640, frameHeight: 480 } }),
+            });
+        });
+        expect(calls[0]?.config).toMatchObject({ enterAnimationDuration: 0, exitAnimationDuration: 0 });
+    });
+
+    it('FR-027: removing every polygon of an image asks first and goes ahead only after a yes', () => {
+        scheduler.run(({ hot, expectObservable }) => {
+            const yes = { open: () => ({ beforeClosed: () => of(true) }) } as unknown as MatDialog;
+            const no = { open: () => ({ beforeClosed: () => of(false) }) } as unknown as MatDialog;
+            const actions$ = hot('-r', { r: annotationsActions.clearRequested({ imageId: 'PIA1' }) });
+            expectObservable(annotationsEffects.confirmClear(actions$, yes)).toBe('-c', {
+                c: annotationsActions.imageCleared({ imageId: 'PIA1' }),
+            });
+            expectObservable(annotationsEffects.confirmClear(actions$, no)).toBe('');
+        });
     });
 });

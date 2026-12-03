@@ -1,0 +1,18 @@
+:host {
+    position: relative;
+    display: block;
+}
+
+// FR-002: the picture's area is reserved from its proportions before it loads and is never taller
+// than 80 % of the window, so the canvas over it never moves when the picture arrives.
+.editor-figure {
+    aspect-ratio: var(--image-aspect);
+    width: min(100%, calc(80vh * var(--image-aspect)));
+    margin: 0 auto;
+}
+
+.close-button {
+    position: absolute;
+    top: 8px;
+    right: 8px;
+}

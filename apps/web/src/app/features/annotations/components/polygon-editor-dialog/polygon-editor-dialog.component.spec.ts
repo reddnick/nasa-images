@@ -1,0 +1,217 @@
+import { LiveAnnouncer } from '@angular/cdk/a11y';
+import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { MAT_DIALOG_DATA, MatDialogRef } from '@angular/material/dialog';
+import { By } from '@angular/platform-browser';
+import { Action } from '@ngrx/store';
+import { MockStore, provideMockStore } from '@ngrx/store/testing';
+
+import { DEFAULT_ANNOTATIONS_CONFIG } from '../../../../core/config/annotations-config.token';
+import { IdGenerator } from '../../../../core/id/id-generator';
+import { SearchResult } from '../../../search';
+import { Polygon, Vertex } from '../../data/annotation.models';
+import { annotationsActions } from '../../state/annotations.actions';
+import {
+    ANNOTATIONS_FEATURE_KEY,
+    AnnotationsState,
+    createAnnotationsReducer,
+    initialAnnotationsState,
+} from '../../state/annotations.reducer';
+import { EditorToolbarComponent } from '../editor-toolbar/editor-toolbar.component';
+import { PolygonCanvasComponent } from '../polygon-canvas/polygon-canvas.component';
+
+import { PolygonEditorDialogComponent } from './polygon-editor-dialog.component';
+
+const RESULT: SearchResult = {
+    id: 'PIA1',
+    title: 'Earthrise',
+    dateCreated: '1968-12-24T00:00:00Z',
+    center: 'JSC',
+    thumbnailUrl: null,
+    image: { url: 'https://images-assets.nasa.gov/image/PIA1/PIA1~medium.jpg', width: 400, height: 300 },
+};
+const TRIANGLE: readonly Vertex[] = [
+    { x: 10, y: 10 },
+    { x: 100, y: 10 },
+    { x: 50, y: 80 },
+];
+const reducer = createAnnotationsReducer(DEFAULT_ANNOTATIONS_CONFIG);
+const reduce = (...actions: Action[]): AnnotationsState =>
+    actions.reduce((state, action) => reducer(state, action), initialAnnotationsState);
+const OPENED = reduce(annotationsActions.viewerOpened({ image: { id: 'PIA1', frameWidth: 400, frameHeight: 300 } }));
+const WITH_ONE = reducer(
+    OPENED,
+    annotationsActions.polygonAdded({ polygon: { id: 'p1', imageId: 'PIA1', vertices: TRIANGLE, createdAt: 1 } }),
+);
+
+describe('PolygonEditorDialogComponent', () => {
+    let fixture: ComponentFixture<PolygonEditorDialogComponent>;
+    let store: MockStore;
+    let host: HTMLElement;
+    let dispatched: Action[];
+    let announce: ReturnType<typeof vi.fn>;
+
+    async function render(state: AnnotationsState, result: SearchResult = RESULT): Promise<void> {
+        announce = vi.fn(() => Promise.resolve());
+        await TestBed.configureTestingModule({
+            imports: [PolygonEditorDialogComponent],
+            providers: [
+                provideMockStore({ initialState: { [ANNOTATIONS_FEATURE_KEY]: state } }),
+                { provide: MAT_DIALOG_DATA, useValue: { result } },
+                { provide: MatDialogRef, useValue: { close: vi.fn() } },
+                { provide: IdGenerator, useValue: { next: () => 'new-id' } },
+                { provide: LiveAnnouncer, useValue: { announce } },
+            ],
+        }).compileComponents();
+        store = TestBed.inject(MockStore);
+        dispatched = [];
+        store.scannedActions$.subscribe(action => {
+            if (action.type.startsWith('[Annotations]')) dispatched.push(action);
+        });
+        fixture = TestBed.createComponent(PolygonEditorDialogComponent);
+        await fixture.whenStable();
+        host = fixture.nativeElement as HTMLElement;
+    }
+
+    const image = (): HTMLImageElement | null => host.querySelector('img');
+    const canvas = (): PolygonCanvasComponent =>
+        fixture.debugElement.query(By.directive(PolygonCanvasComponent)).componentInstance as PolygonCanvasComponent;
+    const toolbar = (): EditorToolbarComponent =>
+        fixture.debugElement.query(By.directive(EditorToolbarComponent)).componentInstance as EditorToolbarComponent;
+
+    async function load(width = 400, height = 300): Promise<void> {
+        const img = image();
+        if (!img) throw new Error('no image');
+        Object.defineProperty(img, 'naturalWidth', { configurable: true, value: width });
+        Object.defineProperty(img, 'naturalHeight', { configurable: true, value: height });
+        img.dispatchEvent(new Event('load'));
+        await fixture.whenStable();
+    }
+
+    it('FR-001, FR-032: the dialog is titled with the image and offers a close control last', async () => {
+        await render(OPENED);
+        expect(host.querySelector('h2')?.textContent).toContain('Earthrise');
+        const buttons = Array.from(host.querySelectorAll('button'));
+        expect(buttons.at(-1)?.getAttribute('aria-label')).toMatch(/close/i);
+        expect(buttons.at(-1)?.hasAttribute('mat-dialog-close')).toBe(true);
+    });
+
+    it("FR-002: the picture's area is reserved from its proportions, with a loading state until it arrives", async () => {
+        await render(OPENED);
+        expect(host.style.getPropertyValue('--image-aspect')).toBe(String(400 / 300));
+        expect(host.querySelector('[role="status"]')?.textContent).toMatch(/loading/i);
+        await load();
+        expect(host.querySelector('[role="status"]')).toBeNull();
+    });
+
+    it('FR-002: unknown proportions fall back to 4:3 until the picture tells', async () => {
+        await render(initialAnnotationsState, {
+            ...RESULT,
+            image: { url: RESULT.image?.url ?? '', width: null, height: null },
+        });
+        expect(host.style.getPropertyValue('--image-aspect')).toBe(String(4 / 3));
+    });
+
+    it("FR-002, FR-023: the loaded picture's natural size is reported as the frame", async () => {
+        await render(OPENED);
+        await load(800, 600);
+        expect(dispatched).toContainEqual(
+            annotationsActions.frameMeasured({ imageId: 'PIA1', width: 800, height: 600 }),
+        );
+    });
+
+    it('FR-003: a failed picture shows an error with Try again, which asks for it again; the polygons stay', async () => {
+        await render(WITH_ONE);
+        image()?.dispatchEvent(new Event('error'));
+        await fixture.whenStable();
+        expect(host.querySelector('[role="alert"]')?.textContent).toMatch(/could not load/i);
+        expect(fixture.debugElement.query(By.directive(PolygonCanvasComponent))).not.toBeNull();
+        Array.from(host.querySelectorAll('button'))
+            .find(b => /try again/i.test(b.textContent ?? ''))
+            ?.click();
+        await fixture.whenStable();
+        expect(host.querySelector('[role="alert"]')).toBeNull();
+        expect(image()?.getAttribute('src')).toContain('r=1');
+        expect(dispatched.filter(a => a.type === annotationsActions.imageCleared.type)).toEqual([]);
+    });
+
+    it('FR-007, FR-013: a closed polygon is added under a new id, for this image', async () => {
+        await render(OPENED);
+        await load();
+        canvas().polygonDrawn.emit(TRIANGLE);
+        expect(dispatched).toContainEqual(
+            annotationsActions.polygonAdded({
+                polygon: { id: 'new-id', imageId: 'PIA1', vertices: TRIANGLE, createdAt: expect.any(Number) as number },
+            }),
+        );
+    });
+
+    it('FR-013, FR-027: finished moves, turns and removals reach the store', async () => {
+        await render(WITH_ONE);
+        await load();
+        canvas().polygonMoved.emit({ id: 'p1', vertices: TRIANGLE });
+        canvas().polygonRotated.emit({ id: 'p1', rotation: 0.5 });
+        canvas().polygonRemoved.emit('p1');
+        expect(dispatched).toEqual([
+            annotationsActions.frameMeasured({ imageId: 'PIA1', width: 400, height: 300 }),
+            annotationsActions.polygonMoved({ id: 'p1', vertices: TRIANGLE }),
+            annotationsActions.polygonRotated({ id: 'p1', rotation: 0.5 }),
+            annotationsActions.polygonRemoved({ id: 'p1' }),
+        ]);
+    });
+
+    it('FR-027: the toolbar deletes the selected polygon, and "remove all" asks first through the store', async () => {
+        await render(WITH_ONE);
+        await load();
+        dispatched.length = 0;
+        canvas().selectedId.set('p1');
+        await fixture.whenStable();
+        expect(toolbar().hasSelection()).toBe(true);
+        toolbar().deleteSelected.emit();
+        toolbar().removeAll.emit();
+        expect(dispatched).toEqual([
+            annotationsActions.polygonRemoved({ id: 'p1' }),
+            annotationsActions.clearRequested({ imageId: 'PIA1' }),
+        ]);
+        await fixture.whenStable();
+        expect(toolbar().hasSelection()).toBe(false);
+    });
+
+    it("FR-011, FR-029: the editor's messages reach the hint line", async () => {
+        await render(OPENED);
+        await load();
+        canvas().hint.emit('A polygon needs at least three points');
+        await fixture.whenStable();
+        expect(toolbar().hint()).toBe('A polygon needs at least three points');
+        canvas().limitHit.emit('polygons');
+        await fixture.whenStable();
+        expect(toolbar().hint()).toMatch(/20 polygons/);
+        canvas().limitHit.emit('vertices');
+        await fixture.whenStable();
+        expect(toolbar().hint()).toMatch(/50 points/);
+    });
+
+    it('FR-032: a change in the number of polygons is announced, not the first count', async () => {
+        await render(OPENED);
+        expect(announce).not.toHaveBeenCalled();
+        store.setState({ [ANNOTATIONS_FEATURE_KEY]: WITH_ONE });
+        await fixture.whenStable();
+        expect(announce).toHaveBeenCalledWith('1 polygon on this image');
+    });
+
+    it("FR-014: the editor shows only this image's polygons", async () => {
+        const other = reducer(
+            WITH_ONE,
+            annotationsActions.polygonAdded({
+                polygon: { id: 'x', imageId: 'OTHER', vertices: TRIANGLE, createdAt: 1 },
+            }),
+        );
+        await render(other);
+        await load();
+        expect(
+            canvas()
+                .polygons()
+                .map((p: Polygon) => p.id),
+        ).toEqual(['p1']);
+        expect(toolbar().count()).toBe(1);
+    });
+});

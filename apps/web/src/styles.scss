@@ -48,3 +48,9 @@ html {
     flex: 1 1 auto;
     min-width: 0;
 }
+
+// The polygon editor (annotations): the picture may take up to 80 % of the window, so the dialog's
+// content area is not capped at Material's 65vh and never scrolls under the canvas.
+.app-polygon-editor .mat-mdc-dialog-content {
+    max-height: none;
+}
