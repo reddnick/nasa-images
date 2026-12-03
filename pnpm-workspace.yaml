@@ -5,6 +5,7 @@ packages:
 # pnpm >= 10 runs no dependency build scripts unless listed here (and pnpm 11
 # fails the install on an unlisted one). `false` = known, deliberately skipped.
 allowBuilds:
+  better-sqlite3: true # native SQLite driver for apps/api (ADR-0006)
   simple-git-hooks: false # hooks are installed by `prepare` instead
   '@scarf/scarf': false # install analytics pulled in by swagger-ui
   '@parcel/watcher': false

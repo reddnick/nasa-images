@@ -1,0 +1,42 @@
+import { Global, Injectable, Module } from '@nestjs/common';
+import { ConfigModule, ConfigService } from '@nestjs/config';
+
+import { type Env, parseEnv } from './env.schema.js';
+
+/** Typed, validated configuration — the only reader of the environment. */
+@Injectable()
+export class AppConfig {
+    constructor(private readonly config: ConfigService<Env, true>) {}
+
+    get nodeEnv(): Env['NODE_ENV'] {
+        return this.config.get('NODE_ENV', { infer: true });
+    }
+
+    get port(): number {
+        return this.config.get('PORT', { infer: true });
+    }
+
+    get databaseUrl(): string {
+        return this.config.get('DATABASE_URL', { infer: true });
+    }
+
+    get corsOrigins(): readonly string[] {
+        return this.config.get('CORS_ORIGINS', { infer: true });
+    }
+
+    get isSessionCookieSecure(): boolean {
+        return this.config.get('SESSION_COOKIE_SECURE', { infer: true });
+    }
+
+    get trustProxyHops(): number {
+        return this.config.get('TRUST_PROXY', { infer: true });
+    }
+}
+
+@Global()
+@Module({
+    imports: [ConfigModule.forRoot({ validate: parseEnv })],
+    providers: [AppConfig],
+    exports: [AppConfig],
+})
+export class AppConfigModule {}
