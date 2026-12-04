@@ -107,8 +107,10 @@ function confirmed(api: AccountApi, logger: AppLogger, account: Account): Observ
             if (isUnauthorised(error)) {
                 return throwError(() => accountError('cookies-blocked', ACCOUNT_MESSAGES.cookiesBlocked));
             }
+            const appError = toAppError(error);
             logger.warn('Sign-in confirmation failed; trusting the sign-in answer', {
-                code: toAppError(error).code,
+                status: appError.status ?? null,
+                error: describeError(appError),
             });
             return of(account);
         }),

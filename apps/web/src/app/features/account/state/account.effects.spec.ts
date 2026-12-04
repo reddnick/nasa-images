@@ -171,7 +171,13 @@ describe('account effects', () => {
                     r: accountActions.signInSucceeded({ account: ANN, returnUrl: '/account' }),
                 });
                 scheduler.flush();
-                expect(log.warn).toHaveBeenCalled();
+                expect(log.warn).toHaveBeenCalledWith(
+                    'Sign-in confirmation failed; trusting the sign-in answer',
+                    expect.objectContaining({
+                        status: 503,
+                        error: expect.objectContaining({ kind: 'AppError', code: 'network.unavailable', status: 503 }),
+                    }),
+                );
             });
         });
 
