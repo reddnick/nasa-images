@@ -65,6 +65,8 @@ export const syncActions = createActionGroup({
          * for their changes before signing out (FR-022), or the owner signed in again (FR-017).
          */
         'Sync Requested': emptyProps(),
+        /** FR-017: the device holds the owner's copy and the owner is not signed in — sign in again. */
+        'Sign In Needed': emptyProps(),
         /** FR-019, FR-020: the leader tab wrote the meta; this tab follows. `null`: another tab removed it. */
         'Meta Changed Elsewhere': props<{ meta: SyncMeta | null }>(),
     },

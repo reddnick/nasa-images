@@ -11,7 +11,9 @@ export type SyncFailure =
     /** Act: reload — the server refused a batch (422). */
     | 'rejected'
     /** No action: the account cannot be reached; retrying (FR-016). */
-    | 'unavailable';
+    | 'unavailable'
+    /** No action now: the browser could not hold the combined copy; tried again at the next sign-in (Edge Cases). */
+    | 'storage-full';
 
 /**
  * What a failed sync request means — serialisable, it travels in actions

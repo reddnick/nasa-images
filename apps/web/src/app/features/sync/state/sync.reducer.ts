@@ -119,7 +119,21 @@ export const syncFeature = createFeature({
             accountActions.sessionConfirmed,
             accountActions.signInSucceeded,
             accountActions.signUpSucceeded,
-            (state, { account }): SyncState => ({ ...state, sessionAccountId: account.id }),
+            (state, { account }): SyncState => {
+                const next = { ...state, sessionAccountId: account.id };
+                // FR-017: the owner is back — what waited is sent now (the push follows at once).
+                const isResumed =
+                    account.id === state.owner &&
+                    state.phase.status === 'failed' &&
+                    state.phase.reason === 'session-expired';
+                return isResumed ? { ...next, phase: active(next) } : next;
+            },
+        ),
+
+        on(syncActions.signInNeeded, (state): SyncState =>
+            state.owner === null
+                ? state
+                : { ...state, phase: { status: 'failed', reason: 'session-expired', retryAt: null } },
         ),
 
         on(syncActions.ownerAdopted, (state, { accountId }): SyncState => ({

@@ -594,6 +594,15 @@ subscribe before `started`. The pure outbox rules (`outboxCount`,
 `nextBatch`, `pendingItemKeys`, `toOutboxEntries`) are in
 `data/outbox.ts`.
 
+**As built (T423).** `combine` runs in the leading tab only (the others
+follow its meta, FR-019), reads the device's snapshot when the full pull
+has arrived (a change made while pulling is not lost), and stops when the
+session changes. A browser that refuses the staged copy fails it with the
+new `SyncFailure` `storage-full` ("Sync stopped — browser storage is
+full"; tried again at the next sign-in); an unreachable account fails it
+with `unavailable` and it is tried again with the back-off. `start`
+finishes a staged combine before `started` and repeats its notice.
+
 The leader is elected with the Web Locks API (`navigator.locks.request(
 'nasa-search.sync.leader')`, held while the tab lives); without it every
 tab pushes and pulls, which receipts make harmless (FR-019). `SyncLeader.
@@ -617,6 +626,21 @@ and is logged. `backoff(attempt, config)` is the wait before the
 | `signed-out`: `deleted-here`, way `email`          | that account            | outbox and meta removed, the copy stays as data without an account (accounts FR-016)                                   |
 | `signed-out`: `account-deleted`                    | any                     | outbox discarded, copy removed, notice "This account no longer exists; its data was removed from this device" (FR-024) |
 | `signed-out`: `session-expired`, `none`            | set                     | keep everything; `failed: session-expired` with "Sign in again" (FR-017)                                               |
+
+**As built (T423).** `reconcile` waits for `started`, then reads the
+session stream (a re-check of the same account is no news). The account
+whose sign-out removes the copy is the one signed in just before in that
+stream — the reducer's `sessionAccountId` misses a session confirmed before
+the lazy sync chunk registered. The owner signed in again needs nothing
+here: `becameReady` (T422) pushes and pulls, and the reducer clears the
+`session-expired` failure. `signed-out` / `signed-out-elsewhere` /
+`deleted-here` of another account than the owner, `session-expired` and
+`none` dispatch a new action `signInNeeded` (FR-017: "Sign in again").
+`unavailable` and `checking` do nothing. The other-account question is
+asked by `reconcile` itself (`components/sync-dialogs.ts`); the
+`otherAccount` effect acts on the answer. The device copy is written and
+removed by `SyncDeviceCopy` (`data/device-copy.ts`): `finishCombine`,
+`remove` (outbox, meta and both tier 1 keys), `release` (outbox and meta).
 
 ### Tracking — `data/diff.ts` (pure) — FR-008, FR-013
 
@@ -691,6 +715,15 @@ would be shifted twice:
   `polygon.remove` for dropped account polygons; dropped local polygons
   are simply not sent. An annotated account image that gains the device's
   title without any polygon being sent gets an `image.put`.
+- **Change times** (decision T423, `HANDOFF.md` → Deviations): each
+  change is queued with `baseCursor` = the full pull's cursor and `madeAt`
+  = the item's own last change on the device's clock (`combinedMadeAt`):
+  a phrase's `lastUsedAt`, a polygon's `changedAt`, an account item the
+  caps drop its own time shifted back by the offset, a title `now`. The
+  server floors every change past the versions and markers its
+  `baseCursor` covers, so nothing removed before the sign-in beats the
+  device's data (FR-005); a removal made elsewhere while the combine runs
+  still wins over older data (FR-012).
 - **Summary**: phrases added (local phrases not in the account and
   kept), images added (images with a kept local polygon that had none in
   the account), and every image that lost polygons, with its title (the

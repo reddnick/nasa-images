@@ -2,11 +2,13 @@ import { provideHttpClient } from '@angular/common/http';
 import { provideHttpClientTesting } from '@angular/common/http/testing';
 import { DestroyRef, EnvironmentProviders, Provider } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
+import { MatDialog } from '@angular/material/dialog';
 import { Actions } from '@ngrx/effects';
 import { Action, provideState, provideStore, Store } from '@ngrx/store';
 import { BehaviorSubject, firstValueFrom, Observable, of, Subject, Subscription, throwError } from 'rxjs';
 import { TestScheduler } from 'rxjs/testing';
 
+import { SignOutChecks } from '../../../core/auth/sign-out-checks';
 import { DEFAULT_SYNC_CONFIG, SYNC_CONFIG, SyncConfig } from '../../../core/config/sync-config.token';
 import { createAppError } from '../../../core/error/app-error';
 import { NETWORK_ONLINE } from '../../../core/lifecycle/online.token';
@@ -15,6 +17,7 @@ import { AppLogger } from '../../../core/logging/app-logger';
 import { Account, accountActions, ACCOUNT_PROVIDERS } from '../../account';
 import { annotationsActions, ANNOTATIONS_PROVIDERS } from '../../annotations';
 import { HISTORY_PROVIDERS, historyActions, selectAllEntries } from '../../search';
+import { SyncDeviceCopy } from '../data/device-copy';
 import { outboxCount } from '../data/outbox';
 import { SyncLeader } from '../data/sync-leader';
 import { SyncStorage } from '../data/sync-storage';
@@ -22,6 +25,7 @@ import { SyncApi } from '../data/sync.api';
 import { OutboxEntry, SyncMeta } from '../data/sync.models';
 import { PhraseRecord, PullResult, PushResult, SyncRecord, WireChange } from '../data/sync.schemas';
 
+import { SyncNotices } from './sync-notices';
 import { syncActions } from './sync.actions';
 import { OTHER_TABS_SETTLE_MS, syncEffects } from './sync.effects';
 import { syncFeature, SyncState } from './sync.reducer';
@@ -205,6 +209,7 @@ describe('sync effects', () => {
     });
 
     afterEach(() => {
+        vi.restoreAllMocks();
         vi.useRealTimers();
         localStorage.clear();
     });
@@ -603,6 +608,403 @@ describe('sync effects', () => {
             storage.putEntry(phrasePut(1, 'moon'));
             h.run(() => syncEffects.start());
             expect(await h.state()).toMatchObject({ owner: ACCOUNT.id, cursor: 7, pending: 1 });
+        });
+    });
+
+    describe('T423: the session, combining and notices', () => {
+        let answers: boolean[];
+        let dialogs: { title: string; message?: string; cancelLabel?: string; confirmLabel?: string }[];
+        let notices: string[];
+
+        function setUpWithDialogs(config: Partial<SyncConfig> = {}): void {
+            answers = [];
+            dialogs = [];
+            notices = [];
+            const dialog = {
+                open: (_component: unknown, options: { data: (typeof dialogs)[number] }) => {
+                    dialogs.push(options.data);
+                    return { beforeClosed: () => of(answers.shift() ?? false) };
+                },
+            };
+            h = setUpHarness(config, [
+                { provide: MatDialog, useValue: dialog },
+                { provide: SyncNotices, useValue: { show: (message: string) => notices.push(message) } },
+            ]);
+            storage = TestBed.inject(SyncStorage);
+        }
+
+        function storedHistory(): string | null {
+            return localStorage.getItem('nasa-search.history.v1');
+        }
+
+        describe('reconcile', () => {
+            it('FR-005: a device with data made without an account starts combining when it signs in', async () => {
+                setUpWithDialogs();
+                h.dispatch(remember('moon'));
+                h.run(() => syncEffects.reconcile());
+                h.dispatch(syncActions.started({ meta: null, outbox: { pending: 0, held: 0 } }), signedIn());
+                expect(h.emitted).toEqual([syncActions.combineStarted()]);
+                expect((await h.state()).phase).toEqual({ status: 'combining' });
+            });
+
+            it('an empty device takes the account as its own and pulls it whole', async () => {
+                setUpWithDialogs();
+                h.run(() => syncEffects.reconcile());
+                h.run(() => syncEffects.pull());
+                h.dispatch(syncActions.started({ meta: null, outbox: { pending: 0, held: 0 } }), signedIn());
+                expect(h.emitted[0]).toEqual(syncActions.ownerAdopted({ accountId: ACCOUNT.id }));
+                expect(h.api.pulls.map(pull => pull.since)).toEqual([0]);
+                expect((await h.state()).owner).toBe(ACCOUNT.id);
+            });
+
+            it('FR-018: another account signing in over this copy is asked first; the default keeps the copy', () => {
+                setUpWithDialogs();
+                storage.putEntry(phrasePut(1, 'moon'));
+                h.run(() => syncEffects.reconcile());
+                h.dispatch(syncActions.started({ meta: META, outbox: { pending: 1, held: 0 } }), signedIn(OTHER));
+                expect(dialogs).toEqual([
+                    expect.objectContaining({
+                        message: expect.stringMatching(
+                            /another account's data; its 1 change not sent yet will be lost/i,
+                        ),
+                        cancelLabel: 'Cancel',
+                        confirmLabel: 'Continue',
+                    }),
+                ]);
+                expect(h.emitted).toEqual([syncActions.otherAccountCancelled()]);
+            });
+
+            it('FR-021, SC-010: signing out removes the copy, its changes and the meta; the stores show a device never used', async () => {
+                setUpWithDialogs();
+                storage.saveMeta(META);
+                storage.putEntry(phrasePut(1, 'moon'));
+                h.dispatch(remember('moon'));
+                vi.advanceTimersByTime(1_000);
+                expect(storedHistory()).not.toBeNull();
+                h.run(() => syncEffects.reconcile());
+                h.dispatch(syncActions.started({ meta: META, outbox: { pending: 1, held: 0 } }), signedIn());
+                h.dispatch(accountActions.signedOut());
+                expect(h.emitted.at(-1)).toEqual(syncActions.deviceCopyRemoved({ reason: 'signed-out' }));
+                expect(await phrases(h)).toEqual([]);
+                expect(storage.loadOutbox()).toEqual([]);
+                expect(storage.loadMeta()).toBeNull();
+                expect(storedHistory()).toBeNull();
+                expect((await h.state()).owner).toBeNull();
+            });
+
+            it('accounts FR-016: deleted here by password leaves no data; by email the copy stays without an account', async () => {
+                setUpWithDialogs();
+                h.dispatch(remember('moon'));
+                storage.saveMeta(META);
+                h.run(() => syncEffects.reconcile());
+                h.dispatch(syncActions.started({ meta: META, outbox: { pending: 0, held: 0 } }), signedIn());
+                h.dispatch(accountActions.accountDeleted({ way: 'email' }));
+                expect(h.emitted.at(-1)).toEqual(syncActions.ownerReleased());
+                expect(await phrases(h)).toEqual(['moon']);
+                expect(storage.loadMeta()).toBeNull();
+            });
+
+            it('accounts FR-016: deleted here by password removes the copy as a sign-out does', async () => {
+                setUpWithDialogs();
+                h.dispatch(remember('moon'));
+                h.run(() => syncEffects.reconcile());
+                h.dispatch(syncActions.started({ meta: META, outbox: { pending: 0, held: 0 } }), signedIn());
+                h.dispatch(accountActions.accountDeleted({ way: 'password' }));
+                expect(h.emitted.at(-1)).toEqual(syncActions.deviceCopyRemoved({ reason: 'signed-out' }));
+                expect(await phrases(h)).toEqual([]);
+            });
+
+            it('FR-024: an account deleted elsewhere discards the waiting changes, removes the copy and says why', async () => {
+                setUpWithDialogs();
+                storage.putEntry(phrasePut(1, 'moon'));
+                h.run(() => syncEffects.reconcile());
+                h.watch(() => syncEffects.notify());
+                h.dispatch(syncActions.started({ meta: META, outbox: { pending: 1, held: 0 } }), signedIn());
+                h.dispatch(accountActions.sessionLost({ reason: 'account-deleted' }));
+                expect(storage.loadOutbox()).toEqual([]);
+                expect((await h.state()).owner).toBeNull();
+                expect(notices).toEqual(['This account no longer exists; its data was removed from this device.']);
+            });
+
+            it('FR-017: an expired session keeps the copy and the waiting changes and asks to sign in again', async () => {
+                setUpWithDialogs();
+                storage.putEntry(phrasePut(1, 'moon'));
+                h.run(() => syncEffects.reconcile());
+                h.dispatch(syncActions.started({ meta: META, outbox: { pending: 1, held: 0 } }), signedIn());
+                h.dispatch(accountActions.sessionLost({ reason: 'session-expired' }));
+                expect(storage.loadOutbox()).toHaveLength(1);
+                expect(await h.state()).toMatchObject({
+                    owner: ACCOUNT.id,
+                    pending: 1,
+                    phase: { status: 'failed', reason: 'session-expired', retryAt: null },
+                });
+            });
+
+            it('FR-017: after signing in to the same account again, the waiting changes are sent', () => {
+                setUpWithDialogs();
+                storage.putEntry(phrasePut(1, 'moon'));
+                h.run(() => syncEffects.reconcile());
+                h.run(() => syncEffects.push());
+                h.dispatch(
+                    syncActions.started({ meta: META, outbox: { pending: 1, held: 0 } }),
+                    accountActions.sessionAbsent({ reason: 'session-expired' }),
+                );
+                expect(h.api.pushes).toEqual([]);
+                h.dispatch(accountActions.signInSucceeded({ account: ACCOUNT, returnUrl: null }));
+                expect(h.api.pushes).toHaveLength(1);
+            });
+
+            it("FR-018: a different account's sign-out never removes the owner's copy", async () => {
+                setUpWithDialogs();
+                h.dispatch(remember('moon'));
+                h.run(() => syncEffects.reconcile());
+                h.dispatch(syncActions.started({ meta: META, outbox: { pending: 0, held: 0 } }), signedIn(OTHER));
+                h.dispatch(accountActions.signedOut());
+                expect(await phrases(h)).toEqual(['moon']);
+                expect((await h.state()).owner).toBe(ACCOUNT.id);
+            });
+        });
+
+        describe('otherAccount', () => {
+            it("FR-018: continuing drops the other account's copy and takes the signed-in account's", async () => {
+                setUpWithDialogs();
+                storage.putEntry(phrasePut(1, 'moon'));
+                h.dispatch(remember('moon'), syncActions.started({ meta: META, outbox: { pending: 1, held: 0 } }));
+                h.dispatch(signedIn(OTHER));
+                h.run(() => syncEffects.otherAccount());
+                h.dispatch(syncActions.otherAccountConfirmed());
+                expect(h.emitted.slice(-2)).toEqual([
+                    syncActions.deviceCopyRemoved({ reason: 'other-account' }),
+                    syncActions.ownerAdopted({ accountId: OTHER.id }),
+                ]);
+                expect(storage.loadOutbox()).toEqual([]);
+                expect(await phrases(h)).toEqual([]);
+            });
+
+            it('FR-018: cancelling signs the new session out; the copy stays', () => {
+                setUpWithDialogs();
+                h.run(() => syncEffects.otherAccount());
+                h.dispatch(syncActions.otherAccountCancelled());
+                expect(h.emitted).toEqual([accountActions.signOutRequested()]);
+            });
+        });
+
+        describe('combine', () => {
+            const accountMoon: SyncRecord = {
+                seq: 3,
+                kind: 'phrase',
+                key: 'moon',
+                removed: false,
+                phrase: { ...phraseRecord('moon', 2), lastUsedAt: T0 - 50_000 },
+            };
+            const accountMars: SyncRecord = {
+                seq: 5,
+                kind: 'phrase',
+                key: 'mars',
+                removed: false,
+                phrase: phraseRecord('mars'),
+            };
+
+            function startCombine(): void {
+                h.run(() => syncEffects.combine());
+                h.dispatch(signedIn(), syncActions.combineStarted());
+            }
+
+            it('FR-005, FR-006: the whole account and the device copy become one copy, the same on both sides', async () => {
+                setUpWithDialogs();
+                h.dispatch(remember('moon'), remember('venus'));
+                h.api.answerPull = since => of(since === 0 ? page([accountMoon], 3, true) : page([accountMars], 5));
+                startCombine();
+                expect(h.api.pulls.map(pull => pull.since)).toEqual([0, 3]);
+                expect(await phrases(h)).toEqual(['mars', 'moon', 'venus']);
+                const moon = (await firstValueFrom(h.store.select(selectAllEntries))).find(e => e.phrase === 'moon');
+                expect(moon?.useCount).toBe(3);
+                const queued = storage.loadOutbox().map(entry => entry.change);
+                expect(queued.map(change => change.op).sort()).toEqual(['phrase.put', 'phrase.put']);
+                expect(queued.every(change => change.baseCursor === 5)).toBe(true);
+                expect(storage.loadMeta()).toMatchObject({ owner: ACCOUNT.id, cursor: 5, phase: 'ready' });
+                expect(await h.state()).toMatchObject({ owner: ACCOUNT.id, cursor: 5, pending: 2 });
+                expect(h.emitted.at(-1)).toEqual(
+                    syncActions.combineFinished({
+                        summary: { phrasesAdded: 1, imagesAdded: 0, trimmed: [] },
+                        owner: ACCOUNT.id,
+                        cursor: 5,
+                        outbox: { pending: 2, held: 0 },
+                    }),
+                );
+            });
+
+            it('FR-012 (decision T423): a combined change carries the time of the use it stands for, not the sign-in', () => {
+                setUpWithDialogs();
+                h.dispatch(remember('venus'));
+                vi.advanceTimersByTime(60_000);
+                startCombine();
+                const [venus] = storage.loadOutbox();
+                expect(venus?.change.madeAt).toBe(T0);
+            });
+
+            it('FR-005: a reload in the middle repeats the copy, never the summing', async () => {
+                setUpWithDialogs();
+                h.dispatch(remember('moon'));
+                h.api.answerPull = () => of(page([accountMoon], 3));
+                // The combine is staged, then the page goes away before anything else is written.
+                const stage = vi.spyOn(SyncDeviceCopy.prototype, 'finishCombine').mockImplementationOnce(() => {
+                    throw new Error('the page went away');
+                });
+                startCombine();
+                stage.mockRestore();
+                expect(storage.loadMeta()).toMatchObject({ phase: 'combining', staged: { accountId: ACCOUNT.id } });
+
+                TestBed.resetTestingModule();
+                setUpWithDialogs();
+                h.run(() => syncEffects.start());
+                const moon = (await firstValueFrom(h.store.select(selectAllEntries))).find(e => e.phrase === 'moon');
+                expect(moon?.useCount).toBe(3);
+                expect(h.api.pulls).toEqual([]);
+                expect(storage.loadMeta()).toMatchObject({ owner: ACCOUNT.id, phase: 'ready' });
+                expect(storage.loadMeta()?.staged).toBeUndefined();
+            });
+
+            it('Edge Cases (large first sync): a copy the browser cannot hold is refused; the device copy stays untouched', async () => {
+                setUpWithDialogs();
+                h.dispatch(remember('moon'));
+                vi.spyOn(SyncStorage.prototype, 'stage').mockReturnValue(false);
+                startCombine();
+                expect(h.emitted.at(-1)).toEqual(
+                    syncActions.combineFailed({ error: { kind: 'failed', reason: 'storage-full' } }),
+                );
+                expect(await phrases(h)).toEqual(['moon']);
+                expect((await h.state()).owner).toBeNull();
+            });
+
+            it('FR-019: only the leading tab combines; the others follow its meta', () => {
+                setUpWithDialogs();
+                h.leader.next(false);
+                h.dispatch(remember('moon'));
+                startCombine();
+                expect(h.api.pulls).toEqual([]);
+            });
+
+            it('FR-016: an account that cannot be reached fails the combine — the copy stays — and it is tried again', async () => {
+                setUpWithDialogs();
+                h.dispatch(remember('moon'));
+                h.api.answerPull = () => throwError(() => createAppError('network.unavailable'));
+                startCombine();
+                expect(h.emitted.at(-1)).toEqual(
+                    syncActions.combineFailed({ error: { kind: 'failed', reason: 'unavailable' } }),
+                );
+                expect(await phrases(h)).toEqual(['moon']);
+                expect((await h.state()).owner).toBeNull();
+                h.api.answerPull = () => of(page([], 0));
+                vi.advanceTimersByTime(5_000);
+                expect(h.api.pulls).toHaveLength(2);
+                expect((await h.state()).owner).toBe(ACCOUNT.id);
+            });
+
+            it('a session that changes meanwhile stops the combine and its retries', () => {
+                setUpWithDialogs();
+                h.dispatch(remember('moon'));
+                h.api.answerPull = () => throwError(() => createAppError('network.unavailable'));
+                startCombine();
+                h.dispatch(accountActions.signedOut());
+                vi.advanceTimersByTime(60_000);
+                expect(h.api.pulls).toHaveLength(1);
+            });
+        });
+
+        describe('signOutCheck', () => {
+            function check(): Promise<boolean> {
+                return firstValueFrom(TestBed.inject(SignOutChecks).confirm());
+            }
+
+            it('FR-022: with changes waiting, the user is warned; waiting — the default — keeps the session and sends them', async () => {
+                setUpWithDialogs();
+                const seen: Action[] = [];
+                TestBed.inject<Actions>(Actions).subscribe(action => seen.push(action));
+                h.watch(() => syncEffects.signOutCheck());
+                h.dispatch(syncActions.started({ meta: META, outbox: { pending: 1, held: 0 } }), signedIn());
+                answers.push(false);
+                expect(await check()).toBe(false);
+                expect(dialogs[0]).toMatchObject({
+                    message: '1 change has not reached your account yet. Signing out now loses them.',
+                    cancelLabel: 'Wait for them',
+                    confirmLabel: 'Sign out anyway',
+                });
+                expect(seen).toContainEqual(syncActions.syncRequested());
+            });
+
+            it('FR-022: the user may sign out anyway', async () => {
+                setUpWithDialogs();
+                h.watch(() => syncEffects.signOutCheck());
+                h.dispatch(syncActions.started({ meta: META, outbox: { pending: 2, held: 1 } }), signedIn());
+                answers.push(true);
+                expect(await check()).toBe(true);
+            });
+
+            it('FR-022: with nothing waiting, sign-out asks nothing', async () => {
+                setUpWithDialogs();
+                h.watch(() => syncEffects.signOutCheck());
+                h.dispatch(syncActions.started({ meta: META, outbox: { pending: 0, held: 0 } }), signedIn());
+                expect(await check()).toBe(true);
+                expect(dialogs).toEqual([]);
+            });
+        });
+
+        describe('notify', () => {
+            it('FR-007: one message says what the first sign-in added and names every trimmed image', () => {
+                setUpWithDialogs();
+                h.watch(() => syncEffects.notify());
+                h.dispatch(
+                    syncActions.combineFinished({
+                        summary: {
+                            phrasesAdded: 12,
+                            imagesAdded: 1,
+                            trimmed: [{ imageId: 'PIA1', title: 'Gale crater' }],
+                        },
+                        owner: ACCOUNT.id,
+                        cursor: 5,
+                        outbox: { pending: 0, held: 0 },
+                    }),
+                );
+                expect(notices).toEqual([
+                    'Added 12 phrases and 1 image to your account. Kept the 20 most recently changed polygons on: Gale crater.',
+                ]);
+            });
+
+            it('«Open questions» 2: the device whose push trimmed an image names it', () => {
+                setUpWithDialogs();
+                h.watch(() => syncEffects.notify());
+                h.dispatch(
+                    syncActions.pushSucceeded({
+                        results: [],
+                        trimmed: [{ imageId: 'PIA1', title: 'Gale crater' }, { imageId: 'PIA2' }],
+                        quota: QUOTA,
+                        at: T0,
+                        outbox: { pending: 0, held: 0 },
+                    }),
+                );
+                expect(notices).toEqual(['Kept the 20 most recently changed polygons on: Gale crater, PIA2.']);
+            });
+
+            it('FR-027: an image over the quota is told once, until the quota frees', () => {
+                setUpWithDialogs();
+                storage.saveMeta(META);
+                h.watch(() => syncEffects.notify());
+                const refused = syncActions.pushSucceeded({
+                    results: [{ id: uuid(1), outcome: 'over-quota' }],
+                    trimmed: [],
+                    quota: { annotatedImages: 500, limit: 500 },
+                    at: T0,
+                    outbox: { pending: 1, held: 1 },
+                });
+                h.dispatch(refused, refused);
+                expect(notices).toEqual([
+                    'An image did not fit in your account (500 images); its polygons wait on this device.',
+                ]);
+                h.dispatch(syncActions.pageReceived({ records: [], cursor: 7, hasMore: false, quota: QUOTA, at: T0 }));
+                h.dispatch(refused);
+                expect(notices).toHaveLength(2);
+            });
         });
     });
 });

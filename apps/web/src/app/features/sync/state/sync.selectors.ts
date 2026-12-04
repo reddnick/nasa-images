@@ -85,6 +85,7 @@ function actionFor(reason: Extract<SyncPhase, { status: 'failed' }>['reason']): 
         case 'session-expired':
             return 'sign-in';
         case 'unavailable':
+        case 'storage-full':
             return null;
         case 'reload-required':
         case 'unreadable':
@@ -157,3 +158,9 @@ export const selectInboxView = createSelector(
     selectIsUserBusy,
     (inbox, inboxCursor, cursor, owner, isBusy) => ({ inbox, cursor: inboxCursor ?? cursor, owner, isBusy }),
 );
+
+/** FR-022: what a sign-out of the signed-in owner would lose now. */
+export const selectSignOutView = createSelector(selectPending, selectCanSync, (pending, canSync) => ({
+    pending,
+    canSync,
+}));

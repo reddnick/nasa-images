@@ -1,4 +1,5 @@
 import { inject } from '@angular/core';
+import { MatDialog } from '@angular/material/dialog';
 import { Actions, createEffect, ofType } from '@ngrx/effects';
 import { concatLatestFrom } from '@ngrx/operators';
 import { Action, Store } from '@ngrx/store';
@@ -9,44 +10,75 @@ import {
     defer,
     distinctUntilChanged,
     EMPTY,
+    exhaustMap,
     filter,
     finalize,
     from,
+    ignoreElements,
     map,
     merge,
     mergeMap,
+    NEVER,
     Observable,
     of,
     OperatorFunction,
+    scan,
     switchMap,
     take,
+    takeUntil,
     tap,
     timer,
 } from 'rxjs';
 
+import { SignOutChecks } from '../../../core/auth/sign-out-checks';
+import { ANNOTATIONS_CONFIG, AnnotationsConfig } from '../../../core/config/annotations-config.token';
+import { HISTORY_CONFIG, HistoryConfig } from '../../../core/config/history-config.token';
 import { SYNC_CONFIG, SyncConfig } from '../../../core/config/sync-config.token';
 import { toAppError } from '../../../core/error/app-error';
 import { NETWORK_ONLINE } from '../../../core/lifecycle/online.token';
 import { PAGE_RETURN } from '../../../core/lifecycle/page-return.token';
 import { AppLogger } from '../../../core/logging/app-logger';
 import { describeError } from '../../../core/logging/describe-error';
+import { accountActions, selectSession, Session } from '../../account';
 import { annotationsActions } from '../../annotations';
 import { historyActions } from '../../search';
+import { confirmOtherAccount, confirmSignOut } from '../components/sync-dialogs';
 import { applyRemote } from '../data/apply-remote';
 import { backoff, SyncAttempts } from '../data/backoff';
+import { combine, combinedMadeAt } from '../data/combine';
+import { FinishedCombine, SyncDeviceCopy } from '../data/device-copy';
 import { diffSnapshots } from '../data/diff';
 import { nextBatch, outboxCount, pendingItemKeys, toOutboxEntries } from '../data/outbox';
 import { ChangeIds, SyncClock } from '../data/sync-clock';
 import { isRetryable, toSyncFailure } from '../data/sync-errors';
 import { SyncLeader } from '../data/sync-leader';
+import { SYNC_NOTICES } from '../data/sync-messages';
 import { SyncStorage } from '../data/sync-storage';
 import { SyncApi } from '../data/sync.api';
-import { OutboxEntry, SyncError, SyncMeta, TrackedCause, TrackedSnapshot } from '../data/sync.models';
-import { ChangeResult } from '../data/sync.schemas';
+import {
+    DeviceCopyRemovalReason,
+    OutboxEntry,
+    StagedCombine,
+    SyncError,
+    SyncMeta,
+    TrackedCause,
+    TrackedSnapshot,
+} from '../data/sync.models';
+import { ChangeResult, SyncRecord } from '../data/sync.schemas';
 
+import { SyncNotices } from './sync-notices';
 import { syncActions } from './sync.actions';
 import { SyncState } from './sync.reducer';
-import { selectCanSync, selectInboxView, selectOwner, selectSyncState, selectTracking } from './sync.selectors';
+import {
+    selectCanSync,
+    selectInboxView,
+    selectOwner,
+    selectSignedInAccountId,
+    selectSignOutView,
+    selectSyncState,
+    selectTrackedSnapshot,
+    selectTracking,
+} from './sync.selectors';
 
 /** Other tabs answer or queue changes in bursts (a push acknowledges up to 100): they are counted once. */
 export const OTHER_TABS_SETTLE_MS = 100;
@@ -170,15 +202,38 @@ function failure(
 
 const isOnline = (action: ReturnType<typeof syncActions.connectivityChanged>): boolean => action.online;
 
+/** The actions that make a written-out combine the stores' and sync's (FR-005, FR-007). */
+function combineDone(done: FinishedCombine, staged: StagedCombine): Action[] {
+    return [
+        historyActions.hydrated({ entries: done.phrases }),
+        annotationsActions.hydrated(done.annotations),
+        syncActions.combineFinished({
+            summary: staged.summary,
+            owner: staged.accountId,
+            cursor: staged.cursor,
+            outbox: done.outbox,
+        }),
+    ];
+}
+
 /**
  * FR-015, FR-005: the stored meta and outbox are read once, when sync starts
- * — and a combine a reload interrupted is finished from its staged copy
- * (T423). Deferred, so storage is read on subscription.
+ * — and a combine a reload interrupted is written out again from its staged
+ * copy: the copy is repeated, never the summing. Deferred, so storage is
+ * read on subscription.
  */
 const start = createEffect(
-    (storage: SyncStorage = inject(SyncStorage)) => {
+    (storage: SyncStorage = inject(SyncStorage), copy: SyncDeviceCopy = inject(SyncDeviceCopy)) => {
         return defer(() => {
             const meta = storage.loadMeta();
+            if (meta?.phase === 'combining' && meta.staged) {
+                const staged = meta.staged;
+                const done = copy.finishCombine(staged);
+                return from([
+                    syncActions.started({ meta: done.meta, outbox: done.outbox }),
+                    ...combineDone(done, staged),
+                ]);
+            }
             const outbox = outboxCount(storage.loadOutbox(), meta?.owner ?? null);
             return of(syncActions.started({ meta, outbox }));
         });
@@ -297,7 +352,7 @@ const push = createEffect(
             debounceTime(config.pushDelayMs),
         );
         const now$ = merge(
-            actions$.pipe(ofType(syncActions.syncRequested, syncActions.combineFinished)),
+            actions$.pipe(ofType(syncActions.syncRequested)),
             actions$.pipe(ofType(syncActions.connectivityChanged), filter(isOnline)),
             pageReturn$,
             becameReady(store, leader),
@@ -371,7 +426,7 @@ const pull = createEffect(
             );
 
         const triggers$ = merge(
-            actions$.pipe(ofType(syncActions.syncRequested, syncActions.pullRequested, syncActions.ownerAdopted)),
+            actions$.pipe(ofType(syncActions.syncRequested, syncActions.pullRequested)),
             actions$.pipe(ofType(syncActions.connectivityChanged), filter(isOnline)),
             // The account is behind the cursor (a restored backup): everything again, from 0 (reducer).
             actions$.pipe(
@@ -567,17 +622,356 @@ const followOtherTabs = createEffect(
     { functional: true },
 );
 
+/** A session as reconcile tells sessions apart: a re-check of the same account is no news. */
+function sessionKey(session: Session): string {
+    switch (session.status) {
+        case 'signed-in':
+            return `signed-in:${session.account.id}`;
+        case 'signed-out':
+            return `signed-out:${session.reason}`;
+        default:
+            return session.status;
+    }
+}
+
+interface SessionChange {
+    readonly session: Session;
+    /** The account signed in just before — whose copy a sign-out removes (plan «Session reconcile»). */
+    readonly previous: string | null;
+}
+
+/** FR-018, FR-021, FR-024, SC-010: the copy leaves the device; the stores show a device never used. */
+function removedCopy(copy: SyncDeviceCopy, reason: DeviceCopyRemovalReason): Observable<Action> {
+    return defer(() => {
+        copy.remove();
+        return from([
+            historyActions.hydrated({ entries: [] }),
+            annotationsActions.hydrated({ images: [], polygons: [] }),
+            syncActions.deviceCopyRemoved({ reason }),
+        ]);
+    });
+}
+
+/**
+ * FR-005, FR-017, FR-018, FR-021, FR-024 (plan «Session reconcile»): what
+ * the session means for the device copy, once sync has read its meta. The
+ * owner signed in again needs nothing here: sync resumes by itself
+ * (`becameReady`).
+ */
+const reconcile = createEffect(
+    (
+        actions$: Actions = inject<Actions>(Actions),
+        store: Store = inject<Store>(Store),
+        copy: SyncDeviceCopy = inject(SyncDeviceCopy),
+        dialog: MatDialog = inject(MatDialog),
+    ) => {
+        const sessions$ = store.select(selectSession).pipe(
+            distinctUntilChanged((a, b) => sessionKey(a) === sessionKey(b)),
+            scan(
+                (last: SessionChange | null, session): SessionChange => ({
+                    session,
+                    previous: last?.session.status === 'signed-in' ? last.session.account.id : (last?.previous ?? null),
+                }),
+                null,
+            ),
+            filter((change): change is SessionChange => change !== null),
+        );
+        return actions$.pipe(
+            ofType(syncActions.started),
+            take(1),
+            switchMap(() => sessions$),
+            concatLatestFrom(() => [store.select(selectSyncState), store.select(selectTrackedSnapshot)]),
+            mergeMap(([{ session, previous }, state, snapshot]): Observable<Action> => {
+                const owner = state.owner;
+                if (session.status === 'checking' || session.status === 'unavailable') return EMPTY;
+                if (session.status === 'signed-in') {
+                    const id = session.account.id;
+                    if (owner === id || state.phase.status === 'combining') return EMPTY;
+                    if (owner === null) {
+                        const isEmpty = snapshot.phrases.length === 0 && snapshot.polygons.length === 0;
+                        return of(isEmpty ? syncActions.ownerAdopted({ accountId: id }) : syncActions.combineStarted());
+                    }
+                    return confirmOtherAccount(dialog, state.pending).pipe(
+                        map(isConfirmed =>
+                            isConfirmed ? syncActions.otherAccountConfirmed() : syncActions.otherAccountCancelled(),
+                        ),
+                    );
+                }
+                if (owner === null) return EMPTY;
+                const isOwnersSession = previous === owner;
+                switch (session.reason) {
+                    case 'account-deleted':
+                        return removedCopy(copy, 'account-deleted');
+                    case 'signed-out':
+                    case 'signed-out-elsewhere':
+                        return isOwnersSession ? removedCopy(copy, 'signed-out') : of(syncActions.signInNeeded());
+                    case 'deleted-here':
+                        if (!isOwnersSession) return of(syncActions.signInNeeded());
+                        if (session.way === 'password') return removedCopy(copy, 'signed-out');
+                        copy.release();
+                        return of(syncActions.ownerReleased());
+                    case 'session-expired':
+                    case 'none':
+                        return of(syncActions.signInNeeded());
+                }
+            }),
+        );
+    },
+    { functional: true },
+);
+
+/**
+ * FR-018 (plan «Effects» otherAccount): the user chose — drop the other
+ * account's copy and take the signed-in account's, or keep it and sign the
+ * new session out.
+ */
+const otherAccount = createEffect(
+    (
+        actions$: Actions = inject<Actions>(Actions),
+        store: Store = inject<Store>(Store),
+        copy: SyncDeviceCopy = inject(SyncDeviceCopy),
+    ) => {
+        return actions$.pipe(
+            ofType(syncActions.otherAccountConfirmed, syncActions.otherAccountCancelled),
+            concatLatestFrom(() => store.select(selectSignedInAccountId)),
+            mergeMap(([action, accountId]) => {
+                if (action.type === syncActions.otherAccountCancelled.type)
+                    return of(accountActions.signOutRequested());
+                const adopt = accountId === null ? EMPTY : of(syncActions.ownerAdopted({ accountId }));
+                return concat(removedCopy(copy, 'other-account'), adopt);
+            }),
+        );
+    },
+    { functional: true },
+);
+
+/** The whole account, every page from 0, in memory (FR-005: combining needs the account's copy at once). */
+interface FullPull {
+    readonly records: readonly SyncRecord[];
+    readonly cursor: number;
+    /** `serverTime − device time` when the last page arrived (ADR-0009: the combine rebases by it). */
+    readonly offsetMs: number;
+}
+
+function fullPull(
+    api: SyncApi,
+    pageSize: number,
+    since = 0,
+    records: readonly SyncRecord[] = [],
+): Observable<FullPull> {
+    return api.pull(since, pageSize).pipe(
+        mergeMap(page => {
+            const all = [...records, ...page.records];
+            if (page.hasMore) return fullPull(api, pageSize, page.cursor, all);
+            return of({ records: all, cursor: page.cursor, offsetMs: page.serverTime - Date.now() });
+        }),
+    );
+}
+
+const STORAGE_FULL: SyncError = { kind: 'failed', reason: 'storage-full' };
+
+/**
+ * FR-005, FR-006, FR-007 (plan «Effects» combine): a device with data made
+ * without an account signs in — the whole account is pulled, combined with
+ * the device's copy by the source features' rules, and staged in one write
+ * before anything else is touched; then the copy and its changes are
+ * written out and pushed. Only the leading tab combines (FR-019: the others
+ * follow its meta); a session that changes meanwhile stops it.
+ */
+const combineCopies = createEffect(
+    (
+        actions$: Actions = inject<Actions>(Actions),
+        store: Store = inject<Store>(Store),
+        api: SyncApi = inject(SyncApi),
+        storage: SyncStorage = inject(SyncStorage),
+        copy: SyncDeviceCopy = inject(SyncDeviceCopy),
+        leader: SyncLeader = inject(SyncLeader),
+        config: SyncConfig = inject(SYNC_CONFIG),
+        historyConfig: HistoryConfig = inject(HISTORY_CONFIG),
+        annotationsConfig: AnnotationsConfig = inject(ANNOTATIONS_CONFIG),
+        clock: SyncClock = inject(SyncClock),
+        ids: ChangeIds = inject(ChangeIds),
+        attempts: SyncAttempts = inject(SyncAttempts),
+        logger: AppLogger = inject(AppLogger),
+    ) => {
+        const limits = {
+            maxPhrases: historyConfig.maxEntries,
+            maxPolygonsPerImage: annotationsConfig.maxPolygonsPerImage,
+            paletteSize: annotationsConfig.palette.length,
+        };
+        const run = (accountId: string): Observable<Action> =>
+            fullPull(api, config.pullPageSize).pipe(
+                concatLatestFrom(() => store.select(selectTrackedSnapshot)),
+                mergeMap(([pulled, local]): Observable<Action> => {
+                    const remote = applyRemote(pulled.records, new Set());
+                    const account: TrackedSnapshot = {
+                        phrases: remote.history.upserts,
+                        images: remote.annotations.images,
+                        polygons: remote.annotations.polygons,
+                    };
+                    const result = combine(local, account, pulled.offsetMs, limits);
+                    const now = clock.now();
+                    const entries = toOutboxEntries(result.changes, {
+                        accountId,
+                        baseCursor: pulled.cursor,
+                        nextId: () => ids.next(),
+                        madeAt: change => combinedMadeAt(change, account, pulled.offsetMs, now),
+                    });
+                    const staged: StagedCombine = {
+                        accountId,
+                        cursor: pulled.cursor,
+                        phrases: result.snapshot.phrases,
+                        images: result.snapshot.images,
+                        polygons: result.snapshot.polygons,
+                        entries,
+                        summary: result.summary,
+                    };
+                    if (!storage.stage(staged)) {
+                        logger.warn('The combined copy does not fit in browser storage', { entries: entries.length });
+                        return of(syncActions.combineFailed({ error: STORAGE_FULL }));
+                    }
+                    attempts.succeeded();
+                    return from(combineDone(copy.finishCombine(staged), staged));
+                }),
+                catchError((error: unknown) => {
+                    const appError = toAppError(error);
+                    const failed = toSyncFailure(appError);
+                    logger.warn('Sync combine failed', { error: describeError(appError), outcome: failed });
+                    // FR-016: an account that cannot be reached is tried again with the back-off.
+                    const again = isRetryable(failed)
+                        ? timer(backoff(attempts.failed(), config)).pipe(
+                              mergeMap(() => concat(of(syncActions.combineStarted()), run(accountId))),
+                          )
+                        : EMPTY;
+                    return concat(of(syncActions.combineFailed({ error: failed })), again);
+                }),
+                takeUntil(store.select(selectSignedInAccountId).pipe(filter(id => id !== accountId))),
+            );
+        return actions$.pipe(
+            ofType(syncActions.combineStarted),
+            exhaustMap(() =>
+                leader.isLeader$.pipe(
+                    filter(isLeader => isLeader),
+                    take(1),
+                    concatLatestFrom(() => [store.select(selectOwner), store.select(selectSignedInAccountId)]),
+                    mergeMap(([, owner, accountId]) => (owner !== null || accountId === null ? EMPTY : run(accountId))),
+                ),
+            ),
+        );
+    },
+    { functional: true },
+);
+
+/**
+ * FR-022 (plan «Effects» signOutCheck): asked before every sign-out while
+ * sync runs. With changes of the signed-in owner still waiting, the user
+ * chooses; waiting — the default — keeps the session and sends them now.
+ */
+const signOutCheck = createEffect(
+    (
+        checks: SignOutChecks = inject(SignOutChecks),
+        store: Store = inject<Store>(Store),
+        dialog: MatDialog = inject(MatDialog),
+    ) => {
+        return defer(() => {
+            const unregister = checks.register(() =>
+                store.select(selectSignOutView).pipe(
+                    take(1),
+                    switchMap(({ pending, canSync }) => {
+                        if (!canSync || pending === 0) return of(true);
+                        return confirmSignOut(dialog, pending).pipe(
+                            tap(signsOut => {
+                                if (!signsOut) store.dispatch(syncActions.syncRequested());
+                            }),
+                        );
+                    }),
+                ),
+            );
+            return NEVER.pipe(finalize(unregister));
+        });
+    },
+    { functional: true, dispatch: false },
+);
+
+/**
+ * FR-007, FR-024, FR-027, «Open questions» 2 (plan «Effects» notify): one
+ * polite notice per event. The quota notice is shown once until the quota
+ * frees, across reloads (`quotaNoticeShown` in the meta).
+ */
+const notify = createEffect(
+    (
+        actions$: Actions = inject<Actions>(Actions),
+        storage: SyncStorage = inject(SyncStorage),
+        notices: SyncNotices = inject(SyncNotices),
+        annotationsConfig: AnnotationsConfig = inject(ANNOTATIONS_CONFIG),
+    ) => {
+        const maxPolygons = annotationsConfig.maxPolygonsPerImage;
+        const setQuotaNotice = (shown: boolean): boolean => {
+            const meta = storage.loadMeta();
+            if (meta === null || meta.quotaNoticeShown === shown) return false;
+            storage.saveMeta({ ...meta, quotaNoticeShown: shown });
+            return true;
+        };
+        const combined$ = actions$.pipe(
+            ofType(syncActions.combineFinished),
+            map(({ summary }) =>
+                SYNC_NOTICES.combined(
+                    summary.phrasesAdded,
+                    summary.imagesAdded,
+                    summary.trimmed.map(image => image.title),
+                    maxPolygons,
+                ),
+            ),
+        );
+        const pushed$ = actions$.pipe(
+            ofType(syncActions.pushSucceeded),
+            mergeMap(({ results, trimmed, quota }) => {
+                const messages: string[] = [];
+                if (trimmed.length > 0) {
+                    messages.push(
+                        SYNC_NOTICES.trimmed(
+                            trimmed.map(image => image.title ?? image.imageId),
+                            maxPolygons,
+                        ),
+                    );
+                }
+                const isRefused = results.some(result => result.outcome === 'over-quota');
+                if (isRefused && setQuotaNotice(true)) messages.push(SYNC_NOTICES.overQuota(quota.limit));
+                return from(messages);
+            }),
+        );
+        const quotaFreed$ = actions$.pipe(
+            ofType(syncActions.pushSucceeded, syncActions.pageReceived),
+            filter(({ quota }) => quota.annotatedImages < quota.limit),
+            tap(() => setQuotaNotice(false)),
+            ignoreElements(),
+        );
+        const gone$ = actions$.pipe(
+            ofType(syncActions.deviceCopyRemoved),
+            filter(({ reason }) => reason === 'account-deleted'),
+            map(() => SYNC_NOTICES.accountGone),
+        );
+        return merge(combined$, pushed$, quotaFreed$, gone$).pipe(tap(message => void notices.show(message)));
+    },
+    { functional: true, dispatch: false },
+);
+
 /**
  * The effects of sync (ADR-0002, plan «Effects»). `start` comes last: the
  * others subscribe first, so none of them misses `started`.
  */
 export const syncEffects = {
+    reconcile,
     track,
     push,
     pull,
     applyInbox,
     retry,
     releaseHeld,
+    combine: combineCopies,
+    otherAccount,
+    signOutCheck,
+    notify,
     connectivity,
     status,
     followOtherTabs,

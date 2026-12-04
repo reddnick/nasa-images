@@ -54,7 +54,14 @@ export const pullEnvelopeSchema = z.object({ data: pullResultSchema });
 const nonEmptySchema = z.string().check(z.minLength(1));
 const countSchema = z.int().check(z.nonnegative());
 
-const syncFailureSchema = z.enum(['session-expired', 'reload-required', 'unreadable', 'rejected', 'unavailable']);
+const syncFailureSchema = z.enum([
+    'session-expired',
+    'reload-required',
+    'unreadable',
+    'rejected',
+    'unavailable',
+    'storage-full',
+]);
 
 export const syncPhaseSchema = z.discriminatedUnion('status', [
     z.object({ status: z.literal('off') }),

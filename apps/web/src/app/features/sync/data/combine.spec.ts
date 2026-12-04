@@ -1,4 +1,4 @@
-import { combine, CombineLimits } from './combine';
+import { combine, combinedMadeAt, CombineLimits } from './combine';
 import { LocalChange, TrackedImage, TrackedPhrase, TrackedPolygon, TrackedSnapshot } from './sync.models';
 
 const T0 = 1_764_850_000_000;
@@ -354,5 +354,53 @@ describe('combine', () => {
             Array.from({ length: 10 }, (_, i) => `Image ${i}`).sort(),
         );
         expect(result.summary.imagesAdded).toBe(40);
+    });
+});
+
+describe('combinedMadeAt (sync decision, HANDOFF → Deviations T423)', () => {
+    const NOW = T0 + 60_000;
+    const OFFSET = 5_000; // the server's clock is 5 s ahead of the device's
+    const account: TrackedSnapshot = {
+        phrases: [phrase('mars', { lastUsedAt: T0 + 7_000 })],
+        images: [image('PIA1')],
+        polygons: [polygon('a1', { changedAt: T0 + 9_000 })],
+    };
+    const put = combine(
+        { phrases: [phrase('moon', { lastUsedAt: T0 - 1_000 })], images: [], polygons: [] },
+        { phrases: [], images: [], polygons: [] },
+        0,
+        LIMITS,
+    ).changes[0];
+
+    it('FR-012: a phrase or polygon the device sends was changed when the user last used it, not at sign-in', () => {
+        if (!put) throw new Error('no change');
+        expect(combinedMadeAt(put, account, OFFSET, NOW)).toBe(T0 - 1_000);
+        const polygonPut: LocalChange = {
+            op: 'polygon.put',
+            polygon: { ...polygon('d1', { changedAt: T0 - 2_000 }), changedAt: T0 - 2_000 },
+            image: { id: 'PIA1', frameWidth: 800, frameHeight: 600 },
+        };
+        expect(combinedMadeAt(polygonPut, account, OFFSET, NOW)).toBe(T0 - 2_000);
+    });
+
+    it("FR-006: an account item the caps drop is removed at its own last change, on the device's clock", () => {
+        expect(combinedMadeAt({ op: 'phrase.remove', phrase: 'mars' }, account, OFFSET, NOW)).toBe(T0 + 2_000);
+        expect(combinedMadeAt({ op: 'polygon.remove', polygonId: 'a1', imageId: 'PIA1' }, account, OFFSET, NOW)).toBe(
+            T0 + 4_000,
+        );
+    });
+
+    it('an image title has no time of its own, and nothing is later than now', () => {
+        expect(
+            combinedMadeAt(
+                { op: 'image.put', image: { id: 'PIA1', frameWidth: 800, frameHeight: 600 } },
+                account,
+                OFFSET,
+                NOW,
+            ),
+        ).toBe(NOW);
+        expect(combinedMadeAt({ op: 'phrase.remove', phrase: 'unknown' }, account, OFFSET, NOW)).toBe(NOW);
+        const future: LocalChange = { op: 'phrase.put', phrase: { ...phrase('soon'), lastUsedAt: NOW + 10 } };
+        expect(combinedMadeAt(future, account, OFFSET, NOW)).toBe(NOW);
     });
 });

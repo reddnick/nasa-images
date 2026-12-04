@@ -5,6 +5,49 @@ export function changesCount(count: number): string {
     return count === 1 ? '1 change' : `${count} changes`;
 }
 
+function counted(count: number, one: string, many: string): string {
+    return `${count} ${count === 1 ? one : many}`;
+}
+
+/** FR-007, «Open questions» 2: the images that kept only their most recently changed polygons, by title. */
+function keptOn(titles: readonly string[], maxPolygons: number): string {
+    return `Kept the ${maxPolygons} most recently changed polygons on: ${titles.join(', ')}.`;
+}
+
+/**
+ * One notice per event (plan «Effects» notify): what a first sign-in added (FR-007), polygons trimmed by
+ * concurrent adds («Open questions» 2), an image over the quota (FR-027), an account that is gone (FR-024).
+ */
+export const SYNC_NOTICES = {
+    combined: (phrases: number, images: number, trimmed: readonly string[], maxPolygons: number): string => {
+        const added = `Added ${counted(phrases, 'phrase', 'phrases')} and ${counted(images, 'image', 'images')} to your account.`;
+        return trimmed.length > 0 ? `${added} ${keptOn(trimmed, maxPolygons)}` : added;
+    },
+    trimmed: (titles: readonly string[], maxPolygons: number): string => keptOn(titles, maxPolygons),
+    overQuota: (limit: number): string =>
+        `An image did not fit in your account (${limit} images); its polygons wait on this device.`,
+    accountGone: 'This account no longer exists; its data was removed from this device.',
+} as const;
+
+/** The two questions sync asks (FR-018, FR-022); the choice that keeps data is the default. */
+export const SYNC_DIALOGS = {
+    signOut: (pending: number) => ({
+        title: 'Changes not sent yet',
+        message: `${changesCount(pending)} ${pending === 1 ? 'has' : 'have'} not reached your account yet. Signing out now loses them.`,
+        cancelLabel: 'Wait for them',
+        confirmLabel: 'Sign out anyway',
+    }),
+    otherAccount: (pending: number) => ({
+        title: "Another account's data",
+        message:
+            pending > 0
+                ? `This device holds another account's data; its ${changesCount(pending)} not sent yet will be lost.`
+                : "This device holds another account's data. It will be removed from this device.",
+        cancelLabel: 'Cancel',
+        confirmLabel: 'Continue',
+    }),
+} as const;
+
 /**
  * Every word the sync state shows (FR-020), in one place. Text only — the
  * state never relies on colour (plan «UI states»). A failure says whether
@@ -45,6 +88,10 @@ export const SYNC_MESSAGES = {
         unavailable: {
             label: 'Sync failed — retrying',
             detail: 'Your account cannot be reached right now. Changes are kept on this device and sent automatically.',
+        },
+        'storage-full': {
+            label: 'Sync stopped — browser storage is full',
+            detail: 'This browser could not hold your account next to what this device keeps. Nothing on this device was changed. Free some space and sign in again to try again.',
         },
     } satisfies Readonly<Record<SyncFailure, { readonly label: string; readonly detail: string }>>,
 } as const;

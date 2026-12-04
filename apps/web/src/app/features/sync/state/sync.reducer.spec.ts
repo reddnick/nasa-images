@@ -419,4 +419,35 @@ describe('syncReducer', () => {
             expect(reduce(SYNCED, syncActions.metaChangedElsewhere({ meta: null }))).toBe(SYNCED);
         });
     });
+
+    describe('session (T423)', () => {
+        it('FR-017: the owner not signed in keeps the copy and asks to sign in again', () => {
+            expect(reduce(SYNCED, syncActions.signInNeeded()).phase).toEqual({
+                status: 'failed',
+                reason: 'session-expired',
+                retryAt: null,
+            });
+            expect(reduce(initialSyncState, syncActions.signInNeeded())).toEqual(initialSyncState);
+        });
+
+        it('FR-017: the owner signing in again resumes — the waiting changes are about to be sent', () => {
+            const paused = reduce(SYNCED, syncActions.signInNeeded());
+            expect(reduce(paused, accountActions.signInSucceeded({ account: ACCOUNT, returnUrl: null })).phase).toEqual(
+                {
+                    status: 'sending',
+                },
+            );
+            const other = { ...ACCOUNT, id: 'acc-2' };
+            expect(reduce(paused, accountActions.sessionConfirmed({ account: other })).phase).toEqual(paused.phase);
+        });
+
+        it('Edge Cases (large first sync): a combine the browser cannot hold says so', () => {
+            const state = reduce(
+                initialSyncState,
+                syncActions.combineStarted(),
+                syncActions.combineFailed({ error: { kind: 'failed', reason: 'storage-full' } }),
+            );
+            expect(state.phase).toEqual({ status: 'failed', reason: 'storage-full', retryAt: null });
+        });
+    });
 });

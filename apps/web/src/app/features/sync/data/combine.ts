@@ -254,3 +254,34 @@ function toCombinedFrame(
     const sy = frame.frameHeight / drawnOn.frameHeight;
     return { ...polygon, vertices: polygon.vertices.map(vertex => ({ x: vertex.x * sx, y: vertex.y * sy })) };
 }
+
+/**
+ * When a combined change was made, on the device's clock (sync decision, HANDOFF → Deviations T423): the
+ * item's own last change — a phrase's last use, a polygon's last change, and for an account item the caps
+ * drop, that item's — not the moment of signing in. The changes are queued with the full pull's cursor as
+ * their `baseCursor`, so the server floors each one past every version and removal the pull held (ADR-0009):
+ * nothing the account removed before the sign-in beats the device's data (FR-005). A removal another device
+ * makes while the combine is under way is later than the device's older data and still wins (FR-012), as it
+ * would against any other change made before it. A title has no time of its own; nothing is after `now`.
+ */
+export function combinedMadeAt(change: LocalChange, account: TrackedSnapshot, offsetMs: number, now: number): number {
+    const time = ((): number | undefined => {
+        switch (change.op) {
+            case 'phrase.put':
+                return change.phrase.lastUsedAt;
+            case 'polygon.put':
+                return change.polygon.changedAt;
+            case 'phrase.remove': {
+                const dropped = account.phrases.find(entry => entry.phrase === change.phrase);
+                return dropped === undefined ? undefined : dropped.lastUsedAt - offsetMs;
+            }
+            case 'polygon.remove': {
+                const dropped = account.polygons.find(polygon => polygon.id === change.polygonId);
+                return dropped === undefined ? undefined : (dropped.changedAt ?? dropped.createdAt) - offsetMs;
+            }
+            default:
+                return undefined;
+        }
+    })();
+    return time === undefined ? now : Math.max(0, Math.min(now, Math.round(time)));
+}
