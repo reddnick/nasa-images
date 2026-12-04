@@ -473,7 +473,12 @@ the typeahead state stays on `search`. Measured (T413): initial bundle
 rendered inside `@defer (when accountHeader().status !== 'checking')` in
 `app.component.html` (as built, T424: `on idle` added 2.5 kB raw of idle
 trigger runtime to the initial bundle; `when` reuses the account menu's),
-so no sync code reaches the initial bundle. The indicator selects its own
+so no sync code reaches the initial bundle. As built (T462): the sync wire
+schemas' Zod kinds had still reached `main` (487.64 kB raw), because the
+account and error-envelope schemas imported Zod there and the bundler keeps
+each Zod module whole in the first chunk that imports it; those two now use
+hand checks (`core/validation/checked.ts`), Zod lives only in lazy chunks,
+and the initial bundle is 444.98 kB raw (118.01 kB transfer). The indicator selects its own
 view (`selectIndicatorView`, which reads a root state without sync as
 off), because the shell must not import sync's selectors.
 
@@ -882,6 +887,7 @@ apps/web/
     │   ├── config/sync-config.token.ts
     │   ├── config/annotations-config.token.ts   # maxVertices = MAX_POLYGON_VERTICES (contracts, T400)
     │   ├── lifecycle/{page-return.token.ts, online.token.ts, page-reload.token.ts} (+ .spec.ts)   # PAGE_RETURN, NETWORK_ONLINE, PAGE_RELOAD
+    │   ├── validation/checked.ts (+ .spec.ts)   # hand checks for the initial bundle's two shapes, Zod-like results (T462)
     │   └── storage/browser-storage.ts           # + keys(prefix), changesUnder(prefix): the outbox keys, saved or in memory; trySet (T460)
     ├── features/search/                         # history: remoteApplied, suggestionsToggled, gated cross-tab sync,
     │   ├── index.ts                             #   HISTORY_PROVIDERS, selectAllEntries, selectSuggestionsOpen, HistoryStorage, keepMostRecentlyUsed

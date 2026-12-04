@@ -852,7 +852,10 @@ the contract or an FR:
   notice: 595.4 kB raw / 151.7 kB transfer, snack bar a 15.5 kB lazy chunk.
   The lazy menu panel then took it to 476.8 kB raw / 126.5 kB transfer
   (panel 27.9 kB lazy); what remains of the growth is the root NgRx account
-  state and `zod/mini` for the account schema.
+  state and `zod/mini` for the account schema. Later (sync T462, 2026-12-04)
+  the account DTO and the API error envelope are read by hand checks
+  (`core/validation/checked.ts`) instead of Zod: with Zod in `main`, every
+  Zod schema kind a lazy domain used landed in `main` too.
 - **Live e2e:** the API web server runs `pnpm run build && node dist/main.js`
   in `apps/api`; the journey waits 1.5 s after the wrong password for the
   real FR-011 pause before signing in.
