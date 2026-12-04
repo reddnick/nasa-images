@@ -1,0 +1,199 @@
+import {
+    EMAIL,
+    field,
+    indicator,
+    openDevice,
+    openSearch,
+    OTHER_EMAIL,
+    outboxSize,
+    PASSWORD,
+    returnTo,
+    search,
+    signedIn,
+    signInWithForm,
+    signOutFromMenu,
+    storedPhrases,
+    suggestions,
+    syncKeys,
+} from './fixtures/sync-journeys';
+import { expect, test } from './fixtures/test';
+
+const UP_TO_DATE = 'Sync: Up to date';
+
+test.describe('sync of history between devices', () => {
+    test('SC-006, FR-001, User Story 2: without an account nothing about history or polygons leaves the device', async ({
+        page,
+        sync,
+    }) => {
+        await openSearch(page);
+        await search(page, 'moon');
+        await search(page, 'mars');
+        await expect.poll(() => storedPhrases(page)).toEqual(['mars', 'moon']);
+        await page.reload();
+        await expect(field(page)).toBeFocused();
+        expect(sync.requests).toEqual([]);
+        await expect(indicator(page)).toHaveCount(0);
+    });
+
+    test('FR-002, FR-005, FR-007, User Story 3: signing in joins what the device holds to the account, says so, and the account gets it', async ({
+        page,
+        account,
+        syncServer,
+    }) => {
+        account.addAccount(EMAIL, PASSWORD);
+        syncServer.seedPhrase(EMAIL, 'venus');
+        await openSearch(page, ['moon', 'mars rover']);
+        await signInWithForm(page, EMAIL);
+        await expect(page.getByText('Added 2 phrases and 0 images to your account.')).toBeVisible();
+        await expect(indicator(page)).toHaveAccessibleName(UP_TO_DATE);
+        await expect.poll(() => syncServer.phrases(EMAIL)).toEqual(['mars rover', 'moon', 'venus']);
+        await expect.poll(() => storedPhrases(page)).toEqual(['mars rover', 'moon', 'venus']);
+    });
+
+    test('User Story 1, SC-001: a phrase remembered on one device is suggested on the other within 5 s of returning to it', async ({
+        page,
+        account,
+        browser,
+        syncServer,
+        baseURL,
+    }) => {
+        signedIn(account);
+        const other = await openDevice(browser, syncServer, baseURL);
+        await openSearch(page);
+        await openSearch(other.page);
+        await expect(indicator(other.page)).toHaveAccessibleName(UP_TO_DATE);
+        // The other device's suggestions are not to change under the user's eyes (FR-010).
+        await field(other.page).press('Escape');
+
+        await search(page, 'moon landing');
+        await expect.poll(() => syncServer.phrases(EMAIL)).toEqual(['moon landing']);
+
+        const returned = Date.now();
+        await returnTo(other.page);
+        await expect.poll(() => storedPhrases(other.page), { timeout: 5_000 }).toEqual(['moon landing']);
+        expect(Date.now() - returned).toBeLessThan(5_000);
+        await field(other.page).click();
+        await expect(suggestions(other.page)).toHaveText(['moon landing']);
+        await other.context.close();
+    });
+
+    test('FR-019: two pages of one profile send each change once and show the same state', async ({
+        page,
+        account,
+        syncServer,
+    }) => {
+        signedIn(account);
+        const second = await page.context().newPage();
+        await openSearch(page);
+        await openSearch(second);
+        await expect(indicator(page)).toHaveAccessibleName(UP_TO_DATE);
+        await expect(indicator(second)).toHaveAccessibleName(UP_TO_DATE);
+
+        await search(page, 'moon');
+        await expect.poll(() => syncServer.phrases(EMAIL)).toEqual(['moon']);
+        await expect(indicator(second)).toHaveAccessibleName(UP_TO_DATE);
+        const pushed = syncServer.requests.filter(request => request.method === 'POST');
+        expect(pushed.reduce((sum, request) => sum + request.changes, 0)).toBe(1);
+        await second.close();
+    });
+
+    test('FR-021, FR-022, SC-010, User Story 6: signing out warns about changes not sent; waiting keeps the session; signing out leaves nothing', async ({
+        page,
+        account,
+        sync,
+    }) => {
+        signedIn(account);
+        await openSearch(page);
+        await expect(indicator(page)).toHaveAccessibleName(UP_TO_DATE);
+        sync.failAll(503);
+        await search(page, 'moon');
+        await expect.poll(() => outboxSize(page)).toBe(1);
+
+        await signOutFromMenu(page);
+        const warning = page.getByRole('dialog', { name: 'Changes not sent yet' });
+        await expect(warning).toContainText('1 change has not reached your account yet. Signing out now loses them.');
+        // The choice that keeps the changes is the default (FR-022).
+        await expect(warning.getByRole('button', { name: 'Wait for them' })).toBeFocused();
+        await page.keyboard.press('Enter');
+        await expect(warning).toBeHidden();
+        await expect(page.getByRole('banner').getByRole('button', { name: /^Account:/ })).toHaveAccessibleName(
+            `Account: signed in as ${EMAIL}`,
+        );
+
+        await signOutFromMenu(page);
+        await page.getByRole('dialog').getByRole('button', { name: 'Sign out anyway' }).click();
+        await expect(page.getByRole('banner').getByRole('button', { name: /^Account:/ })).toHaveAccessibleName(
+            'Account: not signed in',
+        );
+        await expect.poll(() => syncKeys(page)).toEqual([]);
+        await field(page).click();
+        await expect(suggestions(page)).toHaveCount(0);
+        await expect(indicator(page)).toHaveCount(0);
+    });
+
+    test('FR-017: an expired session keeps the waiting changes and asks to sign in again; signing in again sends them', async ({
+        page,
+        account,
+        syncServer,
+    }) => {
+        signedIn(account);
+        await openSearch(page);
+        await expect(indicator(page)).toHaveAccessibleName(UP_TO_DATE);
+        account.loseSession('auth.session-expired');
+        await search(page, 'moon');
+        await expect(indicator(page)).toHaveAccessibleName('Sync: Sync paused — sign in again');
+        expect(await outboxSize(page)).toBe(1);
+
+        await indicator(page).click();
+        await page.getByRole('region', { name: 'Sync' }).getByRole('link', { name: 'Sign in again' }).click();
+        await page.getByLabel('Email').fill(EMAIL);
+        await page.getByLabel('Password', { exact: true }).fill(PASSWORD);
+        await page.getByRole('button', { name: 'Sign in', exact: true }).click();
+        await expect.poll(() => syncServer.phrases(EMAIL)).toEqual(['moon']);
+        await expect.poll(() => outboxSize(page)).toBe(0);
+        await expect(indicator(page)).toHaveAccessibleName(UP_TO_DATE);
+    });
+
+    test('FR-018, SC-010: another account signing in over a copy left behind is warned first, and never receives it', async ({
+        page,
+        account,
+        syncServer,
+    }) => {
+        signedIn(account);
+        account.addAccount(OTHER_EMAIL, PASSWORD);
+        await openSearch(page);
+        await search(page, 'moon');
+        await expect.poll(() => syncServer.phrases(EMAIL)).toEqual(['moon']);
+        // The session ends without a sign-out; the copy stays on the device (FR-017).
+        account.loseSession('auth.session-expired');
+        await returnTo(page);
+        await expect(indicator(page)).toHaveAccessibleName('Sync: Sync paused — sign in again');
+
+        await signInWithForm(page, OTHER_EMAIL);
+        const question = page.getByRole('dialog', { name: "Another account's data" });
+        await expect(question.getByRole('button', { name: 'Cancel' })).toBeFocused();
+        await question.getByRole('button', { name: 'Continue' }).click();
+        await expect.poll(() => storedPhrases(page)).toEqual([]);
+        await expect(indicator(page)).toHaveAccessibleName(UP_TO_DATE);
+        expect(syncServer.phrases(OTHER_EMAIL)).toEqual([]);
+    });
+
+    test('FR-024, User Story 6: an account deleted elsewhere — the device says why and removes its data', async ({
+        page,
+        account,
+        syncServer,
+    }) => {
+        signedIn(account);
+        await openSearch(page);
+        await search(page, 'moon');
+        await expect.poll(() => syncServer.phrases(EMAIL)).toEqual(['moon']);
+        account.loseSession('auth.account-deleted');
+        syncServer.erase(EMAIL);
+        await returnTo(page);
+        await expect(
+            page.getByText('This account no longer exists; its data was removed from this device.'),
+        ).toBeVisible();
+        await expect.poll(() => syncKeys(page)).toEqual([]);
+        await expect(indicator(page)).toHaveCount(0);
+    });
+});

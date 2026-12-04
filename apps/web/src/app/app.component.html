@@ -9,9 +9,14 @@
                 while the idle trigger cost 2.5 kB raw of the initial bundle (T424).
             -->
             @defer (when accountHeader().status !== 'checking') {
-                <app-sync-indicator />
+                <app-sync-indicator class="shrink-0" />
             }
-            <app-account-menu [header]="accountHeader()" (signOut)="signOut()" (retry)="retryAccount()" />
+            <app-account-menu
+                class="min-w-0"
+                [header]="accountHeader()"
+                (signOut)="signOut()"
+                (retry)="retryAccount()"
+            />
         </div>
     </div>
 </header>

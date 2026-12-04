@@ -799,7 +799,7 @@ apps/api/
     ├── sync.e2e-spec.ts
     └── sync-convergence.e2e-spec.ts             # SC-004
 apps/web/
-├── e2e/{sync.e2e-spec.ts, sync-offline.e2e-spec.ts, fixtures/sync-api.ts}   # stateful mock of the two routes
+├── e2e/{sync.e2e-spec.ts, sync-offline.e2e-spec.ts, fixtures/sync-api.ts, fixtures/sync-journeys.ts}   # stateful mock of the two routes (one server, many contexts); journey helpers
 ├── e2e/live/sync.live-spec.ts                   # two contexts against the real API
 └── src/app/
     ├── app.routes.ts                            # parent route: history + annotations + sync providers
