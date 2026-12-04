@@ -375,8 +375,10 @@ up with the same email creates a new, empty account.
   by the account service, and MUST NOT be written to any log.
 - **FR-019**: No error, page or response MUST say whether an email is
   registered — not sign-in, not sign-up, not any limit message.
-- **FR-020**: A session MUST be usable only by the browser profile it was
-  issued to, and MUST NOT be readable by scripts running in the page.
+- **FR-020** _(changed 2026-12-04)_: A session MUST NOT be readable by
+  scripts running in the page, MUST NOT be sent along with requests that
+  other sites make to the account service, and MUST travel only over a
+  secure connection.
 - **FR-021**: The account MUST store only the email, the password in
   unreadable form, the creation time, the last sign-in time and the
   active sessions (each with its creation, last use and expiry times) —
@@ -457,6 +459,12 @@ up with the same email creates a new, empty account.
   app; the image search never goes through it.
 - Traffic to the account service is encrypted in transit when deployed;
   locally it runs on one machine.
+- A session is a bearer secret _(added 2026-12-04, from FR-020)_: whoever
+  obtains its value — malware on the device, a copied browser profile —
+  can use it from another client until it ends. FR-020 keeps it from page
+  scripts, other sites and plain connections; ending sessions (FR-010,
+  FR-013, FR-015) and their expiry (FR-008) limit what a stolen value is
+  worth.
 - Synced data and its deletion are defined by `sync/user-data`; this spec
   only triggers deletion.
 - The privacy policy is a factual description written for this reference
