@@ -225,6 +225,24 @@ describe('syncReducer', () => {
             expect(state.cursor).toBe(40);
         });
 
+        it('FR-008: a clear is answered without a record; its tombstones come with the pull, so the inbox gets nothing', () => {
+            const state = reduce(
+                SYNCED,
+                syncActions.pushStarted(),
+                syncActions.pushSucceeded({
+                    results: [
+                        { id: ID_A, outcome: 'applied' },
+                        { id: ID_B, outcome: 'superseded', record: MARS },
+                    ],
+                    trimmed: [],
+                    quota: QUOTA,
+                    at: T0 + 10,
+                    outbox: { pending: 0, held: 0 },
+                }),
+            );
+            expect(state.inbox).toEqual([MARS]);
+        });
+
         it('FR-015: a push that reached nothing waits for the connection', () => {
             const state = reduce(SYNCED, syncActions.pushFailed({ error: { kind: 'offline' }, retryAt: T0 + 5000 }));
             expect(state.phase).toEqual({ status: 'waiting', reason: 'offline' });

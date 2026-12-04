@@ -154,7 +154,10 @@ export const syncFeature = createFeature({
             state.owner === null ? state : { ...state, phase: SENDING },
         ),
         on(syncActions.pushSucceeded, (state, { results, at, outbox }): SyncState => {
-            const answered = results.flatMap(result => (result.outcome === 'over-quota' ? [] : [result.record]));
+            // A clear is answered without a record; its tombstones arrive with the pull (owner, 2026-12-04).
+            const answered = results.flatMap(result =>
+                result.outcome === 'over-quota' || result.record === undefined ? [] : [result.record],
+            );
             // A pull follows every push (plan «Effects»), so the state stays at sending.
             return {
                 ...state,
