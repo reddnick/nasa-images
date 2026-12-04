@@ -647,7 +647,8 @@ apps/web/
         │   ├── http/{api-error.schemas.ts, session.interceptor.ts (+ .spec.ts)}
         │   ├── http/http-context.tokens.ts     # + REPORTS_SESSION_LOSS
         │   ├── http/error.interceptor.ts (+ .spec.ts)   # reads the API error envelope
-        │   └── store/devtools-sanitizer.ts (+ .spec.ts)
+        │   ├── store/devtools-sanitizer.ts (+ .spec.ts)
+        │   └── logging/describe-error.ts (+ .spec.ts)  # log-safe cause of a failure
         └── features/account/
             ├── data/{account.models.ts, account.schemas.ts (+ .spec), account.mapper.ts (+ .spec),
             │         account.api.ts (+ .spec), account-errors.ts (+ .spec),
@@ -657,7 +658,7 @@ apps/web/
             ├── guards/{signed-in.guard.ts, signed-out.guard.ts, known-session.ts,
             │           account.guards.spec.ts, return-url.ts (+ .spec)}
             ├── pages/{sign-in, sign-up, account, privacy-policy}/<page>.page.{ts,html} (+ .spec)
-            ├── components/{account-menu, password-field, forgotten-password-note,
+            ├── components/{account-menu (+ account-menu-panel, lazy), password-field, forgotten-password-note,
             │               form-error-summary, delete-account-form}/ (+ .spec)
             ├── components/form-feedback.ts     # field messages, FR-011 countdown — shared by the forms
             ├── account.routes.ts (+ .spec)     # ACCOUNT_ROUTES, PRIVACY_ROUTES
@@ -801,17 +802,32 @@ the contract or an FR:
   plain names): `checkSession`, `signIn`, `signUp`, `signOut`,
   `signOutOthers`, `changePassword`, `deleteAccount`, `navigate`,
   `broadcast`, `listenOtherTabs`, `notify` (through `AccountNotices`); `sessionLost$` is
-  `reportSessionLoss`. Two more: `recheckAfterCancel` (the cancel →
-  re-check of the table) and `leaveAccountPage` (the edge case "expired
-  while a form is open"). `broadcast` also fires on `sessionLost`, so the
+  `reportSessionLoss`. Three more: `recheckAfterCancel` (the cancel →
+  re-check of the table), `leaveAccountPage` (the edge case "expired
+  while a form is open") and `reportRefreshFailure` (review finding 1). `broadcast` also fires on `sessionLost`, so the
   other tabs re-check too; re-check results are never broadcast.
 - **Reducer:** a re-check is silent unless the session was `unavailable`;
-  a failed re-check keeps the known session; `signed-out-elsewhere` is
+  a failed re-check keeps the known session — not silently: the
+  `reportRefreshFailure` effect shows "Could not refresh your account
+  status. It may be out of date." and the failure is logged (review
+  finding 1); the first check failing shows no notice, the header says
+  "unavailable"; `signed-out-elsewhere` is
   applied only to a tab that was signed in; signing in, out or another
   account confirmed clears every operation of the previous account.
 - **`cookies-blocked`** is its own `AccountErrorReason` (row added to the
   error table). A failure of the confirming `GET /accounts/me` other than
-  `401` keeps the sign-in answer and is logged.
+  `401` keeps the sign-in answer and is logged with its status and cause.
+- **Logging (review findings 2, 3, 7):** every failed account call is
+  logged with its reason and `describeError(cause)`
+  (`core/logging/describe-error.ts`): status, path, API code and schema
+  paths, never a body, a query, an input value or an error message (FR-018).
+  A navigation the router refuses is logged with its target.
+- **`returnUrl` (review finding 8):** the pages read the raw query
+  parameter into the submit action; `navigate` maps the sign-in and
+  sign-up successes through `safeReturnUrl` in their own branch — the one
+  place it is used.
+- **Sign-out failure** on the account page shows the error's own message
+  and "This device is still signed in." (review finding 6).
 - **Forms:** `components/form-feedback.ts` holds `fieldMessage` (client
   rule on submit, else the server's issue) and `retryCountdown` (FR-011,
   a signal ticking once a second from the failure). The change-password
@@ -821,7 +837,12 @@ the contract or an FR:
   e2e test).
 - **Header:** the account menu's trigger is a plain `<button>`, not
   `matButton`: Material's label box does not shrink, and a long email
-  overflowed 360 px by 131 px (found by the SC-008 e2e test).
+  overflowed 360 px by 131 px (found by the SC-008 e2e test). The menu
+  panel is lazy (review finding 5): `AccountMenuComponent` renders an eager
+  placeholder button with the same name and look; its first click loads
+  `AccountMenuPanelComponent` through `@defer (when …)`, whose trigger
+  replaces it and opens the menu at once with focus on the first item. A
+  Tab never loads it.
 - **Error summary** items are buttons that focus their field, not
   `#fragment` links — with `<base href="/">` a fragment would leave the page.
 - **Initial bundle:** with the snack bar eager the initial total was
@@ -829,8 +850,9 @@ the contract or an FR:
   snack-bar code came with it). `notify` now calls `AccountNotices`
   (`state/account-notices.ts`), which loads `MatSnackBar` on the first
   notice: 595.4 kB raw / 151.7 kB transfer, snack bar a 15.5 kB lazy chunk.
-  The rest of the growth is the header menu (overlay, menu), the root
-  NgRx account state and `zod/mini` for the account schema.
+  The lazy menu panel then took it to 476.8 kB raw / 126.5 kB transfer
+  (panel 27.9 kB lazy); what remains of the growth is the root NgRx account
+  state and `zod/mini` for the account schema.
 - **Live e2e:** the API web server runs `pnpm run build && node dist/main.js`
   in `apps/api`; the journey waits 1.5 s after the wrong password for the
   real FR-011 pause before signing in.

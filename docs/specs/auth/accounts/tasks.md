@@ -110,7 +110,7 @@ after the FR it proves.
 
 - [x] T380 Plan «Web» matches the code; `apps/web/CLAUDE.md` structure (`core/auth`, `core/store`, proxy) — this feature's docs — 99637fa (plan «Web» header, file tree and «As built (web)»; apps/web/CLAUDE.md structure and commands; HANDOFF Now, Deviations, Known issues, Done)
 - [x] T381 `pnpm verify` green; initial bundle within budget with the account state eager (plan «Web › Edge cases & security») — evidence: counts and sizes — b950f5b (pnpm verify green on b950f5b: api unit 114/114, api e2e 42/42, web unit 732/732 (68 files), web e2e 150/150, live 1/1, build initial 595.35 kB raw / 151.68 kB transfer (budget 600 kB; was 649.6 kB before b950f5b))
-- [ ] T382 `/review` on the web diff — findings fixed or answered
+- [x] T382 `/review` on the web diff — findings fixed or answered — 8 findings, all fixed (owner, 2026-12-04): 1 HIGH failed re-check told and logged 4e23a16; 2 HIGH every failure logged with a safe cause e9a0557; 3 MEDIUM trusted confirmation logs status and cause d868b07; 4 MEDIUM FR-005 test e2abb2e; 5 MEDIUM lazy header menu panel c1116bb (initial 597.2 → 476.8 kB raw); 6 LOW sign-out failure reason 63388d4; 7 LOW failed navigation logged c1e4a4b; 8 LOW one checked returnUrl path 40030dc — pnpm verify green after: api unit 119/119, api e2e 48/48, web unit 784/784 (70 files), web e2e 176/176, live 1/1, initial 476.82 kB raw / 126.45 kB transfer
 
 ## Docs
 
