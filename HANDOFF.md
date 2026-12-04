@@ -129,6 +129,7 @@ Something that cost time and will cost it again.
 
 ## Done
 
+- 2026-12-04 — `apps/api/tsconfig.build.tsbuildinfo` untracked and `*.tsbuildinfo` ignored — it had been tracked since bootstrap and every api build rewrote it, so each branch carried a dirty file
 - 2026-12-04 — `annotations/polygon-editor` QA re-test 5 (0 BUG, 1 SPEC-GAP answered) — `bb12b94` on `fix/polygon-editor-move-outside` — a move no longer pulls a rotated-out polygon back with a jump; T300 re-tests it
 - 2026-12-04 — `annotations/polygon-editor` QA re-test 4 (1 BUG Low, 1 SPEC-GAP to the owner) — `94a938b` on `fix/polygon-editor-limit-hint` — the limit hint follows the image's count and the draft instead of the last refused press; T297 re-tests it
 - 2026-12-04 — NG0956 dev warning — on `fix/ng0956-track` — it came from the annotations viewer, not search: `polygon-editor-dialog.component.html` tracked the picture's `@for` by the URL itself, and "Try again" (FR-003) changes the URL on purpose, so identity tracking re-created the list and Angular warned; Vite forwards browser warnings to the dev-server log, where it sat among the parallel search e2e lines. Sources are now keyed by attempt (`track source.attempt`), still a fresh `<img>` per retry. Web unit 503/503 (one new test fails on NG0956), e2e annotations + search 68/68 with no NG0956 in the log
