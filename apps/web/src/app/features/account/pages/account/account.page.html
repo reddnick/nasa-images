@@ -34,7 +34,9 @@
                 <h2 id="sign-out-heading" class="text-lg font-medium">Sign out</h2>
                 <p class="text-sm text-on-surface-variant">Ends the session of this device.</p>
                 @if (state.signOut.status === 'failed') {
-                    <p role="alert" class="text-sm text-error">{{ messages.signOutFailed }}</p>
+                    <p role="alert" class="text-sm text-error">
+                        {{ state.signOut.error.message }} {{ messages.stillSignedIn }}
+                    </p>
                 }
                 <div>
                     <button

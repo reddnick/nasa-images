@@ -103,9 +103,10 @@ describe('AccountPage', () => {
         await setState({
             signOut: { status: 'failed', error: accountError('unavailable', ACCOUNT_MESSAGES.unavailable) },
         });
-        expect(section(host, 'Sign out').querySelector('[role="alert"]')?.textContent).toContain(
-            ACCOUNT_MESSAGES.signOutFailed,
-        );
+        const alert = section(host, 'Sign out').querySelector('[role="alert"]')?.textContent;
+        // Review finding 6: the reason of this failure, like every other section, and what it means here.
+        expect(alert).toContain(ACCOUNT_MESSAGES.unavailable);
+        expect(alert).toContain('This device is still signed in.');
     });
 
     it('FR-013: "Sign out of all other devices" is busy, then confirms', async () => {

@@ -32,6 +32,7 @@ export const ACCOUNT_MESSAGES = {
     signedOut: 'Signed out.',
     signedOutElsewhere: 'You were signed out in another tab.',
     deletedHere: 'Your account is deleted. This device is signed out.',
+    stillSignedIn: 'This device is still signed in.',
     refreshFailed: 'Could not refresh your account status. It may be out of date.',
     signOutFailed: 'Sign-out failed — you are still signed in. Try again.',
     // Confirmations (FR-013, FR-015).
