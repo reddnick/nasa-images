@@ -272,7 +272,10 @@ in array order:
      keeps `live_polygons` in step;
    - `history.clear` / `image.clear` — move the marker forward and
      tombstone every live phrase / polygon of the image whose
-     `effective_at < effectiveAt`, each with its own `seq`;
+     `effective_at ≤ effectiveAt` — on a tie the removal wins (ADR-0009;
+     the plan had `<`, which let a version tied with the clear survive
+     while a later-arriving put at that time lost, T403) — each with its
+     own `seq`;
    - a `polygon.put` that would make a 501st annotated image (an image
      whose `live_polygons` goes from 0 to 1 while the count is 500) →
      outcome `over-quota`, nothing written (FR-027).
