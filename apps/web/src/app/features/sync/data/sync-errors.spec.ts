@@ -19,6 +19,12 @@ describe('toSyncFailure', () => {
         expect(toSyncFailure(createAppError('network.unavailable'))).toEqual({ kind: 'failed', reason: 'unavailable' });
     });
 
+    it('security review of the API half, 2026-12-04: the account refusing pushes for a while is a wait, not something to act on', () => {
+        const limited = apiError('network.unavailable', 429, 'sync.too-many-pushes');
+        expect(toSyncFailure(limited)).toEqual({ kind: 'failed', reason: 'unavailable' });
+        expect(isRetryable(toSyncFailure(limited))).toBe(true);
+    });
+
     it('FR-017: an expired or missing session asks the user to sign in again and keeps the changes', () => {
         for (const apiCode of ['auth.session-expired', 'auth.not-signed-in']) {
             expect(toSyncFailure(apiError('request.rejected', 401, apiCode))).toEqual({

@@ -33,6 +33,12 @@ export interface SyncDataVersions {
 /** Injection token of the `SyncDataVersions`. */
 export const SYNC_DATA_VERSIONS = Symbol('SYNC_DATA_VERSIONS');
 
+/** Security review of the API half, 2026-12-04: pushes are counted per account over this sliding window. */
+export const SYNC_PUSH_WINDOW_MS = 60_000;
+
+/** Injection token of the pushes one account may make per window — `SYNC_PUSHES_PER_MINUTE` (env). */
+export const SYNC_PUSH_LIMIT = Symbol('SYNC_PUSH_LIMIT');
+
 export const DEFAULT_SYNC_DATA_VERSIONS: SyncDataVersions = {
     current: SYNC_DATA_VERSION,
     oldest: SYNC_OLDEST_DATA_VERSION,

@@ -31,6 +31,10 @@ export class AppConfig {
     get trustProxyHops(): number {
         return this.config.get('TRUST_PROXY', { infer: true });
     }
+
+    get syncPushesPerMinute(): number {
+        return this.config.get('SYNC_PUSHES_PER_MINUTE', { infer: true });
+    }
 }
 
 @Global()

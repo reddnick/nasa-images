@@ -241,18 +241,19 @@ polygon }` \| `{ seq, kind: 'polygon', key, removed: true, imageId }`.
 
 ### Error codes (`SyncErrorCode` in `sync.errors.ts`, plus the shared ones)
 
-| Status | Code                         | When                                                                                           | FR             |
-| ------ | ---------------------------- | ---------------------------------------------------------------------------------------------- | -------------- |
-| 401    | `auth.not-signed-in`         | no (well-formed) session cookie                                                                | FR-004, FR-017 |
-| 401    | `auth.session-expired`       | the session ended or expired; the account exists — the device keeps its data                   | FR-017         |
-| 401    | `auth.account-deleted`       | the account no longer exists — the device discards its outbox and its copy                     | FR-024         |
-| 422    | `validation.failed`          | body or query fails its schema (shapes, limits, duplicate ids); `details: [{ path, message }]` | FR-026         |
-| 422    | `sync.polygon-image-changed` | a `polygon.put` names a different image than the account's polygon with that id                | FR-026         |
-| 409    | `sync.client-outdated`       | `dataVersion` is older than the server can answer in; `details: { serverVersion }` → reload    | FR-026         |
-| 409    | `sync.server-outdated`       | `dataVersion` is newer than the server's (a rollout in progress) → retry later                 | FR-026         |
-| 409    | `sync.cursor-ahead`          | `since` > the account's `last_seq` (data restored from a backup) → full pull from 0            | FR-009         |
-| 413    | `http.payload-too-large`     | body over 512 kB (a full batch of 100 polygons × 50 vertices is about 250 kB)                  | —              |
-| 500    | `internal.error`             | anything unexpected; logged, never described                                                   | —              |
+| Status | Code                         | When                                                                                                                                                                                | FR             |
+| ------ | ---------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------- |
+| 401    | `auth.not-signed-in`         | no (well-formed) session cookie                                                                                                                                                     | FR-004, FR-017 |
+| 401    | `auth.session-expired`       | the session ended or expired; the account exists — the device keeps its data                                                                                                        | FR-017         |
+| 401    | `auth.account-deleted`       | the account no longer exists — the device discards its outbox and its copy                                                                                                          | FR-024         |
+| 422    | `validation.failed`          | body or query fails its schema (shapes, limits, duplicate ids); `details: [{ path, message }]`                                                                                      | FR-026         |
+| 422    | `sync.polygon-image-changed` | a `polygon.put` names a different image than the account's polygon with that id                                                                                                     | FR-026         |
+| 409    | `sync.client-outdated`       | `dataVersion` is older than the server can answer in; `details: { serverVersion }` → reload                                                                                         | FR-026         |
+| 409    | `sync.server-outdated`       | `dataVersion` is newer than the server's (a rollout in progress) → retry later                                                                                                      | FR-026         |
+| 409    | `sync.cursor-ahead`          | `since` > the account's `last_seq` (data restored from a backup) → full pull from 0                                                                                                 | FR-009         |
+| 413    | `http.payload-too-large`     | body over 512 kB (a full batch of 100 polygons × 50 vertices is about 250 kB)                                                                                                       | —              |
+| 429    | `sync.too-many-pushes`       | more than `SYNC_PUSHES_PER_MINUTE` (60) pushes of the account in a sliding minute; `Retry-After` and `details: { retryAfterSeconds }` (security review of the API half, 2026-12-04) | —              |
+| 500    | `internal.error`             | anything unexpected; logged, never described                                                                                                                                        | —              |
 
 The quota is **not** an HTTP error: one change over the quota must not
 block the others in its batch, so it is a per-change outcome (FR-027).
@@ -848,10 +849,11 @@ docs/specs/auth/accounts/privacy-policy.md       # image titles and frames, serv
 
 ## Configuration
 
-| Variable | App | Description                                                                                       | Required | Default |
-| -------- | --- | ------------------------------------------------------------------------------------------------- | -------- | ------- |
-| —        | api | none new: limits are product rules (constants); the database and cookie come from `auth/accounts` | —        | —       |
-| —        | web | none new: `SYNC_CONFIG` (above) and `ACCOUNT_API_BASE_URL` (auth web half)                        | —        | —       |
+| Variable                 | App | Description                                                                                                                                | Required | Default |
+| ------------------------ | --- | ------------------------------------------------------------------------------------------------------------------------------------------ | -------- | ------- |
+| `SYNC_PUSHES_PER_MINUTE` | api | pushes one account may make in a sliding minute; the next answers `429 sync.too-many-pushes` (security review of the API half, 2026-12-04) | no       | `60`    |
+| —                        | api | otherwise none new: limits are product rules (constants); the database and cookie come from `auth/accounts`                                | —        | —       |
+| —                        | web | none new: `SYNC_CONFIG` (above) and `ACCOUNT_API_BASE_URL` (auth web half)                                                                 | —        | —       |
 
 The API's JSON body limit becomes 512 kB for every route (a constant in
 `app.setup.ts`); the auth routes' bodies stay small by their schemas.
@@ -912,8 +914,17 @@ sync.client-outdated` → the same. Tier 1 data written by an older app
   names the image («Open questions» 2, owner 2026-12-04).
 - **Abuse.** Bodies ≤ 512 kB, ≤ 100 changes; each change writes O(1) rows
   except the two clears (bounded by 100 phrases / 20 polygons); no route
-  enumerates other accounts. No rate limit beyond the session — noted as
-  a debt for a public deployment.
+  enumerates other accounts. _(Changed 2026-12-04, security review.)_ The
+  quota bounds live rows only — tombstones stay for the account's life,
+  receipts for 90 days — so pushes are limited per account:
+  `SyncPushLimiter` (`modules/sync/sync-push-limiter.ts`) counts them in a
+  sliding minute, in process memory like the auth attempt limits (a
+  restart forgets it), and the service refuses the one over
+  `SYNC_PUSHES_PER_MINUTE` (60) with `429 sync.too-many-pushes`,
+  `Retry-After` and `details.retryAfterSeconds`, before the data version
+  and the transaction. Pulls are not limited. The web maps it to
+  `failed: unavailable` — retried by the back-off, never a user action —
+  and waits at least `Retry-After`.
 - **Logged** (Nest `Logger`): per push the account id, counts per outcome
   and `seq` range; per pull the account id and record count; refused
   versions; sweeps. **Never logged or returned:** phrases, titles,

@@ -13,6 +13,7 @@ import { Clock } from '../../common/clock/clock.js';
 
 import { type Current, decideClear, decidePut, decideRemove, type Decision, isClearedBy } from './conflict.js';
 import { effectiveTimeOf, type Placed, type PushClock, pushClockOf, rebase } from './effective-time.js';
+import { SyncPushLimiter } from './sync-push-limiter.js';
 import {
     MAX_ANNOTATED_IMAGES,
     MAX_PHRASES,
@@ -299,6 +300,7 @@ export class SyncService implements OnModuleInit, OnModuleDestroy {
         private readonly repo: SyncRepository,
         private readonly clock: Clock,
         @Inject(SYNC_DATA_VERSIONS) private readonly versions: SyncDataVersions,
+        private readonly limiter: SyncPushLimiter,
     ) {}
 
     onModuleInit(): void {
@@ -331,6 +333,11 @@ export class SyncService implements OnModuleInit, OnModuleDestroy {
      * a batch of changes in one transaction and answers each of them.
      */
     async push(accountId: string, input: PushChanges): Promise<PushResult> {
+        const gate = this.limiter.take(accountId);
+        if (!gate.allowed) {
+            this.logger.warn(`Push for account ${accountId} refused: over the push rate limit`);
+            throw SyncErrors.tooManyPushes(gate.retryAfterMs);
+        }
         this.checkDataVersion(input.dataVersion);
         const clock = pushClockOf(this.clock.now().getTime(), input.sentAt);
         const { result, seqBefore, seqAfter } = await this.repo.transaction(accountId, store => {

@@ -81,6 +81,14 @@ code task carries its test, written first, named after the FR it proves.
 - [ ] T431 Privacy policy: image titles and frames are stored; the account's times are the server's — FR-003, FR-007 · `docs/specs/auth/accounts/privacy-policy.md`
 - [ ] T432 `HANDOFF.md`: the owner's answers, the parent-route deviation, known issues (no sync rate limit, tombstones kept for the account's life)
 
+## Review of the API half (2026-12-04, requested through the orchestrator)
+
+The owner's words for these three are to be recorded in `HANDOFF.md` → Decisions by the owner or the orchestrator.
+
+- [ ] T450 Per-account push rate limit: `429 sync.too-many-pushes` with `Retry-After`, Swagger, env `SYNC_PUSHES_PER_MINUTE`; the web waits and retries + unit and e2e tests — plan «Edge cases & security» · `apps/api/src/modules/sync/sync-push-limiter.ts`, `features/sync/data/sync-errors.ts`
+- [ ] T451 Logs and nits: the receipt sweep logs the error, the exception filter keeps a safe message, a sweep heartbeat, `accountId` on refused versions, `decideClear` through `isClearedBy`, the synchronous-transaction comment · `apps/api/src/{common/filters,modules/sync}/`
+- [ ] T452 Effective time never after the push arrived, also for chained changes of one item in one push; ADR-0009 text; convergence with several seeds — ADR-0009, FR-011, FR-014 · `apps/api/src/modules/sync/effective-time.ts`
+
 ## Verification
 
 - [ ] T440 Targeted tests of the touched files — `sync`, `history`, `annotations`, `account` (N/N)

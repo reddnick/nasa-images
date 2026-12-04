@@ -13,6 +13,8 @@ const BY_API_CODE: Readonly<Record<string, SyncError>> = {
     'sync.client-outdated': failed('reload-required'),
     'sync.server-outdated': failed('unavailable'),
     'sync.cursor-ahead': { kind: 'cursor-ahead' },
+    // Security review of the API half, 2026-12-04: too many pushes this minute — wait (at least `Retry-After`) and retry.
+    'sync.too-many-pushes': failed('unavailable'),
     'validation.failed': failed('rejected'),
     'sync.polygon-image-changed': failed('rejected'),
     'http.payload-too-large': failed('rejected'),

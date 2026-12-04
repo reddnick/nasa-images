@@ -9,6 +9,7 @@ describe('env schema', () => {
             CORS_ORIGINS: ['http://localhost:4200'],
             SESSION_COOKIE_SECURE: true,
             TRUST_PROXY: 0,
+            SYNC_PUSHES_PER_MINUTE: 60,
         });
     });
 
@@ -21,6 +22,7 @@ describe('env schema', () => {
                 CORS_ORIGINS: 'https://a.example, https://b.example',
                 SESSION_COOKIE_SECURE: 'false',
                 TRUST_PROXY: '1',
+                SYNC_PUSHES_PER_MINUTE: '120',
             }),
         ).toEqual({
             NODE_ENV: 'production',
@@ -29,6 +31,7 @@ describe('env schema', () => {
             CORS_ORIGINS: ['https://a.example', 'https://b.example'],
             SESSION_COOKIE_SECURE: false,
             TRUST_PROXY: 1,
+            SYNC_PUSHES_PER_MINUTE: 120,
         });
     });
 
@@ -87,5 +90,10 @@ describe('env schema', () => {
         expect(() => parseEnv({ PORT: 'abc', CORS_ORIGINS: 'not a url', SESSION_COOKIE_SECURE: 'yes' })).toThrow(
             /PORT[\s\S]*CORS_ORIGINS[\s\S]*SESSION_COOKIE_SECURE/,
         );
+    });
+
+    it('security review of the API half, 2026-12-04: the sync push limit is a positive whole number', () => {
+        expect(() => parseEnv({ SYNC_PUSHES_PER_MINUTE: '0' })).toThrow(/SYNC_PUSHES_PER_MINUTE/);
+        expect(() => parseEnv({ SYNC_PUSHES_PER_MINUTE: '1.5' })).toThrow(/SYNC_PUSHES_PER_MINUTE/);
     });
 });

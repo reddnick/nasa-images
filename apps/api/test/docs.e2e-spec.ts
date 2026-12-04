@@ -163,7 +163,9 @@ describe('API docs of sync (e2e)', () => {
             'serverTime',
             'dataVersion',
         ]);
-        expect(Object.keys(push?.responses ?? {}).sort()).toEqual(['200', '401', '409', '413', '422']);
+        // 429: the push rate limit (security review of the API half, 2026-12-04).
+        expect(Object.keys(push?.responses ?? {}).sort()).toEqual(['200', '401', '409', '413', '422', '429']);
+        expect(JSON.stringify(push?.responses?.['429'])).toContain('sync.too-many-pushes');
     });
 
     it('sync plan § Swagger: the pull documents its query and its answer', () => {

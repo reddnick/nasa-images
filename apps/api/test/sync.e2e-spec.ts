@@ -407,3 +407,52 @@ describe('Sync with an older device (e2e)', () => {
         }
     });
 });
+
+describe('Sync push rate limit (e2e, security review of the API half, 2026-12-04)', () => {
+    let t: TestApp;
+
+    beforeAll(async () => {
+        t = await createTestApp({ syncPushesPerMinute: 2 });
+    });
+    afterAll(() => t.close());
+
+    async function cookieOfNewAccount(): Promise<string> {
+        return sessionCookie(await clientOf(t.app).signUp(newEmail()).expect(201));
+    }
+
+    function pushClear(cookie: string): request.Test {
+        const now = t.clock.now().getTime();
+        return request(t.app.getHttpServer())
+            .post(CHANGES)
+            .set('Cookie', cookie)
+            .send(pushOf(now, [historyClear({ madeAt: now })]));
+    }
+
+    it('an account over its pushes per minute is answered 429 with a stable code and Retry-After; others and pulls go on', async () => {
+        const ann = await cookieOfNewAccount();
+        const bob = await cookieOfNewAccount();
+        await pushClear(ann).expect(200);
+        await pushClear(ann).expect(200);
+
+        const refused = await pushClear(ann);
+
+        expect(refused.status).toBe(429);
+        expect(refused.headers['retry-after']).toBe('60');
+        expect(refused.body).toEqual({
+            error: {
+                code: 'sync.too-many-pushes',
+                message: 'Too many sync requests. Try again in 60 s.',
+                details: { retryAfterSeconds: 60 },
+            },
+        });
+        await pushClear(bob).expect(200);
+        await request(t.app.getHttpServer())
+            .get(CHANGES)
+            .query({ since: 0, dataVersion: 1 })
+            .set('Cookie', ann)
+            .expect(200);
+
+        t.clock.advance(60 * SECOND);
+        await pushClear(ann).expect(200);
+    });
+});

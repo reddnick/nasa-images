@@ -8,6 +8,7 @@ export const SyncErrorCode = {
     ClientOutdated: 'sync.client-outdated',
     ServerOutdated: 'sync.server-outdated',
     CursorAhead: 'sync.cursor-ahead',
+    TooManyPushes: 'sync.too-many-pushes',
 } as const;
 export type SyncErrorCode = (typeof SyncErrorCode)[keyof typeof SyncErrorCode];
 
@@ -49,4 +50,14 @@ export const SyncErrors = {
             SyncErrorCode.CursorAhead,
             'The account holds fewer changes than this device has seen. Pull everything again.',
         ),
+    // Security review of the API half, 2026-12-04: the account pushed more than its limit this minute — wait, then retry.
+    tooManyPushes: (retryAfterMs: number): AppException => {
+        const retryAfterSeconds = Math.max(1, Math.ceil(retryAfterMs / 1000));
+        return new AppException(
+            HttpStatus.TOO_MANY_REQUESTS,
+            SyncErrorCode.TooManyPushes,
+            `Too many sync requests. Try again in ${retryAfterSeconds} s.`,
+            { details: { retryAfterSeconds }, headers: { 'Retry-After': String(retryAfterSeconds) } },
+        );
+    },
 } as const;

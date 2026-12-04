@@ -196,7 +196,10 @@ function failure(
     const appError = toAppError(error);
     const mapped = toSyncFailure(appError);
     logger.warn(`Sync ${what} failed`, { error: describeError(appError), outcome: mapped });
-    const retryAt = isRetryable(mapped) ? Date.now() + backoff(attempts.failed(), config) : null;
+    if (!isRetryable(mapped)) return { error: mapped, retryAt: null };
+    // FR-016; a rate limit's `Retry-After` is a floor on the wait (security review of the API half, 2026-12-04).
+    const waitMs = Math.max(backoff(attempts.failed(), config), (appError.retryAfterSeconds ?? 0) * 1000);
+    const retryAt = Date.now() + waitMs;
     return { error: mapped, retryAt };
 }
 

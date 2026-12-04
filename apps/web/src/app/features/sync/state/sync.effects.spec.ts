@@ -378,6 +378,25 @@ describe('sync effects', () => {
             expect((await h.state()).phase).toEqual({ status: 'failed', reason: 'unavailable', retryAt: T0 + 5_000 });
         });
 
+        it('security review of the API half, 2026-12-04: a push over the rate limit waits at least as long as the account asks', async () => {
+            setUp();
+            storage.putEntry(phrasePut(1, 'moon'));
+            own(h);
+            h.api.answerPush = () =>
+                throwError(() =>
+                    createAppError('network.unavailable', {
+                        status: 429,
+                        api: { apiCode: 'sync.too-many-pushes', fieldIssues: [], retryAfterSeconds: 30 },
+                    }),
+                );
+            h.run(() => syncEffects.push());
+            expect(h.emitted).toContainEqual(
+                syncActions.pushFailed({ error: { kind: 'failed', reason: 'unavailable' }, retryAt: T0 + 30_000 }),
+            );
+            expect((await h.state()).phase).toMatchObject({ status: 'failed', reason: 'unavailable' });
+            expect(storage.loadOutbox()).toHaveLength(1);
+        });
+
         it('FR-015: coming back online or to the page sends what waits at once', () => {
             setUp();
             own(h);

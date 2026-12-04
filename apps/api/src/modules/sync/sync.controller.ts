@@ -42,6 +42,12 @@ export class SyncController {
         'The device speaks a data version the server does not answer in: reload, or retry later (FR-026).',
     )
     @ApiErrorResponse(HttpStatus.PAYLOAD_TOO_LARGE, [CommonErrorCode.PayloadTooLarge], 'The body is over 512 kB.')
+    @ApiErrorResponse(
+        HttpStatus.TOO_MANY_REQUESTS,
+        [SyncErrorCode.TooManyPushes],
+        'The account pushed more than `SYNC_PUSHES_PER_MINUTE` (60) times in a minute; `Retry-After` and ' +
+            '`details.retryAfterSeconds` say when to try again. The device keeps its changes and retries.',
+    )
     async push(
         @CurrentSession() session: AuthContext,
         @Body({ schema: pushChangesSchema }) body: PushChanges,

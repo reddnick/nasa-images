@@ -22,6 +22,7 @@ import { AppException } from '../../common/errors/app.exception.js';
 import { type AppDatabase, openDatabase } from '../../database/database.js';
 import { AccountRepository } from '../auth/account.repository.js';
 
+import { SyncPushLimiter } from './sync-push-limiter.js';
 import { DEFAULT_SYNC_DATA_VERSIONS, MAX_ANNOTATED_IMAGES, type SyncDataVersions } from './sync.constants.js';
 import { SyncRepository } from './sync.repository.js';
 import { SyncService } from './sync.service.js';
@@ -48,8 +49,8 @@ describe('SyncService', () => {
         return id;
     }
 
-    function serviceWith(versions: SyncDataVersions): SyncService {
-        return new SyncService(repo, clock, versions);
+    function serviceWith(versions: SyncDataVersions, pushesPerMinute = 60): SyncService {
+        return new SyncService(repo, clock, versions, new SyncPushLimiter(clock, pushesPerMinute));
     }
 
     function now(): number {
@@ -82,6 +83,30 @@ describe('SyncService', () => {
         repo = new SyncRepository(db);
         service = serviceWith(DEFAULT_SYNC_DATA_VERSIONS);
         ann = await newAccount();
+    });
+
+    describe('rate limit (security review of the API half, 2026-12-04)', () => {
+        it('an account pushing faster than the limit is refused with 429, a stable code and when to retry; nothing lands', async () => {
+            service = serviceWith(DEFAULT_SYNC_DATA_VERSIONS, 2);
+            await push([phrasePut({ madeAt: now() }, phraseRecord('moon'))]);
+            await push([phrasePut({ madeAt: now() }, phraseRecord('mars'))]);
+
+            const refused = await errorOf(push([phrasePut({ madeAt: now() }, phraseRecord('venus'))]));
+
+            expect(refused.getStatus()).toBe(429);
+            expect(refused.code).toBe('sync.too-many-pushes');
+            expect(refused.details).toEqual({ retryAfterSeconds: 60 });
+            expect(refused.headers).toEqual({ 'Retry-After': '60' });
+            expect((await everything()).map(record => record.key)).toEqual(['moon', 'mars']);
+        });
+
+        it('FR-004: one account at its limit leaves the others alone, and pulls are not limited', async () => {
+            service = serviceWith(DEFAULT_SYNC_DATA_VERSIONS, 1);
+            const bob = await newAccount();
+            await push([historyClear({ madeAt: now() })]);
+            await expect(push([historyClear({ madeAt: now() })], 0, bob)).resolves.toBeDefined();
+            await expect(service.pull(ann, { since: 0, limit: 10, dataVersion: 1 })).resolves.toBeDefined();
+        });
     });
 
     describe('push', () => {

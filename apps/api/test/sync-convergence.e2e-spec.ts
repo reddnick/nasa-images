@@ -21,7 +21,8 @@ describe('Sync convergence (e2e)', () => {
     let t: TestApp;
 
     beforeAll(async () => {
-        t = await createTestApp();
+        // Scripted devices sync many times per (fake) minute; the push rate limit is not what is tested here.
+        t = await createTestApp({ syncPushesPerMinute: 1_000_000 });
     });
     afterAll(() => t.close());
 
@@ -128,7 +129,8 @@ describe('Sync convergence (e2e)', () => {
     });
 
     describe('SC-004: 200 random changes on three devices with skewed clocks', () => {
-        const SEED = 20261204;
+        /** `SYNC_CONVERGENCE_SEEDS=1,2,3` replays other seeds by hand; the suite runs one. */
+        const SEEDS = (process.env['SYNC_CONVERGENCE_SEEDS'] ?? '20261204').split(',').map(Number);
         const CHANGES = 200;
         const PHRASES = Array.from({ length: 25 }, (_, i) => `phrase ${i}`);
         const IMAGES = ['PIA1', 'PIA2', 'PIA3'];
@@ -140,108 +142,113 @@ describe('Sync convergence (e2e)', () => {
             readonly stamp: number | null; // null = removed
         }
 
-        it('FR-011, FR-012, FR-014: every device ends identical, and only items changed after their removal come back', async () => {
-            const random = seeded(SEED);
-            const pick = <T>(items: readonly T[]): T | undefined => items[Math.floor(random() * items.length)];
-            // Three devices skewed −60 / 0 / +45 min, and an observer of the same account that only reads at the end.
-            const [observer, ...devices] = await devicesOf(0, -60 * MINUTE, 0, 45 * MINUTE);
-            if (!observer) throw new Error('no observer');
-            const online = devices.map(() => true);
-            // The oracle: every change in true (server) time; the latest event of an item decides it.
-            const phraseEvents = new Map<string, Event[]>();
-            const polygonEvents = new Map<string, Event[]>();
-            const polygonImage = new Map<string, string>();
-            const historyClears: number[] = [];
-            const imageClears = new Map<string, number[]>();
-            const draws = new Map<string, number>();
-            const record = (log: Map<string, Event[]>, key: string, stamp: number | null): void => {
-                log.set(key, [...(log.get(key) ?? []), { at: t.clock.now().getTime(), stamp }]);
-            };
-            let removals = 0;
+        it.each(SEEDS)(
+            'FR-011, FR-012, FR-014: every device ends identical, and only items changed after their removal come back (seed %i)',
+            async seed => {
+                const random = seeded(seed);
+                const pick = <T>(items: readonly T[]): T | undefined => items[Math.floor(random() * items.length)];
+                // Three devices skewed −60 / 0 / +45 min, and an observer of the same account that only reads at the end.
+                const [observer, ...devices] = await devicesOf(0, -60 * MINUTE, 0, 45 * MINUTE);
+                if (!observer) throw new Error('no observer');
+                const online = devices.map(() => true);
+                // The oracle: every change in true (server) time; the latest event of an item decides it.
+                const phraseEvents = new Map<string, Event[]>();
+                const polygonEvents = new Map<string, Event[]>();
+                const polygonImage = new Map<string, string>();
+                const historyClears: number[] = [];
+                const imageClears = new Map<string, number[]>();
+                const draws = new Map<string, number>();
+                const record = (log: Map<string, Event[]>, key: string, stamp: number | null): void => {
+                    log.set(key, [...(log.get(key) ?? []), { at: t.clock.now().getTime(), stamp }]);
+                };
+                let removals = 0;
 
-            for (let stamp = 1; stamp <= CHANGES; stamp++) {
-                t.clock.advance(SECOND + Math.floor(random() * 2 * SECOND));
-                const index = Math.floor(random() * devices.length);
-                const device = devices[index];
-                if (!device) throw new Error('no device');
-                if (random() < 0.1) online[index] = !online[index];
+                for (let stamp = 1; stamp <= CHANGES; stamp++) {
+                    t.clock.advance(SECOND + Math.floor(random() * 2 * SECOND));
+                    const index = Math.floor(random() * devices.length);
+                    const device = devices[index];
+                    if (!device) throw new Error('no device');
+                    if (random() < 0.1) online[index] = !online[index];
 
-                const roll = random();
-                const localPhrases = [...device.phrases.keys()];
-                const localPolygons = [...device.polygons.keys()];
-                const drawable = IMAGES.filter(image => (draws.get(image) ?? 0) < MAX_DRAWS_PER_IMAGE);
-                const annotated = IMAGES.filter(image => [...device.polygons.values()].some(p => p.imageId === image));
-                const phrase = pick(localPhrases);
-                const polygon = pick(localPolygons);
-                const image = pick(drawable);
-                const cleared = pick(annotated);
+                    const roll = random();
+                    const localPhrases = [...device.phrases.keys()];
+                    const localPolygons = [...device.polygons.keys()];
+                    const drawable = IMAGES.filter(image => (draws.get(image) ?? 0) < MAX_DRAWS_PER_IMAGE);
+                    const annotated = IMAGES.filter(image =>
+                        [...device.polygons.values()].some(p => p.imageId === image),
+                    );
+                    const phrase = pick(localPhrases);
+                    const polygon = pick(localPolygons);
+                    const image = pick(drawable);
+                    const cleared = pick(annotated);
 
-                if (roll < 0.12 && phrase !== undefined) {
-                    device.removePhrase(phrase);
-                    record(phraseEvents, phrase, null);
-                    removals++;
-                } else if (roll < 0.15) {
-                    device.clearHistory();
-                    historyClears.push(t.clock.now().getTime());
-                    removals++;
-                } else if (roll < 0.3 && image !== undefined) {
-                    const id = device.drawPolygon(image, stamp);
-                    draws.set(image, (draws.get(image) ?? 0) + 1);
-                    polygonImage.set(id, image);
-                    record(polygonEvents, id, stamp);
-                } else if (roll < 0.45 && polygon !== undefined) {
-                    device.movePolygon(polygon, Math.floor(random() * 20) - 10, stamp);
-                    record(polygonEvents, polygon, stamp);
-                } else if (roll < 0.53 && polygon !== undefined) {
-                    device.rotatePolygon(polygon, Math.floor(random() * 360), stamp);
-                    record(polygonEvents, polygon, stamp);
-                } else if (roll < 0.61 && polygon !== undefined) {
-                    device.deletePolygon(polygon);
-                    record(polygonEvents, polygon, null);
-                    removals++;
-                } else if (roll < 0.65 && cleared !== undefined) {
-                    device.clearImage(cleared);
-                    imageClears.set(cleared, [...(imageClears.get(cleared) ?? []), t.clock.now().getTime()]);
-                    removals++;
-                } else {
-                    const used = pick(PHRASES) ?? 'phrase 0';
-                    device.usePhrase(used, stamp);
-                    record(phraseEvents, used, stamp);
+                    if (roll < 0.12 && phrase !== undefined) {
+                        device.removePhrase(phrase);
+                        record(phraseEvents, phrase, null);
+                        removals++;
+                    } else if (roll < 0.15) {
+                        device.clearHistory();
+                        historyClears.push(t.clock.now().getTime());
+                        removals++;
+                    } else if (roll < 0.3 && image !== undefined) {
+                        const id = device.drawPolygon(image, stamp);
+                        draws.set(image, (draws.get(image) ?? 0) + 1);
+                        polygonImage.set(id, image);
+                        record(polygonEvents, id, stamp);
+                    } else if (roll < 0.45 && polygon !== undefined) {
+                        device.movePolygon(polygon, Math.floor(random() * 20) - 10, stamp);
+                        record(polygonEvents, polygon, stamp);
+                    } else if (roll < 0.53 && polygon !== undefined) {
+                        device.rotatePolygon(polygon, Math.floor(random() * 360), stamp);
+                        record(polygonEvents, polygon, stamp);
+                    } else if (roll < 0.61 && polygon !== undefined) {
+                        device.deletePolygon(polygon);
+                        record(polygonEvents, polygon, null);
+                        removals++;
+                    } else if (roll < 0.65 && cleared !== undefined) {
+                        device.clearImage(cleared);
+                        imageClears.set(cleared, [...(imageClears.get(cleared) ?? []), t.clock.now().getTime()]);
+                        removals++;
+                    } else {
+                        const used = pick(PHRASES) ?? 'phrase 0';
+                        device.usePhrase(used, stamp);
+                        record(phraseEvents, used, stamp);
+                    }
+
+                    if (online[index] && random() < 0.4) await device.sync();
                 }
 
-                if (online[index] && random() < 0.4) await device.sync();
-            }
+                // Everyone comes back online: one round sends every outbox, the second brings every device level.
+                for (let round = 0; round < 2; round++) for (const device of devices) await device.sync();
+                await observer.pull();
 
-            // Everyone comes back online: one round sends every outbox, the second brings every device level.
-            for (let round = 0; round < 2; round++) for (const device of devices) await device.sync();
-            await observer.pull();
-
-            /** What the latest event of each item says it should be: its stamp if put, absent if removed. */
-            function expected(
-                log: Map<string, Event[]>,
-                clearsOf: (key: string) => readonly number[],
-            ): Record<string, number> {
-                const live: Record<string, number> = {};
-                for (const [key, events] of log) {
-                    const cleared: Event[] = clearsOf(key).map(at => ({ at, stamp: null }));
-                    const latest = [...events, ...cleared].sort((x, y) => x.at - y.at).at(-1);
-                    if (latest !== undefined && latest.stamp !== null) live[key] = latest.stamp;
+                /** What the latest event of each item says it should be: its stamp if put, absent if removed. */
+                function expected(
+                    log: Map<string, Event[]>,
+                    clearsOf: (key: string) => readonly number[],
+                ): Record<string, number> {
+                    const live: Record<string, number> = {};
+                    for (const [key, events] of log) {
+                        const cleared: Event[] = clearsOf(key).map(at => ({ at, stamp: null }));
+                        const latest = [...events, ...cleared].sort((x, y) => x.at - y.at).at(-1);
+                        if (latest !== undefined && latest.stamp !== null) live[key] = latest.stamp;
+                    }
+                    return live;
                 }
-                return live;
-            }
-            const account = observer.data();
+                const account = observer.data();
 
-            for (const device of devices) expect(device.data()).toEqual(account);
-            expect(
-                Object.fromEntries(Object.entries(account.phrases).map(([key, p]) => [key, p.lastMatchCount])),
-            ).toEqual(expected(phraseEvents, () => historyClears));
-            expect(Object.fromEntries(Object.entries(account.polygons).map(([key, p]) => [key, p.colorIndex]))).toEqual(
-                expected(polygonEvents, key => imageClears.get(polygonImage.get(key) ?? '') ?? []),
-            );
-            expect(devices.map(device => device.pending)).toEqual([0, 0, 0]);
-            // The run is not trivial: removals happened and some changes lost a conflict.
-            expect(removals).toBeGreaterThan(20);
-            expect(devices.reduce((sum, device) => sum + device.superseded, 0)).toBeGreaterThan(0);
-        });
+                for (const device of devices) expect(device.data()).toEqual(account);
+                expect(
+                    Object.fromEntries(Object.entries(account.phrases).map(([key, p]) => [key, p.lastMatchCount])),
+                ).toEqual(expected(phraseEvents, () => historyClears));
+                expect(
+                    Object.fromEntries(Object.entries(account.polygons).map(([key, p]) => [key, p.colorIndex])),
+                ).toEqual(expected(polygonEvents, key => imageClears.get(polygonImage.get(key) ?? '') ?? []));
+                expect(devices.map(device => device.pending)).toEqual([0, 0, 0]);
+                // The run is not trivial: removals happened and some changes lost a conflict.
+                expect(removals).toBeGreaterThan(20);
+                expect(devices.reduce((sum, device) => sum + device.superseded, 0)).toBeGreaterThan(0);
+            },
+        );
     });
 });
