@@ -83,7 +83,7 @@ FR-006).
 
 | Column                 | Type      | Constraints                                              | FR     |
 | ---------------------- | --------- | -------------------------------------------------------- | ------ |
-| `image_id`             | `text`    | the library's `nasa_id`, 1–200 chars                     | FR-003 |
+| `image_id`             | `text`    | the library's `nasa_id`, ≥ 1 char, no maximum (T401)     | FR-003 |
 | `frame_width/height`   | `real`    | ≥ 1                                                      | FR-003 |
 | `title`                | `text`    | null; 1–500 chars; named in the FR-007 message           | FR-007 |
 | `live_polygons`        | `integer` | not null, default 0; maintained in the same transaction  | FR-027 |
@@ -111,21 +111,31 @@ An hourly sweep deletes receipts older than 90 days (ADR-0009); an
 
 ### Constants (`modules/sync/sync.constants.ts`) — product rules
 
-| Constant                     | Value          | FR                      |
-| ---------------------------- | -------------- | ----------------------- |
-| `SYNC_DATA_VERSION`          | `1`            | FR-026                  |
-| `MAX_PHRASES`                | `100`          | FR-006 (history FR-004) |
-| `MAX_POLYGONS_PER_IMAGE`     | `20`           | FR-006 (editor FR-011)  |
-| `MIN_VERTICES` / `MAX_…`     | `3` / `50`     | FR-026                  |
-| `MAX_ANNOTATED_IMAGES`       | `500`          | FR-027                  |
-| `PUSH_MAX_CHANGES`           | `100`          | —                       |
-| `PULL_DEFAULT_LIMIT` / `MAX` | `500` / `1000` | —                       |
-| `RECEIPT_TTL_MS`             | 90 days        | FR-015                  |
+| Constant                     | Value          | FR                       |
+| ---------------------------- | -------------- | ------------------------ |
+| `SYNC_DATA_VERSION`          | `1`            | FR-026                   |
+| `SYNC_OLDEST_DATA_VERSION`   | `1`            | FR-026 (client-outdated) |
+| `MAX_PHRASES`                | `100`          | FR-006 (history FR-004)  |
+| `MAX_POLYGONS_PER_IMAGE`     | `20`           | FR-006 (editor FR-011)   |
+| `MIN_VERTICES` / `MAX_…`     | `3` / `50`     | FR-026                   |
+| `MAX_ANNOTATED_IMAGES`       | `500`          | FR-027                   |
+| `PUSH_MAX_CHANGES`           | `100`          | —                        |
+| `PULL_DEFAULT_LIMIT` / `MAX` | `500` / `1000` | —                        |
+| `RECEIPT_TTL_MS`             | 90 days        | FR-015                   |
+| `RECEIPT_SWEEP_INTERVAL_MS`  | 1 hour         | FR-015                   |
 
 The wire limits — `MIN_POLYGON_VERTICES` / `MAX_POLYGON_VERTICES`,
 `MAX_IMAGE_TITLE_LENGTH`, `PUSH_MAX_CHANGES`, `PULL_DEFAULT_LIMIT` /
 `PULL_MAX_LIMIT` — are defined once in `packages/contracts/src/limits.ts`
 (the schemas enforce them) and re-exported here, not redefined (T400).
+`apps/api` depends on the package (`"@nasa-search/contracts":
+"workspace:*"`), and `dev:api` builds it first like `dev:web` (T401).
+
+Entity ids — `image_id`, `polygon_id` — have **no maximum length** (T401):
+the tier 1 persisted shapes set none, so a limit only on the wire would make
+a device's own valid data fail its whole push (and a limit in the shared
+shapes would drop saved data on load, against FR-026). The 512 kB body
+limit bounds them.
 
 ### Device storage (web, `localStorage` through `BrowserStorage`)
 
@@ -558,7 +568,7 @@ packages/contracts/                              # «Open questions» 1: owner c
     ├── annotations.schemas.ts (+ .spec.ts)      # moved from apps/web (+ title?, changedAt?)
     ├── sync.schemas.ts (+ .spec.ts)             # changeSchema, pushChangesSchema, pullQuerySchema, syncRecordSchema, push/pull results
     └── index.ts
-package.json                                     # build:contracts runs first in lint, typecheck, test, test:e2e, dev:web
+package.json                                     # build:contracts runs first in lint, typecheck, test, test:e2e, dev:web, dev:api
 apps/api/
 ├── drizzle/0001_sync.sql (+ meta)
 ├── src/app.setup.ts                             # JSON body limit 512 kB
