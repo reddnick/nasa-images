@@ -285,8 +285,9 @@ const start = createEffect(
  * FR-001, FR-008, FR-013 (plan «Tracking»): every action is compared with
  * the stores before it — references only — and what the user changed is
  * queued for the owner, each change under a key of its own (FR-015). Without
- * an owner nothing is recorded; what came from the account or another tab
- * only moves the baseline.
+ * an owner, or while the copy is not shown (FR-017: the gate is shut),
+ * nothing is recorded; what came from the account or another tab only moves
+ * the baseline.
  */
 const track = createEffect(
     (
@@ -295,6 +296,7 @@ const track = createEffect(
         storage: SyncStorage = inject(SyncStorage),
         clock: SyncClock = inject(SyncClock),
         ids: ChangeIds = inject(ChangeIds),
+        gate: DeviceCopyGate = inject(DeviceCopyGate),
     ) => {
         return defer(() => {
             let previous: TrackedSnapshot | null = null;
@@ -307,7 +309,8 @@ const track = createEffect(
                 mergeMap(([action, { snapshot, owner, cursor }]) => {
                     const before = previous;
                     previous = snapshot;
-                    if (before === null || before === snapshot || owner === null) return EMPTY;
+                    // FR-017: a copy not shown yet (the session unknown, or the copy hidden) is nobody's to change.
+                    if (before === null || before === snapshot || owner === null || !gate.isOpen) return EMPTY;
                     const changes = diffSnapshots(before, snapshot, causeOf(action));
                     if (changes.length === 0) return EMPTY;
                     const madeAt = clock.now();

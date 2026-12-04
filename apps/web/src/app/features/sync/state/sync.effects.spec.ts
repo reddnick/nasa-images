@@ -8,6 +8,7 @@ import { Action, provideState, provideStore, Store } from '@ngrx/store';
 import { BehaviorSubject, firstValueFrom, Observable, of, Subject, Subscription, throwError } from 'rxjs';
 import { TestScheduler } from 'rxjs/testing';
 
+import { DeviceCopyGate } from '../../../core/auth/device-copy-gate';
 import { SignOutChecks } from '../../../core/auth/sign-out-checks';
 import { DEFAULT_SYNC_CONFIG, SYNC_CONFIG, SyncConfig } from '../../../core/config/sync-config.token';
 import { createAppError } from '../../../core/error/app-error';
@@ -244,6 +245,19 @@ describe('sync effects', () => {
                 held: false,
                 change: { op: 'phrase.put', madeAt: T0, baseCursor: 7, phrase: { phrase: 'moon', useCount: 1 } },
             });
+        });
+
+        it('FR-017 (changed 2026-12-04): while the copy is not shown yet — the session unknown — nothing is queued for its owner', () => {
+            setUp();
+            own(h);
+            h.run(() => syncEffects.track());
+            const gate = TestBed.inject(DeviceCopyGate);
+            gate.hold();
+            h.dispatch(remember('moon'));
+            expect(storage.loadOutbox()).toEqual([]);
+            gate.release();
+            h.dispatch(remember('mars'));
+            expect(storage.loadOutbox().map(entry => entry.itemKey)).toEqual(['phrase:mars']);
         });
 
         it('FR-008: clearing the history is one change, not one removal per phrase', () => {

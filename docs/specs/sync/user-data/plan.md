@@ -687,7 +687,7 @@ the account's copy instead of showing it with "Sign in again":
   then both documents move into `meta.hidden` in one write, then the tier
   1 keys are removed; the stores are `hydrated` empty and `copyHidden({
 outbox })` leaves sync with no owner, the hidden owner's count and
-  `failed: session-expired`. `track` queues nothing without an owner, so
+  `failed: session-expired`. `track` queues nothing without an owner, nor while the gate is shut (the start-up window before the session is known), so
   work done meanwhile stays on the device without an account. A browser
   that cannot hold the copy twice for that moment leaves it in place and
   keeps the gate shut (logged). `start` finishes a hide a reload
