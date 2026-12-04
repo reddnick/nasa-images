@@ -316,12 +316,16 @@ up with the same email creates a new, empty account.
 - **FR-010**: Signing out MUST end this device's session at once, for
   every tab of the browser profile; an ended or expired session MUST be
   refused on every later use.
-- **FR-011**: Failed attempts MUST be limited: after each failed password
-  check for an email (sign-in, password change, deletion), the next check
-  for that email MUST wait twice as long as the previous wait — 1 s, 2 s,
-  4 s … at most 60 s — until a successful sign-in, or one hour without a
-  failure, resets it. In addition, one source MUST NOT make more than 20
-  failed sign-ins per minute or more than 5 sign-ups per hour. A limited
+- **FR-011** _(changed 2026-12-04)_: Failed attempts MUST be limited:
+  after each failed password check for an email (sign-in, password
+  change, deletion), the next check for that email MUST wait twice as
+  long as the previous wait — 1 s, 2 s, 4 s … at most 60 s — until a
+  successful sign-in, or one hour without a failure, resets it. One email
+  is checked once at a time: while a password check for an email is in
+  progress, another check for the same email MUST be refused with "try
+  again in 1 s", so parallel guesses cannot multiply the checks (SC-006).
+  In addition, one source MUST NOT make more than 20 failed sign-ins per
+  minute or more than 5 sign-ups per hour, successful or not. A limited
   request MUST say when to try again.
 - **FR-012**: A failed sign-in MUST show the same message whether the
   email is unknown or the password is wrong, and MUST take about the same

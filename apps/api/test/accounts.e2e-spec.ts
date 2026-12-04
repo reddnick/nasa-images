@@ -99,7 +99,7 @@ describe('Accounts (e2e)', () => {
             await clientOf(t.app).signIn(email).expect(201);
         });
 
-        it('FR-011: one source gets at most 5 sign-ups an hour', async () => {
+        it('FR-011, FR-024 (changed 2026-12-04): one source gets at most 5 sign-up attempts an hour, successful ones included', async () => {
             const device = clientOf(t.app);
             for (let i = 0; i < 5; i++) await device.signUp(newEmail()).expect(201);
 

@@ -78,7 +78,7 @@ describe('AttemptLimiter', () => {
             expect(limiter.beginPasswordCheck('ann@example.com')).toEqual({ allowed: false, retryAfterMs: SECOND });
         });
 
-        it('FR-011: refuses a second check of one email while the first is still running', () => {
+        it('FR-011 (changed 2026-12-04): one email is checked once at a time — a second check is refused, try again in 1 s', () => {
             limiter.beginPasswordCheck('ann@example.com');
 
             expect(limiter.beginPasswordCheck('ann@example.com')).toEqual({ allowed: false, retryAfterMs: SECOND });
@@ -137,7 +137,7 @@ describe('AttemptLimiter', () => {
     });
 
     describe('per-source sign-ups', () => {
-        it('FR-011: allows 5 sign-ups an hour from one source and refuses the 6th', () => {
+        it('FR-011: allows 5 sign-ups an hour from one source, successful or not, and refuses the 6th', () => {
             for (let i = 0; i < 5; i++) {
                 expect(limiter.takeSignUp('10.0.0.1').allowed).toBe(true);
                 clock.advance(MINUTE);
