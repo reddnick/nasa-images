@@ -42,7 +42,7 @@ code task carries its test, written first, named after the FR it proves.
 - [x] T406 Receipt sweep (hourly, 90 days) + tests — FR-015, FR-025 · `sync.service.ts` — 53cfdf1 (api unit 187/187, service 31/31)
 - [x] T407 Controller, views, Swagger, `SyncModule`, `app.module.ts`, 512 kB JSON limit, `index.ts` — plan «API contract» · `apps/api/src/modules/sync/`, `apps/api/src/app.setup.ts` — a7a56e2 (api unit 187/187, api e2e 52/52 incl. docs 2 + body limit 2; Swagger converter for `zod/mini`, answers documented from the contracts' schemas)
 - [x] T408 e2e sync: every op, 401 ×3, 422 with `details`, 409 ×3, 413, quota 500 + 1, receipts, isolation of two accounts, deletion erases every row — FR-003, FR-004, FR-015, FR-023, FR-026, FR-027, SC-007, SC-009 · `apps/api/test/sync.e2e-spec.ts` — 6d6f2fc (api e2e 73/73, sync 21/21; every answer parsed by the strict contract schemas)
-- [ ] T409 e2e convergence: User Story 5 scenarios 1–4 and 200 seeded random changes on three devices skewed −60/0/+45 min — FR-011, FR-012, FR-014, SC-004 · `apps/api/test/{sync-convergence.e2e-spec.ts, support/sync-device.ts}`
+- [x] T409 e2e convergence: User Story 5 scenarios 1–4 and 200 seeded random changes on three devices skewed −60/0/+45 min — FR-011, FR-012, FR-014, SC-004 · `apps/api/test/{sync-convergence.e2e-spec.ts, support/sync-device.ts}` — 455a0af, fix 42a842d (api e2e 82/82, convergence 9/9, api unit 190/190; seed 20261204 in the suite, 60 seeds green by hand; the run found a put older than a clear tombstoning a newer use — 7 of 30 seeds failed before 42a842d)
 
 ## Web — tier 1 seams
 

@@ -13,6 +13,7 @@ changelog; git already has one. When a section passes ~300 lines, move it to
 
 - Branch: `feat/annotations-polygon-editor` — code complete (T200–T251): web unit 468/468, e2e 88/88 on desktop + Pixel 7, initial 380 kB, editor chunk 20 kB, perf SC-004 p95 17.8 ms; `pnpm verify` green; next: T272 `/review`, T273 `/qa docs/specs/annotations/polygon-editor/spec.md`, then merge; pure modules, state (T220–T223) done; next: T232 canvas component, T240 toolbar, T241 dialog + `openViewer`, e2e, perf, docs
 - Branch: `feat/auth-accounts` (from `docs/sync-user-data-spec`) — tier 2 `auth/accounts`, **API and web halves built** (API T300–T343; web T350–T375, 2026-12-04, owner: "Yes, I approve, start"): the web half adds `features/account` (NgRx at the root, sign-in, sign-up, `/account`, `/privacy`, header menu), the session interceptor, the dev proxy and a live e2e journey in `pnpm verify`; next: `/review` (T382) and `/qa docs/specs/auth/accounts/spec.md` (T342) by the orchestrator, then merge to `main` with the API. The newest Decisions rows live on the main checkout's branch, not here — expect a trivial merge in this file
+- Branch: `feat/sync-user-data` — `sync/user-data` **API half built** (T400–T409, 2026-12-04): `modules/sync` (push and pull on `/api/v1/sync/changes`, receipts and their hourly sweep, caps, quota), migration `0001_sync`, Swagger for the shared `zod/mini` schemas, a 512 kB JSON body limit; api unit 190/190, api e2e 82/82 (sync 21, convergence 9), contracts 36/36. The owner may want to confirm one contract change before the web tasks use it: range clears answer without a `record` (Deviations, T404). Next: tier 1 seams T410–T413, then the sync web half (needs the auth web half, now merged)
 
 ## Decisions
 
@@ -111,6 +112,7 @@ What is knowingly not done or not right, and what it would take.
 - `auth/accounts` web: the start-up session check runs on every page, so the perf Playwright config (`playwright.perf.config.ts`, not in `pnpm verify`) meets a missing API and shows "Account unavailable" in the header (2026-12-04) — impact: none on the measured frames — fix: switch the perf specs to `e2e/fixtures/test.ts` if a perf run ever asserts on the header
 - `auth/accounts` sign-out keeps the device's history and polygons today; the policy says signing out removes them — that is sync's FR-021 (2026-12-04) — impact: the policy is ahead of the code until `sync/user-data` lands — fix: sync's sign-out step
 - `auth/accounts` web: the search page focuses its field once its lazy chunk has rendered; a click on the header's account button in the first instant after a cold load can lose focus to that field when the menu closes (2026-12-04, seen in the keyboard e2e) — impact: one Tab for a keyboard user right after load — fix: the search page could skip its autofocus when focus is already inside the header
+- `apps/api/tsconfig.build.tsbuildinfo` is tracked in git since the bootstrap commit, and every `pnpm --filter api build` rewrites it (2026-12-04, seen in T409's final run; restored by hand) — impact: a dirty tree after each build — fix: `git rm --cached` it and add `*.tsbuildinfo` to `.gitignore`
 
 ## Environment traps
 
