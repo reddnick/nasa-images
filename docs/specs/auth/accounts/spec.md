@@ -1,7 +1,7 @@
 ---
 title: Accounts
 domain: auth
-status: Approved
+status: Implemented
 owner: '@reddnick'
 created: 2026-12-03
 updated: 2026-12-04
