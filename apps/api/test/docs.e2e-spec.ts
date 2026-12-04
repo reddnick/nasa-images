@@ -2,10 +2,17 @@ import request from 'supertest';
 
 import { createTestApp, type TestApp } from './support/test-app.js';
 
+interface Schema {
+    readonly type?: string;
+    readonly properties?: Record<string, Schema>;
+    readonly items?: Schema;
+}
+
 interface Operation {
-    readonly responses?: Record<string, unknown>;
+    readonly responses?: Record<string, { readonly content?: Record<string, { readonly schema?: Schema }> }>;
     readonly security?: ReadonlyArray<Record<string, unknown>>;
-    readonly requestBody?: unknown;
+    readonly requestBody?: { readonly content?: Record<string, { readonly schema?: Schema }> };
+    readonly parameters?: ReadonlyArray<{ readonly name: string; readonly in: string }>;
 }
 
 interface OpenApiDocument {
@@ -27,6 +34,8 @@ const ROUTES = [
     'POST /api/v1/sessions',
     'DELETE /api/v1/sessions/current',
     'DELETE /api/v1/sessions/others',
+    'POST /api/v1/sync/changes',
+    'GET /api/v1/sync/changes',
 ];
 
 /** The routes behind the session guard: they need the cookie and answer 401 without it. */
@@ -35,6 +44,8 @@ const SESSION_ROUTES = [
     'DELETE /api/v1/accounts/me',
     'PUT /api/v1/accounts/me/password',
     'DELETE /api/v1/sessions/others',
+    'POST /api/v1/sync/changes',
+    'GET /api/v1/sync/changes',
 ];
 
 const API_CSP = "default-src 'none';base-uri 'none';form-action 'none';frame-ancestors 'none'";
@@ -122,6 +133,56 @@ describe('API docs (e2e)', () => {
                 `${route} has no cookie`,
             ).toBe(true);
         }
+    });
+});
+
+describe('API docs of sync (e2e)', () => {
+    let t: TestApp;
+    let all: Map<string, Operation>;
+
+    beforeAll(async () => {
+        t = await createTestApp({ withDocs: true });
+        const res = await request(t.app.getHttpServer()).get('/docs-json');
+        all = operations(res.body as OpenApiDocument);
+    });
+    afterAll(() => t.close());
+
+    function dataOf(operation: Operation | undefined): Schema | undefined {
+        return operation?.responses?.['200']?.content?.['application/json']?.schema?.properties?.['data'];
+    }
+
+    it('sync plan § Swagger: the push documents the shared body schema and its answer', () => {
+        const push = all.get('POST /api/v1/sync/changes');
+
+        const body = push?.requestBody?.content?.['application/json']?.schema;
+        expect(Object.keys(body?.properties ?? {})).toEqual(['dataVersion', 'sentAt', 'changes']);
+        expect(Object.keys(dataOf(push)?.properties ?? {})).toEqual([
+            'results',
+            'trimmed',
+            'quota',
+            'serverTime',
+            'dataVersion',
+        ]);
+        expect(Object.keys(push?.responses ?? {}).sort()).toEqual(['200', '401', '409', '413', '422']);
+    });
+
+    it('sync plan § Swagger: the pull documents its query and its answer', () => {
+        const pull = all.get('GET /api/v1/sync/changes');
+
+        expect(pull?.parameters?.filter(p => p.in === 'query').map(p => p.name)).toEqual([
+            'since',
+            'limit',
+            'dataVersion',
+        ]);
+        expect(Object.keys(dataOf(pull)?.properties ?? {})).toEqual([
+            'records',
+            'cursor',
+            'hasMore',
+            'quota',
+            'serverTime',
+            'dataVersion',
+        ]);
+        expect(Object.keys(pull?.responses ?? {}).sort()).toEqual(['200', '401', '409', '422']);
     });
 });
 

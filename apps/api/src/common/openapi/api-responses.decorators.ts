@@ -1,5 +1,6 @@
 import { applyDecorators, HttpStatus } from '@nestjs/common';
 import { ApiExtraModels, ApiResponse, getSchemaPath } from '@nestjs/swagger';
+import * as z from 'zod/mini';
 
 import { CommonErrorCode } from '../errors/error-codes.js';
 
@@ -23,6 +24,22 @@ export function ApiDataResponse(
             },
         }),
     );
+}
+
+/**
+ * Documents a `{ data: <schema> }` success response from a Zod schema — the
+ * shared wire schemas of `@nasa-search/contracts` are the outbound shape
+ * itself, so no view class repeats them (converted by `zodMiniSchemaConverter`).
+ */
+export function ApiDataSchemaResponse(
+    schema: z.core.$ZodType,
+    options: { readonly status?: HttpStatus; readonly description?: string } = {},
+): MethodDecorator & ClassDecorator {
+    return ApiResponse({
+        status: options.status ?? HttpStatus.OK,
+        description: options.description ?? 'Success.',
+        standardSchema: z.strictObject({ data: schema }),
+    });
 }
 
 /** Documents an `{ error: { code, message, details? } }` response with the codes it can carry. */

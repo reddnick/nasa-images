@@ -389,11 +389,23 @@ are merged — the first `limit` of the merge are the first `limit` of a
 
 ### Swagger
 
-Both routes document their `2xx` with `@ApiDataResponse(View)`, `422`
-with `@ApiValidationFailed()`, the three `401`s with
-`@ApiSessionRequired()` (`auth.openapi.ts`) and the `409`s / `413` with
-`@ApiErrorResponse`. Views: `PushResultView`, `PullView`,
-`SyncRecordView` (`views/`).
+Both routes document their `2xx` with `@ApiDataSchemaResponse(schema)` —
+the contracts' `pushResultSchema` / `pullResultSchema` in the `{ data }`
+envelope — `422` with `@ApiValidationFailed()`, the three `401`s with
+`@ApiSessionRequired()` (`auth.openapi.ts`, now exported from the auth
+`index.ts`) and the `409`s / `413` with `@ApiErrorResponse`. Views:
+`PushResultView`, `PullView` (`views/`).
+
+As built (T407): `zod/mini` schemas carry no `~standard.jsonSchema`, so
+Swagger skipped them silently — request body, query and answers alike.
+`setupSwagger` passes `zodMiniSchemaConverter`
+(`common/openapi/standard-schema.converter.ts`, Zod's `toJSONSchema`) as
+`standardSchemaConverter`; Zod classic schemas still convert themselves.
+The answers are documented from the shared schemas rather than from view
+classes that would repeat them (`@ApiDataResponse(View)` documents a class's
+`@ApiProperty`s); no `SyncRecordView`: records are the contract's
+`SyncRecord`, built field by field from the rows by the repository, so no
+column (account id, change id, counters) reaches the client.
 
 ## Web
 
@@ -616,7 +628,9 @@ packages/contracts/                              # «Open questions» 1: owner c
 package.json                                     # build:contracts runs first in lint, typecheck, test, test:e2e, dev:web, dev:api
 apps/api/
 ├── drizzle/0001_sync.sql (+ meta)
-├── src/app.setup.ts                             # JSON body limit 512 kB
+├── src/app.setup.ts                             # JSON body limit 512 kB (JSON_BODY_LIMIT); Swagger standardSchemaConverter
+├── src/common/openapi/standard-schema.converter.ts   # zod/mini → OpenAPI for Swagger (T407)
+├── src/common/openapi/api-responses.decorators.ts    # + ApiDataSchemaResponse(schema)
 ├── src/app.module.ts                            # + SyncModule
 ├── src/modules/sync/
 │   ├── sync.module.ts
@@ -630,7 +644,7 @@ apps/api/
 │   ├── conflict.ts (+ .spec.ts)                 # decide(current, markers, change) → outcome
 │   ├── sync.service.ts (+ .spec.ts)             # push, pull, caps, quota, receipts, sweep
 │   ├── sync.controller.ts
-│   ├── views/{push-result.view.ts, pull.view.ts, sync-record.view.ts}
+│   ├── views/{push-result.view.ts, pull.view.ts}
 │   └── index.ts
 └── test/
     ├── support/sync-device.ts                   # a scripted device: outbox, cursor, skewed FakeClock

@@ -8,10 +8,18 @@ import { AppException } from './common/errors/app.exception.js';
 import { CommonErrorCode, type FieldIssue } from './common/errors/error-codes.js';
 import { GlobalExceptionFilter } from './common/filters/global-exception.filter.js';
 import { ResponseInterceptor } from './common/interceptors/response.interceptor.js';
+import { zodMiniSchemaConverter } from './common/openapi/standard-schema.converter.js';
 import { AppConfig } from './config/app.config.js';
 import { sessionCookieName } from './modules/auth/index.js';
 
 export const API_PREFIX = 'api/v1';
+
+/**
+ * Every route reads JSON bodies up to this size: a full sync push of 100
+ * polygons × 50 vertices is about 250 kB (sync plan § Configuration); the
+ * auth routes' bodies stay small by their schemas. Larger → 413.
+ */
+export const JSON_BODY_LIMIT = '512kb';
 /** Swagger UI; the OpenAPI JSON is next to it on `/docs-json`. Outside the API prefix. */
 export const DOCS_PATH = 'docs';
 
@@ -110,6 +118,7 @@ export function configureApp(app: NestExpressApplication): void {
     const config = app.get(AppConfig);
 
     app.disable('x-powered-by');
+    app.useBodyParser('json', { limit: JSON_BODY_LIMIT });
     app.use(securityHeaders(isSwaggerEnabled(config)));
     // The per-source limits of auth/accounts FR-011 key on req.ip; behind a
     // proxy only the configured hops are trusted to say who the client is.
@@ -155,11 +164,12 @@ export function setupSwagger(app: NestExpressApplication): void {
     const document = SwaggerModule.createDocument(
         app,
         new DocumentBuilder()
-            .setTitle('NASA image search — accounts API')
-            .setDescription('Accounts, sessions and (later) per-user sync. Envelope: `{ data }` / `{ error }`.')
+            .setTitle('NASA image search — accounts and sync API')
+            .setDescription('Accounts, sessions and per-user sync. Envelope: `{ data }` / `{ error }`.')
             .setVersion('1')
             .addCookieAuth(sessionCookieName(config.isSessionCookieSecure))
             .build(),
+        { standardSchemaConverter: zodMiniSchemaConverter },
     );
     SwaggerModule.setup(DOCS_PATH, app, document);
 }

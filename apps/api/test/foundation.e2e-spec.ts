@@ -29,6 +29,25 @@ describe('API foundation (e2e)', () => {
         expect(res.body).toEqual({ error: { code: 'http.bad-request', message: 'Bad request.' } });
     });
 
+    it('sync plan: reads a JSON body of up to 512 kB — a full push of 100 polygons is about 250 kB', async () => {
+        const body = { pad: 'x'.repeat(500 * 1024) };
+
+        const res = await request(t.app.getHttpServer()).post('/api/v1/nothing-here').send(body);
+
+        expect(res.status).toBe(404);
+    });
+
+    it('sync plan: refuses a JSON body over 512 kB with 413 in the error envelope', async () => {
+        const body = { pad: 'x'.repeat(513 * 1024) };
+
+        const res = await request(t.app.getHttpServer()).post('/api/v1/nothing-here').send(body);
+
+        expect(res.status).toBe(413);
+        expect(res.body).toEqual({
+            error: { code: 'http.payload-too-large', message: 'The request body is too large.' },
+        });
+    });
+
     it('marks every response as not cacheable and does not advertise the framework', async () => {
         const res = await request(t.app.getHttpServer()).get('/api/v1/health');
 

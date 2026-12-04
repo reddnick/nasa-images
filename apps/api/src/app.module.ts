@@ -5,8 +5,9 @@ import { AppConfigModule } from './config/app.config.js';
 import { DatabaseModule } from './database/database.module.js';
 import { AuthModule } from './modules/auth/index.js';
 import { HealthModule } from './modules/health/index.js';
+import { SyncModule } from './modules/sync/index.js';
 
 @Module({
-    imports: [AppConfigModule, ClockModule, DatabaseModule, HealthModule, AuthModule],
+    imports: [AppConfigModule, ClockModule, DatabaseModule, HealthModule, AuthModule, SyncModule],
 })
 export class AppModule {}
