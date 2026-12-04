@@ -1,4 +1,12 @@
-import type { ChangeResult, PushChanges, PushResult, SyncQuota, WireChange } from '@nasa-search/contracts';
+import type {
+    ChangeResult,
+    PullQuery,
+    PullResult,
+    PushChanges,
+    PushResult,
+    SyncQuota,
+    WireChange,
+} from '@nasa-search/contracts';
 import { Inject, Injectable, Logger } from '@nestjs/common';
 
 import { Clock } from '../../common/clock/clock.js';
@@ -304,6 +312,30 @@ export class SyncService {
         });
         this.logPush(accountId, result.results, seqBefore, seqAfter);
         return { ...result, serverTime: clock.receivedAt, dataVersion: this.versions.current };
+    }
+
+    /**
+     * FR-003, FR-009, FR-026: every record — live or tombstone — with
+     * `seq > since`, in `seq` order, at most `limit`. The last page's cursor
+     * is the account's latest `seq`, so a device that read it has seen every
+     * version up to there, the range markers without records included
+     * (their `seq` then floors its next changes, ADR-0009).
+     */
+    async pull(accountId: string, query: PullQuery): Promise<PullResult> {
+        this.checkDataVersion(query.dataVersion);
+        const serverTime = this.clock.now().getTime();
+        const page = await this.repo.transaction(accountId, store => {
+            const lastSeq = store.lastSeq();
+            if (query.since > lastSeq) throw SyncErrors.cursorAhead();
+            const found = store.recordsAfter(query.since, query.limit + 1);
+            const hasMore = found.length > query.limit;
+            const records = hasMore ? found.slice(0, query.limit) : found;
+            const cursor = hasMore ? (records.at(-1)?.seq ?? query.since) : lastSeq;
+            const quota = { annotatedImages: store.annotatedImageCount(), limit: MAX_ANNOTATED_IMAGES };
+            return { records, cursor, hasMore, quota };
+        });
+        this.logger.log(`Pull for account ${accountId}: ${page.records.length} record(s) after seq ${query.since}`);
+        return { ...page, serverTime, dataVersion: this.versions.current };
     }
 
     /** FR-026: a device speaks a data version this server can answer in, or learns which way to move. */

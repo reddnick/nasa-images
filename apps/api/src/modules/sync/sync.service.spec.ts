@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 
-import type { PushResult, SyncRecord, WireChange } from '@nasa-search/contracts';
+import type { PullResult, PushResult, SyncRecord, WireChange } from '@nasa-search/contracts';
 
 import { rejectionOf } from '../../../test/support/auth-kit.js';
 import { FakeClock } from '../../../test/support/fake-clock.js';
@@ -428,6 +428,98 @@ describe('SyncService', () => {
             expect(await everything(bob)).toEqual([
                 expect.objectContaining({ seq: 1, phrase: expect.objectContaining({ useCount: 9 }) }),
             ]);
+        });
+    });
+
+    describe('pull', () => {
+        function pull(since: number, limit = 500, dataVersion = 1, account = ann): Promise<PullResult> {
+            return service.pull(account, { since, limit, dataVersion });
+        }
+
+        it('FR-003, FR-009: returns every record after the cursor, live or removed, in seq order', async () => {
+            const polygon = polygonRecord(randomUUID(), 'PIA1');
+            await push([
+                phrasePut({ madeAt: now() - 9 * SECOND }, phraseRecord('mars')),
+                polygonPut({ madeAt: now() - 9 * SECOND }, polygon),
+                phraseRemove({ madeAt: now() - SECOND }, 'mars'),
+            ]);
+
+            const page = await pull(0);
+
+            expect(page).toEqual({
+                records: [
+                    { seq: 2, kind: 'image', key: 'PIA1', image: imageRecord('PIA1') },
+                    {
+                        seq: 3,
+                        kind: 'polygon',
+                        key: polygon.id,
+                        removed: false,
+                        polygon: { ...polygon, changedAt: now() - 9 * SECOND },
+                    },
+                    { seq: 4, kind: 'phrase', key: 'mars', removed: true },
+                ],
+                cursor: 4,
+                hasMore: false,
+                quota: { annotatedImages: 1, limit: MAX_ANNOTATED_IMAGES },
+                serverTime: now(),
+                dataVersion: 1,
+            });
+        });
+
+        it('FR-009: pages by seq — a full page says more follow and its cursor is its last record', async () => {
+            await push(['a', 'b', 'c'].map(p => phrasePut({ madeAt: now() - SECOND }, phraseRecord(`mars ${p}`))));
+
+            const first = await pull(0, 2);
+            const second = await pull(first.cursor, 2);
+
+            expect([first.records.map(r => r.seq), first.cursor, first.hasMore]).toEqual([[1, 2], 2, true]);
+            expect([second.records.map(r => r.seq), second.cursor, second.hasMore]).toEqual([[3], 3, false]);
+        });
+
+        it('FR-009, FR-014: the last page’s cursor is the account’s latest seq, a clear without records included', async () => {
+            await push([phrasePut({ madeAt: now() - 9 * SECOND }, phraseRecord('mars'))]);
+            await push([imageClear({ madeAt: now() - SECOND }, 'PIA9')]); // seq 2, a marker only
+
+            const page = await pull(1);
+
+            expect(page).toMatchObject({ records: [], cursor: 2, hasMore: false });
+        });
+
+        it('FR-009: an account that never synced has an empty copy at cursor 0', async () => {
+            expect(await pull(0)).toMatchObject({
+                records: [],
+                cursor: 0,
+                hasMore: false,
+                quota: { annotatedImages: 0 },
+            });
+        });
+
+        it('FR-009: a cursor beyond the account’s latest seq is refused, so the device pulls everything again', async () => {
+            await push([phrasePut({ madeAt: now() - SECOND }, phraseRecord('mars'))]);
+
+            const ahead = await errorOf(pull(2));
+            const never = await errorOf(pull(1, 500, 1, await newAccount()));
+
+            expect([ahead.getStatus(), ahead.code]).toEqual([409, 'sync.cursor-ahead']);
+            expect(never.code).toBe('sync.cursor-ahead');
+        });
+
+        it('FR-026: refuses a data version newer than the server’s, and one older than it answers', async () => {
+            service = serviceWith({ current: 2, oldest: 2 });
+
+            const older = await errorOf(pull(0, 500, 1));
+            const newer = await errorOf(pull(0, 500, 3));
+
+            expect([older.code, older.details]).toEqual(['sync.client-outdated', { serverVersion: 2 }]);
+            expect(newer.code).toBe('sync.server-outdated');
+        });
+
+        it('FR-004: returns only the signed-in account’s records', async () => {
+            const bob = await newAccount();
+            await push([phrasePut({ madeAt: now() - SECOND }, phraseRecord('mars'))], 0, bob);
+
+            expect((await pull(0)).records).toEqual([]);
+            expect((await pull(0, 500, 1, bob)).records).toHaveLength(1);
         });
     });
 });

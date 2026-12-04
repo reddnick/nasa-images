@@ -343,8 +343,11 @@ As built (T404):
 
 **Request:** `pullQuerySchema`. Returns every record of the account —
 live or tombstone, of the three tables — with `seq > since`,
-in `seq` order, at most `limit`; `cursor` is the last returned `seq` (or
-`since` when none). `since = 0` is the full copy, used after sign-in and
+in `seq` order, at most `limit`; `cursor` is the last returned `seq` while
+`hasMore`, and the account's latest `seq` on the last page (T405: the plan
+had "the last returned `seq`, or `since` when none" — a range clear that
+tombstoned nothing has a `seq` but no record, and a device that never
+moved past it would not floor its next changes after the clear). `since = 0` is the full copy, used after sign-in and
 after `sync.cursor-ahead`. As built (T402): each table is read in `seq`
 order up to `limit` on its `(account_id, seq)` index and the three runs
 are merged — the first `limit` of the merge are the first `limit` of a
