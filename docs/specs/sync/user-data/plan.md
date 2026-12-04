@@ -70,7 +70,12 @@ nothing else ever deletes item rows (FR-025).
 | `change_id`    | `text`    | not null; the change that produced this version                 | FR-015         |
 | `removed`      | `integer` | 0/1; 1 = tombstone, data columns null                           | FR-012         |
 
-Index `(account_id, seq)` on each table serves the pull.
+Index `(account_id, seq)` on each table serves the pull. Data columns
+typed `z.number()` by the tier 1 shapes (times, counts, frame, rotation)
+are `real`; `z.int()` ones (`color_index`, `order`) and the sync columns
+are `integer`. `sync.tables.ts` imports `accounts` from
+`auth/auth.tables.ts`, not the auth `index.ts`: drizzle-kit loads table
+files on their own under CommonJS, and the index drags in the Nest graph.
 
 #### `sync_phrases` — PK `(account_id, phrase)`
 
@@ -84,7 +89,7 @@ FR-006).
 | Column                 | Type      | Constraints                                              | FR     |
 | ---------------------- | --------- | -------------------------------------------------------- | ------ |
 | `image_id`             | `text`    | the library's `nasa_id`, ≥ 1 char, no maximum (T401)     | FR-003 |
-| `frame_width/height`   | `real`    | ≥ 1                                                      | FR-003 |
+| `frame_width/height`   | `real`    | ≥ 1; null only on a placeholder (below)                  | FR-003 |
 | `title`                | `text`    | null; 1–500 chars; named in the FR-007 message           | FR-007 |
 | `live_polygons`        | `integer` | not null, default 0; maintained in the same transaction  | FR-027 |
 | `polygons_cleared_at`  | `integer` | null; effective time of the latest "remove all polygons" | FR-012 |
@@ -92,6 +97,14 @@ FR-006).
 
 Index `(account_id, live_polygons)`: the quota is `count(*) where
 live_polygons > 0` (FR-027).
+
+**Placeholder** (T402): an `image.clear` for an image the account has not
+seen yet — its device's `polygon.put`s for it may arrive later, from
+another batch or tab — still needs its marker, or those older puts would
+bring the polygons back (FR-012). It lands in a row with a null frame,
+`seq` 0 and `effective_at` 0: never pulled (`seq > since` excludes it),
+never a record; the first `image.put` or `polygon.put` of the image fills
+it and gives it a `seq`.
 
 #### `sync_polygons` — PK `(account_id, polygon_id)`
 
@@ -104,8 +117,9 @@ changed" key of FR-006). The `persistedPolygonSchema` fields of
 
 #### `sync_receipts` — PK `(account_id, change_id)`
 
-`outcome` (`applied` \| `superseded`), `kind`, `key`, `applied_at`; index
-`applied_at`. A repeated change id is answered from here (FR-015, FR-019).
+`outcome` (`applied` \| `superseded`), `kind`, `key` (both null for the
+range clears, which answer without a record — see push), `applied_at`;
+index `applied_at`. A repeated change id is answered from here (FR-015, FR-019).
 An hourly sweep deletes receipts older than 90 days (ADR-0009); an
 `over-quota` answer writes no receipt.
 
@@ -303,10 +317,13 @@ in array order:
 ### `GET /sync/changes?since=&limit=&dataVersion=` — pull — FR-003, FR-009, FR-021 (first fill), FR-026
 
 **Request:** `pullQuerySchema`. Returns every record of the account —
-live or tombstone, of the three tables (`UNION ALL`) — with `seq > since`,
+live or tombstone, of the three tables — with `seq > since`,
 in `seq` order, at most `limit`; `cursor` is the last returned `seq` (or
 `since` when none). `since = 0` is the full copy, used after sign-in and
-after `sync.cursor-ahead`.
+after `sync.cursor-ahead`. As built (T402): each table is read in `seq`
+order up to `limit` on its `(account_id, seq)` index and the three runs
+are merged — the first `limit` of the merge are the first `limit` of a
+`UNION ALL`, with typed rows and no hand-written SQL.
 
 **Response `200`:**
 
@@ -579,7 +596,8 @@ apps/api/
 │   ├── sync.errors.ts
 │   ├── sync.schemas.ts                          # re-exports the contracts for @Body/@Query + Swagger
 │   ├── sync.tables.ts
-│   ├── sync.repository.ts (+ .spec.ts)          # the only Drizzle user; one transaction per push
+│   ├── sync.models.ts                           # Marker, NewVersion, Stored*, ItemRef, Receipt (T402)
+│   ├── sync.repository.ts (+ .spec.ts)          # the only Drizzle user; one transaction per push; AccountSyncStore
 │   ├── effective-time.ts (+ .spec.ts)           # rebase + clamp (ADR-0009)
 │   ├── conflict.ts (+ .spec.ts)                 # decide(current, markers, change) → outcome
 │   ├── sync.service.ts (+ .spec.ts)             # push, pull, caps, quota, receipts, sweep

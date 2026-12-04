@@ -34,7 +34,7 @@ code task carries its test, written first, named after the FR it proves.
 ## API
 
 - [x] T400 Shared schemas: history and annotations entry schemas (+ `title?`, `changedAt?`) and the sync wire schemas + tests — FR-026 · «Open questions» 1 · `packages/contracts/` (owner's answer A, `@nasa-search/contracts`), `apps/web/src/app/features/{search,annotations}/data/*.schemas.ts` re-export — 0a67fc9 (contracts 35/35, web unit 476/476 unchanged, api unit 114/114, api e2e 42/42, web e2e 88/88; initial bundle 380.18 kB raw before and after)
-- [ ] T401 Constants, `SyncErrorCode`, request schemas for `@Body`/`@Query` — FR-026, FR-027 · `apps/api/src/modules/sync/sync.{constants,errors,schemas}.ts`
+- [x] T401 Constants, `SyncErrorCode`, request schemas for `@Body`/`@Query` — FR-026, FR-027 · `apps/api/src/modules/sync/sync.{constants,errors,schemas}.ts` — 289a659 (api unit 125/125; `image_id` without a maximum, limits re-exported from contracts, `apps/api` → `@nasa-search/contracts`, `dev:api` builds it first)
 - [ ] T402 Tables, migration `0001_sync`, `SyncRepository` (account-scoped queries, one transaction per push, `UNION ALL` pull) + tests — plan «Data model», FR-004, FR-023 · `apps/api/src/modules/sync/sync.{tables,repository}.ts`, `apps/api/drizzle/`
 - [ ] T403 Effective time (rebase, clamp, `baseCursor` floor) and conflict decisions, pure + tests — FR-011, FR-012, FR-014 · ADR-0009 · `apps/api/src/modules/sync/{effective-time,conflict}.ts`
 - [ ] T404 `SyncService.push`: receipts, decisions, range clears, quota, caps of 100 phrases and 20 polygons + tests — FR-006, FR-012, FR-015, FR-019, FR-026, FR-027 · «Open questions» 2 (answer B) · `apps/api/src/modules/sync/sync.service.ts`
