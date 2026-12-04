@@ -7,6 +7,7 @@ import { catchError, exhaustMap, filter, map, Observable, of, switchMap, takeUnt
 import { SessionEvents } from '../../../core/auth/session-events';
 import { toAppError } from '../../../core/error/app-error';
 import { AppLogger } from '../../../core/logging/app-logger';
+import { describeError } from '../../../core/logging/describe-error';
 import { BrowserStorage } from '../../../core/storage/browser-storage';
 import { AccountError, accountError, toAccountError } from '../data/account-errors';
 import { ACCOUNT_MESSAGES } from '../data/account-messages';
@@ -30,13 +31,15 @@ const ABSENT_REASON_BY_API_CODE: Readonly<Record<string, SignedOutReason>> = {
     'auth.account-deleted': 'account-deleted',
 };
 
-/** An account error, logged when it is one nobody planned for — never with the cause's text. */
+/**
+ * Maps a failure to what the user reads, and logs every one (review finding
+ * 2): the reason and a log-safe description of the cause — status, path, API
+ * code, schema paths — never a body, a password or an email (FR-018).
+ */
 function mapped(error: unknown, logger: AppLogger, what: string): AccountError {
     const appError = toAppError(error);
     const result = toAccountError(appError);
-    if (result.reason === 'unknown') {
-        logger.warn(`Account ${what} failed unexpectedly`, { code: appError.code, status: appError.status ?? null });
-    }
+    logger.warn(`Account ${what} failed`, { reason: result.reason, error: describeError(appError) });
     return result;
 }
 

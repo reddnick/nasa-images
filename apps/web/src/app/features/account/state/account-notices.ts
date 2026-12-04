@@ -1,6 +1,7 @@
 import { inject, Injectable, Injector } from '@angular/core';
 
 import { AppLogger } from '../../../core/logging/app-logger';
+import { describeError } from '../../../core/logging/describe-error';
 
 /** Long enough to read twice; the snack bar's live region announces it once. */
 const NOTICE_DURATION_MS = 6000;
@@ -25,7 +26,7 @@ export class AccountNotices {
                 .open(message, 'Close', { duration: NOTICE_DURATION_MS, politeness: 'polite' });
         } catch (error: unknown) {
             // The state already says it (header, sign-in notice); a lost toast must not break the flow.
-            this.logger.warn('Account notice could not be shown', { error });
+            this.logger.warn('Account notice could not be shown', { error: describeError(error) });
         }
     }
 }

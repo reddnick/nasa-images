@@ -1,3 +1,4 @@
+import { HttpErrorResponse } from '@angular/common/http';
 import { Router } from '@angular/router';
 import { ROOT_EFFECTS_INIT } from '@ngrx/effects';
 import { Action } from '@ngrx/store';
@@ -243,6 +244,70 @@ describe('account effects', () => {
                         error: accountError('sign-up-refused', ACCOUNT_MESSAGES.signUpRefused),
                     }),
                 });
+            });
+        });
+    });
+
+    describe('logging (review finding 2)', () => {
+        it('FR-018: every failed account operation is logged with its reason and a safe cause, never the password', () => {
+            scheduler.run(({ hot, cold, expectObservable }) => {
+                const log = logger();
+                const cause = new HttpErrorResponse({
+                    status: 401,
+                    url: '/api/v1/sessions',
+                    error: { error: { code: 'auth.invalid-credentials', message: 'x' } },
+                });
+                const error = createAppError('request.rejected', {
+                    status: 401,
+                    cause,
+                    api: { apiCode: 'auth.invalid-credentials', fieldIssues: [] },
+                });
+                const api = stubApi({ signIn: vi.fn(() => cold('-#', {}, error)) });
+                const actions$ = hot('s', {
+                    s: accountActions.signInSubmitted({
+                        email: 'ann@example.com',
+                        password: 'secret',
+                        returnUrl: null,
+                    }),
+                });
+                expectObservable(accountEffects.signIn(actions$, api, log)).toBe('-r', {
+                    r: accountActions.signInFailed({
+                        error: accountError('invalid-credentials', ACCOUNT_MESSAGES.invalidCredentials),
+                    }),
+                });
+                scheduler.flush();
+                expect(log.warn).toHaveBeenCalledWith(
+                    'Account sign-in failed',
+                    expect.objectContaining({
+                        reason: 'invalid-credentials',
+                        error: expect.objectContaining({
+                            kind: 'AppError',
+                            cause: expect.objectContaining({ kind: 'HttpErrorResponse', path: '/api/v1/sessions' }),
+                        }),
+                    }),
+                );
+                expect(JSON.stringify(vi.mocked(log.warn).mock.calls)).not.toMatch(/secret|ann@example\.com/);
+            });
+        });
+
+        it('a failed sign-out and a failed sign-out of others are logged too', () => {
+            scheduler.run(({ hot, cold }) => {
+                const log = logger();
+                const failing = vi.fn(() => cold('-#', {}, apiError(503)));
+                const api = stubApi({ signOut: failing, signOutOthers: failing });
+                accountEffects.signOut(hot('a', { a: accountActions.signOutRequested() }), api, log).subscribe();
+                accountEffects
+                    .signOutOthers(hot('a', { a: accountActions.signOutOthersRequested() }), api, log)
+                    .subscribe();
+                scheduler.flush();
+                expect(log.warn).toHaveBeenCalledWith(
+                    'Account sign-out failed',
+                    expect.objectContaining({ reason: 'unavailable' }),
+                );
+                expect(log.warn).toHaveBeenCalledWith(
+                    'Account sign-out of others failed',
+                    expect.objectContaining({ reason: 'unavailable' }),
+                );
             });
         });
     });
