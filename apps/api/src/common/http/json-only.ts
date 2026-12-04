@@ -15,8 +15,8 @@ import { CommonErrorCode } from '../errors/error-codes.js';
  */
 export function jsonOnlyBodies(): RequestHandler {
     return (req, res, next) => {
-        // `req.is()` is null when the request has no body at all.
-        if (req.is() === null || req.is('application/json') !== false) {
+        // `req.is(type)` is null without a body, the type when it matches, false otherwise.
+        if (req.is('application/json') !== false) {
             next();
             return;
         }
