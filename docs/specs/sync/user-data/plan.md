@@ -125,18 +125,18 @@ An hourly sweep deletes receipts older than 90 days (ADR-0009); an
 
 ### Constants (`modules/sync/sync.constants.ts`) — product rules
 
-| Constant                     | Value          | FR                       |
-| ---------------------------- | -------------- | ------------------------ |
-| `SYNC_DATA_VERSION`          | `1`            | FR-026                   |
-| `SYNC_OLDEST_DATA_VERSION`   | `1`            | FR-026 (client-outdated) |
-| `MAX_PHRASES`                | `100`          | FR-006 (history FR-004)  |
-| `MAX_POLYGONS_PER_IMAGE`     | `20`           | FR-006 (editor FR-011)   |
-| `MIN_VERTICES` / `MAX_…`     | `3` / `50`     | FR-026                   |
-| `MAX_ANNOTATED_IMAGES`       | `500`          | FR-027                   |
-| `PUSH_MAX_CHANGES`           | `100`          | —                        |
-| `PULL_DEFAULT_LIMIT` / `MAX` | `500` / `1000` | —                        |
-| `RECEIPT_TTL_MS`             | 90 days        | FR-015                   |
-| `RECEIPT_SWEEP_INTERVAL_MS`  | 1 hour         | FR-015                   |
+| Constant                     | Value                        | FR                       |
+| ---------------------------- | ---------------------------- | ------------------------ |
+| `SYNC_DATA_VERSION`          | `1` (contracts, re-exported) | FR-026                   |
+| `SYNC_OLDEST_DATA_VERSION`   | `1`                          | FR-026 (client-outdated) |
+| `MAX_PHRASES`                | `100`                        | FR-006 (history FR-004)  |
+| `MAX_POLYGONS_PER_IMAGE`     | `20`                         | FR-006 (editor FR-011)   |
+| `MIN_VERTICES` / `MAX_…`     | `3` / `50`                   | FR-026                   |
+| `MAX_ANNOTATED_IMAGES`       | `500`                        | FR-027                   |
+| `PUSH_MAX_CHANGES`           | `100`                        | —                        |
+| `PULL_DEFAULT_LIMIT` / `MAX` | `500` / `1000`               | —                        |
+| `RECEIPT_TTL_MS`             | 90 days                      | FR-015                   |
+| `RECEIPT_SWEEP_INTERVAL_MS`  | 1 hour                       | FR-015                   |
 
 The wire limits — `MIN_POLYGON_VERTICES` / `MAX_POLYGON_VERTICES`,
 `MAX_IMAGE_TITLE_LENGTH`, `PUSH_MAX_CHANGES`, `PULL_DEFAULT_LIMIT` /
@@ -499,8 +499,8 @@ becomes a `SyncError` (`toSyncFailure`, `data/sync-errors.ts`): `offline`
 (nothing reached a server — `waiting: offline`), `cursor-ahead` (pull again
 from 0) or `failed` with a `SyncFailure`; only `offline` and `unavailable`
 are retried by the back-off. `SyncApi` sends `dataVersion =
-SYNC_DATA_VERSION` (1, `sync.models.ts`; the API's constant must move with
-it) and treats an answer in a newer version like `409
+SYNC_DATA_VERSION` (1, `packages/contracts/src/limits.ts`, read by both
+apps) and treats an answer in a newer version like `409
 sync.client-outdated`; a pull page whose records are not after `since`,
 in order, up to its `cursor`, is unreadable.
 
@@ -757,7 +757,7 @@ apps/web/
     ├── features/account/state/account.effects.ts   # signOut$ asks SignOutChecks (T427)
     └── features/sync/
         ├── data/
-        │   ├── sync.models.ts                   # SYNC_DATA_VERSION, SyncPhase, SyncFailure, SyncError, SyncMeta, OutboxEntry, LocalChange, CombineSummary
+        │   ├── sync.models.ts                   # SyncPhase, SyncFailure, SyncError, SyncMeta, OutboxEntry, LocalChange, CombineSummary
         │   ├── sync.schemas.ts                  # re-exports the wire schemas of packages/contracts; { data } envelopes
         │   ├── sync.api.ts (+ .spec.ts)         # SyncApi: push(), pull() — validated (FR-026), 30 s timeout
         │   ├── sync-errors.ts (+ .spec.ts)      # AppError → SyncError (offline | cursor-ahead | failed: SyncFailure), isRetryable

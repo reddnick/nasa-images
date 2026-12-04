@@ -1,12 +1,5 @@
 import type { ImageRecord, PhraseRecord, PolygonRecord, WireChange } from './sync.schemas';
 
-/**
- * The version of the data shapes this app speaks to the account (FR-026):
- * sent with every request, and an answer in a newer version stops sync with
- * a request to reload. The API's `SYNC_DATA_VERSION` must move with it.
- */
-export const SYNC_DATA_VERSION = 1;
-
 /** Why sync stopped or waits for a retry, and so what the user is asked to do (FR-020, plan «State»). */
 export type SyncFailure =
     /** Act: sign in again (FR-017). */

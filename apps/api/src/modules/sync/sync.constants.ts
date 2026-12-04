@@ -1,4 +1,5 @@
 // Product rules of docs/specs/sync/user-data — constants, not env (plan § Constants).
+import { SYNC_DATA_VERSION } from '@nasa-search/contracts';
 
 /**
  * The wire limits live once in `@nasa-search/contracts`, whose schemas
@@ -17,8 +18,8 @@ export {
 const HOUR_MS = 60 * 60 * 1000;
 const DAY_MS = 24 * HOUR_MS;
 
-/** FR-026: the version of the data shapes this server speaks. */
-export const SYNC_DATA_VERSION = 1;
+/** FR-026: the version of the data shapes this server speaks — the contracts', shared with the web app. */
+export { SYNC_DATA_VERSION };
 
 /** FR-026: the oldest device data version this server still answers; older ones must reload. */
 export const SYNC_OLDEST_DATA_VERSION = 1;

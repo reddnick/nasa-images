@@ -5,8 +5,14 @@ import { mergeMap, Observable, of, throwError, timeout } from 'rxjs';
 import { ACCOUNT_API_BASE_URL } from '../../../core/config/account-api-base-url.token';
 import { AppError, createAppError } from '../../../core/error/app-error';
 
-import { SYNC_DATA_VERSION } from './sync.models';
-import { pullEnvelopeSchema, PullResult, pushEnvelopeSchema, PushResult, WireChange } from './sync.schemas';
+import {
+    pullEnvelopeSchema,
+    PullResult,
+    pushEnvelopeSchema,
+    PushResult,
+    SYNC_DATA_VERSION,
+    WireChange,
+} from './sync.schemas';
 
 /**
  * A sync request with no answer by then fails as "unavailable" (FR-016) and

@@ -11,6 +11,11 @@ import {
 } from '@nasa-search/contracts';
 import * as z from 'zod/mini';
 
+/**
+ * The version of the data shapes this app speaks to the account (FR-026): sent with every request, and an
+ * answer in a newer version stops sync with a request to reload. Shared with the API.
+ */
+export { SYNC_DATA_VERSION } from '@nasa-search/contracts';
 export {
     changeSchema,
     imageRecordSchema,

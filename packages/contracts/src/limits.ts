@@ -19,3 +19,10 @@ export const PULL_DEFAULT_LIMIT = 500;
 
 /** A pull never returns more records than this. */
 export const PULL_MAX_LIMIT = 1000;
+
+/**
+ * The version of the data shapes the device and the account speak (sync FR-026): a device sends it with
+ * every request, the server answers in it, and a newer one on either side stops sync with a request to
+ * reload. One definition for both apps, so they move together.
+ */
+export const SYNC_DATA_VERSION = 1;
