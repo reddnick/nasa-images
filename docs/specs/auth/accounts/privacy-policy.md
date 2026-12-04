@@ -5,7 +5,7 @@
 
 # Privacy Policy
 
-Last updated: 2026-12-03
+Last updated: 2026-12-04
 
 This app searches the NASA Image and Video Library and lets you draw
 shapes on the images. You can use all of it without an account. An
@@ -32,11 +32,26 @@ We never see them. NASA's own policies apply to that part.
   it was last used and when it expires.
 - **Your search history** — the phrases that found results, how often and
   when you used them.
-- **Your shapes** — for each image you drew on, its identifier and the
-  shapes: their points, colour, angle and order.
+- **Your shapes** — for each image you drew on, its identifier, its title
+  in the image library and the size of the picture the shapes are
+  measured on, and the shapes: their points, colour, angle, order, and
+  when each was drawn and last changed.
+- **What you removed** — when you remove a phrase or a shape, or clear
+  the history or an image, we keep a note of it — the phrase or the
+  shape's identifier and when — for as long as the account exists, so
+  that another of your devices cannot bring it back. The removed shape
+  itself, and a removed phrase's counts and times, are gone.
+- **A receipt for each change your devices send** — its random
+  identifier and whether it was applied, never its content — for 90 days,
+  so a change sent twice counts once.
 - **Failed sign-in and sign-up attempts** — the email or the network
   address they came from, and when. These are kept only to slow down
   password guessing and are erased within one hour of the last attempt.
+
+The times we keep for your history and shapes are our server's: your
+device's times are moved by how far its clock is from ours, so they may
+differ a little from what your device showed. To slow down abuse we also
+count how often your devices send changes, in memory, for one minute.
 
 We store nothing else: no name, no profile, no location, no device
 details beyond the above. Our logs never contain your password, your
