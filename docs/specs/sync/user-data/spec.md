@@ -276,6 +276,11 @@ and confirm its data can no longer be retrieved by any device.
 - **Data in the account breaks the source features' rules** (tampered or
   corrupted) → the device refuses it, keeps its own copy and reports a
   sync failure; it never silently empties the user's history or polygons.
+- **A device — or a script holding its session — sends changes far faster
+  than a person could** → the account refuses further sends for up to a
+  minute; the device keeps its changes, shows that it is retrying and sends
+  them once the account accepts again, without the user's action (changed
+  2026-12-04).
 
 ## Requirements _(mandatory)_
 
