@@ -61,19 +61,19 @@ code task carries its test, written first, named after the FR it proves.
 - [x] T419 `combine` + tests (sums, caps, union, order, frames, summary with titles) — FR-005, FR-006, FR-007, SC-002 · `features/sync/data/combine.ts` — 2f314b6 (web unit 19 new)
 - [x] T420 `backoff` and `SyncLeader` (Web Locks, fallback) + tests — FR-016, FR-019 · `features/sync/data/{backoff,sync-leader}.ts` — 2bfddcb (web unit 10 new: backoff 4, sync-leader 6)
 - [x] T421 Actions, reducer, selectors (`SyncPhase`, `selectSyncView`, `selectUserBusy`) + tests — FR-020, FR-027, SC-008 · `features/sync/state/` — 4b9b3a6 (web unit 46 new: reducer 35, selectors 11; web unit 950/950 after T414–T421, 784 before)
-- [ ] T422 Effects `start`, `track`, `push`, `pull`, `applyInbox`, `retry`, `status` + marble tests — FR-001, FR-008, FR-009, FR-010, FR-015, FR-016, FR-019, FR-020, FR-027 · `features/sync/state/sync.effects.ts`
-- [ ] T423 Effects `reconcile`, `combine`, `otherAccount`, `signOutCheck`, `notify` + tests — FR-005, FR-007, FR-017, FR-018, FR-021, FR-022, FR-024 · `sync.effects.ts`
-- [ ] T424 Sync indicator (four states, action, live label), sign-out and other-account dialogs, `@defer` in the shell + tests — FR-018, FR-020, FR-022 · `features/sync/components/`, `apps/web/src/app/app.component.html`
-- [ ] T425 e2e against a stateful mock: signing in turns sync on (FR-002), User Stories 1–6, SC-001, SC-003 (offline, reload, 20 changes once), SC-006 (zero requests signed out), SC-010, two pages of one profile (FR-019); one live spec with two contexts — `apps/web/e2e/{sync,sync-offline}.e2e-spec.ts`, `apps/web/e2e/live/sync.live-spec.ts`
+- [x] T422 Effects `start`, `track`, `push`, `pull`, `applyInbox`, `retry`, `status` + marble tests — FR-001, FR-008, FR-009, FR-010, FR-015, FR-016, FR-019, FR-020, FR-027 · `features/sync/state/sync.effects.ts` — 5726d7c (web unit 1033/1033; effects spec 30 against the real store, the retry a marble test; `outbox`, `SyncClock`, `ChangeIds`, `SyncAttempts`; `syncRequested`; sync only while the owner is signed in and the tab leads — Deviations), data version moved to the contracts 4914bb3
+- [x] T423 Effects `reconcile`, `combine`, `otherAccount`, `signOutCheck`, `notify` + tests — FR-005, FR-007, FR-017, FR-018, FR-021, FR-022, FR-024 · `sync.effects.ts` — 5152cf6 (web unit 1064/1064, effects spec 55; combined changes carry the item's own time, `baseCursor` = the full pull's cursor — Deviations; `signInNeeded`, `storage-full`, `SyncDeviceCopy`, dialogs, notices)
+- [x] T424 Sync indicator (four states, action, live label), sign-out and other-account dialogs, `@defer` in the shell + tests — FR-018, FR-020, FR-022 · `features/sync/components/`, `apps/web/src/app/app.component.html` — 9684bda (web unit 1079/1079: indicator 9, dialogs 2, `PAGE_RELOAD` 2; `@defer (when …)` instead of `on idle`, initial 485.88 → 487.35 kB raw — Deviations)
+- [x] T425 e2e against a stateful mock: signing in turns sync on (FR-002), User Stories 1–6, SC-001, SC-003 (offline, reload, 20 changes once), SC-006 (zero requests signed out), SC-010, two pages of one profile (FR-019); one live spec with two contexts — `apps/web/e2e/{sync,sync-offline}.e2e-spec.ts`, `apps/web/e2e/live/sync.live-spec.ts` — 5c9fde9 (web e2e 196/196 on desktop + Pixel 7, sync 20; live 2/2; User Story 5 left to the API's convergence e2e, the drag race to unit tests — Deviations)
 
 ## Web — account seams (auth web half)
 
-- [ ] T426 The signed-out reason `deleted-here` keeps the deletion `way` in the session state + test — accounts FR-016, sync FR-021 · `apps/web/src/app/features/account/state/`
-- [ ] T427 `signOut$` asks `SignOutChecks.confirm()` before `DELETE /sessions/current`; a refusal cancels + test — FR-022 · `features/account/state/account.effects.ts`
+- [x] T426 The signed-out reason `deleted-here` keeps the deletion `way` in the session state + test — accounts FR-016, sync FR-021 · `apps/web/src/app/features/account/state/` — 5862e9a (account unit 249/249; done before T423, which reads it)
+- [x] T427 `signOut$` asks `SignOutChecks.confirm()` before `DELETE /sessions/current`; a refusal cancels + test — FR-022 · `features/account/state/account.effects.ts` — 1e87286 (account unit 251/251; new `signOutCancelled` puts the operation back to idle)
 
 ## Performance
 
-- [ ] T428 Suggestion benchmark and drag perf re-run signed in with the outbox filling — FR-013, SC-005 · `suggest.spec.ts`, editor perf e2e
+- [x] T428 Suggestion benchmark and drag perf re-run signed in with the outbox filling — FR-013, SC-005 · `suggest.spec.ts`, editor perf e2e — 9567d6c (signed in, 200 waiting, account silent: drag p95 17.4 ms max 18.0 ms vs 16.9–17.5 ms signed out; keystroke → painted frame p95 34.8 ms both ways, < 50 ms; `suggest.spec` 16/16)
 
 ## Docs
 
