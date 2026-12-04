@@ -21,7 +21,6 @@ import {
     type SignUpInput,
 } from './auth.schemas.js';
 import { CurrentSession } from './current-session.decorator.js';
-import { sourceOf } from './request-source.js';
 import { SessionCookieJar } from './session-cookie-jar.js';
 import { SessionGuard } from './session.guard.js';
 import { AccountView } from './views/account.view.js';
@@ -40,13 +39,12 @@ export class AccountsController {
     @ApiDataResponse(AccountView, { status: HttpStatus.CREATED, description: 'Created; the session cookie is set.' })
     @ApiValidationFailed(AuthErrorCode.PasswordTooCommon)
     @ApiErrorResponse(HttpStatus.CONFLICT, [AuthErrorCode.SignUpRefused], 'Generic refusal (FR-004).')
-    @ApiTooManyAttempts()
     async signUp(
         @Body({ schema: signUpSchema }) body: SignUpInput,
         @Req() request: Request,
         @Res({ passthrough: true }) response: Response,
     ): Promise<AccountView> {
-        const started = await this.accountService.signUp(body, sourceOf(request), this.jar.read(request));
+        const started = await this.accountService.signUp(body, this.jar.read(request));
         this.jar.set(response, started.cookieValue);
         return AccountView.from(started.account);
     }

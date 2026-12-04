@@ -34,11 +34,13 @@ We never see them. NASA's own policies apply to that part.
   when you used them.
 - **Your shapes** — for each image you drew on, its identifier and the
   shapes: their points, colour, angle and order.
-- **Sign-in and sign-up attempts** — for a failed sign-in, the email or
-  the network address it came from; for every sign-up attempt, successful
-  or not, the network address it came from; and when. These are held only
-  in the service's memory, only to slow down password guessing and mass
-  sign-ups, and are erased within one hour of the last attempt.
+- **Failed sign-in attempts** — the email or the network address they
+  came from, and when. These are held only in the service's memory, only
+  to slow down password guessing, and are erased within one hour of the
+  last attempt.
+- **How many requests your network address made this minute** — a
+  count, held only in the service's memory, only to stop one address from
+  flooding the service, and dropped when the minute is over.
 
 We store nothing else: no name, no profile, no location, no device
 details beyond the above. Our logs never contain your password, your

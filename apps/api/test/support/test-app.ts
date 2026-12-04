@@ -20,10 +20,21 @@ export interface TestApp {
     close(): Promise<void>;
 }
 
-/** The test configuration, except that it reports `NODE_ENV=production`. */
-class ProductionAppConfig extends AppConfig {
+/** The test configuration with what a test asks to change. */
+class OverriddenAppConfig extends AppConfig {
+    constructor(
+        config: ConfigService<Env, true>,
+        private readonly options: TestAppOptions,
+    ) {
+        super(config);
+    }
+
     override get nodeEnv(): Env['NODE_ENV'] {
-        return 'production';
+        return this.options.asProduction === true ? 'production' : super.nodeEnv;
+    }
+
+    override get apiRequestsPerMinute(): number {
+        return this.options.requestsPerMinute ?? super.apiRequestsPerMinute;
     }
 }
 
@@ -32,6 +43,8 @@ export interface TestAppOptions {
     readonly withDocs?: boolean;
     /** Report `NODE_ENV=production` to the app; the rest of the test env is unchanged. */
     readonly asProduction?: boolean;
+    /** The general throttle's rate (the e2e env raises it so suites never meet it). */
+    readonly requestsPerMinute?: number;
 }
 
 /**
@@ -46,9 +59,9 @@ export async function createTestApp(options: TestAppOptions = {}): Promise<TestA
         .useValue(clock)
         .overrideProvider(PASSWORD_HASH_COST)
         .useValue(TEST_HASH_COST);
-    if (options.asProduction === true) {
+    if (options.asProduction === true || options.requestsPerMinute !== undefined) {
         builder = builder.overrideProvider(AppConfig).useFactory({
-            factory: (config: ConfigService<Env, true>) => new ProductionAppConfig(config),
+            factory: (config: ConfigService<Env, true>) => new OverriddenAppConfig(config, options),
             inject: [ConfigService],
         });
     }

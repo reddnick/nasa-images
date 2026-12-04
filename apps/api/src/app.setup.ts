@@ -4,11 +4,14 @@ import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
 import type { NextFunction, Request, RequestHandler, Response } from 'express';
 import helmet, { type HelmetOptions } from 'helmet';
 
+import { Clock } from './common/clock/clock.js';
 import { AppException } from './common/errors/app.exception.js';
 import { CommonErrorCode, type FieldIssue } from './common/errors/error-codes.js';
 import { GlobalExceptionFilter } from './common/filters/global-exception.filter.js';
 import { jsonOnlyBodies } from './common/http/json-only.js';
 import { ResponseInterceptor } from './common/interceptors/response.interceptor.js';
+import { withThrottleResponses } from './common/openapi/api-responses.decorators.js';
+import { RequestThrottle } from './common/throttle/request-throttle.js';
 import { AppConfig } from './config/app.config.js';
 import { sessionCookieName } from './modules/auth/index.js';
 
@@ -134,6 +137,8 @@ export function configureApp(app: NestExpressApplication): void {
         res.setHeader('Cache-Control', 'no-store');
         next();
     });
+    // One throttle for every route, per source IP (FR-011, changed 2026-12-04), before any parsing.
+    app.use(new RequestThrottle(config.apiRequestsPerMinute, app.get(Clock)).handler());
     // JSON bodies only, refused with 415 otherwise; the JSON parser keeps Express's 100 kB limit.
     // `strict: false` parses any JSON value, so `null` or `123` reach the schema and get 422 like
     // `[]` does; only unparseable JSON is a 400 (QA re-test 2026-12-04).
@@ -165,14 +170,16 @@ export function configureApp(app: NestExpressApplication): void {
 export function setupSwagger(app: NestExpressApplication): void {
     const config = app.get(AppConfig);
     if (!isSwaggerEnabled(config)) return;
-    const document = SwaggerModule.createDocument(
-        app,
-        new DocumentBuilder()
-            .setTitle('NASA image search — accounts API')
-            .setDescription('Accounts, sessions and (later) per-user sync. Envelope: `{ data }` / `{ error }`.')
-            .setVersion('1')
-            .addCookieAuth(sessionCookieName(config.isSessionCookieSecure))
-            .build(),
+    const document = withThrottleResponses(
+        SwaggerModule.createDocument(
+            app,
+            new DocumentBuilder()
+                .setTitle('NASA image search — accounts API')
+                .setDescription('Accounts, sessions and (later) per-user sync. Envelope: `{ data }` / `{ error }`.')
+                .setVersion('1')
+                .addCookieAuth(sessionCookieName(config.isSessionCookieSecure))
+                .build(),
+        ),
     );
     SwaggerModule.setup(DOCS_PATH, app, document);
 }

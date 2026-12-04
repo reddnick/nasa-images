@@ -19,8 +19,8 @@ describe('AccountService', () => {
         return error;
     }
 
-    function signUp(email = 'ann@example.com', password = PASSWORD, source = '10.0.0.1'): Promise<StartedSession> {
-        return kit.accountService.signUp({ email, password }, source);
+    function signUp(email = 'ann@example.com', password = PASSWORD): Promise<StartedSession> {
+        return kit.accountService.signUp({ email, password });
     }
 
     function signIn(email = 'ann@example.com', password = PASSWORD, source = '10.0.0.1'): Promise<StartedSession> {
@@ -55,16 +55,10 @@ describe('AccountService', () => {
             expect(await kit.accounts.findByEmail('ann@example.com')).toBeNull();
         });
 
-        it('FR-003: a refused common password does not use up the sign-up limit', async () => {
-            for (let i = 0; i < 6; i++) await errorOf(signUp('ann@example.com', 'iloveyou'));
-
-            expect((await signUp()).account.email).toBe('ann@example.com');
-        });
-
         it('FR-004, FR-019: a registered email gets the generic refusal and the account is untouched', async () => {
             const first = await signUp();
 
-            const error = await errorOf(signUp('ann@example.com', NEW_PASSWORD, '10.0.0.2'));
+            const error = await errorOf(signUp('ann@example.com', NEW_PASSWORD));
 
             expect(error.getStatus()).toBe(409);
             expect(error.code).toBe('auth.sign-up-refused');
@@ -73,13 +67,10 @@ describe('AccountService', () => {
             expect((await signIn()).account.id).toBe(first.account.id);
         });
 
-        it('FR-011: refuses the 6th sign-up of an hour from one source', async () => {
-            for (let i = 0; i < 5; i++) await signUp(`user${i}@example.com`);
+        it('FR-011 (changed 2026-12-04): sign-ups have no limit of their own — the sixth of an hour is created', async () => {
+            for (let i = 0; i < 6; i++) await signUp(`user${i}@example.com`);
 
-            const error = await errorOf(signUp('user5@example.com'));
-
-            expect(error.code).toBe('auth.too-many-attempts');
-            expect(await kit.accounts.findByEmail('user5@example.com')).toBeNull();
+            expect(await kit.accounts.findByEmail('user5@example.com')).not.toBeNull();
         });
     });
 

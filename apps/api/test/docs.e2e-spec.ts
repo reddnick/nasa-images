@@ -127,6 +127,14 @@ describe('API docs (e2e)', () => {
         }
     });
 
+    it('FR-011 (changed 2026-12-04): every route documents the 429 of the general throttle', () => {
+        for (const [route, operation] of operations(doc)) {
+            expect(errorCodes(operation, '429'), `${route} has no throttle 429`).toEqual(
+                expect.arrayContaining(['http.too-many-requests']),
+            );
+        }
+    });
+
     it('every route documents its success response, and every route with a body documents 422', () => {
         for (const [route, operation] of operations(doc)) {
             const codes = Object.keys(operation.responses ?? {});

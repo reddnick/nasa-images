@@ -258,8 +258,9 @@ up with the same email creates a new, empty account.
   (changed 2026-12-03).
 - **Signing up with a registered email** → the generic refusal. Because a
   successful sign-up signs the user in, a refusal still hints that the
-  email may be registered; the limit of 5 sign-ups per hour per source
-  (FR-011) is what keeps this from being used to test many emails.
+  email may be registered. Only the general limit on requests per source
+  (FR-011) slows down testing many emails this way; sign-ups have no
+  limit of their own (changed 2026-12-04).
 - **Signing out in one tab** → every tab of the same browser profile
   shows "not signed in" without a reload.
 - **Signing in as a different account on a device that still holds
@@ -327,8 +328,10 @@ up with the same email creates a new, empty account.
   progress, another check for the same email MUST be refused with "try
   again in 1 s", so parallel guesses cannot multiply the checks (SC-006).
   In addition, one source MUST NOT make more than 20 failed sign-ins per
-  minute or more than 5 sign-ups per hour, successful or not. A limited
-  request MUST say when to try again.
+  minute, and _(changed 2026-12-04)_ one source MUST NOT make more than a
+  set number of requests per minute to the account service, whatever they
+  are (about 120); sign-ups have no limit of their own. A limited request
+  MUST say when to try again.
 - **FR-012**: A failed sign-in MUST show the same message whether the
   email is unknown or the password is wrong, and MUST take about the same
   time in both cases.
@@ -405,10 +408,11 @@ up with the same email creates a new, empty account.
   content MUST match these requirements; a change to them changes the
   policy in the same step.
 - **FR-024** _(changed 2026-12-04)_: Records kept for the limits of FR-011
-  (the email or the source of failed password checks, and the source of
-  every sign-up attempt, successful or not, with times) MUST be held only
-  in the service's memory and MUST be erased no later than one hour after
-  the last attempt they record. Logs of the
+  — the email or the source of failed password checks with their times,
+  and a count of each source's requests in the current minute — MUST be
+  held only in the service's memory; the first MUST be erased no later
+  than one hour after the last attempt they record, the second once its
+  minute is over. Logs of the
   account service MUST NOT contain passwords, sessions, emails or synced
   data.
 
@@ -422,9 +426,10 @@ up with the same email creates a new, empty account.
   ended by sign-out, "sign out of all other devices", a password change,
   expiry or account deletion.
 - **Attempt Record** _(changed 2026-12-04)_: recent failed password
-  checks per email, failed sign-ins per source, and every sign-up attempt
-  per source, successful or not — held in memory, at most one hour after
-  the last attempt, only to enforce FR-011 (FR-024).
+  checks per email and failed sign-ins per source, held in memory at most
+  one hour after the last attempt; and a count of each source's requests
+  in the current minute, held in memory until that minute is over — only
+  to enforce FR-011 (FR-024).
 - **Privacy Policy**: the published description of what the service
   stores and why ([`privacy-policy.md`](./privacy-policy.md)); accepted
   by signing up.

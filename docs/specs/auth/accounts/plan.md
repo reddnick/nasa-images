@@ -72,14 +72,21 @@ passed; an expired row met by a request is deleted on the spot.
 
 ### Attempt records (process memory, not persisted) — FR-011, FR-024
 
-| Record                     | Key                       | Holds                                            |
-| -------------------------- | ------------------------- | ------------------------------------------------ |
-| Per-email pause            | normalised email (FR-002) | failure count, last failure time, in-flight flag |
-| Per-source failed sign-ins | source address (`req.ip`) | times of failed sign-ins in the last minute      |
-| Per-source sign-ups        | source address (`req.ip`) | times of sign-up attempts in the last hour       |
+| Record                     | Key                       | Holds                                               |
+| -------------------------- | ------------------------- | --------------------------------------------------- |
+| Per-email pause            | normalised email (FR-002) | failure count, last failure time, in-flight flag    |
+| Per-source failed sign-ins | source address (`req.ip`) | times of failed sign-ins in the last minute         |
+| Per-source requests        | source address (`req.ip`) | count of requests in the current minute (any route) |
 
-`AttemptLimiter` (`modules/auth/limits/attempt-limiter.ts`) owns three
-`Map`s. A sweep every 10 s erases every record whose last attempt is
+`AttemptLimiter` (`modules/auth/limits/attempt-limiter.ts`) owns the first
+two `Map`s. The third is the general throttle (FR-011, changed 2026-12-04,
+owner: "delete the rule, keep the general throttler" — "On the whole API, from
+one IP"): `RequestThrottle` (`common/throttle/request-throttle.ts`), installed
+by `configureApp` before any parsing, lets each source make
+`API_REQUESTS_PER_MINUTE` (default 120) requests per fixed minute and
+answers the next `429 http.too-many-requests` with `Retry-After` and
+`details.retryAfterSeconds`; a lazy sweep drops every finished minute. The
+per-source sign-up limit of 5 an hour is gone. A sweep every 10 s erases every record whose last attempt is
 older than 59 min 50 s, so nothing outlives one hour (FR-024); windows are
 also pruned on every read. A restart forgets every record — acceptable for
 one process (see «Edge cases & security»). Keys of records about a
@@ -98,7 +105,6 @@ reveals registration (FR-019).
 | `EMAIL_PAUSE_BASE_MS` / `MAX_MS` | 1 s / 60 s, doubling     | FR-011, SC-006 |
 | `EMAIL_PAUSE_RESET_MS`           | 1 hour without a failure | FR-011         |
 | `SOURCE_FAILED_SIGN_INS_PER_MIN` | 20                       | FR-011         |
-| `SOURCE_SIGN_UPS_PER_HOUR`       | 5                        | FR-011         |
 | `ATTEMPT_RECORD_TTL_MS`          | 1 hour                   | FR-024         |
 
 They are product rules (they are in the FRs), so they are constants, not
@@ -145,6 +151,7 @@ All objects are `strict()` — unknown fields are a `422`.
 | Status | Code                          | When                                                                                                                                                                                                                                                                           | FR                  |
 | ------ | ----------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------- |
 | 400    | `http.bad-request`            | any route: a body that cannot be parsed as JSON (malformed, truncated) — documented on every body route (QA 2026-12-04); valid JSON that is not an object (`null`, `123`, `"text"`, `true`, `[]`) is a `422 validation.failed` (QA re-test 2026-12-04, parser `strict: false`) | —                   |
+| 429    | `http.too-many-requests`      | any route: the general throttle — more than `API_REQUESTS_PER_MINUTE` requests from one source this minute; `Retry-After` + `details.retryAfterSeconds`; documented on every route (changed 2026-12-04)                                                                        | FR-011              |
 | 415    | `http.unsupported-media-type` | any route: a body that is not `application/json` (QA 2026-12-04, login CSRF)                                                                                                                                                                                                   | FR-007              |
 | 422    | `validation.failed`           | body fails its schema; `details: [{ path, message }]`                                                                                                                                                                                                                          | FR-002, FR-003      |
 | 422    | `auth.password-too-common`    | the new password is in the common list; `details: [{ path, message }]`                                                                                                                                                                                                         | FR-003              |
@@ -168,7 +175,7 @@ a network error or a `5xx`. A `401` on a session route clears the cookie in the 
 
 1. common password → `422 auth.password-too-common` — not a sign-up, not
    counted;
-2. per-source sign-up limit (5/hour) → `429`; the attempt is counted;
+2. no limit of its own (changed 2026-12-04) — only the general throttle;
 3. hash the password (always, so a registered email takes the same time);
 4. insert; a unique-email conflict → `409 auth.sign-up-refused`;
 5. create a session, set the cookie (a session cookie already on the
@@ -589,8 +596,9 @@ the `Secure` `__Host-session` cookie on `http://localhost`; for Safari,
 app and `/api` from one origin behind a reverse proxy; a split origin works
 by setting `accountApiBaseUrl` to an absolute URL and `CORS_ORIGINS` on the
 API, as long as both stay on one site (`SameSite=Strict`). In development
-every request comes from one address, so the 5-sign-ups-per-hour limit
-(FR-011) applies to the developer too — restarting the API lifts it.
+every request comes from one address, so the general throttle (FR-011,
+120 requests a minute by default) applies to the developer too; raise
+`API_REQUESTS_PER_MINUTE` in `apps/api/.env` if it gets in the way.
 
 ### Lint zone
 
@@ -919,15 +927,16 @@ scripts/build-common-passwords.mjs
 
 Read only in `src/config/` (`apps/api/CLAUDE.md`); validated at start-up.
 
-| Variable                | App | Description                                                                     | Required      | Default                 |
-| ----------------------- | --- | ------------------------------------------------------------------------------- | ------------- | ----------------------- |
-| `NODE_ENV`              | api | `development` \| `test` \| `production`                                         | no            | `development`           |
-| `PORT`                  | api | HTTP port                                                                       | no            | `3000`                  |
-| `DATABASE_URL`          | api | SQLite file path, or `:memory:`                                                 | in production | `data/api.sqlite`       |
-| `CORS_ORIGINS`          | api | comma-separated web origins allowed with credentials                            | in production | `http://localhost:4200` |
-| `SESSION_COOKIE_SECURE` | api | `false` only for plain-HTTP local runs; also drops the `__Host-` prefix         | no            | `true`                  |
-| `TRUST_PROXY`           | api | number of proxy hops whose `X-Forwarded-For` is trusted for the source (FR-011) | in production | `0`                     |
-| `API_PROXY_TARGET`      | web | dev server only (`proxy.conf.mjs`): where `/api` is forwarded                   | no            | `http://localhost:3000` |
+| Variable                  | App | Description                                                                          | Required      | Default                 |
+| ------------------------- | --- | ------------------------------------------------------------------------------------ | ------------- | ----------------------- |
+| `NODE_ENV`                | api | `development` \| `test` \| `production`                                              | no            | `development`           |
+| `PORT`                    | api | HTTP port                                                                            | no            | `3000`                  |
+| `DATABASE_URL`            | api | SQLite file path, or `:memory:`                                                      | in production | `data/api.sqlite`       |
+| `CORS_ORIGINS`            | api | comma-separated web origins allowed with credentials                                 | in production | `http://localhost:4200` |
+| `SESSION_COOKIE_SECURE`   | api | `false` only for plain-HTTP local runs; also drops the `__Host-` prefix              | no            | `true`                  |
+| `TRUST_PROXY`             | api | number of proxy hops whose `X-Forwarded-For` is trusted for the source (FR-011)      | in production | `0`                     |
+| `API_REQUESTS_PER_MINUTE` | api | the general throttle (FR-011): requests one source IP may make per minute, any route | no            | `120`                   |
+| `API_PROXY_TARGET`        | web | dev server only (`proxy.conf.mjs`): where `/api` is forwarded                        | no            | `http://localhost:3000` |
 
 The web app's account base URL is `environment.accountApiBaseUrl`
 (`/api/v1`, relative — same origin), read only through
@@ -1020,7 +1029,7 @@ few hops), or forges its own through `X-Forwarded-For` (too many).
   - `auth.schemas.spec.ts` — email normalised and shape-checked, password
     8/128 edges, spaces kept (FR-002, FR-003);
   - `attempt-limiter.spec.ts` — 1/2/4…60 s pause, reset after an hour or a
-    success, 20 failed sign-ins/min and 5 sign-ups/hour per source,
+    success, 20 failed sign-ins/min per source,
     in-flight refusal, sweep erases within the hour, ≤ 70 checks/hour
     (FR-011, FR-024, SC-006);
   - `session-cookie.spec.ts` — token entropy and format, parse of
@@ -1069,10 +1078,9 @@ deployment.
 The API half is implemented on `feat/auth-accounts` (tasks T300–T321).
 Choices made while building, none of which changes the contract above:
 
-- **Sign-up order:** a common password is refused before the per-source
-  sign-up limit counts the attempt — a refused weak password is not a
-  sign-up, and counting it would lock out a user who tries five weak
-  passwords in a row.
+- **Sign-up order:** a common password was refused before the per-source
+  sign-up limit counted the attempt; that limit was removed on 2026-12-04
+  (general throttle instead, «Attempt records»).
 - **Password normalisation:** passwords are NFKC-normalised before hashing
   and before the common-list check (NIST SP 800-63B), so the same
   password typed on two keyboards matches; spaces and case are untouched.

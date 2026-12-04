@@ -12,7 +12,7 @@ export function ApiSessionRequired(): MethodDecorator & ClassDecorator {
         ApiErrorResponse(
             HttpStatus.UNAUTHORIZED,
             [AuthErrorCode.NotSignedIn, AuthErrorCode.SessionExpired, AuthErrorCode.AccountDeleted],
-            'No live session: none sent, ended or expired, or its account no longer exists. The cookie is cleared.',
+            'No live session: none sent, ended or expired, or its account no longer exists. A cookie the request carried is cleared.',
         ),
     );
 }

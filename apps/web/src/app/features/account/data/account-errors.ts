@@ -74,7 +74,9 @@ export function toAccountError(error: AppError): AccountError {
                     message: ACCOUNT_MESSAGES.passwordTooCommon,
                 })),
             };
-        case 'auth.too-many-attempts': {
+        // The general per-source throttle (FR-011, changed 2026-12-04) reads the same to the user.
+        case 'auth.too-many-attempts':
+        case 'http.too-many-requests': {
             const seconds = error.retryAfterSeconds ?? null;
             return {
                 ...accountError(

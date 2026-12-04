@@ -16,6 +16,11 @@ export class AppConfig {
         return this.config.get('PORT', { infer: true });
     }
 
+    /** The general throttle: requests one source IP may make per minute (FR-011). */
+    get apiRequestsPerMinute(): number {
+        return this.config.get('API_REQUESTS_PER_MINUTE', { infer: true });
+    }
+
     get databaseUrl(): string {
         return this.config.get('DATABASE_URL', { infer: true });
     }

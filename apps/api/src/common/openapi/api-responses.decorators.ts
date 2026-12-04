@@ -1,5 +1,5 @@
 import { applyDecorators, HttpStatus } from '@nestjs/common';
-import { ApiExtraModels, ApiResponse, getSchemaPath } from '@nestjs/swagger';
+import { ApiExtraModels, ApiResponse, getSchemaPath, type OpenAPIObject } from '@nestjs/swagger';
 
 import { CommonErrorCode } from '../errors/error-codes.js';
 
@@ -25,31 +25,69 @@ export function ApiDataResponse(
     );
 }
 
+/** The `{ error: { code, message, details? } }` schema with the codes it can carry. */
+function errorSchema(codes: readonly string[]): Record<string, unknown> {
+    return {
+        type: 'object',
+        required: ['error'],
+        properties: {
+            error: {
+                type: 'object',
+                required: ['code', 'message'],
+                properties: {
+                    code: { type: 'string', enum: [...codes] },
+                    message: { type: 'string' },
+                    details: {},
+                },
+            },
+        },
+    };
+}
+
+const THROTTLE_DESCRIPTION =
+    'The general throttle (FR-011): too many requests from this source IP this minute; `Retry-After` and `details.retryAfterSeconds` say when to try again.';
+
+interface DocumentedResponse {
+    description?: string;
+    content?: {
+        'application/json'?: { schema?: { properties?: { error?: { properties?: { code?: { enum?: string[] } } } } } };
+    };
+}
+
+/**
+ * The general throttle answers every route, so every operation documents its
+ * 429 — added to the built document rather than to each controller, so a new
+ * route cannot forget it. A route with its own 429 (an attempt limit) keeps
+ * it and gains the throttle's code in the same entry.
+ */
+export function withThrottleResponses(document: OpenAPIObject): OpenAPIObject {
+    for (const pathItem of Object.values(document.paths)) {
+        for (const operation of Object.values(pathItem) as unknown[]) {
+            if (typeof operation !== 'object' || operation === null || !('responses' in operation)) continue;
+            const responses = operation.responses as Record<string, DocumentedResponse>;
+            const existing = responses['429'];
+            const codes = existing?.content?.['application/json']?.schema?.properties?.error?.properties?.code?.enum;
+            if (existing && codes) {
+                if (!codes.includes(CommonErrorCode.TooManyRequests)) codes.push(CommonErrorCode.TooManyRequests);
+                existing.description = `${existing.description ?? ''} Or ${THROTTLE_DESCRIPTION.charAt(0).toLowerCase()}${THROTTLE_DESCRIPTION.slice(1)}`;
+            } else {
+                responses['429'] = {
+                    description: THROTTLE_DESCRIPTION,
+                    content: { 'application/json': { schema: errorSchema([CommonErrorCode.TooManyRequests]) } },
+                };
+            }
+        }
+    }
+    return document;
+}
+
 /** Documents an `{ error: { code, message, details? } }` response with the codes it can carry. */
 export function ApiErrorResponse(
     status: HttpStatus,
     codes: readonly string[],
     description: string,
 ): MethodDecorator & ClassDecorator {
-    return ApiResponse({
-        status,
-        description,
-        schema: {
-            type: 'object',
-            required: ['error'],
-            properties: {
-                error: {
-                    type: 'object',
-                    required: ['code', 'message'],
-                    properties: {
-                        code: { type: 'string', enum: [...codes] },
-                        message: { type: 'string' },
-                        details: {},
-                    },
-                },
-            },
-        },
-    });
+    return ApiResponse({ status, description, schema: errorSchema(codes) });
 }
 
 /**
