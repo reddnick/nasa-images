@@ -19,6 +19,8 @@ then the spec edit that follows it.
 │   ├── specs/<domain>/<feature>/{spec,plan,tasks}.md
 │   ├── adr/NNNN-*.md
 │   └── templates/
+├── packages/
+│   └── contracts/    # @nasa-search/contracts — zod/mini schemas shared by web and api (ADR-0009)
 ├── scripts/          # bootstrap.sh and other one-off tooling
 ├── HANDOFF.md        # work journal: decisions, deviations, known issues, next
 └── .claude/          # commands, skills, agents, hooks, settings
