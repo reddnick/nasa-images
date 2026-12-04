@@ -67,4 +67,21 @@ test.describe('accounts: accessibility (SC-008)', () => {
         );
         expect(account.signedInAs).toBe('ann@example.com');
     });
+
+    test('SC-008: the lazily loaded header menu opens and closes with the keyboard alone', async ({ page }) => {
+        await page.goto('/search');
+        // The search page focuses its field once it has loaded; start after that, as a user would.
+        await expect(page.getByRole('combobox', { name: /search phrase/i })).toBeFocused();
+        const button = page.getByRole('banner').getByRole('button', { name: 'Account: not signed in' });
+        await button.focus();
+        await page.keyboard.press('Enter');
+        await expect(page.getByRole('menuitem', { name: 'Sign in' })).toBeFocused();
+        await page.keyboard.press('ArrowDown');
+        await expect(page.getByRole('menuitem', { name: 'Create account' })).toBeFocused();
+        await page.keyboard.press('Escape');
+        await expect(page.getByRole('menu')).toHaveCount(0);
+        await expect(page.getByRole('banner').getByRole('button', { name: 'Account: not signed in' })).toBeFocused();
+        await page.keyboard.press('Enter');
+        await expect(page.getByRole('menuitem', { name: 'Sign in' })).toBeFocused();
+    });
 });

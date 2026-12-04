@@ -7,6 +7,8 @@ import { accountActions, AccountHeader, selectAccountHeader } from './features/a
 
 describe('AppComponent', () => {
     let store: MockStore;
+    /** The menu panel is lazy (@defer): its first use renders after the fixture settles. */
+    let stable: () => Promise<unknown> = () => Promise.resolve();
 
     beforeEach(async () => {
         await TestBed.configureTestingModule({
@@ -24,6 +26,7 @@ describe('AppComponent', () => {
         if (header) store.overrideSelector(selectAccountHeader, header);
         const fixture = TestBed.createComponent(AppComponent);
         await fixture.whenStable();
+        stable = () => fixture.whenStable();
         return fixture.nativeElement as HTMLElement;
     }
 
@@ -49,7 +52,7 @@ describe('AppComponent', () => {
         const dispatch = vi.spyOn(store, 'dispatch');
         const host = await render({ status: 'signed-in', email: 'ann@example.com' });
         host.querySelector<HTMLButtonElement>('header button')?.click();
-        await Promise.resolve();
+        await stable();
         [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')]
             .find(item => item.textContent?.includes('Sign out'))
             ?.click();
@@ -60,7 +63,7 @@ describe('AppComponent', () => {
         const dispatch = vi.spyOn(store, 'dispatch');
         const host = await render({ status: 'unavailable' });
         host.querySelector<HTMLButtonElement>('header button')?.click();
-        await Promise.resolve();
+        await stable();
         [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')]
             .find(item => item.textContent?.includes('Try again'))
             ?.click();

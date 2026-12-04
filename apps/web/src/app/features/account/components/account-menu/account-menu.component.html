@@ -1,31 +1,29 @@
 @let state = header();
-<!-- A plain button: Material's label box does not shrink, and a long email must truncate at 360 px. -->
-<button
-    type="button"
-    class="flex max-w-full min-w-0 items-center gap-2 rounded-md px-3 py-2 text-sm font-medium text-primary hover:bg-surface-container focus-visible:outline-2 focus-visible:outline-primary disabled:text-on-surface-variant sm:max-w-64"
-    [matMenuTriggerFor]="menu"
-    [attr.aria-label]="label()"
-    [disabled]="state.status === 'checking'"
->
-    @if (state.status === 'checking') {
-        <mat-spinner diameter="16" aria-label="Checking sign-in" />
-    }
-    <span class="truncate">{{ text() }}</span>
-</button>
-
-<mat-menu #menu="matMenu" xPosition="before">
-    @switch (state.status) {
-        @case ('signed-out') {
-            <a mat-menu-item routerLink="/account/sign-in">Sign in</a>
-            <a mat-menu-item routerLink="/account/sign-up">Create account</a>
+<!--
+    Review finding 5: only this button is in the initial bundle. Its first use loads the real
+    trigger and menu panel, which replace it and open at once; a Tab never loads anything.
+-->
+@defer (when isRequested()) {
+    <app-account-menu-panel
+        [header]="state"
+        [label]="label()"
+        [text]="text()"
+        (signOut)="signOut.emit()"
+        (retry)="retry.emit()"
+    />
+} @placeholder {
+    <button
+        type="button"
+        class="flex max-w-full min-w-0 items-center gap-2 rounded-md px-3 py-2 text-sm font-medium text-primary hover:bg-surface-container focus-visible:outline-2 focus-visible:outline-primary disabled:text-on-surface-variant sm:max-w-64"
+        aria-haspopup="menu"
+        aria-expanded="false"
+        [attr.aria-label]="label()"
+        [disabled]="state.status === 'checking'"
+        (click)="isRequested.set(true)"
+    >
+        @if (state.status === 'checking') {
+            <mat-spinner diameter="16" aria-label="Checking sign-in" />
         }
-        @case ('signed-in') {
-            <a mat-menu-item routerLink="/account">Account</a>
-            <button mat-menu-item type="button" (click)="signOut.emit()">Sign out</button>
-        }
-        @case ('unavailable') {
-            <button mat-menu-item type="button" (click)="retry.emit()">Try again</button>
-        }
-    }
-    <a mat-menu-item routerLink="/privacy">Privacy policy</a>
-</mat-menu>
+        <span class="truncate">{{ text() }}</span>
+    </button>
+}

@@ -75,4 +75,22 @@ describe('AccountMenuComponent', () => {
         items[0]?.click();
         expect(retry).toHaveBeenCalledTimes(1);
     });
+
+    describe('a lazy menu panel (review finding 5)', () => {
+        it('the panel and its menu code are not rendered until the button is used', async () => {
+            const { host } = await render({ status: 'signed-out' });
+            expect(host.querySelector('app-account-menu-panel')).toBeNull();
+            expect(trigger(host).getAttribute('aria-haspopup')).toBe('menu');
+            expect(trigger(host).getAttribute('aria-expanded')).toBe('false');
+        });
+
+        it('SC-008: the first use opens the menu at once, focus inside it, and the button says it is expanded', async () => {
+            const { host, open } = await render({ status: 'signed-in', email: 'ann@example.com' });
+            const items = await open();
+            expect(texts(items)).toEqual(['Account', 'Sign out', 'Privacy policy']);
+            expect(host.querySelector('app-account-menu-panel')).not.toBeNull();
+            expect(trigger(host).getAttribute('aria-expanded')).toBe('true');
+            expect(items).toContain(document.activeElement);
+        });
+    });
 });

@@ -1,25 +1,28 @@
-import { Component, computed, input, output } from '@angular/core';
-import { MatMenu, MatMenuItem, MatMenuTrigger } from '@angular/material/menu';
+import { Component, computed, input, output, signal } from '@angular/core';
 import { MatProgressSpinner } from '@angular/material/progress-spinner';
-import { RouterLink } from '@angular/router';
 
 import { AccountHeader } from '../../state/account.selectors';
+
+import { AccountMenuPanelComponent } from './account-menu-panel.component';
 
 /**
  * The account in the header (FR-009; owner question 2, answered 2026-12-04:
  * one menu button). It says the state in words — "Not signed in" or the
  * email — and its accessible name says it in full, even when the email is
- * truncated at 360 px.
+ * truncated at 360 px. The menu panel itself is lazy (`AccountMenuPanelComponent`).
  */
 @Component({
     selector: 'app-account-menu',
-    imports: [MatMenu, MatMenuItem, MatMenuTrigger, MatProgressSpinner, RouterLink],
+    imports: [MatProgressSpinner, AccountMenuPanelComponent],
     templateUrl: './account-menu.component.html',
 })
 export class AccountMenuComponent {
     readonly header = input.required<AccountHeader>();
     readonly signOut = output<void>();
     readonly retry = output<void>();
+
+    /** The button was used once: the menu panel loads and stays. */
+    protected readonly isRequested = signal(false);
 
     protected readonly label = computed((): string => {
         const header = this.header();
