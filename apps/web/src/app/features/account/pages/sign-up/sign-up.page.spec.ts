@@ -133,6 +133,12 @@ describe('SignUpPage', () => {
         expect(alert).not.toMatch(/registered|exists/i);
     });
 
+    it('FR-005: the form never asks for or mentions an email confirmation', async () => {
+        const host = await render();
+        expect(host.textContent).not.toMatch(/confirm|verif|check your (email|inbox)|we (will )?send/i);
+        expect(host.querySelectorAll('input')).toHaveLength(2);
+    });
+
     it('leaving the page resets its operation', async () => {
         await render();
         const dispatch = vi.spyOn(store, 'dispatch');

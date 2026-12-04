@@ -32,6 +32,24 @@ test.describe('accounts: sign-up, sign-in, sign-out', () => {
         await expect(accountButton(page)).toHaveAccessibleName('Account: signed in as ann@example.com');
     });
 
+    test('FR-005: sign-up signs in straight away — no confirmation step, nothing about an email', async ({
+        page,
+        account,
+    }) => {
+        await page.goto('/account/sign-up');
+        await expect(page.getByRole('main')).not.toContainText(/confirm|verif|check your (email|inbox)/i);
+        await page.getByLabel('Email').fill('ann@example.com');
+        await page.getByLabel('Password', { exact: true }).fill('a long secret');
+        await page.getByRole('button', { name: 'Create account' }).click();
+        await expect(accountButton(page)).toHaveAccessibleName('Account: signed in as ann@example.com');
+        await expect(page.getByRole('main')).not.toContainText(/confirm|verif|check your (email|inbox)/i);
+        expect(account.requests.map(request => `${request.method} ${request.path}`)).toEqual([
+            'GET /accounts/me',
+            'POST /accounts',
+            'GET /accounts/me',
+        ]);
+    });
+
     test('FR-003: a short password is named before sending; a common one after', async ({ page, account }) => {
         await page.goto('/account/sign-up');
         await fillSignUp(page, 'ann@example.com', 'short');
