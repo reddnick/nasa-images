@@ -75,7 +75,7 @@ network. CDK stays for virtual scroll, focus and announcements. PrimeNG,
 ## Referenced by
 
 - Supersedes [ADR-0004](0004-primeng-tailwind-over-angular-material.md)
-- `docs/specs/search/typeahead-results/plan.md` → As built
+- `docs/specs/search/typeahead-results/spec.md` and `plan.md` → As built
 - `docs/specs/search/query-history/plan.md`,
   `docs/specs/annotations/polygon-editor/plan.md` → Components
 - `apps/web/CLAUDE.md` → Styles

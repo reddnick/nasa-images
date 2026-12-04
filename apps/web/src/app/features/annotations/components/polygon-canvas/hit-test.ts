@@ -1,7 +1,8 @@
 import { AnnotationsConfig } from '../../../../core/config/annotations-config.token';
 import { Polygon, Vertex } from '../../data/annotation.models';
-import { centroid, distance, pointInPolygon, View, worldVertices } from '../../data/geometry';
+import { centroid, distance, pointInPolygon, toDisplay, toImage, View, worldVertices } from '../../data/geometry';
 
+import { handleGrip } from './handle';
 import { Hit } from './interaction.models';
 
 /** The handle is at least this wide for fingers (plan § Components, Touch), whatever the hit tolerance. */
@@ -23,8 +24,11 @@ export function hitTest(
     const tolerance = config.hitTolerancePx / view.scale;
     const selected = polygons.find(polygon => polygon.id === selectedId);
     if (selected) {
-        const centre = centroid(worldVertices(selected));
-        const grip = { x: centre.x, y: centre.y - config.handleOffsetPx / view.scale };
+        // Where the knob is drawn (display px), brought back to image px.
+        const grip = toImage(
+            handleGrip(toDisplay(centroid(worldVertices(selected)), view), config.handleOffsetPx),
+            view,
+        );
         if (distance(point, grip) <= Math.max(tolerance, HANDLE_GRIP_PX / view.scale)) return { kind: 'handle' };
     }
     for (let index = polygons.length - 1; index >= 0; index--) {

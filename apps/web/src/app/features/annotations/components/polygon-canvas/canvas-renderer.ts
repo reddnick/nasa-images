@@ -2,6 +2,7 @@ import { AnnotationsConfig, PaletteColour } from '../../../../core/config/annota
 import { Polygon, Vertex } from '../../data/annotation.models';
 import { centroid, toDisplay, translate, View, worldVertices } from '../../data/geometry';
 
+import { handleGrip, HANDLE_RADIUS } from './handle';
 import { Interaction } from './interaction.models';
 
 /** The part of `Path2D` the renderer builds; a real `Path2D` in the browser, a recording fake in tests. */
@@ -44,7 +45,6 @@ type Drawing = Extract<Interaction, { kind: 'drawing' }>;
 const OUTLINE_WIDTH = 2;
 const SELECTED_OUTLINE_WIDTH = 3;
 const VERTEX_RADIUS = 2.5; // a 5 px dot
-const HANDLE_RADIUS = 3.5; // a 7 px circle
 const DRAFT_DASH = [6, 4];
 const FULL_CIRCLE = 2 * Math.PI;
 
@@ -88,26 +88,51 @@ export class PolygonPaths {
     }
 }
 
-/** Draws one frame: every polygon (FR-010), the selection with its handle (FR-026), then the draft (FR-006). */
+/**
+ * Draws one frame: every polygon's fill in stacking order (FR-010, FR-015), the outlines of the others, the
+ * selection's outline, dots and handle above them all (FR-026, changed 2026-12-04), then the draft (FR-006).
+ */
 export function render(ctx: DrawingContext, scene: Scene): void {
     ctx.setTransform(scene.dpr, 0, 0, scene.dpr, 0, 0); // crisp on high-density displays (FR-028)
     ctx.clearRect(0, 0, scene.size.width, scene.size.height);
-    for (const polygon of scene.polygons) drawPolygon(ctx, scene, polygon);
+    let selection: Placed | null = null;
+    for (const polygon of scene.polygons) {
+        const placed = place(scene, polygon);
+        fillPolygon(ctx, placed);
+        if (polygon.id === scene.selectedId) selection = placed;
+        else outlinePolygon(ctx, placed, OUTLINE_WIDTH);
+    }
+    if (selection) {
+        outlinePolygon(ctx, selection, SELECTED_OUTLINE_WIDTH);
+        drawHandle(ctx, scene, selection.points, selection.colour);
+    }
     if (scene.interaction.kind === 'drawing') drawDraft(ctx, scene, scene.interaction);
 }
 
-function drawPolygon(ctx: DrawingContext, scene: Scene, polygon: Polygon): void {
-    const colour = paletteColour(scene.config, polygon.colorIndex);
-    const live = livePosition(scene.interaction, polygon, scene.view);
-    const points = live ?? worldVertices(polygon).map(vertex => toDisplay(vertex, scene.view));
-    const path = live ? scene.paths.closed(live) : scene.paths.pathFor(polygon, scene.view);
-    const isSelected = polygon.id === scene.selectedId;
+/** A polygon where it is drawn this frame. */
+interface Placed {
+    readonly colour: PaletteColour;
+    readonly points: readonly Vertex[];
+    readonly path: PolygonPath;
+}
 
+function place(scene: Scene, polygon: Polygon): Placed {
+    const live = livePosition(scene.interaction, polygon, scene.view);
+    return {
+        colour: paletteColour(scene.config, polygon.colorIndex),
+        points: live ?? worldVertices(polygon).map(vertex => toDisplay(vertex, scene.view)),
+        path: live ? scene.paths.closed(live) : scene.paths.pathFor(polygon, scene.view),
+    };
+}
+
+function fillPolygon(ctx: DrawingContext, { colour, path }: Placed): void {
     ctx.fillStyle = colour.fill;
     ctx.fill(path);
-    strokePath(ctx, path, colour.stroke, isSelected ? SELECTED_OUTLINE_WIDTH : OUTLINE_WIDTH);
+}
+
+function outlinePolygon(ctx: DrawingContext, { colour, path, points }: Placed, width: number): void {
+    strokePath(ctx, path, colour.stroke, width);
     for (const point of points) fillCircle(ctx, point, VERTEX_RADIUS, colour.stroke);
-    if (isSelected) drawHandle(ctx, scene, points, colour);
 }
 
 /** Where a polygon is right now while a gesture moves or turns it, in display px; `null` when it is at rest. */
@@ -127,7 +152,7 @@ function livePosition(interaction: Interaction, polygon: Polygon, view: View): V
 /** A line from the centroid straight up to a circle the user can grab (FR-020). */
 function drawHandle(ctx: DrawingContext, scene: Scene, points: readonly Vertex[], colour: PaletteColour): void {
     const centre = centroid(points);
-    const grip = { x: centre.x, y: centre.y - scene.config.handleOffsetPx };
+    const grip = handleGrip(centre, scene.config.handleOffsetPx);
     strokePath(ctx, scene.paths.open([centre, grip]), colour.stroke, OUTLINE_WIDTH);
     fillCircle(ctx, grip, HANDLE_RADIUS, colour.stroke);
 }

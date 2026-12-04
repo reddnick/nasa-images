@@ -72,6 +72,8 @@ function stepIdle(event: InteractionEvent, ctx: InteractionContext): Step {
         id: selected.id,
         vertices: selected.vertices,
         rotation: selected.rotation,
+        startVertices: selected.vertices,
+        startRotation: selected.rotation,
     };
     return stay(nudge(fresh, event, ctx) ?? IDLE);
 }
@@ -101,7 +103,9 @@ function stepDrawing(state: Drawing, event: InteractionEvent, ctx: InteractionCo
     if (event.type === 'pointerDown') return addVertex(state, event.pt, ctx);
     if (event.type === 'pointerMove') return stay({ ...state, pointer: event.pt });
     if (event.type === 'doubleClick' || (event.type === 'key' && event.key === 'Enter')) return closeDraft(state);
-    return isAbort(event) ? stay(IDLE) : stay(state); // FR-009
+    if (!isAbort(event)) return stay(state);
+    // FR-009: a discarded draft takes its refusal or limit hint with it (QA re-test 4, 2026-12-04)
+    return state.hinted ? { state: IDLE, emit: [{ type: 'hint', text: null }] } : stay(IDLE);
 }
 
 /** Presses anywhere add vertices while a draft is open, even over a polygon (FR-012). */
@@ -112,14 +116,23 @@ function addVertex(state: Drawing, pt: Vertex, ctx: InteractionContext): Step {
 
     const { scale } = ctx.view; // the tolerances are display px, the draft is image px (FR-025)
     if (distance(pt, last) <= ctx.config.minVertexDistancePx / scale) return stay(state); // FR-008
-    if (distance(pt, first) <= ctx.config.closeTolerancePx / scale) return closeDraft(state); // FR-007
-    if (state.vertices.length >= ctx.config.maxVertices) return { state, emit: [{ type: 'limit', limit: 'vertices' }] };
-    return stay({ kind: 'drawing', vertices: [...state.vertices, pt], pointer: pt });
+    // FR-007 (changed 2026-12-03, 2026-12-04): with a single vertex a press near it is an ordinary point, so
+    // a second point may land close to the first; from two vertices it is a close — refused with the hint
+    // below three (closeDraft adds nothing), so a third point never lands on top of the first.
+    const isNearFirst = distance(pt, first) <= ctx.config.closeTolerancePx / scale;
+    if (isNearFirst && state.vertices.length >= MIN_POLYGON_VERTICES - 1) return closeDraft(state);
+    if (state.vertices.length >= ctx.config.maxVertices)
+        return { state: { ...state, hinted: true }, emit: [{ type: 'limit', limit: 'vertices' }] };
+    const grown: Drawing = { kind: 'drawing', vertices: [...state.vertices, pt], pointer: pt };
+    // FR-011: the vertex that reaches the limit explains it, not only the refused one after it (QA re-test 4)
+    if (grown.vertices.length >= ctx.config.maxVertices)
+        return { state: { ...grown, hinted: true }, emit: [{ type: 'limit', limit: 'vertices' }] };
+    return state.hinted ? { state: grown, emit: [{ type: 'hint', text: null }] } : stay(grown); // FR-007 (changed 2026-12-03)
 }
 
 function closeDraft(state: Drawing): Step {
     if (state.vertices.length < MIN_POLYGON_VERTICES)
-        return { state, emit: [{ type: 'hint', text: HINT_THREE_POINTS }] };
+        return { state: { ...state, hinted: true }, emit: [{ type: 'hint', text: HINT_THREE_POINTS }] };
     return { state: IDLE, emit: [{ type: 'drawn', vertices: state.vertices }] }; // FR-007, FR-013
 }
 
@@ -169,13 +182,17 @@ function nudge(state: Nudging, event: KeyEvent, ctx: InteractionContext): Nudgin
     return { ...state, rotation: state.rotation + turn * toRadians(degrees) };
 }
 
-/** The keys went up: whatever changed since they went down becomes a fact, in one go (FR-013, FR-031). */
+/**
+ * The keys went up: whatever changed since they went down becomes a fact,
+ * in one go (FR-013, FR-031). Compared with what this nudge started from,
+ * not with the polygon now in the context: a key pressed before the store
+ * caught up with the previous nudge must not send the old copy back.
+ */
 function flushNudge(state: Nudging, ctx: InteractionContext): Step {
-    const polygon = findPolygon(ctx, state.id);
-    if (!polygon) return stay(IDLE);
+    if (!findPolygon(ctx, state.id)) return stay(IDLE);
     const emit: Emit[] = [];
-    if (state.vertices !== polygon.vertices) emit.push({ type: 'moved', id: state.id, vertices: state.vertices });
-    if (state.rotation !== polygon.rotation) emit.push({ type: 'rotated', id: state.id, rotation: state.rotation });
+    if (state.vertices !== state.startVertices) emit.push({ type: 'moved', id: state.id, vertices: state.vertices });
+    if (state.rotation !== state.startRotation) emit.push({ type: 'rotated', id: state.id, rotation: state.rotation });
     return { state: IDLE, emit };
 }
 

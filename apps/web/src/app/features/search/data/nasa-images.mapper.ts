@@ -52,9 +52,28 @@ function pickImage(links: readonly NasaLink[]): SearchImage | null {
         if (!link) continue;
         const url = safeAssetUrl(link.href);
         if (!url) continue;
-        return { url, width: dimension(link.width), height: dimension(link.height) };
+        const width = dimension(link.width);
+        const height = dimension(link.height);
+        const aspect = width && height ? width / height : aspectOfLargest(links);
+        return { url, width, height, aspect };
     }
     return null;
+}
+
+/**
+ * FR-002 (changed 2026-12-03): every variant is the same picture scaled, so any sized link gives its
+ * proportions — about 2 in 400 items size only the preview. The largest one rounds the least.
+ */
+function aspectOfLargest(links: readonly NasaLink[]): number | null {
+    let best: { readonly area: number; readonly aspect: number } | null = null;
+    for (const link of links) {
+        const width = dimension(link.width);
+        const height = dimension(link.height);
+        if (!width || !height) continue;
+        const area = width * height;
+        if (!best || area > best.area) best = { area, aspect: width / height };
+    }
+    return best?.aspect ?? null;
 }
 
 /** `…/PIA12235~medium.jpg` → `medium`. */

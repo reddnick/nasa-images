@@ -64,4 +64,10 @@ describe('hitTest', () => {
         });
         expect(hitTest({ x: 105, y: 105 }, [turned], null, ONE_TO_ONE, config)).toEqual({ kind: 'empty' });
     });
+
+    it('QA re-test 2 (FR-020): near the top edge the handle is found below the centre, where it is drawn', () => {
+        const nearTop = polygon('near-top', square(100, 0, 30), 0);
+        const below = { x: 115, y: 15 + config.handleOffsetPx };
+        expect(hitTest(below, [nearTop], 'near-top', ONE_TO_ONE, config)).toEqual({ kind: 'handle' });
+    });
 });

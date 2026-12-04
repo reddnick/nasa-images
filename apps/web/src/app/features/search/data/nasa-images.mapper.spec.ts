@@ -69,12 +69,55 @@ describe('toSearchResult', () => {
             url: `${ASSETS}/PIA12235/PIA12235~orig.jpg`,
             width: 800,
             height: 800,
+            aspect: 1,
         });
     });
 
-    it('FR-023: dimensions missing on the link become null (the viewer falls back to 4:3)', () => {
+    it('FR-023: dimensions missing on every link become null (the viewer falls back to 4:3)', () => {
         const result = toSearchResult(item({ links: [{ href: `${ASSETS}/x/x~medium.jpg`, rel: 'alternate' }] }));
-        expect(result?.image).toEqual({ url: `${ASSETS}/x/x~medium.jpg`, width: null, height: null });
+        expect(result?.image).toEqual({ url: `${ASSETS}/x/x~medium.jpg`, width: null, height: null, aspect: null });
+    });
+
+    it('FR-002 (changed 2026-12-03): preview dimensions count as known — the image takes its proportions from the preview when its own link has none', () => {
+        const result = toSearchResult(
+            item({
+                links: [
+                    { href: `${ASSETS}/x/x~thumb.jpg`, rel: 'preview', width: 423, height: 486 },
+                    { href: `${ASSETS}/x/x~medium.jpg`, rel: 'alternate' },
+                ],
+            }),
+        );
+        expect(result?.image).toEqual({
+            url: `${ASSETS}/x/x~medium.jpg`,
+            width: null,
+            height: null,
+            aspect: 423 / 486,
+        });
+    });
+
+    it('FR-002 (changed 2026-12-03): the chosen link keeps its own proportions when it has dimensions', () => {
+        const result = toSearchResult(
+            item({
+                links: [
+                    { href: `${ASSETS}/x/x~thumb.jpg`, rel: 'preview', width: 100, height: 100 },
+                    { href: `${ASSETS}/x/x~medium.jpg`, rel: 'alternate', width: 640, height: 480 },
+                ],
+            }),
+        );
+        expect(result?.image).toEqual({ url: `${ASSETS}/x/x~medium.jpg`, width: 640, height: 480, aspect: 640 / 480 });
+    });
+
+    it('FR-002 (changed 2026-12-03): any other sized link gives the proportions, the largest first', () => {
+        const result = toSearchResult(
+            item({
+                links: [
+                    { href: `${ASSETS}/x/x~thumb.jpg`, rel: 'preview', width: 41, height: 30 },
+                    { href: `${ASSETS}/x/x~medium.jpg`, rel: 'alternate' },
+                    { href: `${ASSETS}/x/x~orig.jpg`, rel: 'canonical', width: 4000, height: 3001 },
+                ],
+            }),
+        );
+        expect(result?.image?.aspect).toBe(4000 / 3001);
     });
 
     it('FR-023: no image link at all leaves image null', () => {

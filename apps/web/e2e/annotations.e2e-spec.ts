@@ -1,6 +1,6 @@
 import AxeBuilder from '@axe-core/playwright';
 
-import { mockNasa, VIEWER_IMAGE } from './fixtures/nasa';
+import { mockNasa, PhraseFixture, VIEWER_IMAGE } from './fixtures/nasa';
 import { expect, Locator, Page, test } from './fixtures/test';
 
 const STORAGE_KEY = 'nasa-search.annotations.v1';
@@ -48,8 +48,8 @@ const seeded = (vertices: readonly Point[] = SQUARE): object => ({
     polygons: [{ id: 'seeded', imageId: IMAGE_ID, vertices, rotation: 0, colorIndex: 0, order: 0, createdAt: 1 }],
 });
 
-async function openSearch(page: Page, seed?: object): Promise<void> {
-    await mockNasa(page, { moon: { total: 3 } });
+async function openSearch(page: Page, seed?: object, picture: Omit<PhraseFixture, 'total'> = {}): Promise<void> {
+    await mockNasa(page, { moon: { total: 3, ...picture } });
     if (seed) {
         await page.addInitScript(
             ({ key, value }) => {
@@ -147,6 +147,42 @@ const centre = (points: readonly Point[]): Point => ({
     y: points.reduce((sum, p) => sum + p.y, 0) / points.length,
 });
 
+/** SC-008: holds the picture back, then checks the reserved area neither moves nor resizes when it arrives. */
+async function expectNoShiftWhenThePictureArrives(
+    page: Page,
+    picture: { readonly width: number; readonly height: number },
+): Promise<void> {
+    await page.route('**/*~medium*', async route => {
+        await new Promise(resolve => setTimeout(resolve, 600));
+        await route.fallback();
+    });
+    await page.evaluate(() => {
+        const shifts: number[] = [];
+        new PerformanceObserver(list => {
+            for (const entry of list.getEntries()) shifts.push((entry as PerformanceEntry & { value: number }).value);
+        }).observe({ type: 'layout-shift' });
+        (window as unknown as { shifts: number[] }).shifts = shifts;
+    });
+    await page.locator(`#result-${IMAGE_ID}`).click();
+    await opened(page);
+    await expect(dialog(page).getByRole('status')).toBeVisible();
+    const figure = dialog(page).locator('figure');
+    // Layout size, not the painted box: transforms of the dialog's animation do not count.
+    const size = (): Promise<{ width: number; height: number }> =>
+        figure.evaluate(element => ({ width: element.clientWidth, height: element.clientHeight }));
+    const before = await size();
+    // Opening the dialog may shift the page behind it (scroll blocking); the spec counts what follows.
+    await page.evaluate(() => {
+        (window as unknown as { shifts: number[] }).shifts.length = 0;
+    });
+    await expect(dialog(page).getByRole('status')).toBeHidden();
+    expect(await size()).toEqual(before);
+    // `clientWidth` / `clientHeight` are whole pixels, so the ratio holds within one.
+    expect(Math.abs(before.height - (before.width * picture.height) / picture.width)).toBeLessThanOrEqual(1);
+    const shifts = await page.evaluate(() => (window as unknown as { shifts: number[] }).shifts);
+    expect(shifts.reduce((sum, value) => sum + value, 0)).toBeLessThan(0.01);
+}
+
 test.describe('polygon editor', () => {
     test('SC-001, FR-006, FR-007, FR-010: the three reference shapes, closed three ways, each in its own colour', async ({
         page,
@@ -166,7 +202,43 @@ test.describe('polygon editor', () => {
         await expect.poll(() => paintedAt(surface, centre(SQUARE))).toBeGreaterThan(0);
     });
 
-    test('FR-005, FR-009, FR-004: Escape drops a draft and keeps the editor; the next Escape closes it and the focus goes back', async ({
+    test('FR-007 (changed 2026-12-03): a second point near the only one is a point, and the three-points hint goes with the next point', async ({
+        page,
+    }) => {
+        await openSearch(page);
+        const surface = await openEditor(page);
+        const hint = dialog(page).getByTestId('hint');
+        const first = await onScreen(surface, TRIANGLE[0] ?? { x: 0, y: 0 });
+        await page.mouse.click(first.x, first.y);
+        await page.mouse.click(first.x + 6, first.y); // beyond the 4 px minimum, within the 8 px close tolerance
+        await expect(hint).not.toContainText('three points');
+        await page.keyboard.press('Enter');
+        await expect(hint).toContainText('A polygon needs at least three points');
+        await clickAt(page, surface, TRIANGLE[2] ?? { x: 0, y: 0 });
+        await expect(hint).not.toContainText('three points');
+        await page.mouse.click(first.x, first.y + 1);
+        await expect.poll(async () => (await stored(page)).map(p => p.vertices.length)).toEqual([3]);
+    });
+
+    test('FR-007 (changed 2026-12-04): with two points a click on the first adds nothing and shows the three-points hint', async ({
+        page,
+    }) => {
+        await openSearch(page);
+        const surface = await openEditor(page);
+        const hint = dialog(page).getByTestId('hint');
+        const first = await onScreen(surface, TRIANGLE[0] ?? { x: 0, y: 0 });
+        await page.mouse.click(first.x, first.y);
+        await clickAt(page, surface, TRIANGLE[1] ?? { x: 0, y: 0 });
+        await page.mouse.click(first.x + 5, first.y); // within the 8 px close tolerance
+        await expect(hint).toContainText('A polygon needs at least three points');
+        await clickAt(page, surface, TRIANGLE[2] ?? { x: 0, y: 0 });
+        await expect(hint).not.toContainText('three points');
+        await page.mouse.click(first.x, first.y);
+        await expect.poll(async () => (await stored(page)).map(p => p.vertices.length)).toEqual([3]);
+        expectNear((await stored(page))[0]?.vertices, TRIANGLE);
+    });
+
+    test('FR-004, FR-009 (changed 2026-12-03): the first Escape drops a draft and keeps the editor; the second closes it and the focus goes back', async ({
         page,
     }) => {
         await openSearch(page);
@@ -178,6 +250,37 @@ test.describe('polygon editor', () => {
         await page.keyboard.press('Escape');
         await expect(dialog(page)).toBeHidden();
         expect(await stored(page)).toEqual([]);
+        await expect(page.getByRole('listbox', { name: /results/i })).toBeFocused();
+    });
+
+    test('FR-005: closing the viewer drops the unfinished polygon and keeps the closed ones', async ({ page }) => {
+        await openSearch(page);
+        let surface = await openEditor(page);
+        await drawPolygon(page, surface, TRIANGLE, 'first');
+        await expect.poll(async () => (await stored(page)).map(p => p.vertices.length)).toEqual([3]);
+        const draftStart = SQUARE[0] ?? { x: 0, y: 0 };
+        await clickAt(page, surface, draftStart);
+        await clickAt(page, surface, SQUARE[2] ?? { x: 0, y: 0 });
+        await expect.poll(() => paintedAt(surface, draftStart)).toBeGreaterThan(0); // the draft's vertex dot
+        await dialog(page).getByRole('button', { name: 'Close the editor' }).click();
+        await expect(dialog(page)).toBeHidden();
+
+        surface = await openEditor(page);
+        await expect.poll(() => paintedAt(surface, centre(TRIANGLE))).toBeGreaterThan(0);
+        expect(await paintedAt(surface, draftStart)).toBe(0);
+        const polygons = await stored(page);
+        expect(polygons).toHaveLength(1);
+        expectNear(polygons[0]?.vertices, TRIANGLE);
+        await expect(dialog(page).getByTestId('count')).toHaveText('1 polygon');
+    });
+
+    test('QA re-test BUG-1 (FR-004): Escape closes the viewer even while a polygon is selected', async ({ page }) => {
+        await openSearch(page, seeded());
+        const surface = await openEditor(page);
+        await clickAt(page, surface, centre(SQUARE));
+        await expect(dialog(page).getByRole('button', { name: 'Delete selected' })).toBeEnabled();
+        await page.keyboard.press('Escape');
+        await expect(dialog(page)).toBeHidden();
         await expect(page.getByRole('listbox', { name: /results/i })).toBeFocused();
     });
 
@@ -253,6 +356,30 @@ test.describe('polygon editor', () => {
         expect(await paintedAt(surface, middle)).toBeGreaterThan(0);
     });
 
+    test('QA re-test 2 (FR-020): a polygon near the top edge turns by its handle, which sits below the centre there', async ({
+        page,
+    }) => {
+        const nearTop: readonly Point[] = [
+            { x: 200, y: 4 },
+            { x: 260, y: 4 },
+            { x: 230, y: 30 },
+        ];
+        await openSearch(page, seeded(nearTop));
+        const surface = await openEditor(page);
+        const middle = centre(nearTop);
+        await clickAt(page, surface, middle);
+        await expect(dialog(page).getByText('0°')).toBeVisible();
+        const at = await onScreen(surface, middle);
+        // No room above: the handle hangs 40 displayed px below the centre; a quarter turn from there.
+        await page.mouse.move(at.x, at.y + 40);
+        await page.mouse.down();
+        await page.mouse.move(at.x - 28, at.y + 28, { steps: 4 });
+        await page.mouse.move(at.x - 40, at.y, { steps: 4 });
+        await page.mouse.up();
+        await expect.poll(async () => Math.abs((await stored(page))[0]?.rotation ?? 0)).toBeGreaterThan(1);
+        expect((await stored(page))[0]?.vertices).toEqual(nearTop);
+    });
+
     test('FR-018, FR-019: dragging moves the top polygon and stops at the edge of the picture', async ({ page }) => {
         await openSearch(page, seeded());
         const surface = await openEditor(page);
@@ -288,35 +415,15 @@ test.describe('polygon editor', () => {
         page,
     }) => {
         await openSearch(page);
-        await page.route('**/*~medium*', async route => {
-            await new Promise(resolve => setTimeout(resolve, 600));
-            await route.fallback();
-        });
-        await page.evaluate(() => {
-            const shifts: number[] = [];
-            new PerformanceObserver(list => {
-                for (const entry of list.getEntries())
-                    shifts.push((entry as PerformanceEntry & { value: number }).value);
-            }).observe({ type: 'layout-shift' });
-            (window as unknown as { shifts: number[] }).shifts = shifts;
-        });
-        await page.locator(`#result-${IMAGE_ID}`).click();
-        await opened(page);
-        await expect(dialog(page).getByRole('status')).toBeVisible();
-        const figure = dialog(page).locator('figure');
-        // Layout size, not the painted box: transforms of the dialog's animation do not count.
-        const size = (): Promise<{ width: number; height: number }> =>
-            figure.evaluate(element => ({ width: element.clientWidth, height: element.clientHeight }));
-        const before = await size();
-        // Opening the dialog may shift the page behind it (scroll blocking); the spec counts what follows.
-        await page.evaluate(() => {
-            (window as unknown as { shifts: number[] }).shifts.length = 0;
-        });
-        await expect(dialog(page).getByRole('status')).toBeHidden();
-        expect(await size()).toEqual(before);
-        expect(before.height).toBeCloseTo((before.width * VIEWER_IMAGE.height) / VIEWER_IMAGE.width, 0);
-        const shifts = await page.evaluate(() => (window as unknown as { shifts: number[] }).shifts);
-        expect(shifts.reduce((sum, value) => sum + value, 0)).toBeLessThan(0.01);
+        await expectNoShiftWhenThePictureArrives(page, VIEWER_IMAGE);
+    });
+
+    test('FR-002 (changed 2026-12-03): preview dimensions count as known — a picture sized only on its preview opens with no layout shift', async ({
+        page,
+    }) => {
+        const picture = { width: 300, height: 400 };
+        await openSearch(page, undefined, { image: picture, sizedOnlyOnPreview: true });
+        await expectNoShiftWhenThePictureArrives(page, picture);
     });
 
     test('SC-007, FR-031: open, select, nudge, rotate, delete and close with the keyboard alone; no serious accessibility violation', async ({
@@ -367,5 +474,75 @@ test.describe('polygon editor on a phone', () => {
             await page.touchscreen.tap(at.x, at.y);
         }
         await expect.poll(async () => (await stored(page)).map(p => p.vertices.length)).toEqual([3]);
+    });
+});
+
+test.describe('polygon editor size (QA 2026-12-03)', () => {
+    async function rect(
+        page: Page,
+        selector: string,
+    ): Promise<{ x: number; y: number; right: number; bottom: number }> {
+        return page
+            .locator(selector)
+            .first()
+            .evaluate(element => {
+                const r = element.getBoundingClientRect();
+                return { x: r.x, y: r.y, right: r.right, bottom: r.bottom };
+            });
+    }
+
+    test('QA BUG-1 (FR-001, FR-029): on a short window the whole viewer fits — the hint and the controls too', async ({
+        page,
+    }) => {
+        await page.setViewportSize({ width: 1280, height: 560 });
+        await openSearch(page);
+        await openEditor(page);
+        const dialogBox = await rect(page, 'mat-dialog-container');
+        const removeAll = await rect(page, 'app-editor-toolbar button:last-child');
+        expect(dialogBox.bottom).toBeLessThanOrEqual(560);
+        expect(removeAll.bottom).toBeLessThanOrEqual(560);
+        const figure = await dialog(page)
+            .locator('figure')
+            .evaluate(e => ({ w: e.clientWidth, h: e.clientHeight }));
+        expect(figure.h).toBeCloseTo((figure.w * VIEWER_IMAGE.height) / VIEWER_IMAGE.width, 0);
+    });
+
+    test('QA BUG-1: a tall picture on a phone fits with its controls', async ({ page }) => {
+        await page.setViewportSize({ width: 412, height: 700 });
+        await openSearch(page, undefined, { image: { width: 486, height: 640 } });
+        await openEditor(page);
+        expect((await rect(page, 'app-editor-toolbar button:last-child')).bottom).toBeLessThanOrEqual(700);
+    });
+
+    test('QA BUG-4 (FR-001): a wide picture grows to the width of a wide window', async ({ page }) => {
+        await page.setViewportSize({ width: 1600, height: 700 });
+        await openSearch(page, undefined, { image: { width: 2160, height: 630 } });
+        await openEditor(page);
+        const width = await dialog(page)
+            .locator('figure')
+            .evaluate(e => e.clientWidth);
+        expect(width).toBeGreaterThan(1400);
+        expect((await rect(page, 'mat-dialog-container')).bottom).toBeLessThanOrEqual(700);
+    });
+
+    test('QA BUG-5 (Edge Cases): below 360 px the viewer is full-screen and the title clears the close button', async ({
+        page,
+    }) => {
+        await page.setViewportSize({ width: 340, height: 740 });
+        await openSearch(page);
+        await openEditor(page);
+        const box = await rect(page, 'mat-dialog-container');
+        expect(box.x).toBeCloseTo(0, 0);
+        expect(box.y).toBeCloseTo(0, 0);
+        expect(box.right).toBeCloseTo(340, 0);
+        const title = await dialog(page)
+            .locator('h2')
+            .evaluate(element => {
+                const range = document.createRange();
+                range.selectNodeContents(element);
+                return range.getBoundingClientRect().right;
+            });
+        const close = await rect(page, 'button[aria-label="Close the editor"]');
+        expect(title).toBeLessThanOrEqual(close.x);
     });
 });

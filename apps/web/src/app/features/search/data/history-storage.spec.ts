@@ -115,6 +115,11 @@ describe('HistoryStorage', () => {
         expect(logger.warn).toHaveBeenCalledWith(expect.stringMatching(/not (be )?saved|save/i), expect.anything());
     });
 
+    it('FR-004, FR-022 (changed 2026-12-03): a remembered phrase with fewer than two letters or digits is dropped on load', () => {
+        raw.set(KEY, JSON.stringify({ version: 1, entries: [entry('a!'), entry('3d')] }));
+        expect(storage.load().map(remembered => remembered.phrase)).toEqual(['3d']);
+    });
+
     it('FR-022 (changed 2026-12-03): readable phrases are normalised on load, equal ones merged, too short ones dropped', () => {
         const stored = [
             entry('moon', { firstUsedAt: 1_000, lastUsedAt: 5_000, useCount: 1, openCount: 0, lastMatchCount: 10 }),

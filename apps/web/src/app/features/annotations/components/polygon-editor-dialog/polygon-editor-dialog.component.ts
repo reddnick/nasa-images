@@ -1,6 +1,6 @@
 import { LiveAnnouncer } from '@angular/cdk/a11y';
 import { NgOptimizedImage } from '@angular/common';
-import { Component, computed, effect, inject, signal, untracked } from '@angular/core';
+import { Component, computed, effect, inject, signal, untracked, viewChild } from '@angular/core';
 import { MatButton, MatIconButton } from '@angular/material/button';
 import { MAT_DIALOG_DATA, MatDialogClose, MatDialogContent, MatDialogTitle } from '@angular/material/dialog';
 import { MatProgressSpinner } from '@angular/material/progress-spinner';
@@ -21,6 +21,12 @@ export interface PolygonEditorData {
 }
 
 type ImageStatus = 'loading' | 'ready' | 'error';
+
+/** One `<img>` per attempt: the attempt is its key, so a new attempt builds a new element. */
+interface ImageSource {
+    readonly attempt: number;
+    readonly src: string;
+}
 
 /**
  * The viewer and editor of one image (plan § Components), opened by the
@@ -63,8 +69,23 @@ export class PolygonEditorDialogComponent {
     private readonly attempt = signal(0);
     protected readonly selectedId = signal<string | null>(null);
     protected readonly angle = signal<number | null>(null);
+    /** A message from the editor about the draft: a refused close or the vertex limit (FR-007, FR-011). */
     protected readonly hint = signal<string | null>(null);
+    private readonly isAtPolygonLimit = computed(() => this.count() >= this.config.maxPolygonsPerImage);
+    /**
+     * FR-011, FR-029: the hint line. The polygon limit follows the image itself — shown once it holds the
+     * most polygons, gone once it is below — not the last refused press (QA re-test 4, 2026-12-04).
+     */
+    protected readonly hintLine = computed(
+        () =>
+            this.hint() ??
+            (this.isAtPolygonLimit() ? `An image holds at most ${this.config.maxPolygonsPerImage} polygons` : null),
+    );
     protected readonly hasSelection = computed(() => this.selectedId() !== null);
+
+    private readonly canvas = viewChild(PolygonCanvasComponent);
+    /** Set by "Remove all": once the image is empty, the focus goes back to the drawing area (FR-004, QA). */
+    private clearAsked = false;
 
     /** The stored frame is the authority; before it, the search result's dimensions (FR-002, FR-023). */
     protected readonly frame = computed((): Frame | null => {
@@ -74,18 +95,25 @@ export class PolygonEditorDialogComponent {
         return known?.width && known.height ? { width: known.width, height: known.height } : null;
     });
 
-    /** FR-002: the reserved area's proportions; 4:3 until anything better is known. */
+    /**
+     * FR-002 (changed 2026-12-03): the reserved area's proportions — the frame's, else whatever link of the
+     * result had dimensions (preview dimensions count as known), else 4:3 until the picture tells.
+     */
     protected readonly aspect = computed(() => {
         const frame = this.frame();
-        return frame ? frame.width / frame.height : this.config.fallbackAspect;
+        return frame ? frame.width / frame.height : (this.result.image?.aspect ?? this.config.fallbackAspect);
     });
 
-    /** One source per attempt, so "Try again" builds a fresh `<img>` with a cache-busting query (FR-003). */
-    protected readonly sources = computed((): readonly string[] => {
+    /**
+     * One source per attempt, so "Try again" builds a fresh `<img>` with a cache-busting query (FR-003).
+     * The template tracks the attempt, not the URL: tracking the URL by identity re-created the whole
+     * list on purpose but tripped Angular's NG0956 dev warning on every retry.
+     */
+    protected readonly sources = computed((): readonly ImageSource[] => {
         const url = this.result.image?.url;
         if (!url) return [];
         const attempt = this.attempt();
-        return [attempt === 0 ? url : `${url}${url.includes('?') ? '&' : '?'}r=${attempt}`];
+        return [{ attempt, src: attempt === 0 ? url : `${url}${url.includes('?') ? '&' : '?'}r=${attempt}` }];
     });
 
     constructor() {
@@ -95,6 +123,10 @@ export class PolygonEditorDialogComponent {
             const count = this.count();
             if (count === previous) return;
             previous = count;
+            if (count === 0 && this.clearAsked) {
+                this.clearAsked = false;
+                untracked(() => this.focusEditor());
+            }
             const text = count === 1 ? '1 polygon on this image' : `${count} polygons on this image`;
             untracked(() => {
                 this.announcer
@@ -125,6 +157,7 @@ export class PolygonEditorDialogComponent {
     protected retry(): void {
         this.attempt.update(n => n + 1);
         this.status.set('loading');
+        this.focusEditor(); // the "Try again" button just went away (FR-004, QA)
     }
 
     protected onDrawn(vertices: readonly Vertex[]): void {
@@ -145,12 +178,17 @@ export class PolygonEditorDialogComponent {
         this.store.dispatch(annotationsActions.polygonRemoved({ id }));
     }
 
+    /**
+     * FR-004: keyboard focus stays inside the viewer. When the control that
+     * had it disappears or is disabled, the drawing area takes it.
+     */
+    private focusEditor(): void {
+        this.canvas()?.focus();
+    }
+
+    /** The polygon limit needs nothing here: a refused press only happens at the limit, which `hintLine` shows. */
     protected onLimit(limit: 'polygons' | 'vertices'): void {
-        this.hint.set(
-            limit === 'polygons'
-                ? `An image holds at most ${this.config.maxPolygonsPerImage} polygons`
-                : `A polygon has at most ${this.config.maxVertices} points`,
-        );
+        if (limit === 'vertices') this.hint.set(`A polygon has at most ${this.config.maxVertices} points`);
     }
 
     protected onDeleteSelected(): void {
@@ -158,10 +196,12 @@ export class PolygonEditorDialogComponent {
         if (id === null) return;
         this.selectedId.set(null);
         this.onRemoved(id);
+        this.focusEditor(); // "Delete selected" is disabled now; the focus must not fall out of the dialog (QA)
     }
 
     /** FR-027: the confirmation is the confirmClear effect's business, as in the query history. */
     protected onRemoveAll(): void {
+        this.clearAsked = true;
         this.store.dispatch(annotationsActions.clearRequested({ imageId: this.result.id }));
     }
 }

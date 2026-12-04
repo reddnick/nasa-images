@@ -34,6 +34,16 @@ test.describe('typeahead search', () => {
         expect(nasa.requests).toHaveLength(0);
     });
 
+    test('FR-004 (changed 2026-12-03): only letters and digits count — "a!" is too short and never searches', async ({
+        page,
+    }) => {
+        const nasa = await openSearch(page);
+        await field(page).fill('a!');
+        await expect(page.getByText(/type at least 2 characters/i)).toBeVisible();
+        await page.waitForTimeout(500); // past the typing pause, so a request would have been sent
+        expect(nasa.requests).toHaveLength(0);
+    });
+
     test('FR-020: a phrase that matches nothing shows the empty state with the phrase', async ({ page }) => {
         await openSearch(page);
         await field(page).fill('xqzv');

@@ -55,14 +55,14 @@ No persisted data in this feature. In-memory models in
 
 ### `SearchResult` (one row)
 
-| Field          | Type                                                                     | Constraints                                                                                       | FR              |
-| -------------- | ------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------- | --------------- |
-| `id`           | `string`                                                                 | NASA `nasa_id`, entity key                                                                        | FR-008, FR-023  |
-| `title`        | `string`                                                                 | non-empty, from `data[0].title`                                                                   | FR-022          |
-| `dateCreated`  | `string` (ISO 8601)                                                      | from `data[0].date_created`                                                                       | FR-022          |
-| `center`       | `string \| null`                                                         | from `data[0].center`                                                                             | FR-022          |
-| `thumbnailUrl` | `string`                                                                 | `rel: "preview"` link, `encodeURI`-ed, host allow-list                                            | FR-016, FR-022  |
-| `image`        | `{ url: string; width: number \| null; height: number \| null } \| null` | best variant by preference `medium` → `large` → `small` → `orig`; dims from the link when present | FR-023 (viewer) |
+| Field          | Type                                                                                             | Constraints                                                                                                                                                                                                          | FR              |
+| -------------- | ------------------------------------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------- |
+| `id`           | `string`                                                                                         | NASA `nasa_id`, entity key                                                                                                                                                                                           | FR-008, FR-023  |
+| `title`        | `string`                                                                                         | non-empty, from `data[0].title`                                                                                                                                                                                      | FR-022          |
+| `dateCreated`  | `string` (ISO 8601)                                                                              | from `data[0].date_created`                                                                                                                                                                                          | FR-022          |
+| `center`       | `string \| null`                                                                                 | from `data[0].center`                                                                                                                                                                                                | FR-022          |
+| `thumbnailUrl` | `string`                                                                                         | `rel: "preview"` link, `encodeURI`-ed, host allow-list                                                                                                                                                               | FR-016, FR-022  |
+| `image`        | `{ url: string; width: number \| null; height: number \| null; aspect: number \| null } \| null` | best variant by preference `medium` → `large` → `small` → `orig`; dims from the link when present; `aspect` from that link, else from the largest sized link of the item (polygon editor FR-002, changed 2026-12-03) | FR-023 (viewer) |
 
 ### `SearchState` (NgRx feature `search`)
 
@@ -503,7 +503,9 @@ in the web app.
   scrolling 2 000 rows, recorded in the README's performance section.
 - **Manual / QA:** `/qa docs/specs/search/typeahead-results/spec.md`
 
-## As built (2026-12-03)
+## As built
+
+- The file structure above is the plan as approved, with PrimeNG; ADR-0005 replaced it with Angular Material and Tailwind (`src/styles.scss` for the Material theme, `src/styles.css` for Tailwind), and there is no `environment.development.ts` — the NASA base URL is an `InjectionToken` with a default. (2026-12-03)
 
 Differences from the tree above, recorded as the code landed (docs/CLAUDE.md rule 10):
 
@@ -521,6 +523,7 @@ Differences from the tree above, recorded as the code landed (docs/CLAUDE.md rul
 - 2026-12-03, QA fixes (`.qa/reports/2026-12-03-1743-search-typeahead-results.md`): `cache.interceptor.ts` uses `share` with `resetOnRefCountZero: () => timer(0)` so a same-tick resubscribe joins the in-flight request (FR-015); the typeahead clears immediately and `loadFirstPage` takes until `inputCleared` (FR-006); `normalisePhrase` returns `''` for punctuation-only input; `ListTailComponent` is a fixed-height bar (FR-018); `ResultListComponent.enterFromField()` activates row 0 (FR-024) and the prefetch counts from the last visible row via `measureScrollOffset` + `getViewportSize` (FR-009); `SearchBoxComponent` shows a `mat-hint` at the limit (FR-004); `searchEmpty` carries `at`. SC-005 corrected to 21 requests.
 - Domain boundaries are lint zones (`import-x/no-restricted-paths`, T084).
 - QA re-test (`.qa/reports/2026-12-03-1815-search-typeahead-results-retest.md`): `loadFirstPage` and `loadNextPage` also take until `inputTooShort`; `announce` gates on `selectPhrase`; the reducer keeps `total >= loaded`. Open spec questions recorded in HANDOFF: whether punctuation counts toward the 2-character minimum (`a!` searches today).
+- 2026-12-03, owner decision on the QA re-test SPEC-GAP ("Only letters and digits", FR-004 changed): `phrase.ts` gained `isTooShort(phrase, minLength)`, which counts only `\p{L}\p{N}` characters; the typeahead effect and `HistoryStorage.load()` use it instead of `phrase.length`. `normalisePhrase` is unchanged — "a!" is still the phrase "a!", the identity of a search and of a history entry — it simply never searches, and a remembered "a!" from before the change is dropped on load like any phrase under the minimum.
 - Measured: initial 489 kB raw / 131 kB transfer; Lighthouse mobile 97 / 100 / 100; first results ≈ 835 ms with a 150 ms mocked round-trip; scrolling 2 000 rows p95 17.5 ms (vsync-bound, no dropped frame), 10 row nodes rendered. The cap (FR-011) is unit-tested only: an e2e would need 200 mocked pages.
 
 ## Related

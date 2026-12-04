@@ -104,7 +104,11 @@ export class ResultListComponent {
         if (!(event.target instanceof Element)) return;
         const option = event.target.closest('[role="option"]');
         if (!option || !option.id.startsWith(ROW_ID_PREFIX)) return;
-        this.activate.emit(option.id.slice(ROW_ID_PREFIX.length));
+        const id = option.id.slice(ROW_ID_PREFIX.length);
+        // The clicked row becomes the active one, so focus returns to it when the viewer closes (QA, 2026-12-03).
+        const index = this.results().findIndex(result => result.id === id);
+        if (index >= 0) this.activeIndex.set(index);
+        this.activate.emit(id);
     }
 
     protected onScrolledIndex(index: number): void {

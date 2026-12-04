@@ -82,6 +82,6 @@ are on in development.
 
 ## Referenced by
 
-- `apps/web/CLAUDE.md` → Structure (`state/`) and Layers — to be updated
-- `docs/specs/search/typeahead-results/`, `docs/specs/search/query-history/`,
-  `docs/specs/annotations/polygon-editor/` — to come
+- `apps/web/CLAUDE.md` → Structure (`state/`) and Layers
+- `docs/specs/search/typeahead-results/plan.md`, `docs/specs/search/query-history/plan.md`,
+  `docs/specs/annotations/polygon-editor/plan.md` (state, effects, registration)

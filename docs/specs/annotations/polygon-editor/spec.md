@@ -1,10 +1,10 @@
 ---
 title: Polygon Editor
 domain: annotations
-status: Approved
+status: Implemented
 owner: '@reddnick'
 created: 2026-12-03
-updated: 2026-12-03
+updated: 2026-12-04
 plan: ./plan.md
 related-adrs: [ADR-0002, ADR-0003]
 supersedes: null
@@ -51,7 +51,9 @@ same row focused.
    existing polygons for that image are not lost.
 4. **Given** the viewer is open, **When** the user presses Escape, clicks
    the close control or clicks outside the viewer, **Then** the viewer
-   closes and focus returns to the row it was opened from.
+   closes and focus returns to the row it was opened from. While a polygon
+   is being drawn, the first Escape only discards the draft (User Story 2,
+   scenario 5) and the second closes the viewer _(changed 2026-12-03)_.
 5. **Given** the viewer is open, **When** the user presses Tab repeatedly,
    **Then** focus stays within the viewer.
 
@@ -84,11 +86,16 @@ vertex dots; close and reopen the viewer; see the same three shapes.
 3. **Given** three or more vertices are placed, **When** the user clicks
    the first vertex, double-clicks, or presses Enter, **Then** the polygon
    closes, gets the next palette colour and is remembered for this image.
-4. **Given** fewer than three vertices are placed, **When** the user tries
-   to close the polygon, **Then** nothing closes and a hint says three
-   points are needed.
+4. **Given** fewer than three vertices are placed, **When** the user
+   double-clicks or presses Enter, **Then** nothing closes and a hint says
+   three points are needed; **When** the user then adds the next vertex,
+   **Then** the hint goes away _(changed 2026-12-03)_. The same refusal and
+   hint follow a click on — or within the close tolerance of — the first
+   vertex when exactly two vertices are placed; no vertex is added
+   _(changed 2026-12-04)_.
 5. **Given** a polygon is being drawn, **When** the user presses Escape,
-   **Then** the draft is discarded and remembered polygons are untouched.
+   **Then** the draft is discarded, remembered polygons are untouched and
+   the viewer stays open; a second Escape closes it _(changed 2026-12-03)_.
 6. **Given** one polygon is closed, **When** the user clicks on an empty
    part of the image, **Then** a new polygon starts with the next colour.
 7. **Given** three polygons are remembered for an image, **When** the user
@@ -97,6 +104,11 @@ vertex dots; close and reopen the viewer; see the same three shapes.
 8. **Given** the viewer was opened from a different search for the same
    image, **When** it opens, **Then** the same polygons are shown — they
    belong to the image, not to the search.
+9. **Given** a single vertex is placed, **When** the user clicks close to
+   it (but not so close that the click is ignored), **Then** a second
+   vertex is added — clicking the first vertex closes a polygon only from
+   three vertices _(changed 2026-12-03)_; with two vertices that click is
+   refused with the hint of scenario 4 _(changed 2026-12-04)_.
 
 ---
 
@@ -244,17 +256,24 @@ bracket keys.
 
 - The result has no larger image than its thumbnail → the thumbnail is
   shown at its proportions; drawing still works.
-- The image's dimensions are unknown before loading (1 of 100 sampled
-  results) → the area is reserved at a default 4:3 and corrected once the
-  image loads; polygons drawn after that are unaffected.
+- The shown size of the image has no dimensions, but another size of the
+  same picture (often only the preview) has them (about 2 of 400 sampled
+  results) → those proportions are known; the area is reserved at them and
+  nothing shifts when the image loads (FR-002, changed 2026-12-03).
+- No size of the image has dimensions before loading → the area is
+  reserved at a default 4:3 and corrected once the image loads; polygons
+  drawn after that are unaffected.
 - The image is very large (original photographs can exceed 8 000 px) → a
   size suited to the window is shown; polygon positions still refer to the
   image's own pixels, so the choice of displayed size never moves them.
-- Two clicks land within the close tolerance of each other → the second
-  is ignored; a click within the tolerance of the first vertex closes the
-  polygon.
+- Two clicks land within the minimum distance of each other → the second
+  is ignored; a click within the close tolerance of the first vertex closes
+  the polygon once it has three vertices; with two vertices it adds nothing
+  and shows the three-points hint (changed 2026-12-04); with one vertex it
+  adds a vertex like any other click (changed 2026-12-03).
 - Vertices are placed in a line (collinear) or the outline crosses itself
-  → allowed; the polygon closes as drawn.
+  → allowed; the polygon closes as drawn, and one with no area turns
+  around the mean of its vertices (FR-020).
 - A polygon is dragged entirely outside the image → prevented by User
   Story 3 scenario 3; a rotation that would push a vertex outside the image
   is allowed, as the centre stays inside.
@@ -277,15 +296,20 @@ bracket keys.
 - **FR-001**: Activating a result MUST open a viewer over the current page
   showing that result's image at the largest size that fits the window
   while keeping its proportions, with the image's title and a close control.
-- **FR-002**: The viewer MUST reserve the image's area from its known
-  proportions before the image loads, show a loading state in it, and
-  replace it without any layout shift; unknown proportions fall back to 4:3
-  until the image loads.
+- **FR-002** _(changed 2026-12-03)_: The viewer MUST reserve the image's
+  area from its known proportions before the image loads, show a loading
+  state in it, and replace it without any layout shift. Proportions are
+  known when the source gives dimensions for any size of the same picture —
+  the preview included — not only for the size the viewer shows; unknown
+  proportions fall back to 4:3 until the image loads.
 - **FR-003**: If the image fails to load, the viewer MUST show an error
   with a "Try again" action; polygons of that image MUST remain remembered.
-- **FR-004**: The viewer MUST close on Escape, on the close control and on
-  a click outside it; focus MUST return to the element it was opened from;
-  keyboard focus MUST stay inside the viewer while open.
+- **FR-004** _(changed 2026-12-03)_: The viewer MUST close on Escape, on
+  the close control and on a click outside it; focus MUST return to the
+  element it was opened from; keyboard focus MUST stay inside the viewer
+  while open. The one exception to Escape: while a polygon is being drawn,
+  the first Escape discards the draft (FR-009) and only the next one closes
+  the viewer.
 - **FR-005**: Closing the viewer MUST discard a polygon still being drawn
   and keep every closed polygon.
 
@@ -294,13 +318,19 @@ bracket keys.
 - **FR-006**: A click or tap on the image MUST add a vertex to the current
   draft; after the first vertex a line MUST follow the pointer, and after
   the second a translucent preview of the fill MUST be shown.
-- **FR-007**: A draft MUST close into a polygon on a click within 8
-  screen pixels of its first vertex, on a double-click, or on Enter,
-  provided it has at least three vertices; otherwise the attempt MUST be
-  refused with a visible hint.
+- **FR-007** _(changed 2026-12-03, 2026-12-04)_: A draft of at least three
+  vertices MUST close into a polygon on a click within 8 screen pixels of
+  its first vertex, on a double-click, or on Enter. With fewer than three
+  vertices a double-click or Enter MUST be refused with a visible hint,
+  which MUST go away when the next vertex is added. With exactly two
+  vertices a click within 8 screen pixels of the first vertex MUST add
+  nothing and show the same hint _(changed 2026-12-04)_; with a single
+  vertex such a click is an ordinary click that adds a vertex (FR-008 still
+  applies).
 - **FR-008**: A click within 4 screen pixels of the previous vertex MUST
   be ignored.
-- **FR-009**: Escape MUST discard the current draft.
+- **FR-009** _(changed 2026-12-03)_: Escape MUST discard the current draft
+  and leave the viewer open; a second Escape closes it (FR-004).
 - **FR-010**: Each closed polygon MUST get the next colour of a palette of
   at least 6 distinct colours (yellow, green and blue first, as in the reference look),
   with a translucent fill, a thin solid outline and a filled dot on every
@@ -337,8 +367,12 @@ bracket keys.
 **Rotating**
 
 - **FR-020**: A selected polygon MUST show a rotation handle above its
-  centre; dragging the handle MUST turn the polygon around its centre,
-  defined as the centre of its area, following the pointer's angle.
+  centre, or below its centre when there is no room for the handle above
+  it inside the image (changed 2026-12-04); dragging the handle MUST turn
+  the polygon around its centre, defined as the centre of its area,
+  following the pointer's angle. A polygon with no area (collinear
+  vertices, or an outline whose crossing parts cancel out) turns around
+  the mean of its vertices (changed 2026-12-04).
 - **FR-021**: During rotation the current angle MUST be shown; holding
   Shift MUST snap the angle to multiples of 15°.
 - **FR-022**: Rotation MUST NOT distort the polygon on images of any
@@ -360,7 +394,9 @@ bracket keys.
 
 - **FR-026**: A click inside a closed polygon (when no draft is open) MUST
   select it; a selected polygon MUST be visibly distinct and show its
-  rotation handle; a click on an empty area MUST clear the selection and
+  rotation handle, with its outline and handle drawn above every other
+  polygon while its fill keeps its place in the stacking order (changed
+  2026-12-04); a click on an empty area MUST clear the selection and
   start a draft.
 - **FR-027**: Delete, Backspace and a "delete" control MUST remove the
   selected polygon; a "remove all" control MUST remove every polygon of
@@ -372,6 +408,9 @@ bracket keys.
   and crisply on high-density displays.
 - **FR-029**: The viewer MUST show a short hint of the available actions
   (add points, close, move, rotate, delete) that does not cover the image.
+  A hint about a limit or a refused close (FR-007, FR-011) takes the place
+  of the action hint until it clears; the actions stay in the image's
+  accessible name (changed 2026-12-04).
 - **FR-030**: Touch MUST work for every pointer action, and the page MUST
   NOT scroll while a finger is on the image.
 - **FR-031**: A selected polygon SHOULD be movable with the arrow keys (one
