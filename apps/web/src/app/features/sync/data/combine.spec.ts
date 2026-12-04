@@ -178,6 +178,19 @@ describe('combine', () => {
             expect(ops(result.changes)).toEqual(['put polygon p1']);
         });
 
+        it('sync web review, 2026-12-04: a device polygon whose id the account uses on another image is not combined, and is counted', () => {
+            const local = copy({
+                images: [image('PIA1'), image('PIA2')],
+                polygons: [polygon('p1', { imageId: 'PIA2', changedAt: T0 + 50 })],
+            });
+            const account = copy({ images: [image('PIA1')], polygons: [polygon('p1')] });
+            const result = combine(local, account, 0, LIMITS);
+            expect(result.snapshot.polygons).toEqual([polygon('p1')]);
+            expect(result.changes).toEqual([]);
+            expect(result.collidingPolygonIds).toEqual(['p1']);
+            expect(combine(account, account, 0, LIMITS).collidingPolygonIds).toEqual([]);
+        });
+
         it('FR-006: when the account’s copy of the same polygon is the later one, nothing is sent', () => {
             const local = copy({ images: [image('PIA1')], polygons: [polygon('p1', { rotation: 1, changedAt: T0 })] });
             const account = copy({

@@ -72,6 +72,7 @@ function fakeDialog(closed: () => Observable<unknown>): { dialog: MatDialog; cal
 
 /** A device whose copy may be shown at once (sync FR-017's gate, open). */
 const OPEN = new DeviceCopyGate();
+const LOGGER = QUIET;
 
 describe('annotations effects', () => {
     let scheduler: TestScheduler;
@@ -105,7 +106,7 @@ describe('annotations effects', () => {
         scheduler.run(({ hot, flush }) => {
             const actions$ = hot('r', { r: annotationsActions.polygonRemoved({ id: 'p1' }) });
             annotationsEffects
-                .persist(actions$, store as Store, storage, DEFAULT_ANNOTATIONS_CONFIG, NEVER, gate)
+                .persist(actions$, store as Store, storage, DEFAULT_ANNOTATIONS_CONFIG, NEVER, gate, LOGGER)
                 .subscribe();
             flush();
         });
@@ -113,6 +114,29 @@ describe('annotations effects', () => {
         expect(storage.save).not.toHaveBeenCalled();
         gate.release();
         expect(seen).toHaveBeenCalledWith(annotationsActions.hydrated(SNAPSHOT));
+    });
+
+    it('FR-016 (sync web review, 2026-12-04): polygons the browser refuses to save are said once per run of refusals', () => {
+        const results = [false, false, true, false];
+        const storage = {
+            load: vi.fn(() => SNAPSHOT),
+            save: vi.fn(() => results.shift() ?? true),
+        } as unknown as AnnotationsStorage;
+        const warn = vi.fn();
+        const logger = { warn, error: vi.fn() } as unknown as AppLogger;
+        store.overrideSelector(selectPersistable, SNAPSHOT);
+        scheduler.run(({ hot, flush }) => {
+            const actions$ = hot('r 1s r 1s r 1s r', { r: annotationsActions.polygonRemoved({ id: 'p1' }) });
+            annotationsEffects
+                .persist(actions$, store as Store, storage, DEFAULT_ANNOTATIONS_CONFIG, NEVER, OPEN, logger)
+                .subscribe();
+            flush();
+        });
+        expect(storage.save).toHaveBeenCalledTimes(4);
+        expect(warn).toHaveBeenCalledTimes(2);
+        expect(warn).toHaveBeenCalledWith(
+            'The polygons could not be saved in this browser; they are kept for this page only',
+        );
     });
 
     it('FR-016: a change another tab made re-hydrates this one', () => {
@@ -151,7 +175,7 @@ describe('annotations effects', () => {
                 r: annotationsActions.remoteApplied({ images: [IMAGE], polygons: [POLYGON], removedPolygonIds: [] }),
             });
             annotationsEffects
-                .persist(actions$, store as Store, storage, DEFAULT_ANNOTATIONS_CONFIG, NEVER, OPEN)
+                .persist(actions$, store as Store, storage, DEFAULT_ANNOTATIONS_CONFIG, NEVER, OPEN, LOGGER)
                 .subscribe();
             flush();
         });
@@ -168,7 +192,7 @@ describe('annotations effects', () => {
                 c: annotationsActions.frameMeasured({ imageId: 'PIA1', width: 400, height: 300 }),
             });
             annotationsEffects
-                .persist(actions$, store as Store, storage, DEFAULT_ANNOTATIONS_CONFIG, NEVER, OPEN)
+                .persist(actions$, store as Store, storage, DEFAULT_ANNOTATIONS_CONFIG, NEVER, OPEN, LOGGER)
                 .subscribe();
             flush();
         });
@@ -183,7 +207,15 @@ describe('annotations effects', () => {
             const actions$ = hot('a', { a: annotationsActions.polygonRemoved({ id: 'p1' }) });
             const leave$ = hot<void>('30ms l', { l: undefined });
             expectObservable(
-                annotationsEffects.persist(actions$, store as Store, storage, DEFAULT_ANNOTATIONS_CONFIG, leave$, OPEN),
+                annotationsEffects.persist(
+                    actions$,
+                    store as Store,
+                    storage,
+                    DEFAULT_ANNOTATIONS_CONFIG,
+                    leave$,
+                    OPEN,
+                    LOGGER,
+                ),
             ).toBe('30ms x', { x: [annotationsActions.polygonRemoved({ id: 'p1' }), SNAPSHOT] });
         });
     });
@@ -197,7 +229,7 @@ describe('annotations effects', () => {
                 o: annotationsActions.viewerOpened({ image: { id: 'PIA2', title: 'Title PIA2' } }),
             });
             annotationsEffects
-                .persist(actions$, store as Store, storage, DEFAULT_ANNOTATIONS_CONFIG, NEVER, OPEN)
+                .persist(actions$, store as Store, storage, DEFAULT_ANNOTATIONS_CONFIG, NEVER, OPEN, LOGGER)
                 .subscribe();
             flush();
         });

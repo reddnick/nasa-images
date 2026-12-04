@@ -13,8 +13,10 @@ import { selectIndicatorView } from '../../state/sync.selectors';
  * off — that opens a small panel with the explanation, the time of the last
  * success and what the user can do (sign in again, reload). Text only, no
  * colour-only state; the label is announced politely when it changes.
- * Loaded by the shell inside `@defer (on idle)`, so none of sync reaches
- * the initial bundle; it reads the store itself for the same reason.
+ * Loaded by the shell inside `@defer (when …)` once the session is known
+ * (T424: `on idle` cost the initial bundle its trigger runtime), so none of
+ * sync reaches the initial bundle; it reads the store itself for the same
+ * reason.
  */
 @Component({
     selector: 'app-sync-indicator',

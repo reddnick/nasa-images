@@ -46,7 +46,7 @@ import { historyActions } from '../../search';
 import { confirmOtherAccount, confirmSignOut } from '../components/sync-dialogs';
 import { applyRemote } from '../data/apply-remote';
 import { backoff, SyncAttempts } from '../data/backoff';
-import { combine, combinedMadeAt, CombineLimits } from '../data/combine';
+import { combine, combinedMadeAt, CombineLimits, CombineResult } from '../data/combine';
 import { FinishedCombine, ShownCopy, SyncDeviceCopy } from '../data/device-copy';
 import { diffSnapshots } from '../data/diff';
 import { nextBatch, outboxCount, pendingItemKeys, toOutboxEntries } from '../data/outbox';
@@ -209,6 +209,14 @@ function failure(
 const isOnline = (action: ReturnType<typeof syncActions.connectivityChanged>): boolean => action.online;
 
 const STORAGE_FULL: SyncError = { kind: 'failed', reason: 'storage-full' };
+
+/** A combine left device polygons out because the account uses their ids on other images: said, never silent. */
+function logCollisions(result: CombineResult, logger: AppLogger): void {
+    if (result.collidingPolygonIds.length === 0) return;
+    logger.warn('Polygons whose id the account uses on another image were left out of the combine', {
+        polygons: result.collidingPolygonIds.length,
+    });
+}
 const UNAVAILABLE: SyncError = { kind: 'failed', reason: 'unavailable' };
 
 /** The source features' limits a combine keeps (FR-006), from their config tokens. */
@@ -805,6 +813,7 @@ function restoredCopy(tools: RestoreTools, accountId: string, meanwhile: Tracked
         };
         // Both copies are this device's, on its own clock: no offset to rebase by (ADR-0009).
         const result = combine(meanwhile, own, 0, tools.limits);
+        logCollisions(result, tools.logger);
         const now = tools.clock.now();
         const staged: StagedCombine = {
             accountId,
@@ -1045,6 +1054,7 @@ const combineCopies = createEffect(
                         polygons: remote.annotations.polygons,
                     };
                     const result = combine(local, account, pulled.offsetMs, limits);
+                    logCollisions(result, logger);
                     const now = clock.now();
                     const entries = toOutboxEntries(result.changes, {
                         accountId,

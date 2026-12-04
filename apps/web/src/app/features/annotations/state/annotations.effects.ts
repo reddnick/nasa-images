@@ -87,7 +87,10 @@ const persist = createEffect(
         config: AnnotationsConfig = inject(ANNOTATIONS_CONFIG),
         leave$: Observable<void> = inject(PAGE_LEAVE),
         gate: DeviceCopyGate = inject(DeviceCopyGate),
+        logger: AppLogger = inject(AppLogger),
     ) => {
+        // FR-016: polygons kept in memory only are said once per run of refusals, not once per write.
+        let isSaved = true;
         return actions$.pipe(
             // Sync FR-017: before the copy is shown nothing is written over it.
             filter(() => gate.isOpen),
@@ -102,7 +105,13 @@ const persist = createEffect(
             ),
             debounce(() => merge(timer(config.persistDebounceMs), leave$)),
             concatLatestFrom(() => store.select(selectPersistable)),
-            tap(([, snapshot]) => storage.save(snapshot)),
+            tap(([, snapshot]) => {
+                const wasSaved = isSaved;
+                isSaved = storage.save(snapshot);
+                if (wasSaved && !isSaved) {
+                    logger.warn('The polygons could not be saved in this browser; they are kept for this page only');
+                }
+            }),
         );
     },
     { functional: true, dispatch: false },

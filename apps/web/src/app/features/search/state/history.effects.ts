@@ -22,6 +22,7 @@ import {
 import { DeviceCopyGate } from '../../../core/auth/device-copy-gate';
 import { HISTORY_CONFIG, HistoryConfig } from '../../../core/config/history-config.token';
 import { PAGE_LEAVE } from '../../../core/lifecycle/page-leave.token';
+import { AppLogger } from '../../../core/logging/app-logger';
 import { openConfirm } from '../../../shared';
 import { HistoryStorage } from '../data/history-storage';
 import { normalisePhrase } from '../data/phrase';
@@ -125,7 +126,10 @@ const persist = createEffect(
         config: HistoryConfig = inject(HISTORY_CONFIG),
         leave$: Observable<void> = inject(PAGE_LEAVE),
         gate: DeviceCopyGate = inject(DeviceCopyGate),
+        logger: AppLogger = inject(AppLogger),
     ) => {
+        // FR-021: a history kept in memory only is said once per run of refusals, not once per write.
+        let isSaved = true;
         return actions$.pipe(
             // Sync FR-017: before the copy is shown nothing is written over it.
             filter(() => gate.isOpen),
@@ -141,7 +145,13 @@ const persist = createEffect(
             // a clear right before a reload or a tab close is not lost (QA re-test BUG-1, FR-021).
             debounce(() => merge(timer(config.persistDebounceMs), leave$)),
             concatLatestFrom(() => store.select(selectAllEntries)),
-            tap(([, entries]) => storage.save(entries)),
+            tap(([, entries]) => {
+                const wasSaved = isSaved;
+                isSaved = storage.save(entries);
+                if (wasSaved && !isSaved) {
+                    logger.warn('The query history could not be saved in this browser; it is kept for this page only');
+                }
+            }),
         );
     },
     { functional: true, dispatch: false },

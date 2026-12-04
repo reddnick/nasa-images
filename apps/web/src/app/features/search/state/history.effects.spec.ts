@@ -7,6 +7,7 @@ import { TestScheduler } from 'rxjs/testing';
 
 import { DeviceCopyGate } from '../../../core/auth/device-copy-gate';
 import { DEFAULT_HISTORY_CONFIG } from '../../../core/config/history-config.token';
+import { AppLogger } from '../../../core/logging/app-logger';
 import { HistoryStorage } from '../data/history-storage';
 import { RememberedQuery } from '../data/history.models';
 
@@ -29,6 +30,7 @@ const entry = (phrase: string): RememberedQuery => ({
 
 /** A device whose copy may be shown at once (sync FR-017's gate, open). */
 const OPEN = new DeviceCopyGate();
+const LOGGER = { warn: () => undefined, error: () => undefined } as unknown as AppLogger;
 
 describe('history effects', () => {
     let scheduler: TestScheduler;
@@ -62,13 +64,38 @@ describe('history effects', () => {
         store.overrideSelector(selectAllEntries, [entry('mars')]);
         scheduler.run(({ hot, flush }) => {
             const actions$ = hot('r', { r: historyActions.removed({ phrase: 'moon' }) });
-            historyEffects.persist(actions$, store as Store, storage, DEFAULT_HISTORY_CONFIG, NEVER, gate).subscribe();
+            historyEffects
+                .persist(actions$, store as Store, storage, DEFAULT_HISTORY_CONFIG, NEVER, gate, LOGGER)
+                .subscribe();
             flush();
         });
         expect(seen).not.toHaveBeenCalled();
         expect(storage.save).not.toHaveBeenCalled();
         gate.release();
         expect(seen).toHaveBeenCalledWith(historyActions.hydrated({ entries: [entry('moon')] }));
+    });
+
+    it('FR-021 (sync web review, 2026-12-04): a history the browser refuses to save is said once per run of refusals', () => {
+        const results = [false, false, true, false];
+        const storage = {
+            load: vi.fn(() => []),
+            save: vi.fn(() => results.shift() ?? true),
+        } as unknown as HistoryStorage;
+        const warn = vi.fn();
+        const logger = { warn, error: vi.fn() } as unknown as AppLogger;
+        store.overrideSelector(selectAllEntries, [entry('moon')]);
+        scheduler.run(({ hot, flush }) => {
+            const actions$ = hot('r 1s r 1s r 1s r', { r: historyActions.removed({ phrase: 'mars' }) });
+            historyEffects
+                .persist(actions$, store as Store, storage, DEFAULT_HISTORY_CONFIG, NEVER, OPEN, logger)
+                .subscribe();
+            flush();
+        });
+        expect(storage.save).toHaveBeenCalledTimes(4);
+        expect(warn).toHaveBeenCalledTimes(2);
+        expect(warn).toHaveBeenCalledWith(
+            'The query history could not be saved in this browser; it is kept for this page only',
+        );
     });
 
     it('FR-021: storage is read on subscription, not when the effect is built', () => {
@@ -114,7 +141,9 @@ describe('history effects', () => {
                 o: historyActions.suggestionsToggled({ open: true }),
                 r: historyActions.remoteApplied({ upserts: [], removals: ['venus'] }),
             });
-            historyEffects.persist(actions$, store as Store, storage, DEFAULT_HISTORY_CONFIG, NEVER, OPEN).subscribe();
+            historyEffects
+                .persist(actions$, store as Store, storage, DEFAULT_HISTORY_CONFIG, NEVER, OPEN, LOGGER)
+                .subscribe();
             flush();
         });
         expect(storage.save).toHaveBeenCalledTimes(1);
@@ -191,7 +220,9 @@ describe('history effects', () => {
         const storage = { load: vi.fn(() => []), save: vi.fn() } as unknown as HistoryStorage;
         scheduler.run(({ hot, flush }) => {
             const actions$ = hot('a', { a: historyActions.matchesLost({ phrase: 'moon', at: T0, used: false }) });
-            historyEffects.persist(actions$, store as Store, storage, DEFAULT_HISTORY_CONFIG, NEVER, OPEN).subscribe();
+            historyEffects
+                .persist(actions$, store as Store, storage, DEFAULT_HISTORY_CONFIG, NEVER, OPEN, LOGGER)
+                .subscribe();
             flush();
         });
         expect(storage.save).toHaveBeenCalledTimes(1);
@@ -214,6 +245,7 @@ describe('history effects', () => {
                     { ...DEFAULT_HISTORY_CONFIG, persistDebounceMs: 250 },
                     NEVER,
                     OPEN,
+                    LOGGER,
                 ),
             ).toBe('272ms x', { x: [historyActions.removed({ phrase: 'mars' }), [entry('moon'), entry('mars')]] });
             flush();
@@ -229,7 +261,7 @@ describe('history effects', () => {
             const actions$ = hot('r', { r: historyActions.removed({ phrase: 'comet tail' }) });
             const leave$ = hot<void>('50ms l', { l: undefined });
             expectObservable(
-                historyEffects.persist(actions$, store as Store, storage, DEFAULT_HISTORY_CONFIG, leave$, OPEN),
+                historyEffects.persist(actions$, store as Store, storage, DEFAULT_HISTORY_CONFIG, leave$, OPEN, LOGGER),
             ).toBe('50ms x', { x: [historyActions.removed({ phrase: 'comet tail' }), [entry('nebula')]] });
             flush();
         });
@@ -242,7 +274,9 @@ describe('history effects', () => {
         scheduler.run(({ hot, flush }) => {
             const actions$ = hot('r', { r: historyActions.removed({ phrase: 'comet tail' }) });
             const leave$ = hot<void>('400ms l', { l: undefined });
-            historyEffects.persist(actions$, store as Store, storage, DEFAULT_HISTORY_CONFIG, leave$, OPEN).subscribe();
+            historyEffects
+                .persist(actions$, store as Store, storage, DEFAULT_HISTORY_CONFIG, leave$, OPEN, LOGGER)
+                .subscribe();
             flush();
         });
         expect(storage.save).toHaveBeenCalledTimes(1);
@@ -285,7 +319,7 @@ describe('history effects', () => {
         scheduler.run(({ hot, expectObservable, flush }) => {
             const actions$ = hot('h', { h: historyActions.hydrated({ entries: [] }) });
             expectObservable(
-                historyEffects.persist(actions$, store as Store, storage, DEFAULT_HISTORY_CONFIG, NEVER, OPEN),
+                historyEffects.persist(actions$, store as Store, storage, DEFAULT_HISTORY_CONFIG, NEVER, OPEN, LOGGER),
             ).toBe('');
             flush();
             expect(storage.save).not.toHaveBeenCalled();

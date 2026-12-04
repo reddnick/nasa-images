@@ -164,9 +164,10 @@ Everything read back is validated (`syncMetaSchema`, `outboxEntrySchema`
 in `features/sync/data/sync.schemas.ts`): an unreadable outbox entry is
 removed and the count logged; an unreadable meta reads as absent and is
 left in place. `BrowserStorage.keys(prefix)` lists the outbox keys, saved
-or held in memory. A `stage()` the browser refuses (quota) restores the
-previous meta and reports `false`; without any browser storage the
-combine runs in memory like the rest of the app.
+or held in memory. A `stage()` the browser refuses (quota) changes
+nothing — it is a `trySet`, so not even memory holds it (T463) — and
+reports `false`; without any browser storage the combine runs in memory
+like the rest of the app.
 
 One key per outbox entry keeps every write a single synchronous
 `setItem` that no other tab overwrites (FR-019); changes commute
@@ -754,7 +755,10 @@ derives `words` itself. Of several versions of one item in the inbox
 wins. Items are keyed by `data/item-keys.ts` (`phrase:<text>`,
 `image:<id>`, `polygon:<id>`; the clears `history:clear` and
 `image-polygons:<id>` hold nothing back). Reducers apply `remoteApplied`
-as given — no prefix rule, no cap (the server applied them). **The gate**:
+as given — no prefix rule, no cap (the server applied them); an image whose
+last polygon a remote removal takes keeps its frame, as after a local
+removal (T463: the next polygon needs it, and an image without polygons is
+never sent). **The gate**:
 `selectUserBusy = selectGestureActive || selectSuggestionsOpen`; the
 canvas reports `interactionChanged(boolean)` (any state but `idle`:
 drawing, dragging, rotating, nudging) and the dialog dispatches
@@ -803,6 +807,9 @@ would be shifted twice:
   `baseCursor` covers, so nothing removed before the sign-in beats the
   device's data (FR-005); a removal made elsewhere while the combine runs
   still wins over older data (FR-012).
+- **Id collisions** (T463): a device polygon whose id the account uses on
+  another image is left out of both copies (one id, one polygon) and
+  counted in `collidingPolygonIds`; the effect logs the count.
 - **Summary**: phrases added (local phrases not in the account and
   kept), images added (images with a kept local polygon that had none in
   the account), and every image that lost polygons, with its title (the

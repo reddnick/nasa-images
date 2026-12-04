@@ -21,6 +21,11 @@ export interface CombineResult {
     /** What the account needs to hold the same copy, on the device's clock: the server rebases every pushed time. */
     readonly changes: readonly LocalChange[];
     readonly summary: CombineSummary;
+    /**
+     * Device polygons whose id the account already uses on another image: never combined (one id,
+     * one polygon — ADR-0009), so they stay out of both copies; the caller logs them.
+     */
+    readonly collidingPolygonIds: readonly string[];
 }
 
 type Origin = 'account' | 'device' | 'both';
@@ -56,6 +61,7 @@ export function combine(
             imagesAdded: annotations.imagesAdded,
             trimmed: annotations.trimmed,
         },
+        collidingPolygonIds: annotations.collidingPolygonIds,
     };
 }
 
@@ -117,6 +123,7 @@ interface CombinedAnnotations {
     readonly polygons: PolygonRecord[];
     readonly imagesAdded: number;
     readonly trimmed: TrimmedImage[];
+    readonly collidingPolygonIds: string[];
 }
 
 /**
@@ -144,6 +151,7 @@ function combineAnnotations(
 
     // Account polygons first, by image, so the stack and the summary follow the account's order.
     const byImage = new Map<string, Candidate<PolygonRecord>[]>();
+    const collidingPolygonIds: string[] = [];
     const accountPolygons = new Map(account.polygons.map(polygon => [polygon.id, toPolygonRecord(polygon)]));
     for (const polygon of accountPolygons.values())
         group(byImage, polygon.imageId).push({ record: polygon, origin: 'account' });
@@ -155,7 +163,11 @@ function combineAnnotations(
             siblings.push({ record: mine, origin: 'device' });
             continue;
         }
-        if (theirs.imageId !== mine.imageId || mine.changedAt <= theirs.changedAt) continue;
+        if (theirs.imageId !== mine.imageId) {
+            collidingPolygonIds.push(mine.id);
+            continue;
+        }
+        if (mine.changedAt <= theirs.changedAt) continue;
         const index = siblings.findIndex(candidate => candidate.record.id === mine.id);
         siblings[index] = { origin: 'both', record: { ...mine, order: theirs.order, colorIndex: theirs.colorIndex } };
     }
@@ -209,7 +221,7 @@ function combineAnnotations(
         }
     }
 
-    return { images: [...images.values()], polygons, imagesAdded, trimmed };
+    return { images: [...images.values()], polygons, imagesAdded, trimmed, collidingPolygonIds };
 }
 
 /** The candidates beyond `keep`, least recent first to go; ties keep the earlier in the list (stable). */

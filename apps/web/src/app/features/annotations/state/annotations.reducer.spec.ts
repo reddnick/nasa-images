@@ -220,6 +220,16 @@ describe('annotations reducer', () => {
             expect(state.polygons.ids).not.toContain('b');
         });
 
+        it("sync FR-010 (web review, 2026-12-04): a remote removal of an image's last polygon keeps its frame, as a local one does", () => {
+            const state = reduce(
+                open(),
+                add('a'),
+                annotationsActions.remoteApplied({ images: [], polygons: [], removedPolygonIds: ['a'] }),
+            );
+            expect(state.polygons.ids).toEqual([]);
+            expect(state.images.ids).toEqual(['PIA1']);
+        });
+
         it('the account already applied the limits: no cap is applied again', () => {
             const many = ['r1', 'r2', 'r3', 'r4'].map(id => remote({ id }));
             const state = reduce(

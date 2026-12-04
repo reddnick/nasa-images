@@ -80,15 +80,10 @@ export class SyncStorage {
      * app lives in memory, and so does the combine.
      */
     stage(staged: StagedCombine): boolean {
-        const key = this.config.storageKey;
-        const previous = this.storage.get(key);
         // A copy hidden for its owner (FR-017) is inside `staged` now: the meta never holds it twice.
         const { hidden: _hidden, ...base } = this.loadMeta() ?? FIRST_META;
         const meta: SyncMeta = { ...base, phase: 'combining', status: { status: 'combining' }, staged };
-        if (this.storage.set(key, JSON.stringify(meta)) || !this.storage.isAvailable) return true;
-        if (previous === null) this.storage.remove(key);
-        else this.storage.set(key, previous);
-        return false;
+        return this.replaceMeta(meta);
     }
 
     /** FR-015: one change, under its own key. `false` when the browser refused it (kept in memory). */

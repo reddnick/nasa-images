@@ -59,6 +59,9 @@ export function createAnnotationsReducer(
         })),
 
         // Sync FR-009, FR-011: as given — no cap, no stack rule; the account applied them.
+        // An image whose last polygon a remote removal takes keeps its frame, as after `polygonRemoved` and
+        // `imageCleared`: the next polygon drawn on it needs the frame, and an image without polygons is
+        // never sent (sync plan «Tracking»), so keeping it costs one small entry on this device only.
         on(annotationsActions.remoteApplied, (state, { images, polygons, removedPolygonIds }): AnnotationsState => ({
             ...state,
             images: imagesAdapter.upsertMany([...images], state.images),
