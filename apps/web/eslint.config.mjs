@@ -81,6 +81,13 @@ export default defineConfig(
                             except: ['./annotations', './search/index.ts'],
                             message: 'Another domain is imported only through its index.ts.',
                         },
+                        {
+                            // Sync reads the two tier 1 stores and the session (sync plan «Dependencies»); no one imports sync's internals.
+                            target: './features/sync',
+                            from: './features',
+                            except: ['./sync', './search/index.ts', './annotations/index.ts', './account/index.ts'],
+                            message: 'Another domain is imported only through its index.ts.',
+                        },
                     ],
                 },
             ],

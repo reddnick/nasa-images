@@ -119,4 +119,56 @@ describe('BrowserStorage', () => {
         expect(storage.get('k2')).toBeNull();
         expect(logger.warn).toHaveBeenCalledTimes(1);
     });
+
+    it('sync FR-015, FR-019: lists the keys under a prefix — saved ones and those kept in memory — once each, sorted', () => {
+        const refusingLarge = {
+            store: new Map<string, string>([
+                ['outbox.b', '1'],
+                ['outbox.a', '1'],
+                ['other', '1'],
+            ]),
+            get length(): number {
+                return this.store.size;
+            },
+            key(index: number): string | null {
+                return [...this.store.keys()][index] ?? null;
+            },
+            getItem(key: string): string | null {
+                return this.store.get(key) ?? null;
+            },
+            setItem(key: string, value: string): void {
+                if (value.length > 3) throw new Error('QuotaExceededError');
+                this.store.set(key, value);
+            },
+            removeItem(key: string): void {
+                this.store.delete(key);
+            },
+        };
+        const storage = configure({ localStorage: refusingLarge });
+        storage.set('outbox.c', 'too large');
+        storage.set('outbox.a', 'too large');
+        expect(storage.keys('outbox.')).toEqual(['outbox.a', 'outbox.b', 'outbox.c']);
+    });
+
+    it('sync FR-015: without any storage the keys come from memory, and a storage that refuses to list is reported once', () => {
+        const inMemory = configure(null);
+        inMemory.set('outbox.a', 'v');
+        expect(inMemory.keys('outbox.')).toEqual(['outbox.a']);
+
+        TestBed.resetTestingModule();
+        const refusing = configure({
+            localStorage: {
+                get length(): number {
+                    throw new Error('InvalidStateError');
+                },
+                getItem: (): null => null,
+                setItem: (): void => undefined,
+                removeItem: (): void => undefined,
+            },
+        });
+        const logger = TestBed.inject(AppLogger);
+        expect(refusing.keys('outbox.')).toEqual([]);
+        expect(refusing.keys('outbox.')).toEqual([]);
+        expect(logger.warn).toHaveBeenCalledTimes(1);
+    });
 });

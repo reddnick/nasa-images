@@ -160,6 +160,14 @@ limit bounds them.
 | `nasa-search.sync.v1`             | `SyncMeta`: `{ version: 1, owner: accountId \| null, cursor, phase: 'ready' \| 'combining', staged?, status, lastSuccessAt, quotaNoticeShown }` | sync                 | FR-018, FR-020 |
 | `nasa-search.sync.v1.outbox.<id>` | one `OutboxEntry` per queued change: `{ accountId, itemKey, held: boolean, change: WireChange }`                                                | the tab that made it | FR-015, FR-019 |
 
+Everything read back is validated (`syncMetaSchema`, `outboxEntrySchema`
+in `features/sync/data/sync.schemas.ts`): an unreadable outbox entry is
+removed and the count logged; an unreadable meta reads as absent and is
+left in place. `BrowserStorage.keys(prefix)` lists the outbox keys, saved
+or held in memory. A `stage()` the browser refuses (quota) restores the
+previous meta and reports `false`; without any browser storage the
+combine runs in memory like the rest of the app.
+
 One key per outbox entry keeps every write a single synchronous
 `setItem` that no other tab overwrites (FR-019); changes commute
 (ADR-0009), so their order in storage does not matter. `staged` holds a
@@ -428,8 +436,11 @@ Two additions this plan asks of it (tasks T426, T427): the signed-out
 accounts decides whether the device keeps its copy); and `signOut$` asks
 `SignOutChecks.confirm()` (`core/auth/sign-out-checks.ts`, a root service
 sync registers a check with) before `DELETE /sessions/current` — the
-FR-022 warning. Sync imports `features/account/index.ts` only; account
-never imports sync.
+FR-022 warning. `confirm()` is cold and asks the registered checks one
+after another, stopping at the first refusal; a check that fails is
+logged and counts as agreeing, so a bug never locks a user into an account
+on a shared computer. Sync imports `features/account/index.ts` only;
+account never imports sync.
 
 ### Registration (ADR-0002)
 
@@ -456,7 +467,9 @@ interface SyncState {
   readonly cursor: number; // applied up to this seq
   readonly pending: number; // outbox entries of the owner, held ones included
   readonly held: number; // waiting for the quota (FR-027)
-  readonly inbox: readonly SyncRecord[]; // pulled, waiting for the user's action to end (FR-010)
+  readonly inbox: readonly SyncRecord[]; // pulled or answered, waiting for the user's action to end (FR-010)
+  readonly inboxCursor: number | null; // cursor of the last page in the inbox; applying moves `cursor` there
+  readonly online: boolean; // the browser's last word on the network (FR-015, FR-020)
   readonly lastSuccessAt: number | null;
   readonly phase: SyncPhase;
 }
@@ -477,21 +490,56 @@ type SyncFailure =
   | 'unavailable'; // no action: retrying (FR-016)
 ```
 
-`selectSyncView` derives what the indicator renders: the label, the
-action (`sign-in` \| `reload` \| none) and the time of the last success
-(FR-020); "waiting — over the quota" whenever `held > 0` and nothing else
-is being sent (FR-027).
+`SyncPhase` and `SyncFailure` are declared in `data/sync.models.ts`,
+because the stored `SyncMeta.status` is a `SyncPhase`. A failed request
+becomes a `SyncError` (`toSyncFailure`, `data/sync-errors.ts`): `offline`
+(nothing reached a server — `waiting: offline`), `cursor-ahead` (pull again
+from 0) or `failed` with a `SyncFailure`; only `offline` and `unavailable`
+are retried by the back-off. `SyncApi` sends `dataVersion =
+SYNC_DATA_VERSION` (1, `sync.models.ts`; the API's constant must move with
+it) and treats an answer in a newer version like `409
+sync.client-outdated`; a pull page whose records are not after `since`,
+in order, up to its `cursor`, is unreadable.
+
+The reducer (`syncFeature`, `createFeature`) settles the phase when
+nothing is in flight — the last pull page, a count change while settled:
+offline → `waiting: offline`; changes not yet sent → `sending`; only held
+ones → `waiting: quota` (FR-027: "whenever `held > 0` and nothing else is
+being sent"); else `up-to-date`. A failure that needs the user (every
+reason but `unavailable`) is not hidden by going offline. `inboxCursor`
+exists because push answers also land in the inbox, and their `seq`s must
+never move the cursor past records not pulled yet. `sessionAccountId` is
+set from `accountActions.sessionConfirmed`, `signInSucceeded` and
+`signUpSucceeded`.
+
+`selectSyncView` derives what the indicator renders (`SyncView`: status,
+`isVisible`, `isBusy`, label, detail, action `sign-in` \| `reload` \|
+none with its label, pending count, last success; words in
+`data/sync-messages.ts`) (FR-020). `selectPendingChanges` is what a
+sign-out would lose (FR-022). `selectUserBusy(gestureActive,
+suggestionsOpen)` builds the gate from the two selectors the annotations
+and search entries export (T411, T412), so sync never reads their state
+shapes.
 
 ### Actions (`sync.actions.ts`, `createActionGroup({ source: 'Sync' })`)
 
-`started({ meta })`, `ownerAdopted({ accountId })`, `combineStarted`,
-`combineFinished({ summary })`, `combineFailed({ error })`,
-`changesQueued({ count })`, `pushStarted`, `pushSucceeded({ results,
-trimmed, quota, at })`, `pushFailed({ error, retryAt })`, `pullStarted`,
-`pageReceived({ records, cursor, hasMore, quota })`, `inboxApplied({
-cursor })`, `pullFailed({ error, retryAt })`, `connectivityChanged({
-online })`, `deviceCopyRemoved({ reason })`, `otherAccountConfirmed`,
-`otherAccountCancelled`, `metaChangedElsewhere({ meta })`.
+`started({ meta, outbox })`, `ownerAdopted({ accountId })`,
+`combineStarted`, `combineFinished({ summary, owner, cursor, outbox })`,
+`combineFailed({ error })`, `changesQueued({ outbox })`,
+`outboxChanged({ outbox })`, `pushStarted`, `pushSucceeded({ results,
+trimmed, quota, at, outbox })`, `pushFailed({ error, retryAt })`,
+`pullRequested`, `pullStarted`, `pageReceived({ records, cursor,
+hasMore, quota, at })`, `inboxApplied({ cursor })`, `pullFailed({ error,
+retryAt })`, `connectivityChanged({ online })`, `deviceCopyRemoved({
+reason })` (`signed-out` \| `account-deleted` \| `other-account`),
+`ownerReleased` (deleted here by email: outbox and meta go, the copy
+stays), `otherAccountConfirmed`, `otherAccountCancelled`,
+`metaChangedElsewhere({ meta })` (`null` when another tab removed it).
+`error` is a `SyncError`. The outbox counts travel as `outbox: { pending,
+held }` read from storage after each write, so every path (queue, answer,
+quota release, another tab) sets the same numbers; `outboxChanged` covers
+the paths without a new change. `pullRequested` is the push's "then pull"
+(plan «Effects»).
 
 New tier 1 actions, handled by their own reducers and persisted by their
 own `persist` effects, **never tracked** as local changes:
@@ -520,7 +568,12 @@ stays the way a whole copy is replaced (combine, sign-out, another tab).
 
 The leader is elected with the Web Locks API (`navigator.locks.request(
 'nasa-search.sync.leader')`, held while the tab lives); without it every
-tab pushes and pulls, which receipts make harmless (FR-019).
+tab pushes and pulls, which receipts make harmless (FR-019). `SyncLeader.
+isLeader$` asks for the lock on its first subscription only (a signed-out
+tab never competes), replays `false` while waiting and `true` once held,
+and lets go when the app is destroyed; a refused lock makes the tab lead
+and is logged. `backoff(attempt, config)` is the wait before the
+`attempt`-th retry (1-based), without jitter.
 
 ### Session reconcile (`reconcile`) — FR-005, FR-017, FR-018, FR-021, FR-024
 
@@ -539,13 +592,21 @@ tab pushes and pulls, which receipts make harmless (FR-019).
 
 ### Tracking — `data/diff.ts` (pure) — FR-008, FR-013
 
-`diffSnapshots(prev, next): LocalChange[]` compares the entity maps by
-reference (NgRx state is immutable): a phrase or polygon whose object
+`diffSnapshots(prev, next, cause): LocalChange[]` compares the items of
+two `TrackedSnapshot`s (`{ phrases, images, polygons }`, structural types
+in `sync.models.ts` that `RememberedQuery`, `AnnotatedImage` and `Polygon`
+fit) by reference (NgRx state is immutable): a phrase or polygon whose object
 changed → `put`; one that disappeared → `remove` (this covers the history
 reducer's prefix replacement and its 100-phrase eviction, and the editor's
 frame rescale, without repeating their rules); an image whose frame or
-title changed and that has a polygon → `image.put`. Images without
-polygons are never sent. Intermediate positions of a move or rotation
+title changed, that has a polygon and none of whose polygons is already
+sent with it → `image.put` (a rescale is the polygons' `put`s only).
+Images without polygons are never sent. `cause` (`TrackedCause`) is the
+effect's reading of the action: `history-cleared` → one `history.clear`
+instead of the removals, `image-cleared` → one `image.clear` for that
+image, `untracked` → nothing. Only the wire fields are sent (`words` and
+any other store field stay); a polygon without `changedAt` is sent with
+its `createdAt`. Intermediate positions of a move or rotation
 never reach the store (editor FR-013), so they are never sent (FR-008).
 Cost: one pass over ≤ 100 phrases and the polygons of the store per
 tracked action, references only — no serialisation on the keystroke or
@@ -555,8 +616,14 @@ pointer path (FR-013, SC-005).
 
 `applyRemote(records, pendingKeys)` → `{ history: { upserts, removals },
 annotations: { images, polygons, removedPolygonIds } }`, skipping every
-item with a waiting local change. Reducers apply `remoteApplied` as given
-— no prefix rule, no cap (the server applied them). **The gate**:
+item with a waiting local change. The payloads are the wire records
+(`PhraseRecord`, `ImageRecord`, `PolygonRecord`): the history reducer
+derives `words` itself. Of several versions of one item in the inbox
+(pulled pages and push answers arrive in any order) the highest `seq`
+wins. Items are keyed by `data/item-keys.ts` (`phrase:<text>`,
+`image:<id>`, `polygon:<id>`; the clears `history:clear` and
+`image-polygons:<id>` hold nothing back). Reducers apply `remoteApplied`
+as given — no prefix rule, no cap (the server applied them). **The gate**:
 `selectUserBusy = selectGestureActive || selectSuggestionsOpen`; the
 canvas reports `interactionChanged(boolean)` (any state but `idle`:
 drawing, dragging, rotating, nudging) and the dialog dispatches
@@ -569,9 +636,16 @@ never moves a polygon under the pointer either.
 
 ### Combining — `data/combine.ts` (pure) — FR-005, FR-006, FR-007
 
-`combine(local, account, offsetMs)` where `offsetMs = serverTime −
-deviceNow` from the full pull; local times are rebased first, so both
-sides speak the server's clock:
+`combine(local, account, offsetMs, limits)` where `offsetMs = serverTime −
+deviceNow` from the full pull and `limits = { maxPhrases, maxPolygonsPerImage,
+paletteSize }` come from `HISTORY_CONFIG` and `ANNOTATIONS_CONFIG`; both
+sides are `TrackedSnapshot`s (the account's built from the full pull).
+Local times are rebased first, so both sides speak the server's clock;
+it returns `{ snapshot, changes, summary }` — the combined copy on the
+server's clock (what `staged` holds and the tier 1 keys get), and the
+changes on the **device's** clock again, because the server rebases every
+pushed timestamp by the push's offset (ADR-0009) and server-clock values
+would be shifted twice:
 
 - **Phrases**: equal phrases become one — counts added, earliest
   `firstUsedAt`, latest `lastUsedAt`, `lastMatchCount` of the newer use
@@ -587,7 +661,8 @@ sides speak the server's clock:
   account's frame wins and local polygons are rescaled to it (the
   `frameMeasured` rule). Changes: `polygon.put` for kept local polygons,
   `polygon.remove` for dropped account polygons; dropped local polygons
-  are simply not sent.
+  are simply not sent. An annotated account image that gains the device's
+  title without any polygon being sent gets an `image.put`.
 - **Summary**: phrases added (local phrases not in the account and
   kept), images added (images with a kept local polygon that had none in
   the account), and every image that lost polygons, with its title (the
@@ -663,7 +738,8 @@ apps/web/
     │   ├── auth/sign-out-checks.ts (+ .spec.ts)
     │   ├── config/sync-config.token.ts
     │   ├── config/annotations-config.token.ts   # maxVertices = MAX_POLYGON_VERTICES (contracts, T400)
-    │   └── lifecycle/{page-return.token.ts, online.token.ts} (+ .spec.ts)
+    │   ├── lifecycle/{page-return.token.ts, online.token.ts} (+ .spec.ts)   # PAGE_RETURN, NETWORK_ONLINE
+    │   └── storage/browser-storage.ts           # + keys(prefix): the outbox keys, saved or in memory
     ├── features/search/                         # history: remoteApplied, suggestionsToggled, gated cross-tab sync,
     │   ├── index.ts                             #   HISTORY_PROVIDERS, selectAllEntries, HistoryStorage, keepMostRecentlyUsed
     │   ├── search.routes.ts                     #   history providers moved out
@@ -678,15 +754,18 @@ apps/web/
     ├── features/account/state/account.effects.ts   # signOut$ asks SignOutChecks (T427)
     └── features/sync/
         ├── data/
-        │   ├── sync.models.ts                   # SyncMeta, OutboxEntry, LocalChange, CombineSummary
-        │   ├── sync.api.ts (+ .spec.ts)         # SyncApi: push(), pull() — validated (FR-026)
-        │   ├── sync-errors.ts (+ .spec.ts)      # AppError → SyncFailure
-        │   ├── sync-storage.ts (+ .spec.ts)     # meta + per-entry outbox keys
-        │   ├── diff.ts (+ .spec.ts)
-        │   ├── apply-remote.ts (+ .spec.ts)
+        │   ├── sync.models.ts                   # SYNC_DATA_VERSION, SyncPhase, SyncFailure, SyncError, SyncMeta, OutboxEntry, LocalChange, CombineSummary
+        │   ├── sync.schemas.ts                  # re-exports the wire schemas of packages/contracts; { data } envelopes
+        │   ├── sync.api.ts (+ .spec.ts)         # SyncApi: push(), pull() — validated (FR-026), 30 s timeout
+        │   ├── sync-errors.ts (+ .spec.ts)      # AppError → SyncError (offline | cursor-ahead | failed: SyncFailure), isRetryable
+        │   ├── sync-storage.ts (+ .spec.ts)     # SyncStorage: loadMeta/saveMeta/removeMeta, stage(staged), putEntry/loadOutbox/removeEntries/clearOutbox, metaChanges
+        │   ├── diff.ts (+ .spec.ts)             # diffSnapshots, toPhraseRecord/toImageRecord/toPolygonRecord
+        │   ├── item-keys.ts (+ .spec.ts)        # itemKeyOfChange, itemKeyOfRecord — one key per item (ADR-0009)
+        │   ├── apply-remote.ts (+ .spec.ts)     # applyRemote → RemoteApplication
         │   ├── combine.ts (+ .spec.ts)
-        │   ├── backoff.ts (+ .spec.ts)
-        │   └── sync-leader.ts (+ .spec.ts)      # Web Locks, fallback: every tab
+        │   ├── backoff.ts (+ .spec.ts)          # backoff(attempt, config): 5 s, 10 s, 20 s … 5 min
+        │   └── sync-leader.ts (+ .spec.ts)      # SyncLeader.isLeader$ — Web Locks, fallback: every tab
+        ├── data/sync-messages.ts                # SYNC_MESSAGES: every word of the sync state
         ├── state/sync.{actions,reducer,selectors,effects}.ts (+ specs)
         ├── components/
         │   ├── sync-indicator/sync-indicator.component.{ts,html} (+ .spec.ts)
