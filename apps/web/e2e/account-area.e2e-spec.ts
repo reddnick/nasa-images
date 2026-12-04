@@ -93,6 +93,10 @@ test.describe('accounts: the account page', () => {
             { key: HISTORY_KEY, value: JSON.stringify(history) },
         );
         await openAccount(page, account);
+        // The device's phrase has joined the account (FR-005): from now on it is the account's copy.
+        await expect
+            .poll(() => page.evaluate(() => localStorage.getItem('nasa-search.sync.v1') ?? ''))
+            .toContain('"owner":"');
         account.loseSession('auth.session-expired');
         await page.getByRole('button', { name: 'Sign out of all other devices' }).click();
 
@@ -100,7 +104,10 @@ test.describe('accounts: the account page', () => {
         await expect(page.getByRole('status').filter({ hasText: 'Your session expired' }).first()).toBeVisible();
         await expect(accountButton(page)).toHaveAccessibleName('Account: not signed in');
         // Kept on the device, verbatim, but out of sight until the same account signs in again.
-        await expect.poll(() => page.evaluate(key => localStorage.getItem(key), HISTORY_KEY)).toBeNull();
+        // (A history save still pending at that moment writes the now empty stores: no phrase of the account.)
+        await expect
+            .poll(() => page.evaluate(key => localStorage.getItem(key) ?? '', HISTORY_KEY))
+            .not.toContain('moon');
         const meta = await page.evaluate(() => localStorage.getItem('nasa-search.sync.v1'));
         expect(JSON.parse(meta ?? '{}')).toMatchObject({
             owner: null,
