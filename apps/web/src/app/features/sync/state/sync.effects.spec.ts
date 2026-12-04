@@ -571,6 +571,31 @@ describe('sync effects', () => {
     });
 
     describe('retry', () => {
+        it('QA 2026-12-04 BUG 2, FR-016: with the account out of reach the waits are 5, 10, 20, 40, 80, 160 s, then 5 min — one step per retry, though the push and the pull both fail', () => {
+            setUp();
+            storage.putEntry(phrasePut(1, 'moon'));
+            h.api.answerPush = () => throwError(() => createAppError('network.unavailable'));
+            h.api.answerPull = () => throwError(() => createAppError('network.unavailable'));
+            h.run(() => syncEffects.retry());
+            h.run(() => syncEffects.push());
+            h.run(() => syncEffects.pull());
+            // The app opens with the owner signed in: a push and a pull, both failing.
+            own(h);
+            expect([h.api.pushes.length, h.api.pulls.length]).toEqual([1, 1]);
+            const waits: number[] = [];
+            for (let retry = 0; retry < 8; retry += 1) {
+                const pushes = h.api.pushes.length;
+                let waited = 0;
+                while (h.api.pushes.length === pushes && waited <= 600_000) {
+                    vi.advanceTimersByTime(1_000);
+                    waited += 1_000;
+                }
+                expect(h.api.pulls).toHaveLength(h.api.pushes.length);
+                waits.push(waited / 1_000);
+            }
+            expect(waits).toEqual([5, 10, 20, 40, 80, 160, 300, 300]);
+        });
+
         it('FR-016: a failure is tried again when its wait is over; a success or a reconnection cancels the wait', () => {
             const scheduler = new TestScheduler((actual, expected) => expect(actual).toEqual(expected));
             scheduler.run(({ hot, expectObservable }) => {
@@ -595,7 +620,11 @@ describe('sync effects', () => {
                 const actions$ = hot('f', {
                     f: syncActions.pullFailed({ error: { kind: 'failed', reason: 'unreadable' }, retryAt: null }),
                 });
-                expectObservable(syncEffects.retry(new Actions(actions$), () => scheduler.now())).toBe('');
+                expectObservable(
+                    TestBed.runInInjectionContext(() =>
+                        syncEffects.retry(new Actions(actions$), () => scheduler.now()),
+                    ),
+                ).toBe('');
             });
         });
     });

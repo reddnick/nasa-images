@@ -609,8 +609,10 @@ counts); `releaseHeld` frees held entries when a push or pull says the
 quota has room (FR-027). The device clock is `SyncClock` (never the same
 millisecond twice in a tab, so the newest change of an item is
 unambiguous), change ids come from `ChangeIds` (a UUID even without
-`crypto.randomUUID`), and `SyncAttempts` counts the failures in a row for
-the back-off. Pull and push re-run once when asked while running
+`crypto.randomUUID`), and `SyncAttempts` counts the retries made in a row
+for the back-off — one step each time the `retry` timer fires, not one per
+failed request, since a retry's push and pull both fail while the account is
+out of reach (QA 2026-12-04: the waits had been 5, 20, 80 s; T471). Pull and push re-run once when asked while running
 (`runOnceMore`). `start` is the last effect of the group, so the others
 subscribe before `started`. The pure outbox rules (`outboxCount`,
 `nextBatch`, `pendingItemKeys`, `toOutboxEntries`) are in
@@ -1040,7 +1042,7 @@ sync.client-outdated` → the same. Tier 1 data written by an older app
 | SC-004                 | —                                                                                                                                                                                                     | api `sync-convergence.e2e-spec` — 200 seeded random changes, removals and conflicts on three devices skewed −60/0/+45 min; identical data, no resurrection without a newer use |
 | FR-013, SC-005         | existing `suggest.spec` benchmark and editor perf test re-run with sync active                                                                                                                        | web perf (`e2e/perf/sync.perf-spec.ts`): drag p95 and keystroke time signed in with the outbox filling, beside the signed-out baseline                                         |
 | FR-015, SC-003         | `sync-storage.spec` — entries survive a reload; `sync.effects.spec` — ack deletes, failure keeps                                                                                                      | web: offline, 20 changes, reload, online → 20 changes received once, within 10 s; api: repeated ids answered from receipts                                                     |
-| FR-016                 | `backoff.spec` — 5, 10, 20 … 300 s; marbles: reset on success                                                                                                                                         | —                                                                                                                                                                              |
+| FR-016                 | `backoff.spec` — 5, 10, 20 … 300 s; marbles: reset on success; effects: 5, 10, 20, 40, 80, 160, 300 s with push and pull both failing (T471)                                                          | —                                                                                                                                                                              |
 | FR-017                 | `sync.effects.spec` — `session-expired` keeps outbox; same account → push                                                                                                                             | web: expire the session in the mock, sign in, changes arrive                                                                                                                   |
 | FR-018                 | `sync.effects.spec` — other account → dialog → remove / cancel                                                                                                                                        | web: sign in as B over A's copy                                                                                                                                                |
 | FR-019                 | `sync-leader.spec`; `sync.effects.spec` — follower pushes nothing                                                                                                                                     | web: two pages of one context, one request per change, same indicator                                                                                                          |

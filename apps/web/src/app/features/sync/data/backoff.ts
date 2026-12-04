@@ -14,21 +14,28 @@ export function backoff(attempt: number, config: Pick<SyncConfig, 'retryBaseMs' 
 }
 
 /**
- * FR-016: the failed sync requests in a row — the back-off grows with them
- * and starts over after any success. One counter for the push and the pull:
- * both fail for the same reason when the account cannot be reached.
+ * FR-016: which retry the back-off is at. It moves one step each time the
+ * back-off timer fires, and starts over after any success — not once per
+ * failed request: a retry runs the push and the pull, and both fail when the
+ * account cannot be reached, which counted two steps per retry and made the
+ * waits 5, 20, 80 s (QA 2026-12-04). A failure outside the timer (a return
+ * to the page, a reconnection) waits as long as the retry it replaces.
  */
 @Injectable({ providedIn: 'root' })
 export class SyncAttempts {
-    private failures = 0;
+    private retries = 0;
 
-    /** One more failure; returns its number, 1 for the first. */
-    failed(): number {
-        this.failures += 1;
-        return this.failures;
+    /** The retry a failure now schedules: 1 for the first. */
+    next(): number {
+        return this.retries + 1;
+    }
+
+    /** The back-off timer fired: the scheduled retry is being made. */
+    retried(): void {
+        this.retries += 1;
     }
 
     succeeded(): void {
-        this.failures = 0;
+        this.retries = 0;
     }
 }

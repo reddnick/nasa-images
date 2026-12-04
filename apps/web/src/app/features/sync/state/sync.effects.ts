@@ -201,7 +201,7 @@ function failure(
     logger.warn(`Sync ${what} failed`, { error: describeError(appError), outcome: mapped });
     if (!isRetryable(mapped)) return { error: mapped, retryAt: null };
     // FR-016; a rate limit's `Retry-After` is a floor on the wait (security review of the API half, 2026-12-04).
-    const waitMs = Math.max(backoff(attempts.failed(), config), (appError.retryAfterSeconds ?? 0) * 1000);
+    const waitMs = Math.max(backoff(attempts.next(), config), (appError.retryAfterSeconds ?? 0) * 1000);
     const retryAt = Date.now() + waitMs;
     return { error: mapped, retryAt };
 }
@@ -376,7 +376,7 @@ const push = createEffect(
                                         sent: batch.length,
                                         answered: result.results.length,
                                     });
-                                    const retryAt = Date.now() + backoff(attempts.failed(), config);
+                                    const retryAt = Date.now() + backoff(attempts.next(), config);
                                     return of(syncActions.pushFailed({ error: UNAVAILABLE, retryAt }));
                                 }
                                 attempts.succeeded();
@@ -557,7 +557,11 @@ const applyInbox = createEffect(
  * the copy leaving the device cancels the wait.
  */
 const retry = createEffect(
-    (actions$: Actions = inject<Actions>(Actions), now: () => number = Date.now) => {
+    (
+        actions$: Actions = inject<Actions>(Actions),
+        now: () => number = Date.now,
+        attempts: SyncAttempts = inject(SyncAttempts),
+    ) => {
         const waits$ = actions$.pipe(
             ofType(syncActions.pushFailed, syncActions.pullFailed),
             map(({ retryAt }) => retryAt),
@@ -576,7 +580,13 @@ const retry = createEffect(
             switchMap(retryAt =>
                 retryAt === null
                     ? EMPTY
-                    : timer(Math.max(0, retryAt - now())).pipe(map(() => syncActions.syncRequested())),
+                    : timer(Math.max(0, retryAt - now())).pipe(
+                          map(() => {
+                              // FR-016: the next failure waits twice as long — one step per retry made.
+                              attempts.retried();
+                              return syncActions.syncRequested();
+                          }),
+                      ),
             ),
         );
     },
@@ -1087,7 +1097,7 @@ const combineCopies = createEffect(
                     logger.warn('Sync combine failed', { error: describeError(appError), outcome: failed });
                     // FR-016: an account that cannot be reached is tried again with the back-off.
                     const again = isRetryable(failed)
-                        ? timer(backoff(attempts.failed(), config)).pipe(
+                        ? timer(backoff(attempts.next(), config)).pipe(
                               mergeMap(() => concat(of(syncActions.combineStarted()), run(accountId))),
                           )
                         : EMPTY;

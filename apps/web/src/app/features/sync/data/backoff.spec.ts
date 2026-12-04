@@ -27,10 +27,24 @@ describe('backoff', () => {
 });
 
 describe('SyncAttempts', () => {
-    it('FR-016: counts failures in a row and starts over after a success', () => {
+    it('QA 2026-12-04 BUG 2, FR-016: one step per retry made, however many requests fail in it; a success starts over', () => {
         const attempts = new SyncAttempts();
-        expect([attempts.failed(), attempts.failed()]).toEqual([1, 2]);
+        expect([attempts.next(), attempts.next()]).toEqual([1, 1]);
+        attempts.retried();
+        expect(attempts.next()).toBe(2);
+        attempts.retried();
+        expect(attempts.next()).toBe(3);
         attempts.succeeded();
-        expect(attempts.failed()).toBe(1);
+        expect(attempts.next()).toBe(1);
+    });
+
+    it('QA 2026-12-04 BUG 2, FR-016: the waits of retries in a row are 5, 10, 20, 40, 80, 160 s, then 5 min', () => {
+        const attempts = new SyncAttempts();
+        const waits: number[] = [];
+        for (let retry = 0; retry < 7; retry += 1) {
+            waits.push(backoff(attempts.next(), DEFAULT_SYNC_CONFIG) / 1_000);
+            attempts.retried();
+        }
+        expect(waits).toEqual([5, 10, 20, 40, 80, 160, 300]);
     });
 });

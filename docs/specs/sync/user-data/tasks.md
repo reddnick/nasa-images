@@ -99,6 +99,15 @@ The owner's choices are in `HANDOFF.md` → Decisions (2026-12-04, "Hide the cop
 - [x] T463 Small items: polygon id collision logged in the combine, indicator comment, `stage()` without its rollback, an image left without polygons by a remote removal, tier 1 `persist` reports a refused save + tests — FR-006, FR-010, FR-020 · `features/{sync,search,annotations}/` — 314bc99d (web unit 1125/1125; `collidingPolygonIds` logged, `stage()` one `trySet`, remote removal keeps the frame — documented and tested, indicator comment, tier 1 `persist` warns once per run of refusals)
 - [x] T464 Convergence suite with several seeds, then `pnpm verify` once — convergence 16/16 on seeds 20261204, 1, 2, 3, 7, 42, 99, 1204; `pnpm verify` green at e469549a's tree: web unit 1126/1126, web e2e 196/196 (desktop + Pixel 7), live 2/2, api unit 204/204, api e2e 83/83, contracts 36/36; initial 444.98 kB raw (118.03 kB transfer)
 
+## QA run (2026-12-04, `.qa/reports/2026-12-04-2033-sync-user-data.md`)
+
+Its SPEC-CONFLICT and two SPEC-GAPs went to the owner; the answers are T480–T482.
+
+- [ ] T470 BUG 1 (High): a tab that does not lead asks the leader to sync when it opens or returns, so other devices' changes reach it within 5 s; one tab still sends — FR-009, FR-019 · `features/sync/data/sync-leader.ts`, `features/sync/state/sync.effects.ts`, `e2e/sync.e2e-spec.ts`
+- [ ] T471 BUG 2 (Medium): the back-off moves one step per retry made, not per failed request — 5, 10, 20, 40, 80, 160, 300 s — FR-016 · `features/sync/data/backoff.ts`, `features/sync/state/sync.effects.ts`
+- [ ] T472 BUG 3 (Medium): the first image over the quota is told once, by the tab the user is on, through the sync notices; the flag is set once it is shown — FR-027 · `features/sync/state/sync.effects.ts`, `e2e/sync.e2e-spec.ts`
+- [ ] T473 CONTRACT-DRIFT (Low): the pull's `limit` bounds and default in OpenAPI — plan «Swagger» · `packages/contracts`, `apps/api/test/`
+
 ## Verification
 
 - [x] T440 Targeted tests of the touched files — `sync`, `history`, `annotations`, `account` (N/N) — sync 233/233, search (history) 243/243, annotations 221/221, account 251/251
