@@ -55,8 +55,8 @@ export function ApiErrorResponse(
 /**
  * Every route that takes a body documents what its body can be refused for:
  * its 422 — with the domain's own 422 codes in the same entry, since OpenAPI
- * keeps one response per status — and the 415 of a body that is not JSON
- * (QA 2026-12-04, login CSRF).
+ * keeps one response per status — the 400 of a body that is not valid JSON,
+ * and the 415 of a body that is not JSON at all (QA 2026-12-04).
  */
 export function ApiValidationFailed(...domainCodes: readonly string[]): MethodDecorator & ClassDecorator {
     return applyDecorators(
@@ -64,6 +64,11 @@ export function ApiValidationFailed(...domainCodes: readonly string[]): MethodDe
             HttpStatus.UNPROCESSABLE_ENTITY,
             [CommonErrorCode.ValidationFailed, ...domainCodes],
             'The request fails its schema or a rule; `details` lists `{ path, message }` per field.',
+        ),
+        ApiErrorResponse(
+            HttpStatus.BAD_REQUEST,
+            [CommonErrorCode.BadRequest],
+            'The body is not valid JSON (malformed or truncated).',
         ),
         ApiErrorResponse(
             HttpStatus.UNSUPPORTED_MEDIA_TYPE,

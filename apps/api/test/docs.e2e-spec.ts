@@ -120,6 +120,13 @@ describe('API docs (e2e)', () => {
         }
     });
 
+    it('QA 2026-12-04: every route with a body documents the 400 http.bad-request of malformed JSON', () => {
+        for (const [route, operation] of operations(doc)) {
+            if (operation.requestBody === undefined) continue;
+            expect(errorCodes(operation, '400'), `${route} has a body but no 400`).toEqual(['http.bad-request']);
+        }
+    });
+
     it('every route documents its success response, and every route with a body documents 422', () => {
         for (const [route, operation] of operations(doc)) {
             const codes = Object.keys(operation.responses ?? {});
