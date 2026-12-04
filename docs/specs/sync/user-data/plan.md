@@ -410,6 +410,17 @@ type SyncFailure =
   | 'unavailable'; // no action: retrying (FR-016)
 ```
 
+`SyncPhase` and `SyncFailure` are declared in `data/sync.models.ts`,
+because the stored `SyncMeta.status` is a `SyncPhase`. A failed request
+becomes a `SyncError` (`toSyncFailure`, `data/sync-errors.ts`): `offline`
+(nothing reached a server — `waiting: offline`), `cursor-ahead` (pull again
+from 0) or `failed` with a `SyncFailure`; only `offline` and `unavailable`
+are retried by the back-off. `SyncApi` sends `dataVersion =
+SYNC_DATA_VERSION` (1, `sync.models.ts`; the API's constant must move with
+it) and treats an answer in a newer version like `409
+sync.client-outdated`; a pull page whose records are not after `since`,
+in order, up to its `cursor`, is unreadable.
+
 `selectSyncView` derives what the indicator renders: the label, the
 action (`sign-in` \| `reload` \| none) and the time of the last success
 (FR-020); "waiting — over the quota" whenever `held > 0` and nothing else
@@ -608,9 +619,10 @@ apps/web/
     ├── features/account/state/account.effects.ts   # signOut$ asks SignOutChecks (T427)
     └── features/sync/
         ├── data/
-        │   ├── sync.models.ts                   # SyncMeta, OutboxEntry, LocalChange, CombineSummary
-        │   ├── sync.api.ts (+ .spec.ts)         # SyncApi: push(), pull() — validated (FR-026)
-        │   ├── sync-errors.ts (+ .spec.ts)      # AppError → SyncFailure
+        │   ├── sync.models.ts                   # SYNC_DATA_VERSION, SyncPhase, SyncFailure, SyncError, SyncMeta, OutboxEntry, LocalChange, CombineSummary
+        │   ├── sync.schemas.ts                  # re-exports the wire schemas of packages/contracts; { data } envelopes
+        │   ├── sync.api.ts (+ .spec.ts)         # SyncApi: push(), pull() — validated (FR-026), 30 s timeout
+        │   ├── sync-errors.ts (+ .spec.ts)      # AppError → SyncError (offline | cursor-ahead | failed: SyncFailure), isRetryable
         │   ├── sync-storage.ts (+ .spec.ts)     # meta + per-entry outbox keys
         │   ├── diff.ts (+ .spec.ts)
         │   ├── apply-remote.ts (+ .spec.ts)
