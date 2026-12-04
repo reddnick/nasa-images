@@ -7,7 +7,7 @@ import type {
     SyncQuota,
     WireChange,
 } from '@nasa-search/contracts';
-import { Inject, Injectable, Logger } from '@nestjs/common';
+import { Inject, Injectable, Logger, OnModuleDestroy, OnModuleInit } from '@nestjs/common';
 
 import { Clock } from '../../common/clock/clock.js';
 
@@ -17,6 +17,8 @@ import {
     MAX_ANNOTATED_IMAGES,
     MAX_PHRASES,
     MAX_POLYGONS_PER_IMAGE,
+    RECEIPT_SWEEP_INTERVAL_MS,
+    RECEIPT_TTL_MS,
     SYNC_DATA_VERSIONS,
     type SyncDataVersions,
 } from './sync.constants.js';
@@ -289,14 +291,40 @@ class PushBatch {
 
 /** Push and pull of the account's synced copy (ADR-0009, plan § API contract). */
 @Injectable()
-export class SyncService {
+export class SyncService implements OnModuleInit, OnModuleDestroy {
     private readonly logger = new Logger(SyncService.name);
+    private sweepTimer: NodeJS.Timeout | undefined;
 
     constructor(
         private readonly repo: SyncRepository,
         private readonly clock: Clock,
         @Inject(SYNC_DATA_VERSIONS) private readonly versions: SyncDataVersions,
     ) {}
+
+    onModuleInit(): void {
+        this.sweepTimer = setInterval(() => {
+            this.sweepReceipts().catch((error: unknown) =>
+                this.logger.error(`Receipt sweep failed: ${error instanceof Error ? error.name : 'unknown'}`),
+            );
+        }, RECEIPT_SWEEP_INTERVAL_MS);
+        this.sweepTimer.unref();
+    }
+
+    onModuleDestroy(): void {
+        clearInterval(this.sweepTimer);
+    }
+
+    /**
+     * FR-015 (ADR-0009): deletes the receipts older than 90 days. Only
+     * receipts — the items and their tombstones stay for the account's life
+     * (FR-025); a change repeated after its receipt is gone applies the same
+     * whole-item state again, which changes nothing.
+     */
+    async sweepReceipts(): Promise<number> {
+        const swept = await this.repo.deleteReceiptsBefore(this.clock.now().getTime() - RECEIPT_TTL_MS);
+        if (swept > 0) this.logger.log(`Swept ${swept} receipt(s) older than 90 days`);
+        return swept;
+    }
 
     /**
      * FR-008, FR-011, FR-012, FR-014, FR-015, FR-019, FR-026, FR-027: applies

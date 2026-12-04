@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 
 import type { PullResult, PushResult, SyncRecord, WireChange } from '@nasa-search/contracts';
+import { Logger } from '@nestjs/common';
 
 import { rejectionOf } from '../../../test/support/auth-kit.js';
 import { FakeClock } from '../../../test/support/fake-clock.js';
@@ -24,6 +25,7 @@ import { AccountRepository } from '../auth/account.repository.js';
 import { DEFAULT_SYNC_DATA_VERSIONS, MAX_ANNOTATED_IMAGES, type SyncDataVersions } from './sync.constants.js';
 import { SyncRepository } from './sync.repository.js';
 import { SyncService } from './sync.service.js';
+import { syncReceipts } from './sync.tables.js';
 
 const SECOND = 1000;
 const HOUR = 3600 * SECOND;
@@ -520,6 +522,58 @@ describe('SyncService', () => {
 
             expect((await pull(0)).records).toEqual([]);
             expect((await pull(0, 500, 1, bob)).records).toHaveLength(1);
+        });
+    });
+
+    describe('receipt sweep', () => {
+        const DAY = 24 * HOUR;
+
+        it('FR-015: deletes the receipts older than 90 days, of every account, and nothing else (FR-025)', async () => {
+            const bob = await newAccount();
+            await push([phrasePut({ madeAt: now() - SECOND }, phraseRecord('mars'))]);
+            await push([phrasePut({ madeAt: now() - SECOND }, phraseRecord('mars'))], 0, bob);
+            clock.advance(60 * DAY);
+            await push([phrasePut({ madeAt: now() - SECOND }, phraseRecord('venus'))]);
+            clock.advance(30 * DAY + SECOND);
+
+            const swept = await service.sweepReceipts();
+
+            expect(swept).toBe(2);
+            expect(db.select().from(syncReceipts).all()).toHaveLength(1);
+            expect((await everything()).map(record => record.key)).toEqual(['mars', 'venus']);
+            expect(await everything(bob)).toHaveLength(1);
+        });
+
+        it('FR-015 (ADR-0009): a change repeated after its receipt was swept still leaves the same item', async () => {
+            const change = phrasePut({ madeAt: now() - SECOND }, phraseRecord('mars', { useCount: 4 }));
+            const first = await push([change]);
+            clock.advance(91 * DAY);
+            await service.sweepReceipts();
+
+            const again = await push([change]);
+
+            expect(again.results[0]?.outcome).toBe('applied');
+            expect(recordOf(again)).toEqual({ ...recordOf(first), seq: 2 });
+            expect((await everything()).filter(record => record.kind === 'phrase')).toHaveLength(1);
+        });
+
+        it('runs every hour; a failing sweep is logged and the timer keeps running', async () => {
+            vi.useFakeTimers();
+            const logged = vi.spyOn(Logger.prototype, 'error').mockImplementation(() => undefined);
+            const sweep = vi.spyOn(service, 'sweepReceipts').mockRejectedValue(new RangeError('boom'));
+            try {
+                service.onModuleInit();
+
+                await vi.advanceTimersByTimeAsync(2 * HOUR);
+
+                expect(sweep).toHaveBeenCalledTimes(2);
+                expect(logged).toHaveBeenCalledTimes(2);
+                expect(logged).toHaveBeenCalledWith('Receipt sweep failed: RangeError');
+            } finally {
+                service.onModuleDestroy();
+                vi.useRealTimers();
+                vi.restoreAllMocks();
+            }
         });
     });
 });
