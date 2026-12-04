@@ -331,4 +331,33 @@ describe('PolygonEditorDialogComponent', () => {
             expect(document.activeElement).toBe(surface());
         });
     });
+
+    it('sync FR-010: a gesture on the canvas holds incoming changes back until it ends', async () => {
+        await render(WITH_ONE);
+        await load();
+        dispatched = [];
+        canvas().interactionChanged.emit(true);
+        canvas().interactionChanged.emit(false);
+        expect(dispatched).toEqual([
+            annotationsActions.gestureChanged({ active: true }),
+            annotationsActions.gestureChanged({ active: false }),
+        ]);
+    });
+
+    it('sync FR-010: closing the editor in the middle of a gesture releases the gate', async () => {
+        await render(WITH_ONE);
+        await load();
+        canvas().interactionChanged.emit(true);
+        dispatched = [];
+        fixture.destroy();
+        expect(dispatched).toEqual([annotationsActions.gestureChanged({ active: false })]);
+    });
+
+    it('sync FR-010: closing the editor without a gesture dispatches nothing', async () => {
+        await render(WITH_ONE);
+        await load();
+        dispatched = [];
+        fixture.destroy();
+        expect(dispatched).toEqual([]);
+    });
 });

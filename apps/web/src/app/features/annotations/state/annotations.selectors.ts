@@ -16,6 +16,9 @@ const selectAllPolygons = createSelector(selectPolygonsState, polygons.selectAll
 
 export const selectAnnotationsHydrated = createSelector(selectAnnotationsState, state => state.hydrated);
 
+/** Sync FR-010: a gesture is under way on the canvas; records from elsewhere wait for its end. */
+export const selectGestureActive = createSelector(selectAnnotationsState, state => state.gestureActive);
+
 /** The frame of one image, or `null` while it is not known (FR-002, FR-023). Create once per viewer. */
 export function selectImage(imageId: string): MemoizedSelector<object, AnnotatedImage | null> {
     return createSelector(selectImagesState, state => state.entities[imageId] ?? null);

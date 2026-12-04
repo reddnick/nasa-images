@@ -38,5 +38,19 @@ export const annotationsActions = createActionGroup({
         'Clear Requested': props<{ imageId: string }>(),
         /** Every polygon of one image was removed, after a confirmation (FR-027). */
         'Image Cleared': props<{ imageId: string }>(),
+        /**
+         * Sync FR-009, FR-011: records from the account, applied as given — the account already applied
+         * the limits. Persisted like a gesture, never tracked as a change of this device.
+         */
+        'Remote Applied': props<{
+            images: readonly AnnotatedImage[];
+            polygons: readonly Polygon[];
+            removedPolygonIds: readonly string[];
+        }>(),
+        /**
+         * Sync FR-010: a gesture on the canvas (a draft, a drag, a rotation, a nudge) started or ended;
+         * the end is dispatched before the gesture's fact, so held records land first.
+         */
+        'Gesture Changed': props<{ active: boolean }>(),
     },
 });

@@ -3,7 +3,7 @@ import { TestBed } from '@angular/core/testing';
 import { MatDialog, MatDialogConfig } from '@angular/material/dialog';
 import { Store } from '@ngrx/store';
 import { MockStore, provideMockStore } from '@ngrx/store/testing';
-import { NEVER, Observable, of, throwError } from 'rxjs';
+import { NEVER, Observable, of, shareReplay, throwError } from 'rxjs';
 import { TestScheduler } from 'rxjs/testing';
 
 import { DEFAULT_ANNOTATIONS_CONFIG } from '../../../core/config/annotations-config.token';
@@ -97,10 +97,41 @@ describe('annotations effects', () => {
                 load: vi.fn(() => SNAPSHOT),
                 changes: () => hot<void>('--c', { c: undefined }),
             } as unknown as AnnotationsStorage;
-            expectObservable(annotationsEffects.sync(storage)).toBe('--h', {
+            expectObservable(annotationsEffects.sync(storage, of(false))).toBe('--h', {
                 h: annotationsActions.hydrated(SNAPSHOT),
             });
         });
+    });
+
+    it("sync FR-010: another tab's change waits for the gesture to end, then the latest copy is read", () => {
+        scheduler.run(({ hot, expectObservable }) => {
+            const storage = {
+                load: vi.fn(() => SNAPSHOT),
+                changes: () => hot<void>('--c-c', { c: undefined }),
+            } as unknown as AnnotationsStorage;
+            // A store selector replays its current value to every subscriber.
+            const gesture$ = hot('t-----f', { t: true, f: false }).pipe(shareReplay(1));
+            gesture$.subscribe();
+            expectObservable(annotationsEffects.sync(storage, gesture$)).toBe('------h', {
+                h: annotationsActions.hydrated(SNAPSHOT),
+            });
+        });
+    });
+
+    it('sync FR-009: records applied from the account are written to the browser profile; the gate is not', () => {
+        store.overrideSelector(selectPersistable, SNAPSHOT);
+        const storage = { save: vi.fn(() => true) } as unknown as AnnotationsStorage;
+        scheduler.run(({ hot, flush }) => {
+            const actions$ = hot('g-r', {
+                g: annotationsActions.gestureChanged({ active: true }),
+                r: annotationsActions.remoteApplied({ images: [IMAGE], polygons: [POLYGON], removedPolygonIds: [] }),
+            });
+            annotationsEffects
+                .persist(actions$, store as Store, storage, DEFAULT_ANNOTATIONS_CONFIG, NEVER)
+                .subscribe();
+            flush();
+        });
+        expect(storage.save).toHaveBeenCalledTimes(1);
     });
 
     it('FR-016: a burst of finished gestures is written once, after the pause, with everything there is', () => {

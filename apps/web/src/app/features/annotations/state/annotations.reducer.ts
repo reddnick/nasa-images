@@ -24,12 +24,15 @@ export interface AnnotationsState {
     readonly polygons: EntityState<Polygon>;
     /** Polygons wait for the restore from storage (FR-016). */
     readonly hydrated: boolean;
+    /** A gesture is under way on the canvas: records from the account and other tabs wait (sync FR-010). */
+    readonly gestureActive: boolean;
 }
 
 export const initialAnnotationsState: AnnotationsState = {
     images: imagesAdapter.getInitialState(),
     polygons: polygonsAdapter.getInitialState(),
     hydrated: false,
+    gestureActive: false,
 };
 
 function polygonsOf(state: AnnotationsState, imageId: string): Polygon[] {
@@ -49,10 +52,25 @@ export function createAnnotationsReducer(
         initialAnnotationsState,
 
         on(annotationsActions.hydrated, (state, { images, polygons }): AnnotationsState => ({
+            ...state,
             images: imagesAdapter.setAll([...images], state.images),
             polygons: polygonsAdapter.setAll([...polygons], state.polygons),
             hydrated: true,
         })),
+
+        // Sync FR-009, FR-011: as given — no cap, no stack rule; the account applied them.
+        on(annotationsActions.remoteApplied, (state, { images, polygons, removedPolygonIds }): AnnotationsState => ({
+            ...state,
+            images: imagesAdapter.upsertMany([...images], state.images),
+            polygons: polygonsAdapter.removeMany(
+                [...removedPolygonIds],
+                polygonsAdapter.upsertMany([...polygons], state.polygons),
+            ),
+        })),
+
+        on(annotationsActions.gestureChanged, (state, { active }): AnnotationsState =>
+            state.gestureActive === active ? state : { ...state, gestureActive: active },
+        ),
 
         // A known frame is never overwritten by search-result dimensions; `frameMeasured` is the authority.
         // The title follows the search result (sync FR-007).

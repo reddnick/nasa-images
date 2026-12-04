@@ -12,6 +12,7 @@ import {
 } from './annotations.reducer';
 import {
     selectAnnotationsHydrated,
+    selectGestureActive,
     selectImage,
     selectPersistable,
     selectPolygonCount,
@@ -93,5 +94,11 @@ describe('annotations selectors', () => {
             }),
         );
         expect(selectPolygonsForImage('C')(root(state)).map(p => p.id)).toEqual(['w', 'x', 'y', 'z']);
+    });
+
+    it('sync FR-010: whether a gesture is in progress', () => {
+        expect(selectGestureActive(root(STATE))).toBe(false);
+        const busy = reducer(STATE, annotationsActions.gestureChanged({ active: true }));
+        expect(selectGestureActive(root(busy))).toBe(true);
     });
 });

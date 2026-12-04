@@ -188,4 +188,52 @@ describe('annotations reducer', () => {
             expect(rescaled.images.entities['PIA2']?.title).toBe('Olympus Mons');
         });
     });
+
+    describe('sync FR-009, FR-010, FR-011: records from the account and the gesture gate', () => {
+        const remote = (overrides: Partial<Polygon> = {}): Polygon => ({
+            ...drawn('r1'),
+            rotation: 0.4,
+            colorIndex: 3,
+            order: 7,
+            changedAt: 9_000,
+            ...overrides,
+        });
+
+        it('remote records are applied as given: images, polygons and removals', () => {
+            const state = reduce(
+                open(),
+                add('a'),
+                add('b'),
+                annotationsActions.remoteApplied({
+                    images: [
+                        { id: 'PIA1', frameWidth: 400, frameHeight: 300, title: 'Gale crater' },
+                        { id: 'PIA9', frameWidth: 10, frameHeight: 20 },
+                    ],
+                    polygons: [remote(), remote({ id: 'a', order: 5 })],
+                    removedPolygonIds: ['b', 'unknown'],
+                }),
+            );
+            expect(state.images.entities['PIA1']?.title).toBe('Gale crater');
+            expect(state.images.entities['PIA9']).toEqual({ id: 'PIA9', frameWidth: 10, frameHeight: 20 });
+            expect(polygon(state, 'r1')).toEqual(remote());
+            expect(polygon(state, 'a')).toEqual(remote({ id: 'a', order: 5 }));
+            expect(state.polygons.ids).not.toContain('b');
+        });
+
+        it('the account already applied the limits: no cap is applied again', () => {
+            const many = ['r1', 'r2', 'r3', 'r4'].map(id => remote({ id }));
+            const state = reduce(
+                annotationsActions.remoteApplied({ images: [IMAGE], polygons: many, removedPolygonIds: [] }),
+            );
+            expect(state.polygons.ids).toHaveLength(4);
+        });
+
+        it('a gesture is in progress from its start to its end, whatever is restored meanwhile', () => {
+            expect(reduce().gestureActive).toBe(false);
+            const busy = reduce(annotationsActions.gestureChanged({ active: true }));
+            expect(busy.gestureActive).toBe(true);
+            expect(reducer(busy, annotationsActions.hydrated({ images: [], polygons: [] })).gestureActive).toBe(true);
+            expect(reducer(busy, annotationsActions.gestureChanged({ active: false })).gestureActive).toBe(false);
+        });
+    });
 });

@@ -13,6 +13,7 @@ import {
     defer,
     exhaustMap,
     filter,
+    first,
     from,
     ignoreElements,
     map,
@@ -35,7 +36,7 @@ import { AnnotationsStorage } from '../data/annotations-storage';
 import { toImageTitle } from '../data/image-title';
 
 import { annotationsActions } from './annotations.actions';
-import { selectPersistable } from './annotations.selectors';
+import { selectGestureActive, selectPersistable } from './annotations.selectors';
 
 /**
  * FR-016: the polygons are restored once, the moment the effects start —
@@ -54,11 +55,18 @@ const hydrate = createEffect(
  * Another tab of the same profile changed the annotations: this one
  * re-hydrates, so moving between tabs never brings deleted polygons back
  * (beyond the plan, as query-history FR-025). Hydration is never written
- * back, so two tabs do not ping-pong.
+ * back, so two tabs do not ping-pong. A gesture under way is never
+ * interrupted (sync FR-010): the copy is read when it ends, the latest one.
  */
 const sync = createEffect(
-    (storage: AnnotationsStorage = inject(AnnotationsStorage)) => {
-        return storage.changes().pipe(map(() => annotationsActions.hydrated(storage.load())));
+    (
+        storage: AnnotationsStorage = inject(AnnotationsStorage),
+        gestureActive$: Observable<boolean> = inject(Store).select(selectGestureActive),
+    ) => {
+        return storage.changes().pipe(
+            switchMap(() => gestureActive$.pipe(first(active => !active))),
+            map(() => annotationsActions.hydrated(storage.load())),
+        );
     },
     { functional: true },
 );
@@ -84,6 +92,7 @@ const persist = createEffect(
                 annotationsActions.polygonRemoved,
                 annotationsActions.imageCleared,
                 annotationsActions.frameMeasured,
+                annotationsActions.remoteApplied,
             ),
             debounce(() => merge(timer(config.persistDebounceMs), leave$)),
             concatLatestFrom(() => store.select(selectPersistable)),
