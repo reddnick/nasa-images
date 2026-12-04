@@ -1,7 +1,7 @@
 ---
 spec: ./spec.md
 plan: ./plan.md
-status: In progress
+status: Done
 owner: '@reddnick'
 created: 2026-12-03
 updated: 2026-12-04
@@ -124,7 +124,7 @@ Branch: `fix/polygon-editor-limit-hint`.
 Owner, on the SPEC-GAP (a move after rotation left a vertex outside): "The shift does not make it worse". Branch: `fix/polygon-editor-move-outside`.
 
 - [x] T299 `clampDelta` allows per axis `[min(0, −min), max(0, size − max)]`: no vertex goes further out than at the start of the move, and a move back in goes exactly as asked (FR-019, changed 2026-12-04) — bb12b94 · geometry tests seen failing (4), annotations unit 201/201, web lint and typecheck green; spec FR-019 and Edge Cases, plan § Edge cases, HANDOFF — this commit
-- [ ] T300 QA re-test of FR-019 (`/qa docs/specs/annotations/polygon-editor/spec.md --retest .qa/reports/2026-12-04-0212-annotations-polygon-editor-retest-5.md`)
+- [x] T300 QA re-test of FR-019 — `.qa/reports/2026-12-04-1937-annotations-polygon-editor-retest-6.md` at 70d0eb8: 0 BUG, 0 SPEC-GAP; FR-019 confirmed and the full plan re-run clean
 - [x] T297 QA re-test of FR-011, FR-026 and FR-029 — `.qa/reports/2026-12-04-0212-annotations-polygon-editor-retest-5.md` at b5d8e15: 0 BUG; BUG-1 fixed and FR-026 confirmed; 1 new SPEC-GAP (a move after rotation pushed a vertex outside) to the owner
 
 ## Open
