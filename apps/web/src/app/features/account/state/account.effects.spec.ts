@@ -473,13 +473,24 @@ describe('account effects', () => {
             scheduler.run(({ hot, expectObservable }) => {
                 const nav = router();
                 const actions$ = hot('a', { a: accountActions.signInSucceeded({ account: ANN, returnUrl }) });
-                expectObservable(accountEffects.navigate(actions$, nav, logger())).toBe('a', {
-                    a: accountActions.signInSucceeded({ account: ANN, returnUrl }),
-                });
+                expectObservable(accountEffects.navigate(actions$, nav, logger())).toBe('a', { a: target });
                 scheduler.flush();
                 expect(nav.navigateByUrl).toHaveBeenCalledWith(target);
             });
         });
+
+        it.each(['https://evil.example/', '//evil.example', '/\\evil.example', 'javascript:alert(1)'])(
+            'open redirect (review finding 8): after sign-up returnUrl %s → /search',
+            returnUrl => {
+                scheduler.run(({ hot }) => {
+                    const nav = router();
+                    const actions$ = hot('a', { a: accountActions.signUpSucceeded({ account: ANN, returnUrl }) });
+                    accountEffects.navigate(actions$, nav, logger()).subscribe();
+                    scheduler.flush();
+                    expect(nav.navigateByUrl).toHaveBeenCalledWith('/search');
+                });
+            },
+        );
 
         it('FR-010, FR-016: sign-out and deletion go to the search', () => {
             scheduler.run(({ hot, expectObservable }) => {
@@ -489,8 +500,8 @@ describe('account effects', () => {
                     b: accountActions.accountDeleted({ way: 'password' }),
                 });
                 expectObservable(accountEffects.navigate(actions$, nav, logger())).toBe('ab', {
-                    a: accountActions.signedOut(),
-                    b: accountActions.accountDeleted({ way: 'password' }),
+                    a: '/search',
+                    b: '/search',
                 });
                 scheduler.flush();
                 expect(nav.navigateByUrl).toHaveBeenNthCalledWith(1, '/search');

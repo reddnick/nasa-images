@@ -3,7 +3,19 @@ import { Router } from '@angular/router';
 import { Actions, createEffect, ofType, ROOT_EFFECTS_INIT } from '@ngrx/effects';
 import { concatLatestFrom } from '@ngrx/operators';
 import { Action, Store } from '@ngrx/store';
-import { catchError, exhaustMap, filter, map, Observable, of, switchMap, takeUntil, tap, throwError } from 'rxjs';
+import {
+    catchError,
+    exhaustMap,
+    filter,
+    map,
+    merge,
+    Observable,
+    of,
+    switchMap,
+    takeUntil,
+    tap,
+    throwError,
+} from 'rxjs';
 
 import { SessionEvents } from '../../../core/auth/session-events';
 import { toAppError } from '../../../core/error/app-error';
@@ -252,24 +264,23 @@ function go(router: Router, logger: AppLogger, target: string): void {
     });
 }
 
-/** To the checked `returnUrl` after sign-in/up (open redirect); to the search after sign-out and deletion. */
+/**
+ * After sign-in/up, to the `returnUrl` — always through `safeReturnUrl`, the
+ * one gate against an open redirect (review finding 8): the raw query
+ * parameter travels in the action and is checked only here. After sign-out
+ * and deletion, to the search.
+ */
 const navigate = createEffect(
     (actions$ = inject(Actions), router: Router = inject(Router), logger: AppLogger = inject(AppLogger)) => {
-        return actions$.pipe(
-            ofType(
-                accountActions.signInSucceeded,
-                accountActions.signUpSucceeded,
-                accountActions.signedOut,
-                accountActions.accountDeleted,
-            ),
-            tap((action: Action) => {
-                const target =
-                    'returnUrl' in action && (typeof action.returnUrl === 'string' || action.returnUrl === null)
-                        ? safeReturnUrl(action.returnUrl)
-                        : DEFAULT_RETURN_URL;
-                go(router, logger, target);
-            }),
+        const afterSignIn$ = actions$.pipe(
+            ofType(accountActions.signInSucceeded, accountActions.signUpSucceeded),
+            map(({ returnUrl }) => safeReturnUrl(returnUrl)),
         );
+        const afterLeaving$ = actions$.pipe(
+            ofType(accountActions.signedOut, accountActions.accountDeleted),
+            map(() => DEFAULT_RETURN_URL),
+        );
+        return merge(afterSignIn$, afterLeaving$).pipe(tap(target => go(router, logger, target)));
     },
     { functional: true, dispatch: false },
 );

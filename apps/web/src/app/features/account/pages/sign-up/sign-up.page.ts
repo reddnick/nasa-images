@@ -45,6 +45,7 @@ const FIELD_IDS = { email: 'sign-up-email', password: 'sign-up-password' } as co
 })
 export class SignUpPage {
     private readonly store = inject(Store);
+    // Raw and untrusted: it is checked by safeReturnUrl in the navigate effect, the only place it is used.
     private readonly returnUrl = inject(ActivatedRoute).snapshot.queryParamMap.get('returnUrl');
     private readonly heading = viewChild.required<ElementRef<HTMLElement>>('heading');
 
