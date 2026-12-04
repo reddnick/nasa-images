@@ -43,11 +43,18 @@ server-assigned cursor.
 - **Effective time (FR-011, FR-014).** Each change carries `madeAt` (device
   clock when it was made); each push carries `sentAt` (device clock when
   sent). The server computes `effectiveAt = madeAt + (receivedAt − sentAt)`
-  — the device's skew cancels — then clamps it to at most `receivedAt` and
-  at least one millisecond after the item's version the device had already
-  pulled (`baseCursor`), so a change never sorts before what its author
-  saw. Every timestamp inside pushed data (`lastUsedAt`, `createdAt`, …) is
-  rebased the same way, so the account speaks one clock.
+  — the device's skew cancels — then raises it to at least one
+  millisecond after the item's version the device had already pulled
+  (`baseCursor`, capped at the account's last `seq` before the push, so a
+  version the push itself writes never raises its later changes), so a
+  change never sorts before what its author saw; finally it is never later
+  than `receivedAt`. Where the two meet — a version made in the very
+  millisecond this push arrives — the ceiling wins and the change ties
+  with that version, which «Who wins» settles (_clarified 2026-12-04,
+  review of the API half: chained changes of one item in one push could
+  otherwise land up to 99 ms after the push arrived_). Every timestamp
+  inside pushed data (`lastUsedAt`, `createdAt`, …) is rebased the same
+  way, so the account speaks one clock.
 - **Who wins.** For one item the higher `effectiveAt` wins whole; on a tie
   a removal wins, then the later arrival. A change older than a tombstone
   or a range marker is answered `superseded` with the winning record.

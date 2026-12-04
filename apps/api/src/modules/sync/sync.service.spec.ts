@@ -26,7 +26,7 @@ import { SyncPushLimiter } from './sync-push-limiter.js';
 import { DEFAULT_SYNC_DATA_VERSIONS, MAX_ANNOTATED_IMAGES, type SyncDataVersions } from './sync.constants.js';
 import { SyncRepository } from './sync.repository.js';
 import { SyncService } from './sync.service.js';
-import { syncReceipts } from './sync.tables.js';
+import { syncPhrases, syncReceipts } from './sync.tables.js';
 
 const SECOND = 1000;
 const HOUR = 3600 * SECOND;
@@ -480,6 +480,37 @@ describe('SyncService', () => {
             expect(await everything(bob)).toEqual([
                 expect.objectContaining({ seq: 1, phrase: expect.objectContaining({ useCount: 9 }) }),
             ]);
+        });
+    });
+
+    describe('effective time ceiling (review of the API half, ADR-0009)', () => {
+        it('FR-014: chained changes of one item in one push never land after the push arrived, whatever cursor they claim', async () => {
+            const changes = Array.from({ length: 100 }, (_, i) =>
+                phrasePut({ madeAt: now(), baseCursor: 1_000_000 }, phraseRecord('moon', { useCount: i + 1 })),
+            );
+
+            const result = await push(changes);
+
+            expect(result.results.every(answer => answer.outcome === 'applied')).toBe(true);
+            const stored = db.select().from(syncPhrases).all();
+            expect(stored.map(row => row.effectiveAt)).toEqual([now()]);
+            expect(stored[0]?.useCount).toBe(100);
+        });
+
+        it('FR-011: a version written earlier in the same push sets no floor for the next change of that item', async () => {
+            const early = phrasePut(
+                { madeAt: now() - 2 * SECOND, baseCursor: 5 },
+                phraseRecord('moon', { useCount: 1 }),
+            );
+            const earlier = phrasePut(
+                { madeAt: now() - 3 * SECOND, baseCursor: 5 },
+                phraseRecord('moon', { useCount: 2 }),
+            );
+
+            const result = await push([early, earlier]);
+
+            expect(result.results.map(answer => answer.outcome)).toEqual(['applied', 'superseded']);
+            expect(db.select().from(syncPhrases).all()[0]?.useCount).toBe(1);
         });
     });
 

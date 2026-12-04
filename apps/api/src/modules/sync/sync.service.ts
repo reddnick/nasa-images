@@ -59,11 +59,15 @@ function outcomeOf(decision: Decision): 'applied' | 'superseded' {
 class PushBatch {
     private readonly touchedImages = new Set<string>();
     private hasNewPhrases = false;
+    /** No author can have pulled a version this push writes: cursors are capped at the account's last seq before it. */
+    private readonly seqAtStart: number;
 
     constructor(
         private readonly store: AccountSyncStore,
         private readonly clock: PushClock,
-    ) {}
+    ) {
+        this.seqAtStart = store.lastSeq();
+    }
 
     run(changes: readonly WireChange[]): { results: ChangeResult[]; trimmed: Trimmed[]; quota: SyncQuota } {
         const answers = changes.map((change, index) => this.answer(change, index));
@@ -117,7 +121,7 @@ class PushBatch {
     }
 
     private effectiveAt(change: WireChange, held: readonly (Placed | null)[]): number {
-        return effectiveTimeOf(this.clock, change.madeAt, change.baseCursor, held);
+        return effectiveTimeOf(this.clock, change.madeAt, Math.min(change.baseCursor, this.seqAtStart), held);
     }
 
     // --- phrases -------------------------------------------------------------

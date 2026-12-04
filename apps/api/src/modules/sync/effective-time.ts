@@ -31,7 +31,12 @@ export function rebase(clock: PushClock, deviceTime: number): number {
  * The effective time of a change: `madeAt` rebased, then at least one
  * millisecond after every version or marker of the item that its author had
  * already pulled (`seq ≤ baseCursor`) — a change never sorts before what its
- * author saw.
+ * author saw — and never after the push arrived. When the two meet (a
+ * version made in the same millisecond as this push's arrival) the arrival
+ * wins and the change ties with that version; «Who wins» settles a tie (a
+ * removal, then the later arrival). The caller passes as `baseCursor` at
+ * most the account's last `seq` before the push, so versions the push itself
+ * writes never floor its later changes.
  */
 export function effectiveTimeOf(
     clock: PushClock,
@@ -43,5 +48,5 @@ export function effectiveTimeOf(
     for (const version of held) {
         if (version !== null && version.seq <= baseCursor) effectiveAt = Math.max(effectiveAt, version.at + 1);
     }
-    return effectiveAt;
+    return Math.min(effectiveAt, clock.receivedAt);
 }

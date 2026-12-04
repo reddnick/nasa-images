@@ -41,4 +41,11 @@ describe('effective time (ADR-0009)', () => {
         expect(rebase(clock, NOW + HOUR - 2000)).toBe(NOW - 2000);
         expect(rebase(clock, NOW + 3 * HOUR)).toBe(NOW);
     });
+
+    it('ADR-0009 (review of the API half): never after the push arrived — a floor that would pass the arrival yields to it', () => {
+        const clock = pushClockOf(NOW, NOW);
+        const sameMillisecond = { at: NOW, seq: 3 };
+
+        expect(effectiveTimeOf(clock, NOW - 5000, 3, [sameMillisecond])).toBe(NOW);
+    });
 });

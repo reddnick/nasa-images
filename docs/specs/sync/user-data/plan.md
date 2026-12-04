@@ -267,8 +267,12 @@ in array order:
 1. **Receipt** — `(account, change id)` known → the stored outcome and the
    item's current record; nothing is applied again (FR-015, FR-019).
 2. **Effective time** — `effectiveAt = madeAt + (receivedAt − sentAt)`,
-   at most `receivedAt`, at least `effective_at + 1` of the current item
-   version — or range marker — whose `seq ≤ baseCursor` (ADR-0009).
+   at least `effective_at + 1` of the current item version — or range
+   marker — whose `seq ≤ min(baseCursor, the account's last seq before
+the push)`, and finally at most `receivedAt`: where floor and ceiling
+   meet, the ceiling wins and the tie rule decides (ADR-0009, clarified
+   2026-12-04 — chained changes of one item in one push could land up to
+   99 ms after the arrival).
    Every timestamp inside the payload is rebased by the same offset and
    capped at `receivedAt`; `polygon.changedAt` becomes `effectiveAt`.
 3. **Decide** (`conflict.ts`, pure) — `superseded` when the current
