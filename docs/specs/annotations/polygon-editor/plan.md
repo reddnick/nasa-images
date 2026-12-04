@@ -160,8 +160,9 @@ storage key and shape above are the only contract; `sync/user-data`
 ## Web
 
 No new route: the viewer is a `MatDialog` over `/search` (FR-001, FR-004).
-Feature state and effects are registered at the root (`app.config.ts`) so
-hydration happens at start-up and the dialog can open from any route later.
+Feature state and effects were planned at the root (`app.config.ts`); as
+built they are registered on the `/search` route, with hydration deferred,
+to keep the initial bundle small — see «As built».
 
 ### Actions (`annotations.actions.ts`, `createActionGroup({ source: 'Annotations' })`)
 
@@ -345,6 +346,9 @@ apps/web/src/app/
         ├── polygon-canvas/
         │   ├── polygon-canvas.component.{ts,scss} (+ .spec.ts)
         │   ├── interaction.ts (+ .spec.ts)              # pure state machine
+        │   ├── interaction.models.ts                    # its states, events and emitted facts
+        │   ├── hit-test.ts (+ .spec.ts)                 # what a press lands on
+        │   ├── handle.ts (+ .spec.ts)                   # where the rotation handle sits (FR-020)
         │   └── canvas-renderer.ts (+ .spec.ts)          # pure drawing over a ctx interface
         └── editor-toolbar/editor-toolbar.component.{ts,html} (+ .spec.ts)
 apps/web/src/styles.scss                                 # + .app-polygon-editor dialog class
@@ -406,6 +410,9 @@ No environment variables, no secrets.
   reaches 50 and leaves with the draft (closed or discarded).
 - **Drag to the edge**: `clampDelta` on the rotated bbox keeps every vertex
   inside the frame (FR-019); rotation is not clamped (centre stays inside).
+  Per axis the allowed delta is `[min(0, −minX), max(0, width − maxX)]`, so a
+  bbox that rotation left outside never goes further out and moves back in
+  only as far as asked (FR-019, changed 2026-12-04, QA re-test 5).
 - **Resize during a gesture**: `displaySize` changes `view.scale`; the
   interaction state is in image px, so the gesture continues correctly
   (spec User Story 5, scenario 4).

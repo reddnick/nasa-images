@@ -511,7 +511,7 @@ Differences from the tree above, recorded as the code landed (docs/CLAUDE.md rul
 
 - `search.reducer.ts`: `createSearchReducer(config)` + `createFeatureSelector`; no `createFeature` (it cannot type a union state).
 - `nasa-images.schemas.ts` uses `zod/mini`; the chainable build was 488 kB raw in the lazy chunk (T052).
-- `core/theme/aura.preset.ts`: Aura trimmed to base + button, iconfield, inputtext, progressspinner (−92 kB raw initial); add an entry per new PrimeNG component.
+- `core/theme/aura.preset.ts`: Aura trimmed to base + button, iconfield, inputtext, progressspinner (−92 kB raw initial); add an entry per new PrimeNG component. (Superseded: the file is gone with PrimeNG, ADR-0005.)
 - `core/http/http-cache.ts` holds the LRU and the in-flight map for `cache.interceptor.ts`; `AppError` codes are `network.offline`, `network.unavailable`, `request.rejected`, `response.invalid`, `unknown`.
 - `ListTailComponent` renders as a footer under the viewport, not inside it.
 - `src/test-setup.ts` stubs `Element.scrollTo` for jsdom; `e2e/tsconfig.json` is referenced from `tsconfig.json`; `playwright.perf.config.ts` + `e2e/perf/` hold the measurements (`pnpm --filter web perf`).

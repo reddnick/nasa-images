@@ -5,6 +5,7 @@ describe('env schema', () => {
         expect(parseEnv({})).toEqual({
             NODE_ENV: 'development',
             PORT: 3000,
+            API_REQUESTS_PER_MINUTE: 120,
             DATABASE_URL: 'data/api.sqlite',
             CORS_ORIGINS: ['http://localhost:4200'],
             SESSION_COOKIE_SECURE: true,
@@ -18,6 +19,7 @@ describe('env schema', () => {
             parseEnv({
                 NODE_ENV: 'production',
                 PORT: '8080',
+                API_REQUESTS_PER_MINUTE: '600',
                 DATABASE_URL: ':memory:',
                 CORS_ORIGINS: 'https://a.example, https://b.example',
                 SESSION_COOKIE_SECURE: 'false',
@@ -27,6 +29,7 @@ describe('env schema', () => {
         ).toEqual({
             NODE_ENV: 'production',
             PORT: 8080,
+            API_REQUESTS_PER_MINUTE: 600,
             DATABASE_URL: ':memory:',
             CORS_ORIGINS: ['https://a.example', 'https://b.example'],
             SESSION_COOKIE_SECURE: false,
@@ -95,5 +98,10 @@ describe('env schema', () => {
     it('security review of the API half, 2026-12-04: the sync push limit is a positive whole number', () => {
         expect(() => parseEnv({ SYNC_PUSHES_PER_MINUTE: '0' })).toThrow(/SYNC_PUSHES_PER_MINUTE/);
         expect(() => parseEnv({ SYNC_PUSHES_PER_MINUTE: '1.5' })).toThrow(/SYNC_PUSHES_PER_MINUTE/);
+    });
+
+    it('FR-011 (changed 2026-12-04): the general throttle rate is a whole number of at least 1', () => {
+        expect(() => parseEnv({ API_REQUESTS_PER_MINUTE: '0' })).toThrow(/API_REQUESTS_PER_MINUTE/);
+        expect(() => parseEnv({ API_REQUESTS_PER_MINUTE: 'lots' })).toThrow(/API_REQUESTS_PER_MINUTE/);
     });
 });

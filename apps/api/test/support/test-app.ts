@@ -5,7 +5,7 @@ import { NestExpressApplication } from '@nestjs/platform-express';
 import { Test } from '@nestjs/testing';
 
 import { AppModule } from '../../src/app.module.js';
-import { configureApp, setupSwagger } from '../../src/app.setup.js';
+import { APP_OPTIONS, configureApp, setupSwagger } from '../../src/app.setup.js';
 import { Clock } from '../../src/common/clock/clock.js';
 import { AppConfig } from '../../src/config/app.config.js';
 import type { Env } from '../../src/config/env.schema.js';
@@ -21,10 +21,21 @@ export interface TestApp {
     close(): Promise<void>;
 }
 
-/** The test configuration, except that it reports `NODE_ENV=production`. */
-class ProductionAppConfig extends AppConfig {
+/** The test configuration with what a test asks to change. */
+class OverriddenAppConfig extends AppConfig {
+    constructor(
+        config: ConfigService<Env, true>,
+        private readonly options: TestAppOptions,
+    ) {
+        super(config);
+    }
+
     override get nodeEnv(): Env['NODE_ENV'] {
-        return 'production';
+        return this.options.asProduction === true ? 'production' : super.nodeEnv;
+    }
+
+    override get apiRequestsPerMinute(): number {
+        return this.options.requestsPerMinute ?? super.apiRequestsPerMinute;
     }
 }
 
@@ -37,6 +48,8 @@ export interface TestAppOptions {
     readonly syncVersions?: SyncDataVersions;
     /** Pushes one account may make per minute (`SYNC_PUSHES_PER_MINUTE`). */
     readonly syncPushesPerMinute?: number;
+    /** The general throttle's rate (the e2e env raises it so suites never meet it). */
+    readonly requestsPerMinute?: number;
 }
 
 /**
@@ -51,9 +64,9 @@ export async function createTestApp(options: TestAppOptions = {}): Promise<TestA
         .useValue(clock)
         .overrideProvider(PASSWORD_HASH_COST)
         .useValue(TEST_HASH_COST);
-    if (options.asProduction === true) {
+    if (options.asProduction === true || options.requestsPerMinute !== undefined) {
         builder = builder.overrideProvider(AppConfig).useFactory({
-            factory: (config: ConfigService<Env, true>) => new ProductionAppConfig(config),
+            factory: (config: ConfigService<Env, true>) => new OverriddenAppConfig(config, options),
             inject: [ConfigService],
         });
     }
@@ -64,7 +77,7 @@ export async function createTestApp(options: TestAppOptions = {}): Promise<TestA
         builder = builder.overrideProvider(SYNC_PUSH_LIMIT).useValue(options.syncPushesPerMinute);
     }
     const moduleRef = await builder.compile();
-    const app = moduleRef.createNestApplication<NestExpressApplication>({ logger: ['error', 'warn'] });
+    const app = moduleRef.createNestApplication<NestExpressApplication>({ ...APP_OPTIONS, logger: ['error', 'warn'] });
     configureApp(app);
     if (options.withDocs === true) setupSwagger(app);
     await app.init();

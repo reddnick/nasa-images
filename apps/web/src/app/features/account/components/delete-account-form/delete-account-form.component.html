@@ -20,7 +20,7 @@
             @if (failure(); as message) {
                 <p role="alert" class="text-sm text-error">{{ message }}</p>
             }
-            <form class="flex flex-col gap-1" novalidate [formGroup]="form" (ngSubmit)="submit()">
+            <form class="flex flex-col gap-3" novalidate [formGroup]="form" (ngSubmit)="submit()">
                 @if (way() === 'password') {
                     <app-password-field
                         label="Your password"
@@ -38,7 +38,7 @@
                         Without the password, type the email of this account to confirm:
                         <strong class="break-all">{{ email() }}</strong>
                     </p>
-                    <mat-form-field appearance="outline" class="w-full">
+                    <mat-form-field appearance="outline" subscriptSizing="dynamic" class="w-full">
                         <mat-label>Email of this account</mat-label>
                         <input
                             matInput

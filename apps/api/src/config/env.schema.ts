@@ -30,6 +30,8 @@ export const envSchema = z
     .object({
         NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
         PORT: z.coerce.number().int().min(1).max(65_535).default(3000),
+        // auth/accounts FR-011 (changed 2026-12-04): requests one source IP may make per minute, any API route.
+        API_REQUESTS_PER_MINUTE: z.coerce.number().int().min(1).max(1_000_000).default(120),
         DATABASE_URL: z.string().min(1).optional(),
         CORS_ORIGINS: originList.optional(),
         SESSION_COOKIE_SECURE: booleanString.default(true),

@@ -30,18 +30,13 @@ export class AccountService {
     ) {}
 
     /**
-     * FR-001–FR-004: creates the account and signs this device in. A refused
-     * common password is not a sign-up and is not counted (FR-003); the
-     * password is hashed before the insert so a registered email answers as
+     * FR-001–FR-004: creates the account and signs this device in. Sign-ups
+     * have no limit of their own (FR-011, changed 2026-12-04): the general
+     * per-source throttle covers them like every route. The password is hashed before the insert so a registered email answers as
      * slowly as a new one (FR-019).
      */
-    async signUp(input: SignUpInput, source: string, currentCookie?: string): Promise<StartedSession> {
+    async signUp(input: SignUpInput, currentCookie?: string): Promise<StartedSession> {
         if (isCommonPassword(input.password)) throw AuthErrors.passwordTooCommon('password');
-        const gate = this.limiter.takeSignUp(source);
-        if (!gate.allowed) {
-            this.logger.warn('Sign-up refused: per-source limit');
-            throw AuthErrors.tooManyAttempts(gate.retryAfterMs);
-        }
         const passwordHash = await this.hasher.hash(input.password);
         const now = this.clock.now();
         const account = await this.accounts.create({

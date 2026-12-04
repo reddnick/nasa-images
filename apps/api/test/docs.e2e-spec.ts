@@ -54,6 +54,19 @@ const DOCS_CSP =
     "default-src 'self';script-src 'self';style-src 'self' 'unsafe-inline';img-src 'self' data:;" +
     "font-src 'self' data:;connect-src 'self';object-src 'none';base-uri 'none';form-action 'none';frame-ancestors 'none'";
 
+/** The error codes a documented response lists in `error.code`'s enum. */
+function errorCodes(operation: Operation, status: string): unknown {
+    const response = operation.responses?.[status] as
+        | {
+              content?: Record<
+                  string,
+                  { schema?: { properties?: { error?: { properties?: { code?: { enum?: unknown } } } } } }
+              >;
+          }
+        | undefined;
+    return response?.content?.['application/json']?.schema?.properties?.error?.properties?.code?.enum;
+}
+
 function operations(doc: OpenApiDocument): Map<string, Operation> {
     const all = new Map<string, Operation>();
     for (const [path, byMethod] of Object.entries(doc.paths)) {
@@ -107,6 +120,30 @@ describe('API docs (e2e)', () => {
         expect(doc.openapi).toMatch(/^3\./);
         expect(doc.info.title).toBeTruthy();
         expect([...operations(doc).keys()].sort()).toEqual([...ROUTES].sort());
+    });
+
+    it('QA login CSRF: every route with a body documents 415 http.unsupported-media-type', () => {
+        for (const [route, operation] of operations(doc)) {
+            if (operation.requestBody === undefined) continue;
+            expect(errorCodes(operation, '415'), `${route} has a body but no 415`).toEqual([
+                'http.unsupported-media-type',
+            ]);
+        }
+    });
+
+    it('QA 2026-12-04: every route with a body documents the 400 http.bad-request of malformed JSON', () => {
+        for (const [route, operation] of operations(doc)) {
+            if (operation.requestBody === undefined) continue;
+            expect(errorCodes(operation, '400'), `${route} has a body but no 400`).toEqual(['http.bad-request']);
+        }
+    });
+
+    it('FR-011 (changed 2026-12-04): every route documents the 429 of the general throttle', () => {
+        for (const [route, operation] of operations(doc)) {
+            expect(errorCodes(operation, '429'), `${route} has no throttle 429`).toEqual(
+                expect.arrayContaining(['http.too-many-requests']),
+            );
+        }
     });
 
     it('every route documents its success response, and every route with a body documents 422', () => {
@@ -164,7 +201,16 @@ describe('API docs of sync (e2e)', () => {
             'dataVersion',
         ]);
         // 429: the push rate limit (security review of the API half, 2026-12-04).
-        expect(Object.keys(push?.responses ?? {}).sort()).toEqual(['200', '401', '409', '413', '422', '429']);
+        expect(Object.keys(push?.responses ?? {}).sort()).toEqual([
+            '200',
+            '400',
+            '401',
+            '409',
+            '413',
+            '415',
+            '422',
+            '429',
+        ]);
         expect(JSON.stringify(push?.responses?.['429'])).toContain('sync.too-many-pushes');
     });
 
@@ -184,7 +230,8 @@ describe('API docs of sync (e2e)', () => {
             'serverTime',
             'dataVersion',
         ]);
-        expect(Object.keys(pull?.responses ?? {}).sort()).toEqual(['200', '401', '409', '422']);
+        // a GET has no body, so no 400 or 415; the general throttle's 429 is on every route
+        expect(Object.keys(pull?.responses ?? {}).sort()).toEqual(['200', '401', '409', '422', '429']);
     });
 });
 

@@ -1,14 +1,18 @@
-import { HttpStatus, StandardSchemaValidationPipe } from '@nestjs/common';
+import { HttpStatus, type NestApplicationOptions, StandardSchemaValidationPipe } from '@nestjs/common';
 import { NestExpressApplication } from '@nestjs/platform-express';
 import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
 import type { NextFunction, Request, RequestHandler, Response } from 'express';
 import helmet, { type HelmetOptions } from 'helmet';
 
+import { Clock } from './common/clock/clock.js';
 import { AppException } from './common/errors/app.exception.js';
 import { CommonErrorCode, type FieldIssue } from './common/errors/error-codes.js';
 import { GlobalExceptionFilter } from './common/filters/global-exception.filter.js';
+import { jsonOnlyBodies } from './common/http/json-only.js';
 import { ResponseInterceptor } from './common/interceptors/response.interceptor.js';
+import { withThrottleResponses } from './common/openapi/api-responses.decorators.js';
 import { zodMiniSchemaConverter } from './common/openapi/standard-schema.converter.js';
+import { RequestThrottle } from './common/throttle/request-throttle.js';
 import { AppConfig } from './config/app.config.js';
 import { sessionCookieName } from './modules/auth/index.js';
 
@@ -20,6 +24,13 @@ export const API_PREFIX = 'api/v1';
  * auth routes' bodies stay small by their schemas. Larger → 413.
  */
 export const JSON_BODY_LIMIT = '512kb';
+
+/**
+ * Options for creating the app (`main.ts` and every e2e suite): Nest's own
+ * body parsers are off — they would add a form-encoded one — and
+ * `configureApp` installs the JSON parser alone (QA 2026-12-04, login CSRF).
+ */
+export const APP_OPTIONS: NestApplicationOptions = { bodyParser: false };
 /** Swagger UI; the OpenAPI JSON is next to it on `/docs-json`. Outside the API prefix. */
 export const DOCS_PATH = 'docs';
 
@@ -118,7 +129,6 @@ export function configureApp(app: NestExpressApplication): void {
     const config = app.get(AppConfig);
 
     app.disable('x-powered-by');
-    app.useBodyParser('json', { limit: JSON_BODY_LIMIT });
     app.use(securityHeaders(isSwaggerEnabled(config)));
     // The per-source limits of auth/accounts FR-011 key on req.ip; behind a
     // proxy only the configured hops are trusted to say who the client is.
@@ -135,6 +145,13 @@ export function configureApp(app: NestExpressApplication): void {
         res.setHeader('Cache-Control', 'no-store');
         next();
     });
+    // One throttle for every route, per source IP (FR-011, changed 2026-12-04), before any parsing.
+    app.use(new RequestThrottle(config.apiRequestsPerMinute, app.get(Clock)).handler());
+    // JSON bodies only, refused with 415 otherwise; up to JSON_BODY_LIMIT (a full sync push), larger → 413.
+    // `strict: false` parses any JSON value, so `null` or `123` reach the schema and get 422 like
+    // `[]` does; only unparseable JSON is a 400 (QA re-test 2026-12-04).
+    app.use(jsonOnlyBodies());
+    app.useBodyParser('json', { limit: JSON_BODY_LIMIT, strict: false });
     app.setGlobalPrefix(API_PREFIX);
     app.enableShutdownHooks();
     app.useGlobalPipes(
@@ -161,15 +178,17 @@ export function configureApp(app: NestExpressApplication): void {
 export function setupSwagger(app: NestExpressApplication): void {
     const config = app.get(AppConfig);
     if (!isSwaggerEnabled(config)) return;
-    const document = SwaggerModule.createDocument(
-        app,
-        new DocumentBuilder()
-            .setTitle('NASA image search — accounts and sync API')
-            .setDescription('Accounts, sessions and per-user sync. Envelope: `{ data }` / `{ error }`.')
-            .setVersion('1')
-            .addCookieAuth(sessionCookieName(config.isSessionCookieSecure))
-            .build(),
-        { standardSchemaConverter: zodMiniSchemaConverter },
+    const document = withThrottleResponses(
+        SwaggerModule.createDocument(
+            app,
+            new DocumentBuilder()
+                .setTitle('NASA image search — accounts and sync API')
+                .setDescription('Accounts, sessions and per-user sync. Envelope: `{ data }` / `{ error }`.')
+                .setVersion('1')
+                .addCookieAuth(sessionCookieName(config.isSessionCookieSecure))
+                .build(),
+            { standardSchemaConverter: zodMiniSchemaConverter },
+        ),
     );
     SwaggerModule.setup(DOCS_PATH, app, document);
 }

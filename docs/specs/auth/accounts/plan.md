@@ -1,7 +1,7 @@
 ---
 spec: ./spec.md
 tasks: ./tasks.md
-status: Approved
+status: Implemented
 owner: '@reddnick'
 created: 2026-12-03
 updated: 2026-12-04
@@ -72,14 +72,21 @@ passed; an expired row met by a request is deleted on the spot.
 
 ### Attempt records (process memory, not persisted) — FR-011, FR-024
 
-| Record                     | Key                       | Holds                                            |
-| -------------------------- | ------------------------- | ------------------------------------------------ |
-| Per-email pause            | normalised email (FR-002) | failure count, last failure time, in-flight flag |
-| Per-source failed sign-ins | source address (`req.ip`) | times of failed sign-ins in the last minute      |
-| Per-source sign-ups        | source address (`req.ip`) | times of sign-up attempts in the last hour       |
+| Record                     | Key                       | Holds                                               |
+| -------------------------- | ------------------------- | --------------------------------------------------- |
+| Per-email pause            | normalised email (FR-002) | failure count, last failure time, in-flight flag    |
+| Per-source failed sign-ins | source address (`req.ip`) | times of failed sign-ins in the last minute         |
+| Per-source requests        | source address (`req.ip`) | count of requests in the current minute (any route) |
 
-`AttemptLimiter` (`modules/auth/limits/attempt-limiter.ts`) owns three
-`Map`s. A sweep every 10 s erases every record whose last attempt is
+`AttemptLimiter` (`modules/auth/limits/attempt-limiter.ts`) owns the first
+two `Map`s. The third is the general throttle (FR-011, changed 2026-12-04,
+owner: "delete the rule, keep the general throttler" — "On the whole API, from
+one IP"): `RequestThrottle` (`common/throttle/request-throttle.ts`), installed
+by `configureApp` before any parsing, lets each source make
+`API_REQUESTS_PER_MINUTE` (default 120) requests per fixed minute and
+answers the next `429 http.too-many-requests` with `Retry-After` and
+`details.retryAfterSeconds`; a lazy sweep drops every finished minute. The
+per-source sign-up limit of 5 an hour is gone. A sweep every 10 s erases every record whose last attempt is
 older than 59 min 50 s, so nothing outlives one hour (FR-024); windows are
 also pruned on every read. A restart forgets every record — acceptable for
 one process (see «Edge cases & security»). Keys of records about a
@@ -98,7 +105,6 @@ reveals registration (FR-019).
 | `EMAIL_PAUSE_BASE_MS` / `MAX_MS` | 1 s / 60 s, doubling     | FR-011, SC-006 |
 | `EMAIL_PAUSE_RESET_MS`           | 1 hour without a failure | FR-011         |
 | `SOURCE_FAILED_SIGN_INS_PER_MIN` | 20                       | FR-011         |
-| `SOURCE_SIGN_UPS_PER_HOUR`       | 5                        | FR-011         |
 | `ATTEMPT_RECORD_TTL_MS`          | 1 hour                   | FR-024         |
 
 They are product rules (they are in the FRs), so they are constants, not
@@ -106,18 +112,29 @@ env (`apps/api/CLAUDE.md`).
 
 ### Common passwords — FR-003
 
-The list is SecLists' `Passwords/Common-Credentials/10k-most-common.txt`
-(Daniel Miessler et al., **MIT licence**, commit `913b327`, 2026-09-08;
-10 001 entries, sha256 `68782d6a…0fdcce`), ordered by frequency in
-leaked-password corpora. Only the 2 087 entries of 8 to 128
-characters can ever pass the length rule, so only those ship, lower-cased
-(the check ignores case, FR-003), as a `ReadonlySet` in
-`modules/auth/passwords/common-passwords.ts` (≈ 35 kB) with the MIT notice
-in its header. `scripts/build-common-passwords.mjs` regenerates it from
-the source file. Considered: the UK NCSC's top-100k list (Open Government
-Licence, but 100 000, not the 10 000 the spec names), the full Have I Been
-Pwned range API (a network call on every sign-up, a third party the
-privacy policy says does not exist).
+Changed 2026-12-04 (owner: "A bigger list from breaches + the name in the spec"):
+the list is the union of two SecLists wordlists (Daniel Miessler et al.,
+**MIT licence**), both at commit `7a5ba43`:
+
+- `Passwords/Common-Credentials/100k-most-used-passwords-NCSC.txt` — the
+  100 000 passwords seen most often in breaches, published by the UK
+  National Cyber Security Centre in 2019 from Have I Been Pwned's Pwned
+  Passwords (99 840 lines after SecLists' de-duplication);
+- `Passwords/Common-Credentials/10k-most-common.txt` (10 001 entries) —
+  the earlier list, kept so nothing it refused is let through.
+
+Only entries of 8 to 128 characters can ever pass the length rule, so only
+those ship — 46 862 distinct entries, NFKC-normalised and lower-cased like
+the password being checked — as one string literal split into a
+`ReadonlySet` at start-up, in `modules/auth/passwords/common-passwords.ts`
+(≈ 505 kB, sources, sha256 sums and the MIT notice in its header).
+`scripts/build-common-passwords.mjs` regenerates it from the two files.
+Cost measured on 2026-12-04 (`node dist/main.js`, 5 starts each): building
+the set takes 8 ms and 5 MB of heap (was 1 ms, 0.3 MB); time to the first
+`/health` answer stayed about 0.7 s and resident memory about 415 MB (was
+411 MB). Considered: the full Have I Been Pwned range API (a network call
+on every sign-up, a third party the privacy policy says does not exist);
+larger Pwdb / xato lists (bigger, less clear provenance).
 
 ## API contract
 
@@ -142,24 +159,26 @@ All objects are `strict()` — unknown fields are a `422`.
 
 ### Error codes (`AuthErrorCode` in `auth.errors.ts`, plus the shared ones)
 
-| Status | Code                       | When                                                                             | FR                  |
-| ------ | -------------------------- | -------------------------------------------------------------------------------- | ------------------- |
-| 422    | `validation.failed`        | body fails its schema; `details: [{ path, message }]`                            | FR-002, FR-003      |
-| 422    | `auth.password-too-common` | the new password is in the common list; `details: [{ path, message }]`           | FR-003              |
-| 409    | `auth.sign-up-refused`     | the email is registered — the one generic non-password refusal                   | FR-004, FR-019      |
-| 401    | `auth.invalid-credentials` | sign-in: unknown email **or** wrong password, same message and time              | FR-012              |
-| 403    | `auth.wrong-password`      | password change or deletion: the current password is wrong (session stays valid) | FR-015, FR-017      |
-| 403    | `auth.email-mismatch`      | deletion without the password: the typed email is not the account's              | FR-017              |
-| 429    | `auth.too-many-attempts`   | a limit of FR-011; `Retry-After` header + `details: { retryAfterSeconds }`       | FR-011              |
-| 401    | `auth.not-signed-in`       | a session route without a (well-formed) session cookie                           | FR-010              |
-| 401    | `auth.session-expired`     | the session was ended or has expired, its account exists                         | FR-008, FR-010      |
-| 401    | `auth.account-deleted`     | the session's account no longer exists                                           | FR-022, sync FR-024 |
-| 404    | `http.not-found`           | unknown route                                                                    | —                   |
-| 500    | `internal.error`           | anything unexpected; logged, never described                                     | —                   |
+| Status | Code                          | When                                                                                                                                                                                                                                                                           | FR                  |
+| ------ | ----------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------- |
+| 400    | `http.bad-request`            | any route: a body that cannot be parsed as JSON (malformed, truncated) — documented on every body route (QA 2026-12-04); valid JSON that is not an object (`null`, `123`, `"text"`, `true`, `[]`) is a `422 validation.failed` (QA re-test 2026-12-04, parser `strict: false`) | —                   |
+| 429    | `http.too-many-requests`      | any route: the general throttle — more than `API_REQUESTS_PER_MINUTE` requests from one source this minute; `Retry-After` + `details.retryAfterSeconds`; documented on every route (changed 2026-12-04)                                                                        | FR-011              |
+| 415    | `http.unsupported-media-type` | any route: a body that is not `application/json` (QA 2026-12-04, login CSRF)                                                                                                                                                                                                   | FR-007              |
+| 422    | `validation.failed`           | body fails its schema; `details: [{ path, message }]`                                                                                                                                                                                                                          | FR-002, FR-003      |
+| 422    | `auth.password-too-common`    | the new password is in the common list; `details: [{ path, message }]`                                                                                                                                                                                                         | FR-003              |
+| 409    | `auth.sign-up-refused`        | the email is registered — the one generic non-password refusal                                                                                                                                                                                                                 | FR-004, FR-019      |
+| 401    | `auth.invalid-credentials`    | sign-in: unknown email **or** wrong password, same message and time                                                                                                                                                                                                            | FR-012              |
+| 403    | `auth.wrong-password`         | password change or deletion: the current password is wrong (session stays valid)                                                                                                                                                                                               | FR-015, FR-017      |
+| 403    | `auth.email-mismatch`         | deletion without the password: the typed email is not the account's                                                                                                                                                                                                            | FR-017              |
+| 429    | `auth.too-many-attempts`      | a limit of FR-011; `Retry-After` header + `details: { retryAfterSeconds }`                                                                                                                                                                                                     | FR-011              |
+| 401    | `auth.not-signed-in`          | a session route without a (well-formed) session cookie                                                                                                                                                                                                                         | FR-010              |
+| 401    | `auth.session-expired`        | the session was ended or has expired, its account exists                                                                                                                                                                                                                       | FR-008, FR-010      |
+| 401    | `auth.account-deleted`        | the session's account no longer exists                                                                                                                                                                                                                                         | FR-022, sync FR-024 |
+| 404    | `http.not-found`              | unknown route                                                                                                                                                                                                                                                                  | —                   |
+| 500    | `internal.error`              | anything unexpected; logged, never described                                                                                                                                                                                                                                   | —                   |
 
 "Service unavailable" (FR-022) is decided by the web app: no response,
-a network error or a `5xx`. `401`s on a session route clear the cookie in
-the same response.
+a network error or a `5xx`. A `401` on a session route clears the cookie in the same response only when the request carried one the server refused; a request without a session cookie (a cross-site navigation under `SameSite=Strict`) gets no `Set-Cookie`, so another site cannot sign the device out (FR-020, changed 2026-12-04).
 
 ### `POST /accounts` — sign up — FR-001–FR-005, FR-011, FR-018, FR-019
 
@@ -167,7 +186,7 @@ the same response.
 
 1. common password → `422 auth.password-too-common` — not a sign-up, not
    counted;
-2. per-source sign-up limit (5/hour) → `429`; the attempt is counted;
+2. no limit of its own (changed 2026-12-04) — only the general throttle;
 3. hash the password (always, so a registered email takes the same time);
 4. insert; a unique-email conflict → `409 auth.sign-up-refused`;
 5. create a session, set the cookie (a session cookie already on the
@@ -588,8 +607,9 @@ the `Secure` `__Host-session` cookie on `http://localhost`; for Safari,
 app and `/api` from one origin behind a reverse proxy; a split origin works
 by setting `accountApiBaseUrl` to an absolute URL and `CORS_ORIGINS` on the
 API, as long as both stay on one site (`SameSite=Strict`). In development
-every request comes from one address, so the 5-sign-ups-per-hour limit
-(FR-011) applies to the developer too — restarting the API lifts it.
+every request comes from one address, so the general throttle (FR-011,
+120 requests a minute by default) applies to the developer too; raise
+`API_REQUESTS_PER_MINUTE` in `apps/api/.env` if it gets in the way.
 
 ### Lint zone
 
@@ -921,15 +941,16 @@ scripts/build-common-passwords.mjs
 
 Read only in `src/config/` (`apps/api/CLAUDE.md`); validated at start-up.
 
-| Variable                | App | Description                                                                     | Required      | Default                 |
-| ----------------------- | --- | ------------------------------------------------------------------------------- | ------------- | ----------------------- |
-| `NODE_ENV`              | api | `development` \| `test` \| `production`                                         | no            | `development`           |
-| `PORT`                  | api | HTTP port                                                                       | no            | `3000`                  |
-| `DATABASE_URL`          | api | SQLite file path, or `:memory:`                                                 | in production | `data/api.sqlite`       |
-| `CORS_ORIGINS`          | api | comma-separated web origins allowed with credentials                            | in production | `http://localhost:4200` |
-| `SESSION_COOKIE_SECURE` | api | `false` only for plain-HTTP local runs; also drops the `__Host-` prefix         | no            | `true`                  |
-| `TRUST_PROXY`           | api | number of proxy hops whose `X-Forwarded-For` is trusted for the source (FR-011) | in production | `0`                     |
-| `API_PROXY_TARGET`      | web | dev server only (`proxy.conf.mjs`): where `/api` is forwarded                   | no            | `http://localhost:3000` |
+| Variable                  | App | Description                                                                          | Required      | Default                 |
+| ------------------------- | --- | ------------------------------------------------------------------------------------ | ------------- | ----------------------- |
+| `NODE_ENV`                | api | `development` \| `test` \| `production`                                              | no            | `development`           |
+| `PORT`                    | api | HTTP port                                                                            | no            | `3000`                  |
+| `DATABASE_URL`            | api | SQLite file path, or `:memory:`                                                      | in production | `data/api.sqlite`       |
+| `CORS_ORIGINS`            | api | comma-separated web origins allowed with credentials                                 | in production | `http://localhost:4200` |
+| `SESSION_COOKIE_SECURE`   | api | `false` only for plain-HTTP local runs; also drops the `__Host-` prefix              | no            | `true`                  |
+| `TRUST_PROXY`             | api | number of proxy hops whose `X-Forwarded-For` is trusted for the source (FR-011)      | in production | `0`                     |
+| `API_REQUESTS_PER_MINUTE` | api | the general throttle (FR-011): requests one source IP may make per minute, any route | no            | `120`                   |
+| `API_PROXY_TARGET`        | web | dev server only (`proxy.conf.mjs`): where `/api` is forwarded                        | no            | `http://localhost:3000` |
 
 The web app's account base URL is `environment.accountApiBaseUrl`
 (`/api/v1`, relative — same origin), read only through
@@ -960,8 +981,18 @@ few hops), or forges its own through `X-Forwarded-For` (too many).
   An unknown cookie is told apart as `session-expired` or
   `account-deleted` by the account id it carries (ADR-0007).
 - **CSRF:** `SameSite=Strict`, credentials only for `CORS_ORIGINS`, and
-  JSON bodies (a cross-site form cannot send `application/json` without a
-  preflight the allow-list refuses).
+  **JSON bodies only** (QA 2026-12-04, Critical): the app is created with
+  Nest's body parsers off (`APP_OPTIONS`) and `configureApp` installs the
+  JSON parser alone (Express's 100 kB limit kept) behind `jsonOnlyBodies()`,
+  which answers any other body `415 http.unsupported-media-type`. A
+  `SameSite=Strict` cookie is still stored from a top-level cross-site
+  POST, so before this an HTML form on another site could sign the browser
+  in to an account of its choosing; a form can send only form-encoded,
+  multipart or `text/plain` bodies, and a cross-site JSON body needs a CORS
+  preflight that the allow-list refuses. A `Sec-Fetch-Site: cross-site`
+  refusal was considered as defence in depth and left out: the JSON-only
+  rule closes the vector on its own, and a second 403 code on routes that
+  already document `403 auth.wrong-password` would blur the contract.
 - **Deletion without the password** (FR-017, changed 2026-12-03): whoever
   holds a signed-in device can delete the account by typing the email the
   app shows. The spec accepts this, and the owner kept it on 2026-12-04
@@ -1012,7 +1043,7 @@ few hops), or forges its own through `X-Forwarded-For` (too many).
   - `auth.schemas.spec.ts` — email normalised and shape-checked, password
     8/128 edges, spaces kept (FR-002, FR-003);
   - `attempt-limiter.spec.ts` — 1/2/4…60 s pause, reset after an hour or a
-    success, 20 failed sign-ins/min and 5 sign-ups/hour per source,
+    success, 20 failed sign-ins/min per source,
     in-flight refusal, sweep erases within the hour, ≤ 70 checks/hour
     (FR-011, FR-024, SC-006);
   - `session-cookie.spec.ts` — token entropy and format, parse of
@@ -1061,10 +1092,9 @@ deployment.
 The API half is implemented on `feat/auth-accounts` (tasks T300–T321).
 Choices made while building, none of which changes the contract above:
 
-- **Sign-up order:** a common password is refused before the per-source
-  sign-up limit counts the attempt — a refused weak password is not a
-  sign-up, and counting it would lock out a user who tries five weak
-  passwords in a row.
+- **Sign-up order:** a common password was refused before the per-source
+  sign-up limit counted the attempt; that limit was removed on 2026-12-04
+  (general throttle instead, «Attempt records»).
 - **Password normalisation:** passwords are NFKC-normalised before hashing
   and before the common-list check (NIST SP 800-63B), so the same
   password typed on two keyboards matches; spaces and case are untouched.

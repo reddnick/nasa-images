@@ -1,7 +1,7 @@
 import AxeBuilder from '@axe-core/playwright';
 
 import { AccountMock } from './fixtures/account';
-import { expect, Page, test } from './fixtures/test';
+import { expect, Locator, Page, test } from './fixtures/test';
 
 const LONG_EMAIL = 'a.rather.long.email.address.for.testing@example-domain.com';
 
@@ -84,4 +84,60 @@ test.describe('accounts: accessibility (SC-008)', () => {
         await page.keyboard.press('Enter');
         await expect(page.getByRole('menuitem', { name: 'Sign in' })).toBeFocused();
     });
+
+    for (const form of [
+        { path: '/account/sign-in', submit: 'Sign in' },
+        { path: '/account/sign-up', submit: 'Create account' },
+    ]) {
+        test(`QA re-test 2026-12-04: after an empty submit on ${form.path}, every keystroke stays in the field and Tab follows the DOM`, async ({
+            page,
+        }) => {
+            await page.goto(form.path);
+            await page.getByRole('button', { name: form.submit }).click();
+            await expect(page.getByRole('alert')).toBeFocused();
+
+            const email = page.getByLabel('Email');
+            await email.click();
+            await email.pressSequentially('ann@example.com', { delay: 60 });
+            await expect(email).toHaveValue('ann@example.com');
+            await expect(email).toBeFocused();
+
+            await page.keyboard.press('Tab');
+            const password = page.getByLabel('Password', { exact: true });
+            await expect(password).toBeFocused();
+            await page.keyboard.type('xyz secret', { delay: 60 });
+            await expect(password).toHaveValue('xyz secret');
+            await expect(password).toBeFocused();
+        });
+    }
+
+    for (const width of [360, 400]) {
+        test(`QA 2026-12-04: at ${width} px the password hint overlaps neither the policy sentence nor the button`, async ({
+            page,
+            account,
+        }) => {
+            await page.setViewportSize({ width, height: 900 });
+            await page.goto('/account/sign-up');
+            const signUpHint = page.locator('mat-hint').filter({ hasText: '8 to 128 characters' });
+            await expectApart(signUpHint, page.getByText('By creating an account you accept the'));
+
+            await open(page, account, '/account', 'Your account', true);
+            const change = page
+                .locator('section')
+                .filter({ has: page.getByRole('heading', { name: 'Change password' }) });
+            await expectApart(
+                change.locator('mat-hint').filter({ hasText: '8 to 128 characters' }),
+                change.getByRole('button', { name: 'Change password' }),
+            );
+        });
+    }
 });
+
+/** The two boxes share no pixel row (the QA measured the hint running into the next line). */
+async function expectApart(upper: Locator, lower: Locator): Promise<void> {
+    const top = await upper.boundingBox();
+    const bottom = await lower.boundingBox();
+    expect(top, 'upper box').not.toBeNull();
+    expect(bottom, 'lower box').not.toBeNull();
+    if (top && bottom) expect(top.y + top.height).toBeLessThanOrEqual(bottom.y);
+}

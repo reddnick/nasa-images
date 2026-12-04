@@ -9,8 +9,6 @@ import {
     EMAIL_PAUSE_RESET_MS,
     SOURCE_FAILED_SIGN_INS_LIMIT,
     SOURCE_FAILED_SIGN_INS_WINDOW_MS,
-    SOURCE_SIGN_UPS_LIMIT,
-    SOURCE_SIGN_UPS_WINDOW_MS,
 } from '../auth.constants.js';
 
 export type LimitDecision = { readonly allowed: true } | { readonly allowed: false; readonly retryAfterMs: number };
@@ -37,7 +35,6 @@ export class AttemptLimiter implements OnModuleInit, OnModuleDestroy {
     private readonly logger = new Logger(AttemptLimiter.name);
     private readonly emails = new Map<string, EmailRecord>();
     private readonly failedSignIns = new Map<string, number[]>();
-    private readonly signUps = new Map<string, number[]>();
     private sweepTimer: NodeJS.Timeout | undefined;
 
     constructor(private readonly clock: Clock) {}
@@ -105,13 +102,6 @@ export class AttemptLimiter implements OnModuleInit, OnModuleDestroy {
         this.append(this.failedSignIns, source);
     }
 
-    /** Counts a sign-up attempt from this source if it is within the limit. */
-    takeSignUp(source: string): LimitDecision {
-        const decision = this.windowDecision(this.signUps, source, SOURCE_SIGN_UPS_LIMIT, SOURCE_SIGN_UPS_WINDOW_MS);
-        if (decision.allowed) this.append(this.signUps, source);
-        return decision;
-    }
-
     /** FR-024: erases every record that would otherwise outlive the hour after its last attempt. */
     sweep(): void {
         const now = this.clock.now().getTime();
@@ -120,7 +110,6 @@ export class AttemptLimiter implements OnModuleInit, OnModuleDestroy {
             if (!record.isInFlight && record.lastFailureAt <= eraseBefore) this.emails.delete(email);
         }
         this.sweepWindows(this.failedSignIns, Math.max(eraseBefore, now - SOURCE_FAILED_SIGN_INS_WINDOW_MS));
-        this.sweepWindows(this.signUps, Math.max(eraseBefore, now - SOURCE_SIGN_UPS_WINDOW_MS));
     }
 
     /** The scheduled sweep: a failure is logged (error class only) and the next tick tries again. */
@@ -134,7 +123,7 @@ export class AttemptLimiter implements OnModuleInit, OnModuleDestroy {
 
     /** How many emails and sources have a record — for tests of FR-024. */
     recordCount(): number {
-        return this.emails.size + this.failedSignIns.size + this.signUps.size;
+        return this.emails.size + this.failedSignIns.size;
     }
 
     private windowDecision(

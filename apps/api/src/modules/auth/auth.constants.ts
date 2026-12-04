@@ -29,8 +29,6 @@ export const EMAIL_PAUSE_RESET_MS = HOUR_MS;
 /** FR-011: per source, at most 20 failed sign-ins a minute and 5 sign-ups an hour. */
 export const SOURCE_FAILED_SIGN_INS_LIMIT = 20;
 export const SOURCE_FAILED_SIGN_INS_WINDOW_MS = MINUTE_MS;
-export const SOURCE_SIGN_UPS_LIMIT = 5;
-export const SOURCE_SIGN_UPS_WINDOW_MS = HOUR_MS;
 
 /** FR-024: attempt records are erased no later than one hour after their last attempt. */
 export const ATTEMPT_RECORD_TTL_MS = HOUR_MS;

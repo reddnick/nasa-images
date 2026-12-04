@@ -55,8 +55,13 @@
             applied, never its content — for 90 days, so a change sent twice counts once.
         </li>
         <li>
-            <strong>Failed sign-in and sign-up attempts</strong> — the email or the network address they came from, and
-            when. These are kept only to slow down password guessing and are erased within one hour of the last attempt.
+            <strong>Failed sign-in attempts</strong> — the email or the network address they came from, and when. These
+            are held only in the service's memory, only to slow down password guessing, and are erased within one hour
+            of the last attempt.
+        </li>
+        <li>
+            <strong>How many requests your network address made this minute</strong> — a count, held only in the
+            service's memory, only to stop one address from flooding the service, and dropped when the minute is over.
         </li>
     </ul>
 

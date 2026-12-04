@@ -21,6 +21,8 @@ export const ACCOUNT_MESSAGES = {
     wrongPassword: 'This password is not correct.',
     emailMismatch: 'This is not the email of this account.',
     tooManyAttemptsLater: 'Too many attempts. Try again in a minute.',
+    createdCookiesBlocked:
+        'Your account was created, but your browser blocked the sign-in. Allow cookies for this site, then sign in.',
     cookiesBlocked: 'Your browser blocked the sign-in. Allow cookies for this site to sign in.',
     unavailable: 'The account service is unavailable. Everything else keeps working.',
     unknown: 'Something went wrong. Please try again.',

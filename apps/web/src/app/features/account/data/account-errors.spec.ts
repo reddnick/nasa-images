@@ -39,6 +39,12 @@ describe('toAccountError', () => {
         expect(error.message).toBe('Too many attempts. Try again in 30 seconds.');
     });
 
+    it('FR-011 (changed 2026-12-04): the general throttle counts down like an attempt limit', () => {
+        const error = toAccountError(apiError(429, 'http.too-many-requests', { retryAfterSeconds: 12 }));
+        expect(error).toMatchObject({ reason: 'too-many-attempts', retryAfterSeconds: 12 });
+        expect(error.message).toBe('Too many attempts. Try again in 12 seconds.');
+    });
+
     it('FR-011: too many attempts without a delay still says to wait', () => {
         const error = toAccountError(apiError(429, 'auth.too-many-attempts'));
         expect(error).toMatchObject({ reason: 'too-many-attempts', retryAfterSeconds: null });

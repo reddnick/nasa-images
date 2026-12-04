@@ -6,6 +6,7 @@ import { CommonErrorCode } from '../../common/errors/error-codes.js';
 import {
     ApiDataSchemaResponse,
     ApiErrorResponse,
+    ApiQueryValidationFailed,
     ApiValidationFailed,
 } from '../../common/openapi/api-responses.decorators.js';
 import { ApiSessionRequired, type AuthContext, CurrentSession, SessionGuard } from '../auth/index.js';
@@ -58,7 +59,7 @@ export class SyncController {
     @Get()
     @ApiOperation({ summary: 'Pull — every record changed after a cursor, in order (FR-003, FR-009, FR-026)' })
     @ApiDataSchemaResponse(pullResultSchema, { description: 'One page of records, the next cursor and the quota.' })
-    @ApiValidationFailed()
+    @ApiQueryValidationFailed()
     @ApiErrorResponse(
         HttpStatus.CONFLICT,
         [SyncErrorCode.ClientOutdated, SyncErrorCode.ServerOutdated, SyncErrorCode.CursorAhead],

@@ -99,16 +99,6 @@ describe('Accounts (e2e)', () => {
             await clientOf(t.app).signIn(email).expect(201);
         });
 
-        it('FR-011: one source gets at most 5 sign-ups an hour', async () => {
-            const device = clientOf(t.app);
-            for (let i = 0; i < 5; i++) await device.signUp(newEmail()).expect(201);
-
-            const res = await device.signUp(newEmail());
-
-            expect(res.status).toBe(429);
-            expect(Number(res.headers['retry-after'])).toBeGreaterThan(3500);
-        });
-
         it('refuses unknown fields', async () => {
             const res = await request(server())
                 .post('/api/v1/accounts')

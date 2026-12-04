@@ -276,7 +276,8 @@ bracket keys.
   around the mean of its vertices (FR-020).
 - A polygon is dragged entirely outside the image → prevented by User
   Story 3 scenario 3; a rotation that would push a vertex outside the image
-  is allowed, as the centre stays inside.
+  is allowed, as the centre stays inside; a later move then follows FR-019
+  (no further out, no jump back in).
 - The limits are reached → a hint explains them; the controls that would
   exceed them are disabled.
 - The viewer is open and the image's data is removed from the results (new
@@ -362,7 +363,10 @@ bracket keys.
   whole polygon with the pointer, keeping its shape and angle; when several
   polygons contain the press point, the one drawn last MUST move.
 - **FR-019**: A move MUST be limited so that every vertex stays within the
-  image.
+  image. When a rotation has already left a vertex outside, a move MUST NOT
+  take any vertex further outside than it was when the move began, and
+  otherwise goes exactly as far as asked — it never pulls the polygon back
+  inside with a jump (changed 2026-12-04).
 
 **Rotating**
 

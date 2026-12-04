@@ -1,7 +1,7 @@
 ---
 title: Accounts
 domain: auth
-status: Approved
+status: Implemented
 owner: '@reddnick'
 created: 2026-12-03
 updated: 2026-12-04
@@ -48,7 +48,7 @@ still signed in.
    a password that meets the rules, **Then** the account is created and
    this device is signed in to it.
 2. **Given** the password is shorter than 8 or longer than 128 characters,
-   or is one of the 10 000 most common passwords, **When** the user
+   or is a common password (FR-003), **When** the user
    submits, **Then** nothing is created and the message names the rule
    that failed (FR-003).
 3. **Given** the email is already registered, **When** the user signs up
@@ -258,8 +258,9 @@ up with the same email creates a new, empty account.
   (changed 2026-12-03).
 - **Signing up with a registered email** → the generic refusal. Because a
   successful sign-up signs the user in, a refusal still hints that the
-  email may be registered; the limit of 5 sign-ups per hour per source
-  (FR-011) is what keeps this from being used to test many emails.
+  email may be registered. Only the general limit on requests per source
+  (FR-011) slows down testing many emails this way; sign-ups have no
+  limit of their own (changed 2026-12-04).
 - **Signing out in one tab** → every tab of the same browser profile
   shows "not signed in" without a reload.
 - **Signing in as a different account on a device that still holds
@@ -270,8 +271,10 @@ up with the same email creates a new, empty account.
   site) _(changed 2026-12-04)_ → signing in fails: the device stays not
   signed in and the user is told to allow cookies for this site and try
   again; the rest of the app keeps working without an account. If this
-  happens on sign-up, the account was created and the user signs in to it
-  once cookies are allowed.
+  happens on sign-up, the account was created: the user is told that the
+  account now exists and to allow cookies and sign in, with a way to the
+  sign-in form — not left on the sign-up form, which would refuse the
+  same email again (changed 2026-12-04).
 - **The account service is slow** → every account form shows that it is
   working, and can be cancelled without leaving a half-created account.
 
@@ -287,10 +290,15 @@ up with the same email creates a new, empty account.
 - **FR-002**: An email MUST be trimmed and compared without regard to
   letter case; at most one account per email. The email MUST look like an
   address (something@something.something) and be at most 254 characters.
-- **FR-003**: A password MUST be 8 to 128 characters long, any characters
-  allowed, with no rules about character kinds; a password that is one of
-  the 10 000 most common passwords, compared without regard to letter
-  case, MUST be refused. The form MUST name the rule that failed.
+- **FR-003** _(changed 2026-12-04)_: A password MUST be 8 to 128
+  characters long, any characters allowed, with no rules about character
+  kinds; a common password, compared without regard to letter case, MUST
+  be refused. "Common" means it appears in either of two published lists:
+  the 100 000 passwords seen most often in data breaches, published by the
+  UK National Cyber Security Centre from Have I Been Pwned's Pwned
+  Passwords, or the 10 000 most common passwords of SecLists — together
+  about 47 000 passwords long enough to be allowed at all. The form MUST
+  name the rule that failed.
 - **FR-004**: Signing up with a registered email MUST NOT create an
   account or change the existing one, and MUST end with the same generic
   message as every other refused sign-up that is not about the password
@@ -316,13 +324,19 @@ up with the same email creates a new, empty account.
 - **FR-010**: Signing out MUST end this device's session at once, for
   every tab of the browser profile; an ended or expired session MUST be
   refused on every later use.
-- **FR-011**: Failed attempts MUST be limited: after each failed password
-  check for an email (sign-in, password change, deletion), the next check
-  for that email MUST wait twice as long as the previous wait — 1 s, 2 s,
-  4 s … at most 60 s — until a successful sign-in, or one hour without a
-  failure, resets it. In addition, one source MUST NOT make more than 20
-  failed sign-ins per minute or more than 5 sign-ups per hour. A limited
-  request MUST say when to try again.
+- **FR-011** _(changed 2026-12-04)_: Failed attempts MUST be limited:
+  after each failed password check for an email (sign-in, password
+  change, deletion), the next check for that email MUST wait twice as
+  long as the previous wait — 1 s, 2 s, 4 s … at most 60 s — until a
+  successful sign-in, or one hour without a failure, resets it. One email
+  is checked once at a time: while a password check for an email is in
+  progress, another check for the same email MUST be refused with "try
+  again in 1 s", so parallel guesses cannot multiply the checks (SC-006).
+  In addition, one source MUST NOT make more than 20 failed sign-ins per
+  minute, and _(changed 2026-12-04)_ one source MUST NOT make more than a
+  set number of requests per minute to the account service, whatever they
+  are (about 120); sign-ups have no limit of their own. A limited request
+  MUST say when to try again.
 - **FR-012**: A failed sign-in MUST show the same message whether the
   email is unknown or the password is wrong, and MUST take about the same
   time in both cases.
@@ -369,8 +383,13 @@ up with the same email creates a new, empty account.
   by the account service, and MUST NOT be written to any log.
 - **FR-019**: No error, page or response MUST say whether an email is
   registered — not sign-in, not sign-up, not any limit message.
-- **FR-020**: A session MUST be usable only by the browser profile it was
-  issued to, and MUST NOT be readable by scripts running in the page.
+- **FR-020** _(changed 2026-12-04)_: A session MUST NOT be readable by
+  scripts running in the page, MUST NOT be sent along with requests that
+  other sites make to the account service, and MUST travel only over a
+  secure connection. Another site MUST NOT be able to sign the device out
+  _(changed 2026-12-04)_: a request that carries no session leaves the
+  device's signed-in state as it is; only a session the service refuses
+  is dropped from the device.
 - **FR-021**: The account MUST store only the email, the password in
   unreadable form, the creation time, the last sign-in time and the
   active sessions (each with its creation, last use and expiry times) —
@@ -393,9 +412,12 @@ up with the same email creates a new, empty account.
   contact the operator. Its
   content MUST match these requirements; a change to them changes the
   policy in the same step.
-- **FR-024**: Records kept for the limits of FR-011 (the email or the
-  source of failed attempts and sign-ups, with times) MUST be erased no
-  later than one hour after the last attempt they record. Logs of the
+- **FR-024** _(changed 2026-12-04)_: Records kept for the limits of FR-011
+  — the email or the source of failed password checks with their times,
+  and a count of each source's requests in the current minute — MUST be
+  held only in the service's memory; the first MUST be erased no later
+  than one hour after the last attempt they record, the second once its
+  minute is over. Logs of the
   account service MUST NOT contain passwords, sessions, emails or synced
   data.
 
@@ -408,9 +430,11 @@ up with the same email creates a new, empty account.
   Account — created, last used, expires (14 days unused, 90 days at most);
   ended by sign-out, "sign out of all other devices", a password change,
   expiry or account deletion.
-- **Attempt Record**: recent failed password checks per email and failed
-  sign-ins and sign-ups per source, kept at most one hour after the last
-  attempt (FR-024).
+- **Attempt Record** _(changed 2026-12-04)_: recent failed password
+  checks per email and failed sign-ins per source, held in memory at most
+  one hour after the last attempt; and a count of each source's requests
+  in the current minute, held in memory until that minute is over — only
+  to enforce FR-011 (FR-024).
 - **Privacy Policy**: the published description of what the service
   stores and why ([`privacy-policy.md`](./privacy-policy.md)); accepted
   by signing up.
@@ -448,6 +472,12 @@ up with the same email creates a new, empty account.
   app; the image search never goes through it.
 - Traffic to the account service is encrypted in transit when deployed;
   locally it runs on one machine.
+- A session is a bearer secret _(added 2026-12-04, from FR-020)_: whoever
+  obtains its value — malware on the device, a copied browser profile —
+  can use it from another client until it ends. FR-020 keeps it from page
+  scripts, other sites and plain connections; ending sessions (FR-010,
+  FR-013, FR-015) and their expiry (FR-008) limit what a stolen value is
+  worth.
 - Synced data and its deletion are defined by `sync/user-data`; this spec
   only triggers deletion.
 - The privacy policy is a factual description written for this reference

@@ -8,11 +8,11 @@
     }
 
     @if (summary(); as feedback) {
-        <app-form-error-summary [message]="feedback.message" [items]="feedback.items" />
+        <app-form-error-summary [message]="feedback.message" [items]="feedback.items" [attempt]="submitAttempt()" />
     }
 
-    <form class="flex flex-col gap-1" novalidate [formGroup]="form" (ngSubmit)="submit()">
-        <mat-form-field appearance="outline" class="w-full">
+    <form class="flex flex-col gap-3" novalidate [formGroup]="form" (ngSubmit)="submit()">
+        <mat-form-field appearance="outline" subscriptSizing="dynamic" class="w-full">
             <mat-label>Email</mat-label>
             <input
                 matInput

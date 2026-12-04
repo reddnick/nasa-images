@@ -44,9 +44,13 @@ We never see them. NASA's own policies apply to that part.
 - **A receipt for each change your devices send** — its random
   identifier and whether it was applied, never its content — for 90 days,
   so a change sent twice counts once.
-- **Failed sign-in and sign-up attempts** — the email or the network
-  address they came from, and when. These are kept only to slow down
-  password guessing and are erased within one hour of the last attempt.
+- **Failed sign-in attempts** — the email or the network address they
+  came from, and when. These are held only in the service's memory, only
+  to slow down password guessing, and are erased within one hour of the
+  last attempt.
+- **How many requests your network address made this minute** — a
+  count, held only in the service's memory, only to stop one address from
+  flooding the service, and dropped when the minute is over.
 
 The times we keep for your history and shapes are our server's: your
 device's times are moved by how far its clock is from ours, so they may

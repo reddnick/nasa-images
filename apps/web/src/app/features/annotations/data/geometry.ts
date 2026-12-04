@@ -79,11 +79,13 @@ export function translate(vertices: readonly Vertex[], delta: Vertex): Vertex[] 
     return vertices.map(vertex => ({ x: vertex.x + delta.x, y: vertex.y + delta.y }));
 }
 
-/** Shrinks a move so the (rotated) bounding box stays inside `[0, width] × [0, height]` (FR-019). */
+/** Shrinks a move so the (rotated) bounding box ends no further outside `[0, width] × [0, height]` than it starts (FR-019). */
 export function clampDelta(worldBbox: Bbox, delta: Vertex, frame: Frame): Vertex {
+    // A rotation may leave a vertex outside (spec Edge Cases). A move then never takes it further out than it
+    // was, and moves back in exactly as asked — no jump inside (FR-019, changed 2026-12-04, QA re-test 5).
     return {
-        x: clamp(delta.x, -worldBbox.minX, frame.width - worldBbox.maxX),
-        y: clamp(delta.y, -worldBbox.minY, frame.height - worldBbox.maxY),
+        x: clamp(delta.x, Math.min(0, -worldBbox.minX), Math.max(0, frame.width - worldBbox.maxX)),
+        y: clamp(delta.y, Math.min(0, -worldBbox.minY), Math.max(0, frame.height - worldBbox.maxY)),
     };
 }
 

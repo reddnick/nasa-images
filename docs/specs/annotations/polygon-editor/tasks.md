@@ -1,7 +1,7 @@
 ---
 spec: ./spec.md
 plan: ./plan.md
-status: In progress
+status: Done
 owner: '@reddnick'
 created: 2026-12-03
 updated: 2026-12-04
@@ -109,16 +109,23 @@ Owner (`HANDOFF.md` § Decisions, 2026-12-04): "Add the rule to FR-020";
 FR-029, Edge Cases. Branch: `fix/polygon-editor-zero-area`.
 
 - [x] T293 A polygon with no area turns around the vertex mean on images of any size: the zero-area test in `centroid` becomes relative to the sum of the shoelace terms; unit tests for a 42-point there-and-back zigzag on a 4000×3000 image (seen failing: centre at y = -585) and a thin real trapezoid — 56107be · annotations unit 189/189, web lint and typecheck green
-- [x] T294 Spec FR-020 (handle below the centre without room above; zero-area centre), FR-029 (a limit hint takes the action hint's place), Edge Cases; plan § Edge cases; HANDOFF Decisions and Done — this commit
+- [x] T294 Spec FR-020 (handle below the centre without room above; zero-area centre), FR-029 (a limit hint takes the action hint's place), Edge Cases; plan § Edge cases; HANDOFF Decisions and Done — 3355385
 
 ## Change 2026-12-04 — QA re-test 4
 
 Branch: `fix/polygon-editor-limit-hint`.
 
 - [x] T295 [BUG · Low] the limit hint followed the last refused press: no text at 20 polygons, and "at most 20 polygons" stayed after Remove all. The dialog derives the polygon-limit text from the count; the vertex limit shows on the 50th vertex and leaves with the draft — 94a938b · unit tests seen failing (5), annotations unit 196/196, web lint and typecheck green
-- [x] T296 Plan § Edge cases «Limits», this section, HANDOFF Done — this commit
+- [x] T296 Plan § Edge cases «Limits», this section, HANDOFF Done — 0d1197d
 - [x] T298 [SPEC-GAP → owner: "Frame and handle on top"] the selected polygon's outline, dots and handle are drawn above every polygon; fills keep their order (FR-026, changed 2026-12-04) — 7f0ab54 · renderer test seen failing, annotations unit 197/197, web lint and typecheck green; spec FR-026, plan § Edge cases — this commit
-- [ ] T297 QA re-test of FR-011, FR-026 and FR-029 (`/qa docs/specs/annotations/polygon-editor/spec.md --retest .qa/reports/2026-12-04-0124-annotations-polygon-editor-retest-4.md`)
+
+## Change 2026-12-04 — QA re-test 5
+
+Owner, on the SPEC-GAP (a move after rotation left a vertex outside): "The shift does not make it worse". Branch: `fix/polygon-editor-move-outside`.
+
+- [x] T299 `clampDelta` allows per axis `[min(0, −min), max(0, size − max)]`: no vertex goes further out than at the start of the move, and a move back in goes exactly as asked (FR-019, changed 2026-12-04) — bb12b94 · geometry tests seen failing (4), annotations unit 201/201, web lint and typecheck green; spec FR-019 and Edge Cases, plan § Edge cases, HANDOFF — this commit
+- [x] T300 QA re-test of FR-019 — `.qa/reports/2026-12-04-1937-annotations-polygon-editor-retest-6.md` at 70d0eb8: 0 BUG, 0 SPEC-GAP; FR-019 confirmed and the full plan re-run clean
+- [x] T297 QA re-test of FR-011, FR-026 and FR-029 — `.qa/reports/2026-12-04-0212-annotations-polygon-editor-retest-5.md` at b5d8e15: 0 BUG; BUG-1 fixed and FR-026 confirmed; 1 new SPEC-GAP (a move after rotation pushed a vertex outside) to the owner
 
 ## Open
 

@@ -94,7 +94,7 @@
                 } @else if (state.changePassword.status === 'succeeded') {
                     <p role="status" class="text-sm">{{ messages.passwordChanged }}</p>
                 }
-                <form class="flex flex-col gap-1" novalidate [formGroup]="passwordForm" (ngSubmit)="changePassword()">
+                <form class="flex flex-col gap-3" novalidate [formGroup]="passwordForm" (ngSubmit)="changePassword()">
                     <app-password-field
                         label="Current password"
                         autocomplete="current-password"

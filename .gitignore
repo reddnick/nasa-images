@@ -30,3 +30,6 @@ apps/api/data/
 apps/web/test-results/
 apps/web/playwright-report/
 apps/web/blob-report/
+
+# TypeScript incremental build state
+*.tsbuildinfo

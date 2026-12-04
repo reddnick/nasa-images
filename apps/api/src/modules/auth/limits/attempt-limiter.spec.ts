@@ -78,7 +78,7 @@ describe('AttemptLimiter', () => {
             expect(limiter.beginPasswordCheck('ann@example.com')).toEqual({ allowed: false, retryAfterMs: SECOND });
         });
 
-        it('FR-011: refuses a second check of one email while the first is still running', () => {
+        it('FR-011 (changed 2026-12-04): one email is checked once at a time — a second check is refused, try again in 1 s', () => {
             limiter.beginPasswordCheck('ann@example.com');
 
             expect(limiter.beginPasswordCheck('ann@example.com')).toEqual({ allowed: false, retryAfterMs: SECOND });
@@ -136,33 +136,13 @@ describe('AttemptLimiter', () => {
         });
     });
 
-    describe('per-source sign-ups', () => {
-        it('FR-011: allows 5 sign-ups an hour from one source and refuses the 6th', () => {
-            for (let i = 0; i < 5; i++) {
-                expect(limiter.takeSignUp('10.0.0.1').allowed).toBe(true);
-                clock.advance(MINUTE);
-            }
-
-            expect(limiter.takeSignUp('10.0.0.1')).toEqual({ allowed: false, retryAfterMs: 55 * MINUTE });
-            expect(limiter.takeSignUp('10.0.0.2').allowed).toBe(true);
-        });
-
-        it('FR-011: allows again an hour after the oldest sign-up', () => {
-            for (let i = 0; i < 5; i++) limiter.takeSignUp('10.0.0.1');
-            clock.advance(HOUR);
-
-            expect(limiter.takeSignUp('10.0.0.1').allowed).toBe(true);
-        });
-    });
-
     describe('erasure', () => {
         it('FR-024: the sweep erases every record before it is an hour past its last attempt', () => {
             fail('ann@example.com');
             limiter.recordFailedSignIn('10.0.0.1');
-            limiter.takeSignUp('10.0.0.2');
             clock.advance(30 * MINUTE);
             limiter.sweep();
-            expect(limiter.recordCount()).toBe(2); // the minute-long sign-in window is already empty
+            expect(limiter.recordCount()).toBe(1); // the minute-long sign-in window is already empty
 
             clock.advance(29 * MINUTE + 50 * SECOND);
             limiter.sweep();
