@@ -1,7 +1,8 @@
 import { inject } from '@angular/core';
 import { Router } from '@angular/router';
 import { Actions, createEffect, ofType, ROOT_EFFECTS_INIT } from '@ngrx/effects';
-import { Action } from '@ngrx/store';
+import { concatLatestFrom } from '@ngrx/operators';
+import { Action, Store } from '@ngrx/store';
 import { catchError, exhaustMap, filter, map, Observable, of, switchMap, takeUntil, tap, throwError } from 'rxjs';
 
 import { SessionEvents } from '../../../core/auth/session-events';
@@ -18,6 +19,7 @@ import { DEFAULT_RETURN_URL, safeReturnUrl } from '../guards/return-url';
 import { AccountNotices } from './account-notices';
 import { accountActions } from './account.actions';
 import { SignedOutReason } from './account.reducer';
+import { selectSession } from './account.selectors';
 
 /** The one value written to the browser profile (FR-010, cross-tab): a timestamp, never a secret. */
 export const SESSION_CHANGED_KEY = 'account.session-changed';
@@ -67,7 +69,9 @@ const checkSession = createEffect(
                     map(account => accountActions.sessionConfirmed({ account })),
                     catchError((error: unknown) => {
                         if (!isUnauthorised(error)) {
-                            return of(accountActions.sessionCheckFailed({ error: mapped(error, logger, 'check') }));
+                            return of(
+                                accountActions.sessionCheckFailed({ error: mapped(error, logger, 'session check') }),
+                            );
                         }
                         const reason = ABSENT_REASON_BY_API_CODE[toAppError(error).apiCode ?? ''] ?? 'none';
                         const elsewhere = trigger.type === accountActions.sessionChangedElsewhere.type;
@@ -362,6 +366,24 @@ const notify = createEffect(
     { functional: true, dispatch: false },
 );
 
+/**
+ * Review finding 1: a re-check that fails while the session is known keeps
+ * that session (the header does not flicker) — but not silently: the user
+ * is told the status may be out of date. The first check failing needs no
+ * notice; the header and the account page already say "unavailable".
+ */
+const reportRefreshFailure = createEffect(
+    (actions$ = inject(Actions), store = inject(Store), notices: AccountNotices = inject(AccountNotices)) => {
+        return actions$.pipe(
+            ofType(accountActions.sessionCheckFailed),
+            concatLatestFrom(() => store.select(selectSession)),
+            filter(([, session]) => session.status === 'signed-in' || session.status === 'signed-out'),
+            tap(() => void notices.show(ACCOUNT_MESSAGES.refreshFailed)),
+        );
+    },
+    { functional: true, dispatch: false },
+);
+
 export const accountEffects = {
     checkSession,
     recheckAfterCancel,
@@ -377,4 +399,5 @@ export const accountEffects = {
     listenOtherTabs,
     reportSessionLoss,
     notify,
+    reportRefreshFailure,
 };

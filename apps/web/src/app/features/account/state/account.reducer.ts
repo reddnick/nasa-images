@@ -97,7 +97,8 @@ export const accountFeature = createFeature({
                 reason === 'signed-out-elsewhere' && state.session.status !== 'signed-in' ? 'none' : reason;
             return state.session.status === 'signed-out' && effective === 'none' ? state : signedOut(effective);
         }),
-        // A failed re-check keeps what is known; only a session nobody knows yet becomes "unavailable".
+        // A failed re-check keeps what is known (the reportRefreshFailure effect says so and it is logged);
+        // only a session nobody knows yet becomes "unavailable".
         on(accountActions.sessionCheckFailed, (state, { error }): AccountState =>
             state.session.status === 'checking' ? { ...state, session: { status: 'unavailable', error } } : state,
         ),

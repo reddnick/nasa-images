@@ -1,8 +1,8 @@
 import { HttpErrorResponse } from '@angular/common/http';
 import { Router } from '@angular/router';
 import { ROOT_EFFECTS_INIT } from '@ngrx/effects';
-import { Action } from '@ngrx/store';
-import { Observable } from 'rxjs';
+import { Action, Store } from '@ngrx/store';
+import { Observable, of } from 'rxjs';
 import { TestScheduler } from 'rxjs/testing';
 
 import { SessionEvents } from '../../../core/auth/session-events';
@@ -17,6 +17,7 @@ import { Account } from '../data/account.models';
 import { AccountNotices } from './account-notices';
 import { accountActions } from './account.actions';
 import { accountEffects, SESSION_CHANGED_KEY, SIGN_IN_TO_ACCOUNT } from './account.effects';
+import { Session } from './account.reducer';
 
 const ANN: Account = {
     id: 'a1',
@@ -250,6 +251,54 @@ describe('account effects', () => {
                         error: accountError('sign-up-refused', ACCOUNT_MESSAGES.signUpRefused),
                     }),
                 });
+            });
+        });
+    });
+
+    describe('a failed re-check (review finding 1)', () => {
+        it('edge case, slow service: a cancel whose re-check fails reports the failure and logs it', () => {
+            scheduler.run(({ hot, cold, expectObservable }) => {
+                const log = logger();
+                const api = stubApi({ me: vi.fn(() => cold('-#', {}, apiError(0))) });
+                const actions$ = hot('c', { c: accountActions.signInCancelled() });
+                const rechecks = accountEffects.recheckAfterCancel(actions$);
+                expectObservable(accountEffects.checkSession(rechecks, api, log)).toBe('-f', {
+                    f: accountActions.sessionCheckFailed({
+                        error: accountError('unavailable', ACCOUNT_MESSAGES.unavailable),
+                    }),
+                });
+                scheduler.flush();
+                expect(log.warn).toHaveBeenCalledWith(
+                    'Account session check failed',
+                    expect.objectContaining({ reason: 'unavailable' }),
+                );
+            });
+        });
+
+        it.each<Session>([
+            { status: 'signed-in', account: ANN },
+            { status: 'signed-out', reason: 'none' },
+        ])('a re-check that fails while the session is known (%o) says its status may be out of date', session => {
+            scheduler.run(({ hot }) => {
+                const notices = { show: vi.fn() } as unknown as AccountNotices;
+                const store = { select: () => of(session) } as unknown as Store;
+                const failed = accountActions.sessionCheckFailed({ error: accountError('unavailable', 'x') });
+                accountEffects.reportRefreshFailure(hot('a', { a: failed }), store, notices).subscribe();
+                scheduler.flush();
+                expect(notices.show).toHaveBeenCalledWith(ACCOUNT_MESSAGES.refreshFailed);
+            });
+        });
+
+        it('the first check failing is not a notice: the header already says "unavailable"', () => {
+            scheduler.run(({ hot }) => {
+                const notices = { show: vi.fn() } as unknown as AccountNotices;
+                const error = accountError('unavailable', 'x');
+                const store = { select: () => of<Session>({ status: 'unavailable', error }) } as unknown as Store;
+                accountEffects
+                    .reportRefreshFailure(hot('a', { a: accountActions.sessionCheckFailed({ error }) }), store, notices)
+                    .subscribe();
+                scheduler.flush();
+                expect(notices.show).not.toHaveBeenCalled();
             });
         });
     });
