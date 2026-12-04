@@ -93,6 +93,8 @@ export class SearchPage {
             untracked(() => this.box()?.focus());
         });
         inject(DestroyRef).onDestroy(() => {
+            // Sync FR-010: a page left with the suggestions open must not hold incoming phrases back.
+            if (this.suggestionsOpen()) this.store.dispatch(historyActions.suggestionsToggled({ open: false }));
             if (this.status() === 'ready') {
                 this.store.dispatch(searchActions.scrollIndexSaved({ index: this.lastScrollIndex }));
             }
@@ -108,6 +110,12 @@ export class SearchPage {
     protected onSuggestionPicked(phrase: string): void {
         this.input.set(phrase);
         this.store.dispatch(searchActions.inputChanged({ raw: phrase, immediate: true }));
+    }
+
+    /** The page hides its hint meanwhile; sync FR-010: phrases from elsewhere wait while it is open. */
+    protected onPanelToggled(open: boolean): void {
+        this.suggestionsOpen.set(open);
+        this.store.dispatch(historyActions.suggestionsToggled({ open }));
     }
 
     protected onSuggestionRemoved(phrase: string): void {

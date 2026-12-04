@@ -10,7 +10,11 @@ export const routes: Routes = [
         loadChildren: () =>
             Promise.all([import('./features/search'), import('./features/annotations')]).then(
                 ([search, annotations]) => [
-                    { path: '', providers: annotations.ANNOTATIONS_PROVIDERS, children: search.SEARCH_ROUTES },
+                    {
+                        path: '',
+                        providers: [...search.HISTORY_PROVIDERS, ...annotations.ANNOTATIONS_PROVIDERS],
+                        children: search.SEARCH_ROUTES,
+                    },
                 ],
             ),
     },

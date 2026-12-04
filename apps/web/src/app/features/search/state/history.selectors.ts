@@ -10,6 +10,9 @@ const { selectAll } = historyAdapter.getSelectors();
 
 export const selectHistoryHydrated = createSelector(selectHistoryState, state => state.hydrated);
 
+/** Sync FR-010: the suggestion panel is open; phrases from elsewhere wait for it to close. */
+export const selectSuggestionsOpen = createSelector(selectHistoryState, state => state.suggestionsOpen);
+
 export const selectAllEntries = createSelector(selectHistoryState, selectAll);
 
 export const selectHistoryCount = createSelector(selectHistoryState, state => state.ids.length);

@@ -7,6 +7,7 @@ import {
     selectEntriesByRecency,
     selectHistoryCount,
     selectHistoryHydrated,
+    selectSuggestionsOpen,
     selectWordIndex,
 } from './history.selectors';
 
@@ -48,5 +49,11 @@ describe('history selectors', () => {
         expect(selectHistoryHydrated(root(reducer(remembered, historyActions.hydrated({ entries: [] }))))).toBe(true);
         expect(selectHistoryCount(root(remembered))).toBe(2);
         expect(selectAllEntries(root(initialHistoryState))).toEqual([]);
+    });
+
+    it('sync FR-010: whether the suggestion panel is open', () => {
+        expect(selectSuggestionsOpen(root(remembered))).toBe(false);
+        const open = reducer(remembered, historyActions.suggestionsToggled({ open: true }));
+        expect(selectSuggestionsOpen(root(open))).toBe(true);
     });
 });

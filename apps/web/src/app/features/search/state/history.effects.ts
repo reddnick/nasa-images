@@ -8,11 +8,13 @@ import {
     defer,
     exhaustMap,
     filter,
+    first,
     map,
     merge,
     Observable,
     of,
     startWith,
+    switchMap,
     tap,
     timer,
     withLatestFrom,
@@ -25,7 +27,7 @@ import { HistoryStorage } from '../data/history-storage';
 import { normalisePhrase } from '../data/phrase';
 
 import { historyActions } from './history.actions';
-import { selectAllEntries } from './history.selectors';
+import { selectAllEntries, selectSuggestionsOpen } from './history.selectors';
 import { searchActions } from './search.actions';
 import { selectPhrase } from './search.selectors';
 
@@ -49,8 +51,16 @@ const hydrate = createEffect(
  * (persist ignores `hydrated`), so two tabs never ping-pong.
  */
 const sync = createEffect(
-    (storage: HistoryStorage = inject(HistoryStorage)) => {
-        return storage.changes().pipe(map(() => historyActions.hydrated({ entries: storage.load() })));
+    (
+        storage: HistoryStorage = inject(HistoryStorage),
+        suggestionsOpen$: Observable<boolean> = inject(Store).select(selectSuggestionsOpen),
+    ) => {
+        // Sync FR-010: the suggestions under the user's eyes never change while they choose; the latest
+        // copy is read once the panel closes.
+        return storage.changes().pipe(
+            switchMap(() => suggestionsOpen$.pipe(first(open => !open))),
+            map(() => historyActions.hydrated({ entries: storage.load() })),
+        );
     },
     { functional: true },
 );
@@ -120,6 +130,7 @@ const persist = createEffect(
                 historyActions.matchesLost,
                 historyActions.removed,
                 historyActions.cleared,
+                historyActions.remoteApplied,
             ),
             // A burst is written once, after the pause — or at once when the page is left, so a remove or
             // a clear right before a reload or a tab close is not lost (QA re-test BUG-1, FR-021).

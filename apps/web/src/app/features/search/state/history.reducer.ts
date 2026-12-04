@@ -21,11 +21,14 @@ export interface HistoryState extends EntityState<RememberedQuery> {
     readonly hydrated: boolean;
     /** FR-003: the phrase remembered just before, so "moo" can be replaced by "moon". */
     readonly lastRemembered: { readonly phrase: string; readonly at: number } | null;
+    /** The suggestion panel is open: phrases from the account and other tabs wait (sync FR-010). */
+    readonly suggestionsOpen: boolean;
 }
 
 export const initialHistoryState: HistoryState = historyAdapter.getInitialState({
     hydrated: false,
     lastRemembered: null,
+    suggestionsOpen: false,
 });
 
 /** A reducer cannot inject; the two limits arrive through this factory (plan § Reducer rules). */
@@ -130,6 +133,22 @@ export function createHistoryReducer(
 
         on(historyActions.cleared, (state): HistoryState =>
             historyAdapter.removeAll({ ...state, lastRemembered: null }),
+        ),
+
+        // Sync FR-009, FR-011: as given — no cap, no prefix rule; the account applied them.
+        on(historyActions.remoteApplied, (state, { upserts, removals }): HistoryState => {
+            const entries = upserts.map((entry): RememberedQuery => ({ ...entry, words: splitWords(entry.phrase) }));
+            const removed = new Set(removals);
+            const lastRemembered =
+                state.lastRemembered && removed.has(state.lastRemembered.phrase) ? null : state.lastRemembered;
+            return historyAdapter.removeMany(
+                [...removals],
+                historyAdapter.upsertMany(entries, { ...state, lastRemembered }),
+            );
+        }),
+
+        on(historyActions.suggestionsToggled, (state, { open }): HistoryState =>
+            state.suggestionsOpen === open ? state : { ...state, suggestionsOpen: open },
         ),
     );
 }

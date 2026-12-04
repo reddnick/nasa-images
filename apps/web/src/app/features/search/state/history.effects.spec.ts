@@ -2,7 +2,7 @@ import { TestBed } from '@angular/core/testing';
 import { MatDialog } from '@angular/material/dialog';
 import { Store } from '@ngrx/store';
 import { MockStore, provideMockStore } from '@ngrx/store/testing';
-import { NEVER, of } from 'rxjs';
+import { NEVER, of, shareReplay } from 'rxjs';
 import { TestScheduler } from 'rxjs/testing';
 
 import { DEFAULT_HISTORY_CONFIG } from '../../../core/config/history-config.token';
@@ -62,10 +62,40 @@ describe('history effects', () => {
                 save: vi.fn(),
                 changes: () => hot<void>('--c', { c: undefined }),
             } as unknown as HistoryStorage;
-            expectObservable(historyEffects.sync(storage)).toBe('--h', {
+            expectObservable(historyEffects.sync(storage, of(false))).toBe('--h', {
                 h: historyActions.hydrated({ entries: [entry('venus')] }),
             });
         });
+    });
+
+    it("sync FR-010: another tab's change waits for the suggestion panel to close, then the latest copy is read", () => {
+        scheduler.run(({ hot, expectObservable }) => {
+            const storage = {
+                load: vi.fn(() => [entry('venus')]),
+                save: vi.fn(),
+                changes: () => hot<void>('--c-c', { c: undefined }),
+            } as unknown as HistoryStorage;
+            // A store selector replays its current value to every subscriber.
+            const open$ = hot('o-----c', { o: true, c: false }).pipe(shareReplay(1));
+            open$.subscribe();
+            expectObservable(historyEffects.sync(storage, open$)).toBe('------h', {
+                h: historyActions.hydrated({ entries: [entry('venus')] }),
+            });
+        });
+    });
+
+    it('sync FR-009: phrases applied from the account are written to storage; the panel is not', () => {
+        store.overrideSelector(selectAllEntries, [entry('moon')]);
+        const storage = { save: vi.fn(() => true) } as unknown as HistoryStorage;
+        scheduler.run(({ hot, flush }) => {
+            const actions$ = hot('o-r', {
+                o: historyActions.suggestionsToggled({ open: true }),
+                r: historyActions.remoteApplied({ upserts: [], removals: ['venus'] }),
+            });
+            historyEffects.persist(actions$, store as Store, storage, DEFAULT_HISTORY_CONFIG, NEVER).subscribe();
+            flush();
+        });
+        expect(storage.save).toHaveBeenCalledTimes(1);
     });
 
     it('FR-001: a search that succeeded is remembered; empty and failed searches are not', () => {

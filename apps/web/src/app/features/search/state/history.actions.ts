@@ -21,5 +21,12 @@ export const historyActions = createActionGroup({
         /** The user pressed "Clear history"; the confirmClear effect asks before `cleared` (FR-020). */
         'Clear Requested': emptyProps(),
         Cleared: emptyProps(),
+        /**
+         * Sync FR-009, FR-011: phrases from the account, applied as given — the account already applied
+         * the cap. Persisted like a use, never tracked as a change of this device; `words` derived here.
+         */
+        'Remote Applied': props<{ upserts: readonly Omit<RememberedQuery, 'words'>[]; removals: readonly string[] }>(),
+        /** Sync FR-010: the suggestion panel opened or closed; incoming phrases wait while it is open. */
+        'Suggestions Toggled': props<{ open: boolean }>(),
     },
 });
