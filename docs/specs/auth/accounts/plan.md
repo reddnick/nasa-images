@@ -648,7 +648,7 @@ apps/web/
             │         account.api.ts (+ .spec), account-errors.ts (+ .spec),
             │         account-messages.ts, account.validators.ts (+ .spec)}
             ├── state/{account.actions.ts, account.reducer.ts (+ .spec), account.selectors.ts (+ .spec),
-            │          account.effects.ts (+ .spec)}
+            │          account.effects.ts (+ .spec), account-notices.ts (+ .spec)}
             ├── guards/{signed-in.guard.ts, signed-out.guard.ts, known-session.ts,
             │           account.guards.spec.ts, return-url.ts (+ .spec)}
             ├── pages/{sign-in, sign-up, account, privacy-policy}/<page>.page.{ts,html} (+ .spec)
@@ -795,7 +795,7 @@ the contract or an FR:
 - **Effect names** drop the `$` (the codebase's functional effects are
   plain names): `checkSession`, `signIn`, `signUp`, `signOut`,
   `signOutOthers`, `changePassword`, `deleteAccount`, `navigate`,
-  `broadcast`, `listenOtherTabs`, `notify`; `sessionLost$` is
+  `broadcast`, `listenOtherTabs`, `notify` (through `AccountNotices`); `sessionLost$` is
   `reportSessionLoss`. Two more: `recheckAfterCancel` (the cancel →
   re-check of the table) and `leaveAccountPage` (the edge case "expired
   while a form is open"). `broadcast` also fires on `sessionLost`, so the
@@ -819,6 +819,13 @@ the contract or an FR:
   overflowed 360 px by 131 px (found by the SC-008 e2e test).
 - **Error summary** items are buttons that focus their field, not
   `#fragment` links — with `<base href="/">` a fragment would leave the page.
+- **Initial bundle:** with the snack bar eager the initial total was
+  649.6 kB raw, over the 600 kB warning budget (Material button and
+  snack-bar code came with it). `notify` now calls `AccountNotices`
+  (`state/account-notices.ts`), which loads `MatSnackBar` on the first
+  notice: 595.4 kB raw / 151.7 kB transfer, snack bar a 15.5 kB lazy chunk.
+  The rest of the growth is the header menu (overlay, menu), the root
+  NgRx account state and `zod/mini` for the account schema.
 - **Live e2e:** the API web server runs `pnpm run build && node dist/main.js`
   in `apps/api`; the journey waits 1.5 s after the wrong password for the
   real FR-011 pause before signing in.

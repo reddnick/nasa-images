@@ -1,5 +1,4 @@
 import { inject } from '@angular/core';
-import { MatSnackBar } from '@angular/material/snack-bar';
 import { Router } from '@angular/router';
 import { Actions, createEffect, ofType, ROOT_EFFECTS_INIT } from '@ngrx/effects';
 import { Action } from '@ngrx/store';
@@ -15,14 +14,12 @@ import { AccountApi } from '../data/account.api';
 import { Account } from '../data/account.models';
 import { DEFAULT_RETURN_URL, safeReturnUrl } from '../guards/return-url';
 
+import { AccountNotices } from './account-notices';
 import { accountActions } from './account.actions';
 import { SignedOutReason } from './account.reducer';
 
 /** The one value written to the browser profile (FR-010, cross-tab): a timestamp, never a secret. */
 export const SESSION_CHANGED_KEY = 'account.session-changed';
-
-/** Long enough to read twice; the snack bar's live region announces it once. */
-const NOTICE_DURATION_MS = 6000;
 
 /** Where a signed-out user is sent from the account page (plan «Web › Edge cases»). */
 export const SIGN_IN_TO_ACCOUNT = '/account/sign-in?returnUrl=%2Faccount';
@@ -343,7 +340,7 @@ function noticeFor(action: Noticed): string | null {
 
 /** What happened to the session, said once in a polite live region (FR-010, sync FR-017/FR-024). */
 const notify = createEffect(
-    (actions$ = inject(Actions), snackBar: MatSnackBar = inject(MatSnackBar)) => {
+    (actions$ = inject(Actions), notices: AccountNotices = inject(AccountNotices)) => {
         return actions$.pipe(
             ofType(
                 accountActions.signedOut,
@@ -354,7 +351,7 @@ const notify = createEffect(
             ),
             map(noticeFor),
             filter((message): message is string => message !== null),
-            tap(message => snackBar.open(message, 'Close', { duration: NOTICE_DURATION_MS, politeness: 'polite' })),
+            tap(message => void notices.show(message)),
         );
     },
     { functional: true, dispatch: false },

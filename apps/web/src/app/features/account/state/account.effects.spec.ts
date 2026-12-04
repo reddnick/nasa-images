@@ -1,4 +1,3 @@
-import { MatSnackBar } from '@angular/material/snack-bar';
 import { Router } from '@angular/router';
 import { ROOT_EFFECTS_INIT } from '@ngrx/effects';
 import { Action } from '@ngrx/store';
@@ -14,6 +13,7 @@ import { ACCOUNT_MESSAGES } from '../data/account-messages';
 import { AccountApi } from '../data/account.api';
 import { Account } from '../data/account.models';
 
+import { AccountNotices } from './account-notices';
 import { accountActions } from './account.actions';
 import { accountEffects, SESSION_CHANGED_KEY, SIGN_IN_TO_ACCOUNT } from './account.effects';
 
@@ -490,25 +490,21 @@ describe('account effects', () => {
             ['deletion here', accountActions.accountDeleted({ way: 'email' }), ACCOUNT_MESSAGES.deletedHere],
         ])('FR-010, sync FR-017/FR-024: %s is told in a polite snack bar', (_name, action, message) => {
             scheduler.run(({ hot }) => {
-                const snackBar = { open: vi.fn() } as unknown as MatSnackBar;
-                accountEffects.notify(hot('a', { a: action }), snackBar).subscribe();
+                const notices = { show: vi.fn() } as unknown as AccountNotices;
+                accountEffects.notify(hot('a', { a: action }), notices).subscribe();
                 scheduler.flush();
-                expect(snackBar.open).toHaveBeenCalledWith(
-                    message,
-                    'Close',
-                    expect.objectContaining({ politeness: 'polite' }),
-                );
+                expect(notices.show).toHaveBeenCalledWith(message);
             });
         });
 
         it('a plain "not signed in" at start-up is not a notice', () => {
             scheduler.run(({ hot }) => {
-                const snackBar = { open: vi.fn() } as unknown as MatSnackBar;
+                const notices = { show: vi.fn() } as unknown as AccountNotices;
                 accountEffects
-                    .notify(hot('a', { a: accountActions.sessionAbsent({ reason: 'none' }) }), snackBar)
+                    .notify(hot('a', { a: accountActions.sessionAbsent({ reason: 'none' }) }), notices)
                     .subscribe();
                 scheduler.flush();
-                expect(snackBar.open).not.toHaveBeenCalled();
+                expect(notices.show).not.toHaveBeenCalled();
             });
         });
     });
