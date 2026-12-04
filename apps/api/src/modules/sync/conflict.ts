@@ -22,12 +22,17 @@ export function isClearedBy(versionAt: number, clearAt: number): boolean {
     return versionAt <= clearAt;
 }
 
-/** A put (remember, use, close, move, rotate…) at `effectiveAt`, against the item and its range marker. */
+/**
+ * A put (remember, use, close, move, rotate…) at `effectiveAt`, against the
+ * item and its range marker. The item's own version is compared first: a
+ * put older than both a later version and a clear loses to the version,
+ * which stays — `by: 'marker'` means the item holds nothing newer than the
+ * put, so the clear's removal is what the device must be told.
+ */
 export function decidePut(current: Current | null, markerAt: number | null, effectiveAt: number): Decision {
+    if (current !== null && current.effectiveAt > effectiveAt) return BY_VERSION;
+    if (current?.effectiveAt === effectiveAt && current.removed) return BY_VERSION;
     if (markerAt !== null && isClearedBy(effectiveAt, markerAt)) return BY_MARKER;
-    if (current === null) return APPLY;
-    if (current.effectiveAt > effectiveAt) return BY_VERSION;
-    if (current.effectiveAt === effectiveAt && current.removed) return BY_VERSION;
     return APPLY;
 }
 

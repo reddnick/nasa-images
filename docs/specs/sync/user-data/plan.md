@@ -296,10 +296,13 @@ As built (T404):
   with the pull that follows every push. `changeResultSchema` makes
   `record` optional on `applied` and `superseded` for this (T400's
   contract required it).
-- A put **superseded by a range marker** of an item the account has no
-  tombstone for writes one at the marker's time, so the device that sent
-  it learns the item is gone (the answer's record) — otherwise there would
-  be no record to answer with.
+- A put is compared with the item's **own version first**, then with the
+  range marker (T409: the other order let a put older than a clear, arriving
+  after a newer use of the item, be "superseded by the marker" and
+  tombstone that newer use). A put superseded by the marker — the item
+  holds nothing newer — of an item the account has no tombstone for
+  writes one at the marker's time, so the device that sent it learns the
+  item is gone (the answer's record).
 - A **cap** tombstone keeps the evicted version's own `effective_at` (a
   later use brings the item back, as with any removal); its `change_id` is
   the batch's last change.

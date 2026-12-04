@@ -36,6 +36,10 @@ describe('conflict decisions (ADR-0009 «Who wins»)', () => {
             expect(decidePut(tombstone(50), 200, 100)).toEqual({ outcome: 'superseded', by: 'marker' });
         });
 
+        it('FR-011, SC-004: older than both a later version and a clear, it loses to the version — the later version stays', () => {
+            expect(decidePut(live(300), 200, 100)).toEqual({ outcome: 'superseded', by: 'version' });
+        });
+
         it('FR-012 (Edge Cases): a phrase remembered after the clear survives it', () => {
             expect(decidePut(null, 100, 200)).toEqual({ outcome: 'apply' });
         });

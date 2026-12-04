@@ -234,6 +234,31 @@ describe('SyncService', () => {
             expect(live.map(record => record.key)).toEqual(['pluto']);
         });
 
+        it('SC-004 (convergence run): a put older than a clear, arriving after a newer use, leaves the newer use', async () => {
+            await push([phrasePut({ madeAt: now() - 10 * SECOND }, phraseRecord('mars'))]);
+            await push([historyClear({ madeAt: now() - 6 * SECOND })]);
+            await push([phrasePut({ madeAt: now() - 2 * SECOND }, phraseRecord('mars', { useCount: 7 }))]);
+
+            const late = await push([phrasePut({ madeAt: now() - 8 * SECOND }, phraseRecord('mars', { useCount: 2 }))]);
+
+            expect(late.results[0]?.outcome).toBe('superseded');
+            expect(recordOf(late)).toMatchObject({ removed: false, phrase: { useCount: 7 } });
+            expect(await repo.transaction(ann, store => store.phrase('mars'))).toMatchObject({ removed: false });
+        });
+
+        it('SC-004 (convergence run): a polygon put older than "remove all", arriving after a newer put, leaves the newer put', async () => {
+            const polygon = polygonRecord(randomUUID(), 'PIA1');
+            await push([polygonPut({ madeAt: now() - 10 * SECOND }, polygon)]);
+            await push([imageClear({ madeAt: now() - 6 * SECOND }, 'PIA1')]);
+            await push([polygonPut({ madeAt: now() - 2 * SECOND }, { ...polygon, rotation: 90 })]);
+
+            const late = await push([polygonPut({ madeAt: now() - 8 * SECOND }, { ...polygon, rotation: 10 })]);
+
+            expect(late.results[0]?.outcome).toBe('superseded');
+            expect(recordOf(late)).toMatchObject({ removed: false, polygon: { rotation: 90 } });
+            expect(late.quota.annotatedImages).toBe(1);
+        });
+
         it('FR-012: an older clear changes nothing and is answered superseded', async () => {
             await push([historyClear({ madeAt: now() - 2 * SECOND })]);
             await push([phrasePut({ madeAt: now() - SECOND }, phraseRecord('mars'))]);
