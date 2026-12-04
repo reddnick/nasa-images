@@ -2,23 +2,41 @@ import { Routes } from '@angular/router';
 
 // Route files only lazy-load pages (root CLAUDE.md → Thin edges).
 export const routes: Routes = [
-    { path: '', pathMatch: 'full', redirectTo: 'search' },
     {
-        path: 'search',
-        // The viewer opens over the search page, so both domains load together, lazily, and neither
-        // imports the other's routes (polygon-editor plan § Web, as built 2026-12-03).
+        path: '',
+        // One lazy parent around every page (sync plan «Registration»): the query history and the
+        // annotations live here, with sync keeping them in step, because a sign-out on /account must
+        // remove the account's copy too (sync FR-021, FR-022). The viewer opens over the search page, so
+        // the search and annotations domains load together and neither imports the other's routes.
+        // Lazy: nothing of the three reaches the initial bundle.
         loadChildren: () =>
-            Promise.all([import('./features/search'), import('./features/annotations')]).then(
-                ([search, annotations]) => [
-                    {
-                        path: '',
-                        providers: [...search.HISTORY_PROVIDERS, ...annotations.ANNOTATIONS_PROVIDERS],
-                        children: search.SEARCH_ROUTES,
-                    },
-                ],
-            ),
+            Promise.all([
+                import('./features/search'),
+                import('./features/annotations'),
+                import('./features/sync'),
+            ]).then(([search, annotations, sync]) => [
+                {
+                    path: '',
+                    providers: [
+                        ...search.HISTORY_PROVIDERS,
+                        ...annotations.ANNOTATIONS_PROVIDERS,
+                        ...sync.SYNC_PROVIDERS,
+                    ],
+                    children: [
+                        { path: '', pathMatch: 'full', redirectTo: 'search' },
+                        { path: 'search', children: search.SEARCH_ROUTES },
+                        // auth/accounts: the forms and the account page; the privacy policy has its own
+                        // short path (FR-023).
+                        {
+                            path: 'account',
+                            loadChildren: () => import('./features/account').then(m => m.ACCOUNT_ROUTES),
+                        },
+                        {
+                            path: 'privacy',
+                            loadChildren: () => import('./features/account').then(m => m.PRIVACY_ROUTES),
+                        },
+                    ],
+                },
+            ]),
     },
-    // auth/accounts: the forms and the account page; the privacy policy has its own short path (FR-023).
-    { path: 'account', loadChildren: () => import('./features/account').then(m => m.ACCOUNT_ROUTES) },
-    { path: 'privacy', loadChildren: () => import('./features/account').then(m => m.PRIVACY_ROUTES) },
 ];

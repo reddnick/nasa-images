@@ -444,17 +444,20 @@ account never imports sync.
 
 ### Registration (ADR-0002)
 
-`app.routes.ts` gets one componentless parent route around every page,
-lazily loading the search, annotations and sync domains together:
-`providers: [...HISTORY_PROVIDERS, ...ANNOTATIONS_PROVIDERS,
-...SYNC_PROVIDERS]`, children `search`, `account`, `privacy`. Reason:
+`app.routes.ts` gets one componentless parent route around every page —
+its only top-level route, `path: ''` — lazily loading the search,
+annotations and sync domains together: `providers: [...HISTORY_PROVIDERS,
+...ANNOTATIONS_PROVIDERS, ...SYNC_PROVIDERS]`, children the `''` →
+`search` redirect, `search`, `account`, `privacy`. Reason:
 sign-out, deletion and the sign-out warning happen on `/account`, and a
 device copy must be removed there (FR-021, FR-022) — with the tier 1
 stores on `/search` only, a deep-linked `/account` would sign out with
 nothing listening. Root registration is ruled out by the measured cost
 (HANDOFF → Deviations, 2026-12-03: +229 kB raw). The history providers
-move out of `SEARCH_ROUTES` into `HISTORY_PROVIDERS` (search index); the
-typeahead state stays on `search`. The header's sync indicator is
+move out of `SEARCH_ROUTES` into `HISTORY_PROVIDERS`
+(`features/search/history.providers.ts`, exported by the search index);
+the typeahead state stays on `search`. Measured (T413): initial bundle
+477.12 → 477.26 kB raw. The header's sync indicator is
 rendered inside `@defer (on idle)` in `app.component.html`, so no sync
 code reaches the initial bundle.
 
