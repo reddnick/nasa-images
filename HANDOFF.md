@@ -11,7 +11,11 @@ changelog; git already has one. When a section passes ~300 lines, move it to
 
 ## Now
 
-- Branch: `feat/annotations-polygon-editor` — code complete (T200–T251): web unit 468/468, e2e 88/88 on desktop + Pixel 7, initial 380 kB, editor chunk 20 kB, perf SC-004 p95 17.8 ms; `pnpm verify` green; merged to `main` on 2026-12-04 after three QA rounds (8 bugs fixed with tests first) and a green `pnpm verify`; pure modules, state (T220–T223) done; next: T232 canvas component, T240 toolbar, T241 dialog + `openViewer`, e2e, perf, docs
+- `main`: tier 1 is done — `search/typeahead-results`, `search/query-history` and `annotations/polygon-editor` are Implemented and merged. Open on main: polygon-editor T300, the QA re-test of FR-019 (a move after a rotation-out).
+- `platform/pwa`: spec Approved (installation out of scope); its plan waits for tier 2, by the owner's decision.
+- `feat/auth-accounts`: API and web halves built, review findings fixed, `pnpm verify` green; `/qa` (T342) running; merges to `main` after its QA.
+- `feat/sync-user-data` (from `feat/auth-accounts`): T400 `packages/contracts` done; the API half (T401–T409) in progress; the web half follows.
+- Journal size: this file is past 64 KB; move «Decisions» to `handoff/decisions.md` once `auth` and `sync` are merged, so the move does not conflict with their rows.
 
 ## Decisions
 

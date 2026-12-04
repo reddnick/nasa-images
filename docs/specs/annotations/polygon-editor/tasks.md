@@ -109,14 +109,14 @@ Owner (`HANDOFF.md` § Decisions, 2026-12-04): "Add the rule to FR-020";
 FR-029, Edge Cases. Branch: `fix/polygon-editor-zero-area`.
 
 - [x] T293 A polygon with no area turns around the vertex mean on images of any size: the zero-area test in `centroid` becomes relative to the sum of the shoelace terms; unit tests for a 42-point there-and-back zigzag on a 4000×3000 image (seen failing: centre at y = -585) and a thin real trapezoid — 56107be · annotations unit 189/189, web lint and typecheck green
-- [x] T294 Spec FR-020 (handle below the centre without room above; zero-area centre), FR-029 (a limit hint takes the action hint's place), Edge Cases; plan § Edge cases; HANDOFF Decisions and Done — this commit
+- [x] T294 Spec FR-020 (handle below the centre without room above; zero-area centre), FR-029 (a limit hint takes the action hint's place), Edge Cases; plan § Edge cases; HANDOFF Decisions and Done — 3355385
 
 ## Change 2026-12-04 — QA re-test 4
 
 Branch: `fix/polygon-editor-limit-hint`.
 
 - [x] T295 [BUG · Low] the limit hint followed the last refused press: no text at 20 polygons, and "at most 20 polygons" stayed after Remove all. The dialog derives the polygon-limit text from the count; the vertex limit shows on the 50th vertex and leaves with the draft — 94a938b · unit tests seen failing (5), annotations unit 196/196, web lint and typecheck green
-- [x] T296 Plan § Edge cases «Limits», this section, HANDOFF Done — this commit
+- [x] T296 Plan § Edge cases «Limits», this section, HANDOFF Done — 0d1197d
 - [x] T298 [SPEC-GAP → owner: "Frame and handle on top"] the selected polygon's outline, dots and handle are drawn above every polygon; fills keep their order (FR-026, changed 2026-12-04) — 7f0ab54 · renderer test seen failing, annotations unit 197/197, web lint and typecheck green; spec FR-026, plan § Edge cases — this commit
 
 ## Change 2026-12-04 — QA re-test 5

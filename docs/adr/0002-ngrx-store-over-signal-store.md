@@ -85,3 +85,5 @@ are on in development.
 - `apps/web/CLAUDE.md` → Structure (`state/`) and Layers
 - `docs/specs/search/typeahead-results/plan.md`, `docs/specs/search/query-history/plan.md`,
   `docs/specs/annotations/polygon-editor/plan.md` (state, effects, registration)
+- `docs/specs/search/typeahead-results/spec.md`, `docs/specs/search/query-history/spec.md`,
+  `docs/specs/annotations/polygon-editor/spec.md`

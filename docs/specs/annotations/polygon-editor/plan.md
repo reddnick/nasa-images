@@ -160,8 +160,9 @@ storage key and shape above are the only contract; `sync/user-data`
 ## Web
 
 No new route: the viewer is a `MatDialog` over `/search` (FR-001, FR-004).
-Feature state and effects are registered at the root (`app.config.ts`) so
-hydration happens at start-up and the dialog can open from any route later.
+Feature state and effects were planned at the root (`app.config.ts`); as
+built they are registered on the `/search` route, with hydration deferred,
+to keep the initial bundle small — see «As built».
 
 ### Actions (`annotations.actions.ts`, `createActionGroup({ source: 'Annotations' })`)
 
@@ -345,6 +346,9 @@ apps/web/src/app/
         ├── polygon-canvas/
         │   ├── polygon-canvas.component.{ts,scss} (+ .spec.ts)
         │   ├── interaction.ts (+ .spec.ts)              # pure state machine
+        │   ├── interaction.models.ts                    # its states, events and emitted facts
+        │   ├── hit-test.ts (+ .spec.ts)                 # what a press lands on
+        │   ├── handle.ts (+ .spec.ts)                   # where the rotation handle sits (FR-020)
         │   └── canvas-renderer.ts (+ .spec.ts)          # pure drawing over a ctx interface
         └── editor-toolbar/editor-toolbar.component.{ts,html} (+ .spec.ts)
 apps/web/src/styles.scss                                 # + .app-polygon-editor dialog class
