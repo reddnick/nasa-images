@@ -12,10 +12,18 @@ const originList = z
     )
     .pipe(z.array(z.url({ protocol: /^https?$/ })).min(1));
 
-/** Defaults for development and test only — production must name both explicitly. */
+/** Proxy hops: a blank value is a forgotten one, not an explicit `0`. */
+const hopCount = z
+    .string()
+    .trim()
+    .min(1, 'Must be a number of proxy hops (0 when nothing sits in front of the API).')
+    .pipe(z.coerce.number<string>().int().min(0).max(10));
+
+/** Defaults for development and test only — production must name each explicitly. */
 const DEV_DATABASE_URL = 'data/api.sqlite';
 const DEV_CORS_ORIGINS = ['http://localhost:4200'];
-const REQUIRED_IN_PRODUCTION = ['DATABASE_URL', 'CORS_ORIGINS'] as const;
+const DEV_TRUST_PROXY = 0;
+const REQUIRED_IN_PRODUCTION = ['DATABASE_URL', 'CORS_ORIGINS', 'TRUST_PROXY'] as const;
 
 /** The environment of `apps/api` — plan «Configuration» of `auth/accounts`. */
 export const envSchema = z
@@ -25,12 +33,14 @@ export const envSchema = z
         DATABASE_URL: z.string().min(1).optional(),
         CORS_ORIGINS: originList.optional(),
         SESSION_COOKIE_SECURE: booleanString.default(true),
-        TRUST_PROXY: z.coerce.number().int().min(0).max(10).default(0),
+        TRUST_PROXY: hopCount.optional(),
     })
     .superRefine((env, ctx) => {
         if (env.NODE_ENV !== 'production') return;
-        // A production API on a guessed database file or the dev web origin
-        // would start and quietly misbehave; refuse to boot instead.
+        // A production API on a guessed database file, the dev web origin or a
+        // guessed proxy hop count would start and quietly misbehave — with the
+        // wrong hops every client shares one req.ip and its FR-011 limits (or
+        // spoofs its own through X-Forwarded-For); refuse to boot instead.
         for (const key of REQUIRED_IN_PRODUCTION) {
             if (env[key] === undefined) {
                 ctx.addIssue({ code: 'custom', path: [key], message: 'Required when NODE_ENV=production.' });
@@ -41,6 +51,7 @@ export const envSchema = z
         ...env,
         DATABASE_URL: env.DATABASE_URL ?? DEV_DATABASE_URL,
         CORS_ORIGINS: env.CORS_ORIGINS ?? DEV_CORS_ORIGINS,
+        TRUST_PROXY: env.TRUST_PROXY ?? DEV_TRUST_PROXY,
     }));
 
 export type Env = z.infer<typeof envSchema>;

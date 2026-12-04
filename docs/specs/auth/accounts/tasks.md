@@ -122,6 +122,7 @@ after the FR it proves.
 - [x] T340 `pnpm --filter api lint`, `typecheck`, `test`, `test:e2e`, `build` — all green on f1a1fa4: api unit 108/108 (12 files), api e2e 38/38 (4 files); root `prettier --check`, `eslint scripts` green; web untouched
 - [x] T341 `/review` — 7 findings: transaction fc0a1b7, best-effort rehash d63af9c, limiter sweep fd8e9ee, malformed-cookie log d17c958, production env f7a9d11, docs this commit; lockfile readable by pnpm (two YAML documents by pnpm 12's design, as on `main`), `pnpm audit --prod` clean
 - [x] T343 Swagger covered by tests (owner, 2026-12-04: "also add Swagger to the backend"): `setupSwagger` moved from `main.ts` to `app.setup.ts`; `test/docs.e2e-spec.ts` — `/docs` serves the UI, `/docs-json` lists exactly the 8 routes, each documents a 2xx and, with a body, a 422; session routes declare the cookie and 401 — seen failing (404), then api e2e 42/42, unit 114/114, lint, typecheck, build green
+- [x] T344 Security review fixes (owner, 2026-12-04, all four findings), test first, on `fix/auth-security-hardening`: `TRUST_PROXY` required in production e7ac2fd; SQLite file `0600` 3134a79; helmet 8.3.0 security headers, strict API CSP, docs-only relaxed CSP, HSTS 1 year c80c5b0; Swagger not mounted in production 78fa9e5 — each test seen failing first; api unit 119/119 (13 files), e2e 48/48 (5 files), lint, typecheck, build, root `prettier --check` green
 - [ ] T342 `/qa docs/specs/auth/accounts/spec.md` — after the web half exists
 
 ## Open

@@ -1,7 +1,7 @@
 # apps/api — NestJS
 
 NestJS 12 API. Listens on **:3000**, global prefix `api/v1`, Swagger on
-`/docs`. Global rules are in the root `CLAUDE.md`. How to add a module step
+`/docs` (not in production). Global rules are in the root `CLAUDE.md`. How to add a module step
 by step: the `nest-module` skill. What changed in this Nest version (the
 Nest CLI's own notes for agents): [`AGENTS.md`](AGENTS.md) — read it before
 reaching for a library from memory.
