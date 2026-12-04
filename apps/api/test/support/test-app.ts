@@ -10,6 +10,7 @@ import { Clock } from '../../src/common/clock/clock.js';
 import { AppConfig } from '../../src/config/app.config.js';
 import type { Env } from '../../src/config/env.schema.js';
 import { PASSWORD_HASH_COST } from '../../src/modules/auth/index.js';
+import { SYNC_DATA_VERSIONS, type SyncDataVersions } from '../../src/modules/sync/index.js';
 
 import { TEST_HASH_COST } from './auth-kit.js';
 import { FakeClock } from './fake-clock.js';
@@ -32,6 +33,8 @@ export interface TestAppOptions {
     readonly withDocs?: boolean;
     /** Report `NODE_ENV=production` to the app; the rest of the test env is unchanged. */
     readonly asProduction?: boolean;
+    /** The sync data versions the server speaks and answers (FR-026). */
+    readonly syncVersions?: SyncDataVersions;
 }
 
 /**
@@ -51,6 +54,9 @@ export async function createTestApp(options: TestAppOptions = {}): Promise<TestA
             factory: (config: ConfigService<Env, true>) => new ProductionAppConfig(config),
             inject: [ConfigService],
         });
+    }
+    if (options.syncVersions !== undefined) {
+        builder = builder.overrideProvider(SYNC_DATA_VERSIONS).useValue(options.syncVersions);
     }
     const moduleRef = await builder.compile();
     const app = moduleRef.createNestApplication<NestExpressApplication>({ logger: ['error', 'warn'] });
