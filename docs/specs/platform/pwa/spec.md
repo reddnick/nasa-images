@@ -18,9 +18,10 @@ supersedes: null
 >
 > **Angle:** performance and reliability. The app is already fast on a
 > first visit (`search/typeahead-results` SC-007); this feature makes the
-> second visit faster still, makes the app start and stay useful without a
-> network, and makes it installable — without changing any behaviour of
-> the features it wraps.
+> second visit faster still and makes the app start and stay useful without
+> a network — without changing any behaviour of the features it wraps.
+> Installing the app is not part of it (owner, 2026-12-04: "All of
+> the installation" — see Out of Scope).
 
 ## User Scenarios & Testing _(mandatory)_
 
@@ -39,6 +40,11 @@ What the app holds on a device after this feature, in domain terms:
   and, when signed in, the changes waiting to be sent (`sync/user-data`);
 - **saved public content** — search results and images the user has
   already seen, kept so they can be seen again offline.
+
+> **Numbering.** User Story 4, FR-021, FR-031 and SC-008 existed only for
+> installation and were removed with it on 2026-12-04 (Out of Scope). The
+> other numbers are kept as they were, so the gaps are deliberate; the
+> removed numbers are not reused.
 
 ### User Story 1 — A repeat visit opens at once (Priority: P1)
 
@@ -74,10 +80,10 @@ requests made for the app itself.
 
 ### User Story 2 — The app opens and works offline (Priority: P1)
 
-The user is on a plane. They open the app — from the browser or the
-installed icon — and it starts. Their past phrases are suggested, phrases
-searched before still show the results they showed then, images opened
-before still open, and they can draw, move and rotate polygons on them.
+The user is on a plane. They open the app in their browser, and it
+starts. Their past phrases are suggested, phrases searched before still
+show the results they showed then, images opened before still open, and
+they can draw, move and rotate polygons on them.
 A new phrase cannot be searched, and the app says so plainly instead of
 showing a generic error.
 
@@ -157,43 +163,10 @@ are intact.
    **Then** the version already on the device starts; no update is
    required to start.
 6. **Given** the user dismissed the "New version — Reload" notice, **When**
-   they next start the app (no tab of it open before), **Then** the new
-   version runs without any notice, and the dismissed notice did not
-   appear again for that version in the meantime (FR-014).
-
----
-
-### User Story 4 — Install the app (Priority: P2)
-
-The user who returns often installs the app. It gets its own icon and
-window, opens straight on the search page, and behaves exactly as in the
-browser — including offline.
-
-**Why this priority:** a visible sign of the extra and a convenience for
-repeat users, but User Stories 1 and 2 deliver the performance and
-reliability without it.
-
-**Independent Test:** in a browser that offers installation, install the
-app; open it from its icon; see its name, icon and its own window; search,
-open an image, draw; go offline and open it again from the icon.
-
-**Acceptance Scenarios:**
-
-1. **Given** a browser that offers installation, **When** the user visits
-   the app, **Then** an "Install app" control is shown, using it opens the
-   browser's own install prompt, and installing from the browser's menu
-   works as well (FR-020).
-2. **Given** a browser that does not offer installation, **When** the user
-   visits the app, **Then** no "Install app" control is shown — except on
-   iPhone and iPad, where the app offers a short "Add to Home Screen"
-   how-to instead (FR-031).
-3. **Given** the app is installed, **When** the user opens it from its
-   icon, **Then** it opens in its own window on the search page, with its
-   name and icon, following the system light or dark preference.
-4. **Given** the app is installed, **When** it is opened with no network,
-   **Then** it behaves as in User Story 2.
-5. **Given** the app is already installed, **When** the user opens it in
-   the browser, **Then** it does not offer to install it again.
+   they next start the app — open it while no tab of it is open — **Then**
+   the new version runs without any notice, and the dismissed notice did
+   not appear again for that version in the meantime, in that tab or any
+   other (FR-014).
 
 ---
 
@@ -264,8 +237,12 @@ polygon is still there.
    works on as if it had not been offered for offline use, without an
    error shown; history, polygons and waiting changes are not affected.
 3. **Given** saved content must be dropped, **When** choosing what goes,
-   **Then** images with polygons are kept longer than images without
+   **Then** saved results, thumbnails and images without polygons go
+   first, least recently used first, and images with polygons go last
    (FR-028).
+4. **Given** a thumbnail is saved for a row of saved results, **When** no
+   saved results include that row any more, **Then** the thumbnail is
+   removed (FR-011).
 
 ---
 
@@ -312,22 +289,20 @@ polygon is still there.
 - **The browser clears the app's storage** (low space, the user clears
   site data) → if the history and polygons survive, saved content is
   simply rebuilt; if everything is gone, the app starts like a first
-  visit. Once the app is installed it asks the browser to protect the
-  user's data from such clearing (FR-029); in a browser tab it does not.
+  visit. The app never asks the browser to protect its data from such
+  clearing (FR-029).
 - **Private or incognito browsing** → the app works online; offline
   readiness lasts only as long as the private session, as the browser
   decides.
-- **The browser does not support starting offline or installation** → the
-  app works exactly as before this feature, online; nothing breaks and
-  nothing offers what cannot work.
+- **The browser does not support starting offline** (outside the browsers
+  of FR-020) → the app works exactly as before this feature, online;
+  nothing breaks and nothing offers what cannot work.
 - **A shared computer, signed out** → no saved results or images from the
   signed-in user's visits remain: sign-out removed them together with the
   account's data (FR-025).
 - **Signed out offline, then signed in again before any connection** →
   sign-in needs a connection (FR-022); at that connection the old session
   is ended first (FR-024), and it is never used again.
-- **On iPhone or iPad, already opened from the Home Screen** → the
-  "Add to Home Screen" how-to is not offered (FR-031).
 - **Signed in, offline, and the account was deleted on another device** →
   on reconnect, `sync/user-data` FR-024 applies; saved content follows
   FR-025.
@@ -401,8 +376,8 @@ polygon is still there.
   applied only when the user clicks "Reload" (never on its own while the
   app is open), and, if an action of FR-015 is in progress, only once it
   ends. A dismissed notice MUST NOT appear again for the same version; that
-  version MUST then be applied the next time the app is started, with no
-  notice.
+  version MUST then be applied the next time the app is started — that
+  is, opened while no tab of it is open — with no notice.
 - **FR-015**: A new version MUST NOT be applied while a polygon is being
   drawn, moved or rotated, while a suggestion list is open, or while an
   account form is being submitted; it MUST wait until the action ends.
@@ -417,7 +392,7 @@ polygon is still there.
 - **FR-018**: The user SHOULD be able to see which version of the app is
   running.
 
-**State and installation**
+**State and browsers**
 
 - **FR-019**: The app MUST show when the device is offline, on every
   screen, within 1 s of the change, and MUST stop showing it within 1 s of
@@ -425,22 +400,8 @@ polygon is still there.
   `sync/user-data` FR-020, not a second indicator.
 - **FR-020**: Starting offline (FR-001, FR-002) MUST work in the current
   versions of all major browsers — Chrome, Edge, Firefox and Safari, on
-  desktop and mobile. In those of them that offer installation, the app
-  MUST show its own "Install app" control only while the browser allows
-  installation; using it MUST open the browser's install prompt, and
-  installing from the browser's own menu MUST work as well. The control
-  MUST NOT be shown once the app is installed or when the browser does
-  not offer installation. The installed app MUST be named "NASA Image
-  Search" (short name "NASA Images" where space is short), have an icon
-  and its own window, open on the search page, and follow the system
-  light or dark preference.
-- **FR-021**: The installed app MUST behave exactly as the app in the
-  browser, online and offline; no feature MAY depend on being installed.
-- **FR-031**: On iPhone and iPad, where the browser offers no install
-  prompt, the app MUST instead offer a short "Add to Home Screen" how-to
-  (open the Share menu, then choose "Add to Home Screen"); it MUST NOT
-  offer it when already opened from the Home Screen. The app added this
-  way MUST meet FR-020 and FR-021 like an installed one.
+  desktop and mobile; "all major browsers" means exactly these four. The
+  app MUST NOT offer to install itself in any of them (Out of Scope).
 
 **Accounts and sync while offline** (applies once tier 2 ships)
 
@@ -459,8 +420,8 @@ polygon is still there.
   from the device at once (with FR-025), and the app MUST show the user
   as signed out and MUST NOT act as signed in from then on. Ending the
   session on the server MUST wait for the next connection, MUST survive
-  a restart of the app, and MUST happen before anything else is sent for
-  an account from that device.
+  a restart of the app, and MUST be sent before anything else from that
+  device for the account.
 - **FR-025**: Signing out, online or offline (and the account's removal
   under `sync/user-data` FR-024), MUST remove every saved result and
   image from the device together with the account's data; only the app
@@ -479,12 +440,12 @@ polygon is still there.
 - **FR-028**: When saved content must be removed, images whose Annotated
   Image has polygons MUST be removed last: everything else — saved
   results, thumbnails and images without polygons — goes first, least
-  recently used first.
-- **FR-029**: Once the app is installed (or added to the Home Screen,
-  FR-031), the app MUST ask the browser to protect its stored data — above
-  all the history and the polygons — from automatic clearing, the first
-  time it runs installed. It MUST NOT ask in a browser tab before
-  installation. A refusal MUST change nothing the user can see.
+  recently used first. A thumbnail also goes, regardless of the limit,
+  when no saved results include its row (FR-011).
+- **FR-029**: The app MUST NOT ask the browser to protect its stored
+  data from automatic clearing, in any browser and at any point. The
+  history and the polygons are protected from the app's own clean-up by
+  FR-027 only; clearing by the browser is handled as in Edge Cases.
 - **FR-030**: Waiting sync changes MUST be sent only while the app is
   open, as `sync/user-data` FR-015 specifies — changes left when the app
   was closed are sent the next time it is opened; nothing MUST be sent in
@@ -520,9 +481,9 @@ polygon is still there.
   time until the search field accepts typing grows by no more than 5 %
   compared with the app without this feature.
 - **SC-003**: On a throttled mobile profile with the network off, after
-  one complete visit, the app — in the browser or installed — shows the
-  search page with history suggestions within **2 s** of opening, in
-  100 % of 20 attempts across restarts, in each browser of FR-020.
+  one complete visit, the app shows the search page with history
+  suggestions within **2 s** of opening, in 100 % of 20 attempts across
+  restarts, in each browser of FR-020.
 - **SC-004**: Offline, a phrase with saved results shows them in under
   100 ms (the bar of `search/typeahead-results` SC-003), and opening a
   saved image shows it with its polygons in under 500 ms.
@@ -532,19 +493,14 @@ polygon is still there.
   passes.
 - **SC-006**: After a new version is published, an open app shows the
   "New version — Reload" notice within 61 minutes (the hourly check of
-  FR-013 plus 1 minute), and an app opened afterwards shows it within
-  1 minute of opening; once "Reload" is clicked, 100 % of open tabs run
+  FR-013 plus 1 minute), and an app opened after the release shows it
+  within 1 minute of opening (unless the user already dismissed it for
+  that version, FR-014); once "Reload" is clicked, 100 % of open tabs run
   the new version as soon as their actions end, and no phrase, polygon or
   waiting change is lost.
 - **SC-007**: After any sequence of searches and opened images, the Offline
   Store never exceeds the limit of FR-026, and no phrase or polygon is
   ever removed to make room.
-- **SC-008**: An automated installability check reports no missing
-  requirement in the browsers of FR-020 that offer installation, the
-  "Install app" control and the iPhone/iPad how-to appear exactly where
-  FR-020 and FR-031 say, and the installed app's own
-  window passes the accessibility bar of the tier 1 specs (no "serious"
-  or "critical" violation).
 - **SC-009**: Signed in, a session started offline shows the account's
   data and "waiting — offline" in 100 % of attempts, and 20 changes made
   in that session reach the account within `sync/user-data` SC-003 after
@@ -573,11 +529,16 @@ polygon is still there.
   local machine in development; both allow starting offline. Public
   deployment is a separate extra, postponed ("may be useful, but not
   now", 2026-12-03).
+- "All current major browsers" means the current versions of Chrome,
+  Edge, Firefox and Safari, on desktop and mobile (owner, 2026-12-04:
+  "Chrome, Edge, Firefox, Safari"). It is the bar for starting offline
+  (FR-020, SC-003); there is no installation to support in any of them.
 - One person uses a browser profile, possibly in several tabs at once (as
   in `search/query-history`).
 - Browsers decide how much space a site may use and may clear it; the
   limits of FR-026 are the app's own, set below what browsers usually
-  grant.
+  grant. The app accepts that risk rather than asking for protection
+  (FR-029).
 - **For the plan:** NASA images come from another origin. They must be
   stored with cross-origin (CORS) access; stored as opaque responses,
   browsers count each one at a heavily inflated size against the site's
@@ -592,9 +553,17 @@ polygon is still there.
 - Searching offline across the library — only saved results can be shown.
 - Downloading content the user has not seen ("save this search for
   offline", prefetching images or whole result lists).
-- Sharing to the app from other apps, opening files with it, app
-  shortcuts, or a link that opens the installed app on a given phrase
-  (needs URL sync — a separate extra).
+- **Installing the app**, in every form — owner, 2026-12-04, first "this
+  functionality is not needed" about the "Install app" button, then, asked
+  what it covered, "All of the installation". The app shows no install control
+  and no "Add to Home Screen" how-to on iPhone or iPad, defines no name,
+  short name or icon for an installed app, and promises no own-window
+  behaviour. If the user installs it anyway from a browser's own menu or
+  adds it to the Home Screen, nothing beyond the browser-tab behaviour of
+  this spec is promised.
+- Sharing to the app from other apps, opening files with it or app
+  shortcuts (they come only with installation); a link that opens the
+  app on a given phrase (needs URL sync — a separate extra).
 - Saving the viewer's draft polygon across a reload or an update
   (`annotations/polygon-editor` keeps the draft out of storage).
 - A page listing what is saved offline or a control to clear it by hand.
@@ -604,22 +573,29 @@ polygon is still there.
   are sent at the next opening (owner, 2026-12-04, Q12).
 - Using saved results while online, e.g. showing them first and
   refreshing (owner, 2026-12-04, Q5).
+- Asking the browser to protect the app's stored data from automatic
+  clearing (owner, 2026-12-04, Q9: "Never").
 
 ## Open Questions
 
 All thirteen answered by the owner on 2026-12-04, quoted from their
-selections; recorded in `HANDOFF.md` → Decisions. None is open, but the
-spec stays Draft until the owner approves it.
+selections; later the same day the owner removed installation and changed
+Q9, which superseded Q1, Q3 and the install part of Q2. Everything is
+recorded in `HANDOFF.md` → Decisions. None is open, but the spec stays
+Draft until the owner approves it.
 
-- [x] **Q1** — How installation is offered. "Own button + menu": our
-      own "Install app" control, shown only when the browser allows it,
-      plus the browser's menu → FR-020, User Story 4 scenario 1.
+- [x] **Q1** — _Superseded 2026-12-04 by the removal of installation._ Was:
+      how installation is offered, "Own button + menu" (our own
+      "Install app" control plus the browser's menu). Now: no install
+      control → Out of Scope, FR-020.
 - [x] **Q2** — Which browsers. "All + instructions for iOS": offline start
-      in all current major browsers; installation where offered; a short
-      "Add to Home Screen" how-to on iOS → FR-020, FR-031, User Story 4
-      scenario 2, SC-003, SC-008.
-- [x] **Q3** — The installed app's name. "NASA Image Search", short name
-      "NASA Images" → FR-020.
+      in all current major browsers → FR-020, SC-003, Assumptions. _The
+      install part — installation where offered and the iOS "Add to Home
+      Screen" how-to — superseded 2026-12-04 by the removal of
+      installation_ → Out of Scope.
+- [x] **Q3** — _Superseded 2026-12-04 by the removal of installation._ Was:
+      the installed app's name, "NASA Image Search", short name "NASA
+      Images". Now: no installed name → Out of Scope.
 - [x] **Q4** — Which results are saved. "First batch of 20 phrases
       from history": the first batch (50 rows) of the 20 most recently used
       history phrases, at most 7 days old → FR-008, Edge Cases, Key
@@ -637,9 +613,11 @@ spec stays Draft until the owner approves it.
       switches; a dismissed notice applies on the next start; checks on
       open and hourly → FR-013, FR-014, FR-016, User Story 3 scenarios 1,
       2, 3 and 6, SC-006.
-- [x] **Q9** — Persistent storage. "Only after installation": ask the
-      browser to protect history and polygons only once the app is
-      installed → FR-029, Edge Cases.
+- [x] **Q9** — Persistent storage. _Changed 2026-12-04:_ "Never" — the app
+      never asks the browser to protect its stored data from automatic
+      clearing → FR-029, Edge Cases, Assumptions, Out of Scope. Was: "Only
+      after installation", void with
+      installation.
 - [x] **Q10** — Sign-out and saved content. "Delete together with the
       account's data" → FR-025, Edge Cases, SC-010.
 - [x] **Q11** — Sign-out offline. "Yes, the session closes later":
@@ -651,6 +629,31 @@ spec stays Draft until the owner approves it.
 - [x] **Q13** — Targets. "1 s and 2 s": a repeat visit usable within 1 s and
       an offline start within 2 s, on a throttled mobile profile → SC-001,
       SC-003.
+
+**Assumptions confirmed by the owner, 2026-12-04**, one by one, in the
+numbering they were asked in:
+
+- [x] **1** — "Chrome, Edge, Firefox, Safari": "all current major
+      browsers" means the current versions of these four, desktop and
+      mobile, for starting offline; there is no install → FR-020, SC-003,
+      Assumptions.
+- [x] **3** — "Yes, together with the phrase": a phrase removed from the history,
+      or a cleared history, loses its saved results → FR-008, Edge Cases.
+- [x] **4** — "Oldest first, polygons last": over the 50 MB limit,
+      saved results, thumbnails and images without polygons go first,
+      least recently used first; images with polygons go last; a thumbnail
+      goes when no saved results include its row → FR-011, FR-026,
+      FR-028, User Story 6 scenarios 3 and 4.
+- [x] **5** — "Do not bring it back for the same version": a dismissed update notice
+      does not return for the same version, which is applied on the next
+      start — the app opened with no tab of it open → FR-014, User Story 3
+      scenario 6.
+- [x] **6** — "Yes, it survives and goes first": the pending server sign-out
+      after an offline sign-out survives a restart and is sent before
+      anything else from that device for the account → FR-024, Edge
+      Cases.
+- [x] **7** — "Yes, 1 minute": an app opened after a release shows the
+      update notice within 1 minute → SC-006.
 
 ## Related
 
@@ -664,4 +667,5 @@ spec stays Draft until the owner approves it.
 - Tier 2 (on their branches): `auth/accounts` (User Story 2, scenario 4),
   `sync/user-data` (FR-010, FR-015, FR-017, FR-020, FR-024, FR-026)
 - Owner's words: `HANDOFF.md` → Decisions, 2026-12-03 (extras, Capacitor
-  postponed, order of work), 2026-12-04 (draft requested; Q1–Q13 answered)
+  postponed, order of work), 2026-12-04 (draft requested; Q1–Q13
+  answered; installation removed, Q9 changed, six assumptions confirmed)
