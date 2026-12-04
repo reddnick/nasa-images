@@ -1,66 +1,73 @@
 <section class="mx-auto flex max-w-md flex-col gap-4 py-4" [attr.aria-busy]="isPending()">
     <h1 #heading tabindex="-1" class="text-2xl font-semibold outline-none">Create an account</h1>
 
-    <app-forgotten-password-note />
+    @if (createdButBlocked(); as message) {
+        <div role="alert" class="flex flex-col gap-3 rounded-md border border-outline-variant p-4">
+            <p>{{ message }}</p>
+            <p><a routerLink="/account/sign-in" class="text-primary underline">Sign in</a></p>
+        </div>
+    } @else {
+        <app-forgotten-password-note />
 
-    @if (summary(); as feedback) {
-        <app-form-error-summary [message]="feedback.message" [items]="feedback.items" />
-    }
+        @if (summary(); as feedback) {
+            <app-form-error-summary [message]="feedback.message" [items]="feedback.items" />
+        }
 
-    <form class="flex flex-col gap-3" novalidate [formGroup]="form" (ngSubmit)="submit()">
-        <mat-form-field appearance="outline" subscriptSizing="dynamic" class="w-full">
-            <mat-label>Email</mat-label>
-            <input
-                matInput
-                type="email"
-                formControlName="email"
-                autocomplete="username"
-                inputmode="email"
-                autocapitalize="off"
-                spellcheck="false"
-                [id]="ids.email"
+        <form class="flex flex-col gap-3" novalidate [formGroup]="form" (ngSubmit)="submit()">
+            <mat-form-field appearance="outline" subscriptSizing="dynamic" class="w-full">
+                <mat-label>Email</mat-label>
+                <input
+                    matInput
+                    type="email"
+                    formControlName="email"
+                    autocomplete="username"
+                    inputmode="email"
+                    autocapitalize="off"
+                    spellcheck="false"
+                    [id]="ids.email"
+                    [readonly]="isPending()"
+                    [errorStateMatcher]="emailState"
+                />
+                @if (emailError(); as message) {
+                    <mat-error>{{ message }}</mat-error>
+                }
+            </mat-form-field>
+
+            <app-password-field
+                label="Password"
+                autocomplete="new-password"
+                [hint]="passwordHint"
+                [control]="form.controls.password"
+                [inputId]="ids.password"
+                [error]="passwordError()"
                 [readonly]="isPending()"
-                [errorStateMatcher]="emailState"
             />
-            @if (emailError(); as message) {
-                <mat-error>{{ message }}</mat-error>
-            }
-        </mat-form-field>
 
-        <app-password-field
-            label="Password"
-            autocomplete="new-password"
-            [hint]="passwordHint"
-            [control]="form.controls.password"
-            [inputId]="ids.password"
-            [error]="passwordError()"
-            [readonly]="isPending()"
-        />
+            <p class="text-sm text-on-surface-variant">
+                By creating an account you accept the
+                <a routerLink="/privacy" target="_blank" rel="noopener" class="text-primary underline"
+                    >privacy policy <span class="sr-only">(opens in a new tab)</span></a
+                >.
+            </p>
+            <div class="flex flex-wrap items-center gap-3">
+                <button matButton="filled" type="submit" [disabled]="isPending() || secondsLeft() > 0">
+                    @if (isPending()) {
+                        <mat-spinner diameter="18" class="mr-2 inline-block align-middle" aria-hidden="true" />
+                        Creating the account…
+                    } @else if (secondsLeft() > 0) {
+                        Try again in {{ secondsLeft() }} s
+                    } @else {
+                        Create account
+                    }
+                </button>
+                @if (isPending()) {
+                    <button matButton type="button" (click)="cancel()">Cancel</button>
+                }
+            </div>
+        </form>
 
         <p class="text-sm text-on-surface-variant">
-            By creating an account you accept the
-            <a routerLink="/privacy" target="_blank" rel="noopener" class="text-primary underline"
-                >privacy policy <span class="sr-only">(opens in a new tab)</span></a
-            >.
+            Already have an account? <a routerLink="/account/sign-in" class="text-primary underline">Sign in</a>
         </p>
-        <div class="flex flex-wrap items-center gap-3">
-            <button matButton="filled" type="submit" [disabled]="isPending() || secondsLeft() > 0">
-                @if (isPending()) {
-                    <mat-spinner diameter="18" class="mr-2 inline-block align-middle" aria-hidden="true" />
-                    Creating the account…
-                } @else if (secondsLeft() > 0) {
-                    Try again in {{ secondsLeft() }} s
-                } @else {
-                    Create account
-                }
-            </button>
-            @if (isPending()) {
-                <button matButton type="button" (click)="cancel()">Cancel</button>
-            }
-        </div>
-    </form>
-
-    <p class="text-sm text-on-surface-variant">
-        Already have an account? <a routerLink="/account/sign-in" class="text-primary underline">Sign in</a>
-    </p>
+    }
 </section>

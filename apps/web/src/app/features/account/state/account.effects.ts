@@ -117,11 +117,11 @@ const recheckAfterCancel = createEffect(
  * (owner, 2026-12-04). Any other failure of the confirmation keeps the
  * server's answer — the account was signed in, only the check is unknown.
  */
-function confirmed(api: AccountApi, logger: AppLogger, account: Account): Observable<Account> {
+function confirmed(api: AccountApi, logger: AppLogger, account: Account, blockedMessage: string): Observable<Account> {
     return api.me().pipe(
         catchError((error: unknown) => {
             if (isUnauthorised(error)) {
-                return throwError(() => accountError('cookies-blocked', ACCOUNT_MESSAGES.cookiesBlocked));
+                return throwError(() => accountError('cookies-blocked', blockedMessage));
             }
             const appError = toAppError(error);
             logger.warn('Sign-in confirmation failed; trusting the sign-in answer', {
@@ -144,7 +144,7 @@ const signIn = createEffect(
             ofType(accountActions.signInSubmitted),
             exhaustMap(({ email, password, returnUrl }) =>
                 api.signIn({ email, password }).pipe(
-                    switchMap(account => confirmed(api, logger, account)),
+                    switchMap(account => confirmed(api, logger, account, ACCOUNT_MESSAGES.cookiesBlocked)),
                     map(account => accountActions.signInSucceeded({ account, returnUrl })),
                     catchError((error: unknown) =>
                         of(
@@ -168,7 +168,8 @@ const signUp = createEffect(
             ofType(accountActions.signUpSubmitted),
             exhaustMap(({ email, password, returnUrl }) =>
                 api.signUp({ email, password }).pipe(
-                    switchMap(account => confirmed(api, logger, account)),
+                    // Changed 2026-12-04: the account exists now — say so, and send the user to sign in.
+                    switchMap(account => confirmed(api, logger, account, ACCOUNT_MESSAGES.createdCookiesBlocked)),
                     map(account => accountActions.signUpSucceeded({ account, returnUrl })),
                     catchError((error: unknown) =>
                         of(

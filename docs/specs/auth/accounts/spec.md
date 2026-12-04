@@ -270,8 +270,10 @@ up with the same email creates a new, empty account.
   site) _(changed 2026-12-04)_ → signing in fails: the device stays not
   signed in and the user is told to allow cookies for this site and try
   again; the rest of the app keeps working without an account. If this
-  happens on sign-up, the account was created and the user signs in to it
-  once cookies are allowed.
+  happens on sign-up, the account was created: the user is told that the
+  account now exists and to allow cookies and sign in, with a way to the
+  sign-in form — not left on the sign-up form, which would refuse the
+  same email again (changed 2026-12-04).
 - **The account service is slow** → every account form shows that it is
   working, and can be cancelled without leaving a half-created account.
 

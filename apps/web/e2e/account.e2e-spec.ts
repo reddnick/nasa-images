@@ -182,4 +182,22 @@ test.describe('accounts: sign-up, sign-in, sign-out', () => {
         await expect(page.getByRole('alert')).toContainText('Allow cookies for this site to sign in.');
         await expect(accountButton(page)).toHaveAccessibleName('Account: not signed in');
     });
+
+    test('edge case, cookies blocked (changed 2026-12-04): sign-up says the account exists and leads to sign-in', async ({
+        page,
+        account,
+    }) => {
+        account.blockCookies();
+        await page.goto('/account/sign-up');
+        await fillSignUp(page, 'ann@example.com', 'a long secret');
+        await page.getByRole('button', { name: 'Create account' }).click();
+
+        await expect(page.getByText('Your account was created')).toBeVisible();
+        await expect(page.getByRole('button', { name: 'Create account' })).toHaveCount(0);
+        expect(account.hasAccount('ann@example.com')).toBe(true);
+        await expect(accountButton(page)).toHaveAccessibleName('Account: not signed in');
+
+        await page.getByRole('main').getByRole('link', { name: 'Sign in', exact: true }).click();
+        await expect(page).toHaveURL(/\/account\/sign-in$/);
+    });
 });

@@ -160,6 +160,27 @@ describe('account effects', () => {
             });
         });
 
+        it('edge case, cookies blocked (changed 2026-12-04): a created account whose session is refused says it was created', () => {
+            scheduler.run(({ hot, cold, expectObservable }) => {
+                const api = stubApi({
+                    signUp: vi.fn(() => cold('-a|', { a: ANN })),
+                    me: vi.fn(() => cold('-#', {}, apiError(401, 'auth.not-signed-in'))),
+                });
+                const actions$ = hot('s', {
+                    s: accountActions.signUpSubmitted({
+                        email: 'ann@example.com',
+                        password: 'a long secret',
+                        returnUrl: null,
+                    }),
+                });
+                expectObservable(accountEffects.signUp(actions$, api, logger())).toBe('--r', {
+                    r: accountActions.signUpFailed({
+                        error: accountError('cookies-blocked', ACCOUNT_MESSAGES.createdCookiesBlocked),
+                    }),
+                });
+            });
+        });
+
         it('a failed confirmation for another reason keeps the sign-in answer and logs it', () => {
             scheduler.run(({ hot, cold, expectObservable }) => {
                 const log = logger();

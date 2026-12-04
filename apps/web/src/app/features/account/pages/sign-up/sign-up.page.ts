@@ -62,6 +62,16 @@ export class SignUpPage {
     private readonly value = toSignal(this.form.valueChanges, { initialValue: this.form.getRawValue() });
 
     protected readonly isPending = computed(() => this.view().operation.status === 'pending');
+    /**
+     * Edge case "cookies blocked" (changed 2026-12-04): the account was created but the browser kept no
+     * session. The form would only refuse the same email again, so the page says so and leads to sign-in.
+     */
+    protected readonly createdButBlocked = computed((): string | null => {
+        const operation = this.view().operation;
+        return operation.status === 'failed' && operation.error.reason === 'cookies-blocked'
+            ? operation.error.message
+            : null;
+    });
     protected readonly secondsLeft = retryCountdown(computed(() => this.view().operation));
     protected readonly emailError = computed(() => {
         this.value();

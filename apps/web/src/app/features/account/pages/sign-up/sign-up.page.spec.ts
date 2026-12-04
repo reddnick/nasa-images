@@ -139,6 +139,19 @@ describe('SignUpPage', () => {
         expect(host.querySelectorAll('input')).toHaveLength(2);
     });
 
+    it('edge case, cookies blocked (changed 2026-12-04): says the account was created, links to sign-in, and drops the form', async () => {
+        const host = await render();
+        await setOperation({
+            status: 'failed',
+            error: accountError('cookies-blocked', ACCOUNT_MESSAGES.createdCookiesBlocked),
+        });
+        expect(host.textContent).toContain('Your account was created');
+        expect(host.textContent).toContain('Allow cookies for this site');
+        const signIn = [...host.querySelectorAll('a')].find(link => link.textContent?.trim() === 'Sign in');
+        expect(signIn?.getAttribute('href')).toBe('/account/sign-in');
+        expect(host.querySelector('form')).toBeNull();
+    });
+
     it('leaving the page resets its operation', async () => {
         await render();
         const dispatch = vi.spyOn(store, 'dispatch');
