@@ -46,10 +46,10 @@ code task carries its test, written first, named after the FR it proves.
 
 ## Web — tier 1 seams
 
-- [ ] T410 Annotations model: `Polygon.changedAt`, `AnnotatedImage.title`, `at` on move and rotate, old saved data upgraded, stacking ties by `createdAt` then `id` + tests — FR-006, FR-007, FR-026 · `apps/web/src/app/features/annotations/{data,state,components}/`
-- [ ] T411 Annotations: `remoteApplied`, `gestureChanged` (canvas `interactionChanged`, release before the fact), `persist` saves `remoteApplied`, cross-tab `sync` waits for the gesture + tests — FR-010 · `apps/web/src/app/features/annotations/`
-- [ ] T412 History: `remoteApplied`, `suggestionsToggled` (from `panelToggled`), cross-tab `sync` waits for the panel, `HISTORY_PROVIDERS` out of `SEARCH_ROUTES`, index exports + tests — FR-010 · `apps/web/src/app/features/search/`
-- [ ] T413 Parent route around every page with history, annotations and sync providers; lint zone `features/sync`; initial bundle measured before/after — plan «Web → Registration» · `apps/web/src/app/app.routes.ts`, `apps/web/eslint.config.mjs` (the `features/sync` lint zone landed early with T415, fc7a222)
+- [x] T410 Annotations model: `Polygon.changedAt`, `AnnotatedImage.title`, `at` on move and rotate, old saved data upgraded, stacking ties by `createdAt` then `id` + tests — FR-006, FR-007, FR-026 · `apps/web/src/app/features/annotations/{data,state,components}/` — 2854a0e (web unit 962/962, 11 new; `frameMeasured` carries the title too — Deviations)
+- [x] T411 Annotations: `remoteApplied`, `gestureChanged` (canvas `interactionChanged`, release before the fact), `persist` saves `remoteApplied`, cross-tab `sync` waits for the gesture + tests — FR-010 · `apps/web/src/app/features/annotations/` — 2e7b91c (annotations unit 221/221, 14 new; an editor closed mid-gesture releases the gate)
+- [x] T412 History: `remoteApplied`, `suggestionsToggled` (from `panelToggled`), cross-tab `sync` waits for the panel, `HISTORY_PROVIDERS` out of `SEARCH_ROUTES`, index exports + tests — FR-010 · `apps/web/src/app/features/search/` — 65dd5cc (search unit 243/243, 10 new; web unit 985/985; a page left with the panel open releases the gate)
+- [x] T413 Parent route around every page with history, annotations and sync providers; lint zone `features/sync`; initial bundle measured before/after — plan «Web → Registration» · `apps/web/src/app/app.routes.ts`, `apps/web/eslint.config.mjs` (the `features/sync` lint zone landed early with T415, fc7a222) — f147ea4 (routes 3 new; web e2e 176/176 with the two-tab history test waiting for each panel to close; initial bundle 477.12 → 477.26 kB raw)
 
 ## Web — sync
 
