@@ -112,18 +112,29 @@ env (`apps/api/CLAUDE.md`).
 
 ### Common passwords — FR-003
 
-The list is SecLists' `Passwords/Common-Credentials/10k-most-common.txt`
-(Daniel Miessler et al., **MIT licence**, commit `913b327`, 2026-09-08;
-10 001 entries, sha256 `68782d6a…0fdcce`), ordered by frequency in
-leaked-password corpora. Only the 2 087 entries of 8 to 128
-characters can ever pass the length rule, so only those ship, lower-cased
-(the check ignores case, FR-003), as a `ReadonlySet` in
-`modules/auth/passwords/common-passwords.ts` (≈ 35 kB) with the MIT notice
-in its header. `scripts/build-common-passwords.mjs` regenerates it from
-the source file. Considered: the UK NCSC's top-100k list (Open Government
-Licence, but 100 000, not the 10 000 the spec names), the full Have I Been
-Pwned range API (a network call on every sign-up, a third party the
-privacy policy says does not exist).
+Changed 2026-12-04 (owner: "A bigger list from breaches + the name in the spec"):
+the list is the union of two SecLists wordlists (Daniel Miessler et al.,
+**MIT licence**), both at commit `7a5ba43`:
+
+- `Passwords/Common-Credentials/100k-most-used-passwords-NCSC.txt` — the
+  100 000 passwords seen most often in breaches, published by the UK
+  National Cyber Security Centre in 2019 from Have I Been Pwned's Pwned
+  Passwords (99 840 lines after SecLists' de-duplication);
+- `Passwords/Common-Credentials/10k-most-common.txt` (10 001 entries) —
+  the earlier list, kept so nothing it refused is let through.
+
+Only entries of 8 to 128 characters can ever pass the length rule, so only
+those ship — 46 862 distinct entries, NFKC-normalised and lower-cased like
+the password being checked — as one string literal split into a
+`ReadonlySet` at start-up, in `modules/auth/passwords/common-passwords.ts`
+(≈ 505 kB, sources, sha256 sums and the MIT notice in its header).
+`scripts/build-common-passwords.mjs` regenerates it from the two files.
+Cost measured on 2026-12-04 (`node dist/main.js`, 5 starts each): building
+the set takes 8 ms and 5 MB of heap (was 1 ms, 0.3 MB); time to the first
+`/health` answer stayed about 0.7 s and resident memory about 415 MB (was
+411 MB). Considered: the full Have I Been Pwned range API (a network call
+on every sign-up, a third party the privacy policy says does not exist);
+larger Pwdb / xato lists (bigger, less clear provenance).
 
 ## API contract
 
