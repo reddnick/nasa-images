@@ -43,6 +43,19 @@ const DOCS_CSP =
     "default-src 'self';script-src 'self';style-src 'self' 'unsafe-inline';img-src 'self' data:;" +
     "font-src 'self' data:;connect-src 'self';object-src 'none';base-uri 'none';form-action 'none';frame-ancestors 'none'";
 
+/** The error codes a documented response lists in `error.code`'s enum. */
+function errorCodes(operation: Operation, status: string): unknown {
+    const response = operation.responses?.[status] as
+        | {
+              content?: Record<
+                  string,
+                  { schema?: { properties?: { error?: { properties?: { code?: { enum?: unknown } } } } } }
+              >;
+          }
+        | undefined;
+    return response?.content?.['application/json']?.schema?.properties?.error?.properties?.code?.enum;
+}
+
 function operations(doc: OpenApiDocument): Map<string, Operation> {
     const all = new Map<string, Operation>();
     for (const [path, byMethod] of Object.entries(doc.paths)) {
@@ -96,6 +109,15 @@ describe('API docs (e2e)', () => {
         expect(doc.openapi).toMatch(/^3\./);
         expect(doc.info.title).toBeTruthy();
         expect([...operations(doc).keys()].sort()).toEqual([...ROUTES].sort());
+    });
+
+    it('QA login CSRF: every route with a body documents 415 http.unsupported-media-type', () => {
+        for (const [route, operation] of operations(doc)) {
+            if (operation.requestBody === undefined) continue;
+            expect(errorCodes(operation, '415'), `${route} has a body but no 415`).toEqual([
+                'http.unsupported-media-type',
+            ]);
+        }
     });
 
     it('every route documents its success response, and every route with a body documents 422', () => {

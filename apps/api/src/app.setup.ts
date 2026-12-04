@@ -1,4 +1,4 @@
-import { HttpStatus, StandardSchemaValidationPipe } from '@nestjs/common';
+import { HttpStatus, type NestApplicationOptions, StandardSchemaValidationPipe } from '@nestjs/common';
 import { NestExpressApplication } from '@nestjs/platform-express';
 import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
 import type { NextFunction, Request, RequestHandler, Response } from 'express';
@@ -7,11 +7,19 @@ import helmet, { type HelmetOptions } from 'helmet';
 import { AppException } from './common/errors/app.exception.js';
 import { CommonErrorCode, type FieldIssue } from './common/errors/error-codes.js';
 import { GlobalExceptionFilter } from './common/filters/global-exception.filter.js';
+import { jsonOnlyBodies } from './common/http/json-only.js';
 import { ResponseInterceptor } from './common/interceptors/response.interceptor.js';
 import { AppConfig } from './config/app.config.js';
 import { sessionCookieName } from './modules/auth/index.js';
 
 export const API_PREFIX = 'api/v1';
+
+/**
+ * Options for creating the app (`main.ts` and every e2e suite): Nest's own
+ * body parsers are off — they would add a form-encoded one — and
+ * `configureApp` installs the JSON parser alone (QA 2026-12-04, login CSRF).
+ */
+export const APP_OPTIONS: NestApplicationOptions = { bodyParser: false };
 /** Swagger UI; the OpenAPI JSON is next to it on `/docs-json`. Outside the API prefix. */
 export const DOCS_PATH = 'docs';
 
@@ -126,6 +134,9 @@ export function configureApp(app: NestExpressApplication): void {
         res.setHeader('Cache-Control', 'no-store');
         next();
     });
+    // JSON bodies only, refused with 415 otherwise; the JSON parser keeps Express's 100 kB limit.
+    app.use(jsonOnlyBodies());
+    app.useBodyParser('json');
     app.setGlobalPrefix(API_PREFIX);
     app.enableShutdownHooks();
     app.useGlobalPipes(

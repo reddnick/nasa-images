@@ -53,13 +53,22 @@ export function ApiErrorResponse(
 }
 
 /**
- * Every route that validates input documents its 422 — with the domain's own
- * 422 codes in the same entry, since OpenAPI keeps one response per status.
+ * Every route that takes a body documents what its body can be refused for:
+ * its 422 — with the domain's own 422 codes in the same entry, since OpenAPI
+ * keeps one response per status — and the 415 of a body that is not JSON
+ * (QA 2026-12-04, login CSRF).
  */
 export function ApiValidationFailed(...domainCodes: readonly string[]): MethodDecorator & ClassDecorator {
-    return ApiErrorResponse(
-        HttpStatus.UNPROCESSABLE_ENTITY,
-        [CommonErrorCode.ValidationFailed, ...domainCodes],
-        'The request fails its schema or a rule; `details` lists `{ path, message }` per field.',
+    return applyDecorators(
+        ApiErrorResponse(
+            HttpStatus.UNPROCESSABLE_ENTITY,
+            [CommonErrorCode.ValidationFailed, ...domainCodes],
+            'The request fails its schema or a rule; `details` lists `{ path, message }` per field.',
+        ),
+        ApiErrorResponse(
+            HttpStatus.UNSUPPORTED_MEDIA_TYPE,
+            [CommonErrorCode.UnsupportedMediaType],
+            'The body is not `application/json`; only JSON bodies are accepted.',
+        ),
     );
 }

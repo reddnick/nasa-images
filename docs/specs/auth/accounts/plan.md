@@ -142,20 +142,21 @@ All objects are `strict()` — unknown fields are a `422`.
 
 ### Error codes (`AuthErrorCode` in `auth.errors.ts`, plus the shared ones)
 
-| Status | Code                       | When                                                                             | FR                  |
-| ------ | -------------------------- | -------------------------------------------------------------------------------- | ------------------- |
-| 422    | `validation.failed`        | body fails its schema; `details: [{ path, message }]`                            | FR-002, FR-003      |
-| 422    | `auth.password-too-common` | the new password is in the common list; `details: [{ path, message }]`           | FR-003              |
-| 409    | `auth.sign-up-refused`     | the email is registered — the one generic non-password refusal                   | FR-004, FR-019      |
-| 401    | `auth.invalid-credentials` | sign-in: unknown email **or** wrong password, same message and time              | FR-012              |
-| 403    | `auth.wrong-password`      | password change or deletion: the current password is wrong (session stays valid) | FR-015, FR-017      |
-| 403    | `auth.email-mismatch`      | deletion without the password: the typed email is not the account's              | FR-017              |
-| 429    | `auth.too-many-attempts`   | a limit of FR-011; `Retry-After` header + `details: { retryAfterSeconds }`       | FR-011              |
-| 401    | `auth.not-signed-in`       | a session route without a (well-formed) session cookie                           | FR-010              |
-| 401    | `auth.session-expired`     | the session was ended or has expired, its account exists                         | FR-008, FR-010      |
-| 401    | `auth.account-deleted`     | the session's account no longer exists                                           | FR-022, sync FR-024 |
-| 404    | `http.not-found`           | unknown route                                                                    | —                   |
-| 500    | `internal.error`           | anything unexpected; logged, never described                                     | —                   |
+| Status | Code                          | When                                                                             | FR                  |
+| ------ | ----------------------------- | -------------------------------------------------------------------------------- | ------------------- |
+| 415    | `http.unsupported-media-type` | any route: a body that is not `application/json` (QA 2026-12-04, login CSRF)     | FR-007              |
+| 422    | `validation.failed`           | body fails its schema; `details: [{ path, message }]`                            | FR-002, FR-003      |
+| 422    | `auth.password-too-common`    | the new password is in the common list; `details: [{ path, message }]`           | FR-003              |
+| 409    | `auth.sign-up-refused`        | the email is registered — the one generic non-password refusal                   | FR-004, FR-019      |
+| 401    | `auth.invalid-credentials`    | sign-in: unknown email **or** wrong password, same message and time              | FR-012              |
+| 403    | `auth.wrong-password`         | password change or deletion: the current password is wrong (session stays valid) | FR-015, FR-017      |
+| 403    | `auth.email-mismatch`         | deletion without the password: the typed email is not the account's              | FR-017              |
+| 429    | `auth.too-many-attempts`      | a limit of FR-011; `Retry-After` header + `details: { retryAfterSeconds }`       | FR-011              |
+| 401    | `auth.not-signed-in`          | a session route without a (well-formed) session cookie                           | FR-010              |
+| 401    | `auth.session-expired`        | the session was ended or has expired, its account exists                         | FR-008, FR-010      |
+| 401    | `auth.account-deleted`        | the session's account no longer exists                                           | FR-022, sync FR-024 |
+| 404    | `http.not-found`              | unknown route                                                                    | —                   |
+| 500    | `internal.error`              | anything unexpected; logged, never described                                     | —                   |
 
 "Service unavailable" (FR-022) is decided by the web app: no response,
 a network error or a `5xx`. `401`s on a session route clear the cookie in
@@ -957,8 +958,18 @@ few hops), or forges its own through `X-Forwarded-For` (too many).
   An unknown cookie is told apart as `session-expired` or
   `account-deleted` by the account id it carries (ADR-0007).
 - **CSRF:** `SameSite=Strict`, credentials only for `CORS_ORIGINS`, and
-  JSON bodies (a cross-site form cannot send `application/json` without a
-  preflight the allow-list refuses).
+  **JSON bodies only** (QA 2026-12-04, Critical): the app is created with
+  Nest's body parsers off (`APP_OPTIONS`) and `configureApp` installs the
+  JSON parser alone (Express's 100 kB limit kept) behind `jsonOnlyBodies()`,
+  which answers any other body `415 http.unsupported-media-type`. A
+  `SameSite=Strict` cookie is still stored from a top-level cross-site
+  POST, so before this an HTML form on another site could sign the browser
+  in to an account of its choosing; a form can send only form-encoded,
+  multipart or `text/plain` bodies, and a cross-site JSON body needs a CORS
+  preflight that the allow-list refuses. A `Sec-Fetch-Site: cross-site`
+  refusal was considered as defence in depth and left out: the JSON-only
+  rule closes the vector on its own, and a second 403 code on routes that
+  already document `403 auth.wrong-password` would blur the contract.
 - **Deletion without the password** (FR-017, changed 2026-12-03): whoever
   holds a signed-in device can delete the account by typing the email the
   app shows. The spec accepts this, and the owner kept it on 2026-12-04
