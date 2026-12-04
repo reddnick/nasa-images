@@ -262,4 +262,21 @@ describe('account reducer', () => {
             expect(next.signOutOthers).toEqual({ status: 'idle' });
         });
     });
+
+    it('sync FR-022: a sign-out the user chose to wait with is no longer pending; the session stays', () => {
+        const signedInState = reduce(
+            initialAccountState,
+            accountActions.sessionConfirmed({ account: ANN_FOR_SIGN_OUT }),
+        );
+        const waiting = reduce(signedInState, accountActions.signOutRequested(), accountActions.signOutCancelled());
+        expect(waiting.signOut).toEqual({ status: 'idle' });
+        expect(waiting.session).toEqual(signedInState.session);
+    });
 });
+
+const ANN_FOR_SIGN_OUT = {
+    id: 'a1',
+    email: 'ann@example.com',
+    createdAt: '2026-12-03T10:00:00.000Z',
+    lastSignInAt: '2026-12-04T08:30:00.000Z',
+};

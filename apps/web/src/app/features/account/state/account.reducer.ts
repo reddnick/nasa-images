@@ -129,6 +129,7 @@ export const accountFeature = createFeature({
         on(accountActions.signUpCancelled, (state): AccountState => ({ ...state, signUp: IDLE })),
 
         on(accountActions.signOutRequested, (state): AccountState => ({ ...state, signOut: PENDING })),
+        on(accountActions.signOutCancelled, (state): AccountState => ({ ...state, signOut: IDLE })),
         on(accountActions.signedOut, (): AccountState => ({ ...signedOut('signed-out'), signOut: SUCCEEDED })),
         on(accountActions.signOutFailed, (state, { error }): AccountState => ({ ...state, signOut: failed(error) })),
 

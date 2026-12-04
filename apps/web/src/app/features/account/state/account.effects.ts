@@ -9,6 +9,7 @@ import {
     filter,
     map,
     merge,
+    mergeMap,
     Observable,
     of,
     switchMap,
@@ -18,6 +19,7 @@ import {
 } from 'rxjs';
 
 import { SessionEvents } from '../../../core/auth/session-events';
+import { SignOutChecks } from '../../../core/auth/sign-out-checks';
 import { toAppError } from '../../../core/error/app-error';
 import { AppLogger } from '../../../core/logging/app-logger';
 import { describeError } from '../../../core/logging/describe-error';
@@ -185,16 +187,31 @@ const signUp = createEffect(
     { functional: true },
 );
 
-/** FR-010: a failure keeps this device signed in and says so. */
+/**
+ * FR-010: a failure keeps this device signed in and says so. Sync FR-022:
+ * whoever registered a check (sync's warning about changes not sent yet) is
+ * asked first, before `DELETE /sessions/current`; a refusal cancels it.
+ */
 const signOut = createEffect(
-    (actions$ = inject(Actions), api: AccountApi = inject(AccountApi), logger: AppLogger = inject(AppLogger)) => {
+    (
+        actions$ = inject(Actions),
+        api: AccountApi = inject(AccountApi),
+        logger: AppLogger = inject(AppLogger),
+        checks: Pick<SignOutChecks, 'confirm'> = inject(SignOutChecks),
+    ) => {
         return actions$.pipe(
             ofType(accountActions.signOutRequested),
             exhaustMap(() =>
-                api.signOut().pipe(
-                    map(() => accountActions.signedOut()),
-                    catchError((error: unknown) =>
-                        of(accountActions.signOutFailed({ error: mapped(error, logger, 'sign-out') })),
+                checks.confirm().pipe(
+                    mergeMap(isAgreed =>
+                        isAgreed
+                            ? api.signOut().pipe(
+                                  map(() => accountActions.signedOut()),
+                                  catchError((error: unknown) =>
+                                      of(accountActions.signOutFailed({ error: mapped(error, logger, 'sign-out') })),
+                                  ),
+                              )
+                            : of(accountActions.signOutCancelled()),
                     ),
                 ),
             ),

@@ -439,7 +439,9 @@ sync registers a check with) before `DELETE /sessions/current` — the
 FR-022 warning. `confirm()` is cold and asks the registered checks one
 after another, stopping at the first refusal; a check that fails is
 logged and counts as agreeing, so a bug never locks a user into an account
-on a shared computer. Sync imports `features/account/index.ts` only;
+on a shared computer. A refusal dispatches `accountActions.signOutCancelled`
+(new, T427), which puts the sign-out operation back to idle; the session
+stays. Sync imports `features/account/index.ts` only;
 account never imports sync.
 
 ### Registration (ADR-0002)

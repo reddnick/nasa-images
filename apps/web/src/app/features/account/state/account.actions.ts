@@ -38,6 +38,8 @@ export const accountActions = createActionGroup({
 
         // Sign-out (FR-010) and every other device (FR-013).
         'Sign Out Requested': emptyProps(),
+        /** Sync FR-022: a sign-out check said no — the user waits for their changes; still signed in. */
+        'Sign Out Cancelled': emptyProps(),
         'Signed Out': emptyProps(),
         'Sign Out Failed': props<{ error: AccountError }>(),
         'Sign Out Others Requested': emptyProps(),

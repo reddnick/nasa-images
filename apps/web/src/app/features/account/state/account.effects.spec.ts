@@ -6,6 +6,7 @@ import { Observable, of } from 'rxjs';
 import { TestScheduler } from 'rxjs/testing';
 
 import { SessionEvents } from '../../../core/auth/session-events';
+import { SignOutChecks } from '../../../core/auth/sign-out-checks';
 import { AppError, createAppError } from '../../../core/error/app-error';
 import { AppLogger } from '../../../core/logging/app-logger';
 import { BrowserStorage } from '../../../core/storage/browser-storage';
@@ -37,6 +38,8 @@ const logger = (): AppLogger => ({ warn: vi.fn(), error: vi.fn() });
 
 type ApiStub = Partial<Record<keyof AccountApi, unknown>>;
 const stubApi = (methods: ApiStub): AccountApi => methods as unknown as AccountApi;
+/** Nothing registered asks anything: every sign-out goes ahead. */
+const AGREED: Pick<SignOutChecks, 'confirm'> = { confirm: () => of(true) };
 
 describe('account effects', () => {
     let scheduler: TestScheduler;
@@ -350,7 +353,9 @@ describe('account effects', () => {
                 const log = logger();
                 const failing = vi.fn(() => cold('-#', {}, apiError(503)));
                 const api = stubApi({ signOut: failing, signOutOthers: failing });
-                accountEffects.signOut(hot('a', { a: accountActions.signOutRequested() }), api, log).subscribe();
+                accountEffects
+                    .signOut(hot('a', { a: accountActions.signOutRequested() }), api, log, AGREED)
+                    .subscribe();
                 accountEffects
                     .signOutOthers(hot('a', { a: accountActions.signOutOthersRequested() }), api, log)
                     .subscribe();
@@ -378,12 +383,33 @@ describe('account effects', () => {
                     a: accountActions.signOutRequested(),
                     b: accountActions.signOutRequested(),
                 });
-                expectObservable(accountEffects.signOut(actions$, stubApi({ signOut }), logger())).toBe('-a---b', {
-                    a: accountActions.signedOut(),
-                    b: accountActions.signOutFailed({
-                        error: accountError('unavailable', ACCOUNT_MESSAGES.unavailable),
-                    }),
+                expectObservable(accountEffects.signOut(actions$, stubApi({ signOut }), logger(), AGREED)).toBe(
+                    '-a---b',
+                    {
+                        a: accountActions.signedOut(),
+                        b: accountActions.signOutFailed({
+                            error: accountError('unavailable', ACCOUNT_MESSAGES.unavailable),
+                        }),
+                    },
+                );
+            });
+        });
+
+        it('sync FR-022: the sign-out checks are asked before the request; a refusal cancels it and calls nothing', () => {
+            scheduler.run(({ hot, cold, expectObservable }) => {
+                const signOut = vi.fn(() => cold('-x|', { x: undefined }));
+                const answers = [cold('--n|', { n: false }), cold('--y|', { y: true })];
+                const checks: Pick<SignOutChecks, 'confirm'> = { confirm: () => answers.shift() ?? of(true) };
+                const actions$ = hot('a-----b', {
+                    a: accountActions.signOutRequested(),
+                    b: accountActions.signOutRequested(),
                 });
+                expectObservable(accountEffects.signOut(actions$, stubApi({ signOut }), logger(), checks)).toBe(
+                    '--c------s',
+                    { c: accountActions.signOutCancelled(), s: accountActions.signedOut() },
+                );
+                scheduler.flush();
+                expect(signOut).toHaveBeenCalledTimes(1);
             });
         });
 
