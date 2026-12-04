@@ -473,7 +473,7 @@ describe('account effects', () => {
             scheduler.run(({ hot, expectObservable }) => {
                 const nav = router();
                 const actions$ = hot('a', { a: accountActions.signInSucceeded({ account: ANN, returnUrl }) });
-                expectObservable(accountEffects.navigate(actions$, nav)).toBe('a', {
+                expectObservable(accountEffects.navigate(actions$, nav, logger())).toBe('a', {
                     a: accountActions.signInSucceeded({ account: ANN, returnUrl }),
                 });
                 scheduler.flush();
@@ -488,7 +488,7 @@ describe('account effects', () => {
                     a: accountActions.signedOut(),
                     b: accountActions.accountDeleted({ way: 'password' }),
                 });
-                expectObservable(accountEffects.navigate(actions$, nav)).toBe('ab', {
+                expectObservable(accountEffects.navigate(actions$, nav, logger())).toBe('ab', {
                     a: accountActions.signedOut(),
                     b: accountActions.accountDeleted({ way: 'password' }),
                 });
@@ -502,10 +502,31 @@ describe('account effects', () => {
             scheduler.run(({ hot }) => {
                 const nav = router('/account');
                 const actions$ = hot('a', { a: accountActions.sessionLost({ reason: 'session-expired' }) });
-                accountEffects.leaveAccountPage(actions$, nav).subscribe();
+                accountEffects.leaveAccountPage(actions$, nav, logger()).subscribe();
                 scheduler.flush();
                 expect(nav.navigateByUrl).toHaveBeenCalledWith(SIGN_IN_TO_ACCOUNT);
             });
+        });
+
+        it('a navigation that fails is logged, not lost (review finding 7)', async () => {
+            const log = logger();
+            const nav = { url: '/account', navigateByUrl: vi.fn(() => Promise.reject(new Error('blocked'))) };
+            const failing = nav as unknown as Router;
+            const actions = (action: Action): Observable<Action> => of(action);
+            accountEffects.navigate(actions(accountActions.signedOut()), failing, log).subscribe();
+            accountEffects
+                .leaveAccountPage(actions(accountActions.sessionLost({ reason: 'session-expired' })), failing, log)
+                .subscribe();
+            await Promise.resolve();
+            await Promise.resolve();
+            expect(log.error).toHaveBeenCalledWith(
+                'Account navigation failed',
+                expect.objectContaining({ target: '/search', error: { kind: 'Error' } }),
+            );
+            expect(log.error).toHaveBeenCalledWith(
+                'Account navigation failed',
+                expect.objectContaining({ target: SIGN_IN_TO_ACCOUNT }),
+            );
         });
 
         it('a session lost on another page, or a plain start-up "absent", does not navigate', () => {
@@ -515,11 +536,16 @@ describe('account effects', () => {
                     .leaveAccountPage(
                         hot('a', { a: accountActions.sessionLost({ reason: 'account-deleted' }) }),
                         onSearch,
+                        logger(),
                     )
                     .subscribe();
                 const onAccount = router('/account');
                 accountEffects
-                    .leaveAccountPage(hot('a', { a: accountActions.sessionAbsent({ reason: 'none' }) }), onAccount)
+                    .leaveAccountPage(
+                        hot('a', { a: accountActions.sessionAbsent({ reason: 'none' }) }),
+                        onAccount,
+                        logger(),
+                    )
                     .subscribe();
                 scheduler.flush();
                 expect(onSearch.navigateByUrl).not.toHaveBeenCalled();

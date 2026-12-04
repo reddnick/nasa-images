@@ -245,9 +245,16 @@ const deleteAccount = createEffect(
     { functional: true },
 );
 
+/** Review finding 7: a navigation the router refuses or fails is logged, never dropped. */
+function go(router: Router, logger: AppLogger, target: string): void {
+    router.navigateByUrl(target).catch((error: unknown) => {
+        logger.error('Account navigation failed', { target, error: describeError(error) });
+    });
+}
+
 /** To the checked `returnUrl` after sign-in/up (open redirect); to the search after sign-out and deletion. */
 const navigate = createEffect(
-    (actions$ = inject(Actions), router: Router = inject(Router)) => {
+    (actions$ = inject(Actions), router: Router = inject(Router), logger: AppLogger = inject(AppLogger)) => {
         return actions$.pipe(
             ofType(
                 accountActions.signInSucceeded,
@@ -260,7 +267,7 @@ const navigate = createEffect(
                     'returnUrl' in action && (typeof action.returnUrl === 'string' || action.returnUrl === null)
                         ? safeReturnUrl(action.returnUrl)
                         : DEFAULT_RETURN_URL;
-                void router.navigateByUrl(target);
+                go(router, logger, target);
             }),
         );
     },
@@ -272,12 +279,12 @@ const navigate = createEffect(
  * once the session ended on its own; the user signs in again and returns.
  */
 const leaveAccountPage = createEffect(
-    (actions$ = inject(Actions), router: Router = inject(Router)) => {
+    (actions$ = inject(Actions), router: Router = inject(Router), logger: AppLogger = inject(AppLogger)) => {
         return actions$.pipe(
             ofType(accountActions.sessionLost, accountActions.sessionAbsent),
             filter(action => action.reason !== 'none'),
             filter(() => router.url.split(/[?#]/)[0] === '/account'),
-            tap(() => void router.navigateByUrl(SIGN_IN_TO_ACCOUNT)),
+            tap(() => go(router, logger, SIGN_IN_TO_ACCOUNT)),
         );
     },
     { functional: true, dispatch: false },
