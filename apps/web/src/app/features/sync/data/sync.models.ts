@@ -109,3 +109,56 @@ export interface SyncMeta {
     /** FR-027: the "did not fit" notice is shown once until the quota frees. */
     readonly quotaNoticeShown: boolean;
 }
+
+/*
+ * What sync reads of the two tier 1 stores (plan «Tracking»). Structural, so
+ * the search domain's `RememberedQuery` and the annotations domain's
+ * `AnnotatedImage` / `Polygon` fit without sync importing their internals.
+ */
+
+/** A remembered phrase; the search domain's `words` is derived and never sent. */
+export interface TrackedPhrase {
+    readonly phrase: string;
+    readonly firstUsedAt: number;
+    readonly lastUsedAt: number;
+    readonly useCount: number;
+    readonly openCount: number;
+    readonly lastMatchCount: number;
+}
+
+export interface TrackedImage {
+    readonly id: string;
+    readonly frameWidth: number;
+    readonly frameHeight: number;
+    readonly title?: string;
+}
+
+export interface TrackedPolygon {
+    readonly id: string;
+    readonly imageId: string;
+    readonly vertices: readonly { readonly x: number; readonly y: number }[];
+    readonly rotation: number;
+    readonly colorIndex: number;
+    readonly order: number;
+    readonly createdAt: number;
+    /** Read as `createdAt` when absent (FR-006, data saved before sync). */
+    readonly changedAt?: number;
+}
+
+/** Everything sync keeps in step: the persistable state of the two stores. */
+export interface TrackedSnapshot {
+    readonly phrases: readonly TrackedPhrase[];
+    readonly images: readonly TrackedImage[];
+    readonly polygons: readonly TrackedPolygon[];
+}
+
+/**
+ * Why the stores changed, as far as tracking cares: a removal of everything
+ * is one change, not one per item; what came from the account or another tab
+ * (`hydrated`, `remoteApplied`) only moves the baseline (FR-008).
+ */
+export type TrackedCause =
+    | { readonly kind: 'change' }
+    | { readonly kind: 'history-cleared' }
+    | { readonly kind: 'image-cleared'; readonly imageId: string }
+    | { readonly kind: 'untracked' };

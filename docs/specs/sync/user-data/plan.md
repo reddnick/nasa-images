@@ -491,13 +491,21 @@ tab pushes and pulls, which receipts make harmless (FR-019).
 
 ### Tracking — `data/diff.ts` (pure) — FR-008, FR-013
 
-`diffSnapshots(prev, next): LocalChange[]` compares the entity maps by
-reference (NgRx state is immutable): a phrase or polygon whose object
+`diffSnapshots(prev, next, cause): LocalChange[]` compares the items of
+two `TrackedSnapshot`s (`{ phrases, images, polygons }`, structural types
+in `sync.models.ts` that `RememberedQuery`, `AnnotatedImage` and `Polygon`
+fit) by reference (NgRx state is immutable): a phrase or polygon whose object
 changed → `put`; one that disappeared → `remove` (this covers the history
 reducer's prefix replacement and its 100-phrase eviction, and the editor's
 frame rescale, without repeating their rules); an image whose frame or
-title changed and that has a polygon → `image.put`. Images without
-polygons are never sent. Intermediate positions of a move or rotation
+title changed, that has a polygon and none of whose polygons is already
+sent with it → `image.put` (a rescale is the polygons' `put`s only).
+Images without polygons are never sent. `cause` (`TrackedCause`) is the
+effect's reading of the action: `history-cleared` → one `history.clear`
+instead of the removals, `image-cleared` → one `image.clear` for that
+image, `untracked` → nothing. Only the wire fields are sent (`words` and
+any other store field stay); a polygon without `changedAt` is sent with
+its `createdAt`. Intermediate positions of a move or rotation
 never reach the store (editor FR-013), so they are never sent (FR-008).
 Cost: one pass over ≤ 100 phrases and the polygons of the store per
 tracked action, references only — no serialisation on the keystroke or
@@ -633,7 +641,7 @@ apps/web/
         │   ├── sync.api.ts (+ .spec.ts)         # SyncApi: push(), pull() — validated (FR-026), 30 s timeout
         │   ├── sync-errors.ts (+ .spec.ts)      # AppError → SyncError (offline | cursor-ahead | failed: SyncFailure), isRetryable
         │   ├── sync-storage.ts (+ .spec.ts)     # SyncStorage: loadMeta/saveMeta/removeMeta, stage(staged), putEntry/loadOutbox/removeEntries/clearOutbox, metaChanges
-        │   ├── diff.ts (+ .spec.ts)
+        │   ├── diff.ts (+ .spec.ts)             # diffSnapshots, toPhraseRecord/toImageRecord/toPolygonRecord
         │   ├── apply-remote.ts (+ .spec.ts)
         │   ├── combine.ts (+ .spec.ts)
         │   ├── backoff.ts (+ .spec.ts)
