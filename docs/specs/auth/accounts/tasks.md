@@ -109,7 +109,7 @@ after the FR it proves.
 ### Web docs and verification
 
 - [x] T380 Plan «Web» matches the code; `apps/web/CLAUDE.md` structure (`core/auth`, `core/store`, proxy) — this feature's docs — 99637fa (plan «Web» header, file tree and «As built (web)»; apps/web/CLAUDE.md structure and commands; HANDOFF Now, Deviations, Known issues, Done)
-- [ ] T381 `pnpm verify` green; initial bundle within budget with the account state eager (plan «Web › Edge cases & security») — evidence: counts and sizes
+- [x] T381 `pnpm verify` green; initial bundle within budget with the account state eager (plan «Web › Edge cases & security») — evidence: counts and sizes — b950f5b (pnpm verify green on b950f5b: api unit 114/114, api e2e 42/42, web unit 732/732 (68 files), web e2e 150/150, live 1/1, build initial 595.35 kB raw / 151.68 kB transfer (budget 600 kB; was 649.6 kB before b950f5b))
 - [ ] T382 `/review` on the web diff — findings fixed or answered
 
 ## Docs
