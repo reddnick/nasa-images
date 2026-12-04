@@ -160,8 +160,7 @@ All objects are `strict()` — unknown fields are a `422`.
 | 500    | `internal.error`              | anything unexpected; logged, never described                                                                                                                                                                                                                                   | —                   |
 
 "Service unavailable" (FR-022) is decided by the web app: no response,
-a network error or a `5xx`. `401`s on a session route clear the cookie in
-the same response.
+a network error or a `5xx`. A `401` on a session route clears the cookie in the same response only when the request carried one the server refused; a request without a session cookie (a cross-site navigation under `SameSite=Strict`) gets no `Set-Cookie`, so another site cannot sign the device out (FR-020, changed 2026-12-04).
 
 ### `POST /accounts` — sign up — FR-001–FR-005, FR-011, FR-018, FR-019
 

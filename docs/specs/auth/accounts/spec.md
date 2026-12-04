@@ -378,7 +378,10 @@ up with the same email creates a new, empty account.
 - **FR-020** _(changed 2026-12-04)_: A session MUST NOT be readable by
   scripts running in the page, MUST NOT be sent along with requests that
   other sites make to the account service, and MUST travel only over a
-  secure connection.
+  secure connection. Another site MUST NOT be able to sign the device out
+  _(changed 2026-12-04)_: a request that carries no session leaves the
+  device's signed-in state as it is; only a session the service refuses
+  is dropped from the device.
 - **FR-021**: The account MUST store only the email, the password in
   unreadable form, the creation time, the last sign-in time and the
   active sessions (each with its creation, last use and expiry times) —

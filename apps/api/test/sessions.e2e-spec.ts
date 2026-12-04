@@ -124,6 +124,27 @@ describe('Sessions (e2e)', () => {
             expect(res.body.error.code).toBe('auth.not-signed-in');
         });
 
+        it('FR-020 (changed 2026-12-04): a request without a session cookie gets 401 and no clearing Set-Cookie, so another site cannot sign the device out', async () => {
+            for (const path of ['/api/v1/accounts/me', '/api/v1/sessions/others']) {
+                const res = await request(server())
+                    [path.endsWith('/me') ? 'get' : 'delete'](path)
+                    .set('X-Forwarded-For', clientOf(t.app).source);
+
+                expect(res.status, path).toBe(401);
+                expect(res.headers['set-cookie'], path).toBeUndefined();
+            }
+        });
+
+        it('FR-020 (changed 2026-12-04): a session cookie the server refuses is cleared in the same 401', async () => {
+            const { cookie } = await registered();
+            await request(server()).delete('/api/v1/sessions/current').set('Cookie', cookie).expect(204);
+
+            const res = await clientOf(t.app).me(cookie);
+
+            expect(res.status).toBe(401);
+            expect(sessionSetCookie(res)).toMatch(new RegExp(`^${COOKIE_NAME}=;.*Expires=Thu, 01 Jan 1970`));
+        });
+
         it('FR-008: a session survives while used, and expires after 14 days unused', async () => {
             const { cookie } = await registered();
             t.clock.advance(13 * DAY);
