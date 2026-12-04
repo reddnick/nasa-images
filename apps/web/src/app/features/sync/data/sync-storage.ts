@@ -123,6 +123,11 @@ export class SyncStorage {
         return this.storage.changes(this.config.storageKey);
     }
 
+    /** FR-019: another tab of this profile queued a change or saw one answered. */
+    outboxChanges(): Observable<void> {
+        return this.storage.changesUnder(this.outboxPrefix);
+    }
+
     private entryKey(changeId: string): string {
         return `${this.outboxPrefix}${changeId}`;
     }

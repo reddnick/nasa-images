@@ -18,6 +18,11 @@ describe('BrowserStorage', () => {
         return TestBed.inject(BrowserStorage);
     }
 
+    function configureAgain(view: unknown): BrowserStorage {
+        TestBed.resetTestingModule();
+        return configure(view);
+    }
+
     it('FR-021: round-trips a value through the browser profile storage', () => {
         const storage = configure(window);
         expect(storage.isAvailable).toBe(true);
@@ -82,6 +87,19 @@ describe('BrowserStorage', () => {
         window.dispatchEvent(new StorageEvent('storage', { key: 'k', storageArea: sessionStorage }));
         expect(changed).not.toHaveBeenCalled();
         subscription.unsubscribe();
+    });
+
+    it('sync FR-019: reports a change another tab made to any key under a prefix, or a clear of the whole storage', () => {
+        const storage = configure(window);
+        const changed = vi.fn();
+        const subscription = storage.changesUnder('sync.outbox.').subscribe(changed);
+        window.dispatchEvent(new StorageEvent('storage', { key: 'sync.outbox.a', storageArea: localStorage }));
+        window.dispatchEvent(new StorageEvent('storage', { key: 'sync.meta', storageArea: localStorage }));
+        window.dispatchEvent(new StorageEvent('storage', { key: 'sync.outbox.b', storageArea: sessionStorage }));
+        window.dispatchEvent(new StorageEvent('storage', { key: null, storageArea: localStorage }));
+        expect(changed).toHaveBeenCalledTimes(2);
+        subscription.unsubscribe();
+        expect(() => configureAgain(null).changesUnder('x').subscribe().unsubscribe()).not.toThrow();
     });
 
     it('FR-025: without a window there are no other tabs, and nothing throws', () => {

@@ -96,6 +96,18 @@ export class BrowserStorage {
         );
     }
 
+    /**
+     * Sync FR-019: another tab of the same profile changed a key under `prefix` (a queued change
+     * added or answered), or cleared the whole storage. Like `changes`, never this tab's own writes.
+     */
+    changesUnder(prefix: string): Observable<void> {
+        if (!this.view) return NEVER;
+        return fromEvent<StorageEvent>(this.view, 'storage').pipe(
+            filter(event => event.storageArea === this.storage && (event.key === null || event.key.startsWith(prefix))),
+            map((): void => undefined),
+        );
+    }
+
     private resolve(document: Document): Storage | null {
         try {
             return document.defaultView?.localStorage ?? null;

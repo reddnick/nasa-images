@@ -60,6 +60,11 @@ export const syncActions = createActionGroup({
         /** FR-018: the user chose to drop the other account's copy and continue. */
         'Other Account Confirmed': emptyProps(),
         'Other Account Cancelled': emptyProps(),
+        /**
+         * Push what waits, then pull — now: the back-off wait is over (FR-016), the user chose to wait
+         * for their changes before signing out (FR-022), or the owner signed in again (FR-017).
+         */
+        'Sync Requested': emptyProps(),
         /** FR-019, FR-020: the leader tab wrote the meta; this tab follows. `null`: another tab removed it. */
         'Meta Changed Elsewhere': props<{ meta: SyncMeta | null }>(),
     },

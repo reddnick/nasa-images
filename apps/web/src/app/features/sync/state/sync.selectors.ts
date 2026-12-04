@@ -1,7 +1,10 @@
 import { createSelector, MemoizedSelector } from '@ngrx/store';
 
+import { selectSession } from '../../account';
+import { selectGestureActive, selectPersistable } from '../../annotations';
+import { selectAllEntries, selectSuggestionsOpen } from '../../search';
 import { SYNC_MESSAGES } from '../data/sync-messages';
-import { SyncPhase } from '../data/sync.models';
+import { SyncPhase, TrackedSnapshot } from '../data/sync.models';
 
 import { syncFeature } from './sync.reducer';
 
@@ -110,3 +113,47 @@ export function selectUserBusy<State extends object>(
 ): MemoizedSelector<State, boolean> {
     return createSelector(gestureActive, suggestionsOpen, (gesture, suggestions) => gesture || suggestions);
 }
+
+/** FR-010: the gate of the two tier 1 domains — a gesture on the canvas or the suggestions open. */
+export const selectIsUserBusy = selectUserBusy(selectGestureActive, selectSuggestionsOpen);
+
+/** FR-008 (plan «Tracking»): what sync keeps in step — memoised, so an unrelated action costs a reference check. */
+export const selectTrackedSnapshot = createSelector(
+    selectAllEntries,
+    selectPersistable,
+    (phrases, annotations): TrackedSnapshot => ({
+        phrases,
+        images: annotations.images,
+        polygons: annotations.polygons,
+    }),
+);
+
+/** The account signed in on this page, if any (FR-017, FR-018, FR-022). */
+export const selectSignedInAccountId = createSelector(selectSession, (session): string | null =>
+    session.status === 'signed-in' ? session.account.id : null,
+);
+
+/** FR-017, FR-018: the device copy belongs to the account signed in on this page — only then it syncs. */
+export const selectCanSync = createSelector(
+    selectOwner,
+    selectSignedInAccountId,
+    (owner, signedIn) => owner !== null && owner === signedIn,
+);
+
+/** What `track` needs per action: the snapshot, whose changes they are, and the cursor their author had. */
+export const selectTracking = createSelector(
+    selectTrackedSnapshot,
+    selectOwner,
+    selectCursor,
+    (snapshot, owner, cursor) => ({ snapshot, owner, cursor }),
+);
+
+/** What `applyInbox` needs: the records, where applying them moves the cursor, and the gate (FR-010). */
+export const selectInboxView = createSelector(
+    selectInbox,
+    selectInboxCursor,
+    selectCursor,
+    selectOwner,
+    selectIsUserBusy,
+    (inbox, inboxCursor, cursor, owner, isBusy) => ({ inbox, cursor: inboxCursor ?? cursor, owner, isBusy }),
+);

@@ -1,6 +1,6 @@
 import { DEFAULT_SYNC_CONFIG } from '../../../core/config/sync-config.token';
 
-import { backoff } from './backoff';
+import { backoff, SyncAttempts } from './backoff';
 
 describe('backoff', () => {
     it('FR-016: the first retry waits 5 s and each next wait doubles', () => {
@@ -23,5 +23,14 @@ describe('backoff', () => {
     it('follows the configured timings', () => {
         expect(backoff(3, { retryBaseMs: 100, retryMaxMs: 250 })).toBe(250);
         expect(backoff(2, { retryBaseMs: 100, retryMaxMs: 250 })).toBe(200);
+    });
+});
+
+describe('SyncAttempts', () => {
+    it('FR-016: counts failures in a row and starts over after a success', () => {
+        const attempts = new SyncAttempts();
+        expect([attempts.failed(), attempts.failed()]).toEqual([1, 2]);
+        attempts.succeeded();
+        expect(attempts.failed()).toBe(1);
     });
 });

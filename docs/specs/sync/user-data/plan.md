@@ -569,6 +569,31 @@ stays the way a whole copy is replaced (combine, sign-out, another tab).
 | `signOutCheck` | registered with `SignOutChecks` when effects start                                                                                             | `pending > 0` → dialog "N changes have not reached your account yet. Signing out now loses them." with **Wait for them** (default, `cdkFocusInitial`) and **Sign out anyway**; Wait resolves `false` and pushes at once                                                                                                              | FR-022                                 |
 | `otherAccount` | `reconcile` meeting another account's copy                                                                                                     | dialog "This device holds another account's data; its N unsent changes will be lost." — **Continue** → `deviceCopyRemoved`, then adopt (full pull); **Cancel** (default) → `accountActions.signOutRequested` for the new session, the old copy stays                                                                                 | FR-018                                 |
 
+**As built (T422).** A tab pushes and pulls only while its copy belongs
+to the account signed in on it (`selectCanSync`: `owner` = the session's
+account) and it leads; the moment both become true — the app opened with
+the owner signed in, the owner signed in again (FR-017), the leading tab
+closed (FR-019) — it pushes and pulls (`becameReady`), so `started` itself
+triggers neither and no request leaves before the session is known. One new
+action, `syncRequested` ("push what waits, then pull, now"), is what the
+back-off timer, the sign-out warning's **Wait for them** and the push and
+pull triggers share. `status` is split into `connectivity` (the browser's
+network events), `status` (the leader writes the meta after every sync
+action except `metaChangedElsewhere`, only when it changed) and
+`followOtherTabs` (the meta key and the outbox keys of other tabs —
+`BrowserStorage.changesUnder(prefix)` / `SyncStorage.outboxChanges()` — so
+the leader pushes what a follower queued and every tab shows the same
+counts); `releaseHeld` frees held entries when a push or pull says the
+quota has room (FR-027). The device clock is `SyncClock` (never the same
+millisecond twice in a tab, so the newest change of an item is
+unambiguous), change ids come from `ChangeIds` (a UUID even without
+`crypto.randomUUID`), and `SyncAttempts` counts the failures in a row for
+the back-off. Pull and push re-run once when asked while running
+(`runOnceMore`). `start` is the last effect of the group, so the others
+subscribe before `started`. The pure outbox rules (`outboxCount`,
+`nextBatch`, `pendingItemKeys`, `toOutboxEntries`) are in
+`data/outbox.ts`.
+
 The leader is elected with the Web Locks API (`navigator.locks.request(
 'nasa-search.sync.leader')`, held while the tab lives); without it every
 tab pushes and pulls, which receipts make harmless (FR-019). `SyncLeader.

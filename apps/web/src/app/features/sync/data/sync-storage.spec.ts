@@ -187,6 +187,18 @@ describe('SyncStorage', () => {
         });
     });
 
+    describe('outbox of other tabs', () => {
+        it('FR-019: hears another tab queue or answer a change, not a change of the meta', () => {
+            const storage = configure();
+            const changed = vi.fn();
+            const subscription = storage.outboxChanges().subscribe(changed);
+            window.dispatchEvent(new StorageEvent('storage', { key: `${OUTBOX}${ID_A}`, storageArea: localStorage }));
+            window.dispatchEvent(new StorageEvent('storage', { key: META_KEY, storageArea: localStorage }));
+            expect(changed).toHaveBeenCalledTimes(1);
+            subscription.unsubscribe();
+        });
+    });
+
     describe('staged combine', () => {
         it('FR-005: the combined copy and its changes are written in one write, with the phase, and survive a reload', () => {
             const setItem = vi.spyOn(Storage.prototype, 'setItem');
