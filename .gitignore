@@ -9,6 +9,9 @@ coverage/
 .env.*
 !.env.example
 
+# local SQLite database of apps/api (ADR-0006)
+apps/api/data/
+
 # local QA runs (/qa)
 .qa/
 

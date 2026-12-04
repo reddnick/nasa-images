@@ -1,7 +1,7 @@
 import AxeBuilder from '@axe-core/playwright';
-import { expect, Page, test } from '@playwright/test';
 
 import { mockNasa, NasaMock } from './fixtures/nasa';
+import { expect, Page, test } from './fixtures/test';
 
 const MOON_TOTAL = 20_299;
 

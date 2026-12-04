@@ -1,7 +1,7 @@
 import AxeBuilder from '@axe-core/playwright';
-import { expect, Locator, Page, test } from '@playwright/test';
 
 import { mockNasa, PhraseFixture, VIEWER_IMAGE } from './fixtures/nasa';
+import { expect, Locator, Page, test } from './fixtures/test';
 
 const STORAGE_KEY = 'nasa-search.annotations.v1';
 const IMAGE_ID = 'moon-0';

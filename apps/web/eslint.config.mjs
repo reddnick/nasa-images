@@ -70,6 +70,12 @@ export default defineConfig(
                             message: 'Another domain is imported only through its index.ts.',
                         },
                         {
+                            target: './features/account',
+                            from: './features',
+                            except: ['./account'],
+                            message: 'The account domain imports no other domain.',
+                        },
+                        {
                             target: './features/annotations',
                             from: './features',
                             except: ['./annotations', './search/index.ts'],

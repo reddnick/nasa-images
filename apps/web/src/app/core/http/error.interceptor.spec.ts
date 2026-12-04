@@ -71,4 +71,83 @@ describe('errorInterceptor', () => {
         backend.expectOne('/ok').flush({ fine: true });
         await expect(body).resolves.toEqual({ fine: true });
     });
+
+    describe('the account API error envelope (auth/accounts)', () => {
+        function failWithBody(
+            status: number,
+            body: object,
+            headers: Readonly<Record<string, string>> = {},
+        ): Promise<AppError> {
+            return new Promise((resolve, reject) => {
+                http.post('/api/v1/sessions', {}).subscribe({
+                    next: () => reject(new Error('expected an error')),
+                    error: (error: unknown) =>
+                        isAppError(error) ? resolve(error) : reject(new Error('expected an AppError')),
+                });
+                backend.expectOne('/api/v1/sessions').flush(body, { status, statusText: 'x', headers });
+            });
+        }
+
+        it('FR-022: keeps the stable API code as apiCode and never the server message', async () => {
+            const error = await failWithBody(401, {
+                error: { code: 'auth.invalid-credentials', message: 'Server text that must not leak.' },
+            });
+            expect(error).toMatchObject({ code: 'request.rejected', status: 401, apiCode: 'auth.invalid-credentials' });
+            expect(error.message).not.toContain('Server text');
+            expect(JSON.stringify({ ...error, cause: undefined })).not.toContain('Server text');
+        });
+
+        it('FR-003: validation.failed details become field issues', async () => {
+            const error = await failWithBody(422, {
+                error: {
+                    code: 'validation.failed',
+                    message: 'x',
+                    details: [
+                        { path: 'password', message: 'Too short.' },
+                        { path: 'email', message: 'Not an email.' },
+                    ],
+                },
+            });
+            expect(error.apiCode).toBe('validation.failed');
+            expect(error.fieldIssues).toEqual([
+                { field: 'password', message: 'Too short.' },
+                { field: 'email', message: 'Not an email.' },
+            ]);
+        });
+
+        it('FR-011: retryAfterSeconds comes from details first', async () => {
+            const error = await failWithBody(
+                429,
+                { error: { code: 'auth.too-many-attempts', message: 'x', details: { retryAfterSeconds: 4 } } },
+                { 'Retry-After': '9' },
+            );
+            expect(error).toMatchObject({ code: 'network.unavailable', apiCode: 'auth.too-many-attempts' });
+            expect(error.retryAfterSeconds).toBe(4);
+        });
+
+        it('FR-011: retryAfterSeconds falls back to the Retry-After header', async () => {
+            const error = await failWithBody(
+                429,
+                { error: { code: 'auth.too-many-attempts', message: 'x' } },
+                { 'Retry-After': '30' },
+            );
+            expect(error.retryAfterSeconds).toBe(30);
+        });
+
+        it('FR-022: a body that is not the envelope maps as before, without API fields', async () => {
+            const error = await failWithBody(404, { reason: 'nope' });
+            expect(error.code).toBe('request.rejected');
+            expect(error.apiCode).toBeUndefined();
+            expect(error.fieldIssues).toBeUndefined();
+            expect(error.retryAfterSeconds).toBeUndefined();
+        });
+
+        it('FR-022: malformed details are ignored rather than trusted', async () => {
+            const error = await failWithBody(422, {
+                error: { code: 'validation.failed', message: 'x', details: [{ path: 3 }, 'nope'] },
+            });
+            expect(error.apiCode).toBe('validation.failed');
+            expect(error.fieldIssues).toEqual([]);
+        });
+    });
 });

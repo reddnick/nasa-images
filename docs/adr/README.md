@@ -13,3 +13,6 @@ Create one with `/new-adr <kebab-title>`.
 | [ADR-0003](0003-nasa-images-over-other-public-apis.md)                 | NASA Images over other public APIs                     | Accepted               | 2026-12-03 |
 | [ADR-0004](0004-primeng-tailwind-over-angular-material.md)             | PrimeNG and Tailwind over Angular Material             | Superseded by ADR-0005 | 2026-12-03 |
 | [ADR-0005](0005-angular-material-over-primeng-after-licence-change.md) | Angular Material over PrimeNG after the licence change | Accepted               | 2026-12-03 |
+| [ADR-0006](0006-sqlite-through-drizzle-on-better-sqlite3.md)           | SQLite through Drizzle on better-sqlite3               | Accepted               | 2026-12-03 |
+| [ADR-0007](0007-opaque-session-cookie-over-jwt.md)                     | Opaque session cookie over JWT                         | Accepted               | 2026-12-03 |
+| [ADR-0008](0008-scrypt-from-node-crypto-for-passwords.md)              | scrypt from node:crypto for passwords                  | Accepted               | 2026-12-03 |

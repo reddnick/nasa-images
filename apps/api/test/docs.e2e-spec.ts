@@ -1,0 +1,189 @@
+import request from 'supertest';
+
+import { createTestApp, type TestApp } from './support/test-app.js';
+
+interface Operation {
+    readonly responses?: Record<string, unknown>;
+    readonly security?: ReadonlyArray<Record<string, unknown>>;
+    readonly requestBody?: unknown;
+}
+
+interface OpenApiDocument {
+    readonly openapi: string;
+    readonly info: { readonly title: string };
+    readonly paths: Record<string, Record<string, Operation>>;
+    readonly components?: {
+        readonly securitySchemes?: Record<string, { readonly type: string; readonly in?: string }>;
+    };
+}
+
+/** Every route of the API, as the plans' «API contract» sections list them. A new route must be added here. */
+const ROUTES = [
+    'GET /api/v1/health',
+    'POST /api/v1/accounts',
+    'GET /api/v1/accounts/me',
+    'DELETE /api/v1/accounts/me',
+    'PUT /api/v1/accounts/me/password',
+    'POST /api/v1/sessions',
+    'DELETE /api/v1/sessions/current',
+    'DELETE /api/v1/sessions/others',
+];
+
+/** The routes behind the session guard: they need the cookie and answer 401 without it. */
+const SESSION_ROUTES = [
+    'GET /api/v1/accounts/me',
+    'DELETE /api/v1/accounts/me',
+    'PUT /api/v1/accounts/me/password',
+    'DELETE /api/v1/sessions/others',
+];
+
+const API_CSP = "default-src 'none';base-uri 'none';form-action 'none';frame-ancestors 'none'";
+/** Swagger UI loads its scripts from `/docs`, styles itself inline and draws icons from data: URIs. */
+const DOCS_CSP =
+    "default-src 'self';script-src 'self';style-src 'self' 'unsafe-inline';img-src 'self' data:;" +
+    "font-src 'self' data:;connect-src 'self';object-src 'none';base-uri 'none';form-action 'none';frame-ancestors 'none'";
+
+/** The error codes a documented response lists in `error.code`'s enum. */
+function errorCodes(operation: Operation, status: string): unknown {
+    const response = operation.responses?.[status] as
+        | {
+              content?: Record<
+                  string,
+                  { schema?: { properties?: { error?: { properties?: { code?: { enum?: unknown } } } } } }
+              >;
+          }
+        | undefined;
+    return response?.content?.['application/json']?.schema?.properties?.error?.properties?.code?.enum;
+}
+
+function operations(doc: OpenApiDocument): Map<string, Operation> {
+    const all = new Map<string, Operation>();
+    for (const [path, byMethod] of Object.entries(doc.paths)) {
+        for (const [method, operation] of Object.entries(byMethod))
+            all.set(`${method.toUpperCase()} ${path}`, operation);
+    }
+    return all;
+}
+
+describe('API docs (e2e)', () => {
+    let t: TestApp;
+    let doc: OpenApiDocument;
+
+    beforeAll(async () => {
+        t = await createTestApp({ withDocs: true });
+        const res = await request(t.app.getHttpServer()).get('/docs-json');
+        expect(res.status).toBe(200);
+        doc = res.body as OpenApiDocument;
+    });
+    afterAll(() => t.close());
+
+    it('GET /docs serves the Swagger UI page', async () => {
+        const res = await request(t.app.getHttpServer()).get('/docs');
+
+        expect(res.status).toBe(200);
+        expect(res.headers['content-type']).toMatch(/text\/html/);
+        expect(res.text).toContain('swagger-ui');
+    });
+
+    it('security review: the Swagger UI page and its assets get a CSP relaxed only for inline styles and data: images', async () => {
+        const server = t.app.getHttpServer();
+        for (const path of ['/docs', '/docs/swagger-ui-init.js', '/docs/swagger-ui.css']) {
+            const res = await request(server).get(path);
+
+            expect(res.status, path).toBe(200);
+            expect(res.headers['x-content-type-options'], path).toBe('nosniff');
+            expect(res.headers['content-security-policy'], path).toBe(DOCS_CSP);
+        }
+    });
+
+    it('security review: with Swagger mounted, the API routes and the OpenAPI JSON keep the strict CSP', async () => {
+        const server = t.app.getHttpServer();
+        for (const path of ['/api/v1/health', '/api/v1/nothing-here', '/docs-json', '/docs-yaml']) {
+            const res = await request(server).get(path);
+
+            expect(res.headers['content-security-policy'], path).toBe(API_CSP);
+        }
+    });
+
+    it('GET /docs-json is an OpenAPI 3 document that lists exactly the routes the app serves', () => {
+        expect(doc.openapi).toMatch(/^3\./);
+        expect(doc.info.title).toBeTruthy();
+        expect([...operations(doc).keys()].sort()).toEqual([...ROUTES].sort());
+    });
+
+    it('QA login CSRF: every route with a body documents 415 http.unsupported-media-type', () => {
+        for (const [route, operation] of operations(doc)) {
+            if (operation.requestBody === undefined) continue;
+            expect(errorCodes(operation, '415'), `${route} has a body but no 415`).toEqual([
+                'http.unsupported-media-type',
+            ]);
+        }
+    });
+
+    it('QA 2026-12-04: every route with a body documents the 400 http.bad-request of malformed JSON', () => {
+        for (const [route, operation] of operations(doc)) {
+            if (operation.requestBody === undefined) continue;
+            expect(errorCodes(operation, '400'), `${route} has a body but no 400`).toEqual(['http.bad-request']);
+        }
+    });
+
+    it('FR-011 (changed 2026-12-04): every route documents the 429 of the general throttle', () => {
+        for (const [route, operation] of operations(doc)) {
+            expect(errorCodes(operation, '429'), `${route} has no throttle 429`).toEqual(
+                expect.arrayContaining(['http.too-many-requests']),
+            );
+        }
+    });
+
+    it('every route documents its success response, and every route with a body documents 422', () => {
+        for (const [route, operation] of operations(doc)) {
+            const codes = Object.keys(operation.responses ?? {});
+            expect(
+                codes.some(code => code.startsWith('2')),
+                `${route} has no 2xx response`,
+            ).toBe(true);
+            if (operation.requestBody !== undefined) expect(codes, `${route} has a body but no 422`).toContain('422');
+        }
+    });
+
+    it('the session routes declare the session cookie and their 401', () => {
+        const schemes = doc.components?.securitySchemes ?? {};
+        const cookie = Object.entries(schemes).find(([, scheme]) => scheme.type === 'apiKey' && scheme.in === 'cookie');
+        expect(cookie, 'no cookie security scheme').toBeDefined();
+        const all = operations(doc);
+        for (const route of SESSION_ROUTES) {
+            const operation = all.get(route);
+            expect(Object.keys(operation?.responses ?? {}), `${route} has no 401`).toContain('401');
+            expect(
+                operation?.security?.some(entry => cookie !== undefined && cookie[0] in entry),
+                `${route} has no cookie`,
+            ).toBe(true);
+        }
+    });
+});
+
+describe('API docs in production (e2e)', () => {
+    let t: TestApp;
+
+    beforeAll(async () => {
+        t = await createTestApp({ withDocs: true, asProduction: true });
+    });
+    afterAll(() => t.close());
+
+    it('security review: with NODE_ENV=production, setupSwagger mounts neither the UI nor the OpenAPI document', async () => {
+        const server = t.app.getHttpServer();
+        for (const path of ['/docs', '/docs/', '/docs/swagger-ui-init.js', '/docs-json', '/docs-yaml']) {
+            const res = await request(server).get(path);
+
+            expect(res.status, path).toBe(404);
+            expect(res.headers['content-security-policy'], path).not.toContain('unsafe-inline');
+        }
+    });
+
+    it('security review: the API itself still answers, with the strict CSP', async () => {
+        const res = await request(t.app.getHttpServer()).get('/api/v1/health');
+
+        expect(res.status).toBe(200);
+        expect(res.headers['content-security-policy']).toBe(API_CSP);
+    });
+});

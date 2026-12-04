@@ -290,6 +290,8 @@ describe('search effects', () => {
                 const actions$ = hot('r', { r: searchActions.retry() });
                 expectObservable(searchEffects.retry(actions$, store as Store)).toBe('');
             });
+            // overrideSelector changes the global selector for good; other spec files share it.
+            store.resetSelectors();
         });
     });
 
@@ -324,6 +326,9 @@ describe('search effects', () => {
             store.overrideSelector(selectPhrase, 'moon');
         });
         // without this the overridden phrase leaked into search.selectors.spec ('moon' for ''), intermittently
+        afterEach(() => store.resetSelectors());
+
+        // overrideSelector changes the global selector for good; other spec files share it (test isolation).
         afterEach(() => store.resetSelectors());
 
         it('FR-027: the first page and its failure are announced once; later pages are not', () => {

@@ -1,0 +1,85 @@
+<section class="flex flex-col gap-2" aria-labelledby="delete-heading" [attr.aria-busy]="isPending()">
+    <h2 id="delete-heading" class="text-lg font-medium">Delete account</h2>
+    <p class="text-sm text-on-surface-variant">
+        The account, its sessions and its synced data are erased at once and for good. This device is signed out.
+    </p>
+    <div>
+        <button
+            matButton="outlined"
+            type="button"
+            aria-controls="delete-account-panel"
+            [attr.aria-expanded]="isOpen()"
+            (click)="toggle()"
+        >
+            Delete account
+        </button>
+    </div>
+
+    @if (isOpen()) {
+        <div id="delete-account-panel" class="flex flex-col gap-2 rounded-md border border-error p-3">
+            @if (failure(); as message) {
+                <p role="alert" class="text-sm text-error">{{ message }}</p>
+            }
+            <form class="flex flex-col gap-3" novalidate [formGroup]="form" (ngSubmit)="submit()">
+                @if (way() === 'password') {
+                    <app-password-field
+                        label="Your password"
+                        autocomplete="current-password"
+                        inputId="delete-password"
+                        [control]="password"
+                        [error]="passwordError()"
+                        [readonly]="isPending()"
+                    />
+                    <div>
+                        <button matButton type="button" (click)="useEmail(true)">Forgot your password?</button>
+                    </div>
+                } @else {
+                    <p class="text-sm">
+                        Without the password, type the email of this account to confirm:
+                        <strong class="break-all">{{ email() }}</strong>
+                    </p>
+                    <mat-form-field appearance="outline" subscriptSizing="dynamic" class="w-full">
+                        <mat-label>Email of this account</mat-label>
+                        <input
+                            matInput
+                            id="delete-email"
+                            type="email"
+                            autocomplete="off"
+                            inputmode="email"
+                            autocapitalize="off"
+                            spellcheck="false"
+                            [formControl]="typedEmail"
+                            [readonly]="isPending()"
+                            [errorStateMatcher]="emailState"
+                        />
+                        @if (emailError(); as message) {
+                            <mat-error>{{ message }}</mat-error>
+                        } @else {
+                            <mat-hint>History and polygons stay on this device as data without an account.</mat-hint>
+                        }
+                    </mat-form-field>
+                    <div>
+                        <button matButton type="button" (click)="useEmail(false)">Use the password instead</button>
+                    </div>
+                }
+                <div class="flex flex-wrap gap-3">
+                    <button
+                        matButton="filled"
+                        type="submit"
+                        class="delete-button"
+                        [disabled]="isPending() || secondsLeft() > 0"
+                    >
+                        @if (isPending()) {
+                            Deleting the account…
+                        } @else if (secondsLeft() > 0) {
+                            Try again in {{ secondsLeft() }} s
+                        } @else {
+                            Delete the account and its synced data
+                        }
+                    </button>
+                    <button matButton type="button" [disabled]="isPending()" (click)="toggle()">Cancel</button>
+                </div>
+            </form>
+        </div>
+    }
+</section>
