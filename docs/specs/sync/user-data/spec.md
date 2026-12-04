@@ -254,8 +254,9 @@ and confirm its data can no longer be retrieved by any device.
 - **Two tabs of the same browser are signed in** → each change reaches the
   account once; both tabs show the same state (FR-019).
 - **The session expires while changes are waiting** → the changes are
-  kept; the user is asked to sign in again; after signing in to the same
-  account they are sent (FR-017).
+  kept and the account's copy is hidden; the user is asked to sign in
+  again; after signing in to the same account the copy returns and the
+  changes are sent (FR-017, changed 2026-12-04).
 - **A different account signs in on a device that still holds another
   account's copy** (session expired, never signed out) → the user is
   warned that the other account's waiting changes will be lost; that copy
@@ -360,8 +361,13 @@ and confirm its data can no longer be retrieved by any device.
   first retry after 5 s, each next wait doubled, never more than 5 min
   apart.
 - **FR-017**: When the session expires, the device copy and waiting
-  changes MUST be kept and the user asked to sign in again; after signing
-  in to the same account, the waiting changes MUST be sent.
+  changes MUST be kept but hidden until the same account signs in again:
+  meanwhile the device shows no history and no polygons of that account,
+  exactly like a signed-out device, and work done there stays on the device
+  without an account. After signing in to the same account, the copy is
+  shown again and the waiting changes MUST be sent; the work done meanwhile
+  joins as device data on sign-in (FR-005). A different account signing in
+  is handled by FR-018 (changed 2026-12-04).
 - **FR-018**: Data made under one account MUST NOT be added to a different
   account. Signing in as a different account on a device that still holds
   another account's copy MUST first warn about that account's waiting
