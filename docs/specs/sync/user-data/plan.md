@@ -515,8 +515,14 @@ pointer path (FR-013, SC-005).
 
 `applyRemote(records, pendingKeys)` → `{ history: { upserts, removals },
 annotations: { images, polygons, removedPolygonIds } }`, skipping every
-item with a waiting local change. Reducers apply `remoteApplied` as given
-— no prefix rule, no cap (the server applied them). **The gate**:
+item with a waiting local change. The payloads are the wire records
+(`PhraseRecord`, `ImageRecord`, `PolygonRecord`): the history reducer
+derives `words` itself. Of several versions of one item in the inbox
+(pulled pages and push answers arrive in any order) the highest `seq`
+wins. Items are keyed by `data/item-keys.ts` (`phrase:<text>`,
+`image:<id>`, `polygon:<id>`; the clears `history:clear` and
+`image-polygons:<id>` hold nothing back). Reducers apply `remoteApplied`
+as given — no prefix rule, no cap (the server applied them). **The gate**:
 `selectUserBusy = selectGestureActive || selectSuggestionsOpen`; the
 canvas reports `interactionChanged(boolean)` (any state but `idle`:
 drawing, dragging, rotating, nudging) and the dialog dispatches
@@ -642,7 +648,8 @@ apps/web/
         │   ├── sync-errors.ts (+ .spec.ts)      # AppError → SyncError (offline | cursor-ahead | failed: SyncFailure), isRetryable
         │   ├── sync-storage.ts (+ .spec.ts)     # SyncStorage: loadMeta/saveMeta/removeMeta, stage(staged), putEntry/loadOutbox/removeEntries/clearOutbox, metaChanges
         │   ├── diff.ts (+ .spec.ts)             # diffSnapshots, toPhraseRecord/toImageRecord/toPolygonRecord
-        │   ├── apply-remote.ts (+ .spec.ts)
+        │   ├── item-keys.ts (+ .spec.ts)        # itemKeyOfChange, itemKeyOfRecord — one key per item (ADR-0009)
+        │   ├── apply-remote.ts (+ .spec.ts)     # applyRemote → RemoteApplication
         │   ├── combine.ts (+ .spec.ts)
         │   ├── backoff.ts (+ .spec.ts)
         │   └── sync-leader.ts (+ .spec.ts)      # Web Locks, fallback: every tab
