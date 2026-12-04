@@ -85,6 +85,12 @@ describe('JSON-only request bodies (e2e, QA 2026-12-04 login CSRF)', () => {
         await request(server()).delete('/api/v1/sessions/current').expect(204);
     });
 
+    it('live e2e 2026-12-04: an empty body with Content-Length 0 and no type (a proxied DELETE) is not refused', async () => {
+        const res = await request(server()).delete('/api/v1/sessions/current').set('Content-Length', '0').send();
+
+        expect(res.status).toBe(204);
+    });
+
     it('the JSON body limit stays 100 kB', async () => {
         const res = await request(server())
             .post('/api/v1/sessions')

@@ -11,12 +11,13 @@ import { CommonErrorCode } from '../errors/error-codes.js';
  * account of the attacker's choosing. A JSON body from another site needs a
  * CORS preflight, which `CORS_ORIGINS` refuses. Anything else is answered
  * `415 http.unsupported-media-type` in the error envelope before any parser
- * or route sees it; a request without a body passes.
+ * or route sees it; a request without a body, or with an empty one, passes.
  */
 export function jsonOnlyBodies(): RequestHandler {
     return (req, res, next) => {
-        // `req.is(type)` is null without a body, the type when it matches, false otherwise.
-        if (req.is('application/json') !== false) {
+        // `req.is(type)` is null without a body, the type when it matches, false otherwise. An empty
+        // body (`Content-Length: 0`, as a proxy may add to a DELETE) carries nothing to parse.
+        if (req.headers['content-length'] === '0' || req.is('application/json') !== false) {
             next();
             return;
         }
