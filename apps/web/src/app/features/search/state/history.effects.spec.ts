@@ -5,6 +5,7 @@ import { MockStore, provideMockStore } from '@ngrx/store/testing';
 import { NEVER, of, shareReplay } from 'rxjs';
 import { TestScheduler } from 'rxjs/testing';
 
+import { DeviceCopyGate } from '../../../core/auth/device-copy-gate';
 import { DEFAULT_HISTORY_CONFIG } from '../../../core/config/history-config.token';
 import { HistoryStorage } from '../data/history-storage';
 import { RememberedQuery } from '../data/history.models';
@@ -26,6 +27,9 @@ const entry = (phrase: string): RememberedQuery => ({
     lastMatchCount: 5,
 });
 
+/** A device whose copy may be shown at once (sync FR-017's gate, open). */
+const OPEN = new DeviceCopyGate();
+
 describe('history effects', () => {
     let scheduler: TestScheduler;
     let store: MockStore;
@@ -42,16 +46,34 @@ describe('history effects', () => {
     it('FR-021: the history is restored from storage the moment the effects start, once', () => {
         const storage = { load: vi.fn(() => [entry('moon')]), save: vi.fn() } as unknown as HistoryStorage;
         scheduler.run(({ expectObservable }) => {
-            expectObservable(historyEffects.hydrate(storage)).toBe('(h|)', {
+            expectObservable(historyEffects.hydrate(storage, OPEN)).toBe('(h|)', {
                 h: historyActions.hydrated({ entries: [entry('moon')] }),
             });
         });
         expect(storage.load).toHaveBeenCalledTimes(1);
     });
 
+    it("sync FR-017: an account's copy waits for sync to say it may be shown, and nothing is written over it meanwhile", () => {
+        const storage = { load: vi.fn(() => [entry('moon')]), save: vi.fn() } as unknown as HistoryStorage;
+        const gate = new DeviceCopyGate();
+        gate.hold();
+        const seen = vi.fn();
+        historyEffects.hydrate(storage, gate).subscribe(seen);
+        store.overrideSelector(selectAllEntries, [entry('mars')]);
+        scheduler.run(({ hot, flush }) => {
+            const actions$ = hot('r', { r: historyActions.removed({ phrase: 'moon' }) });
+            historyEffects.persist(actions$, store as Store, storage, DEFAULT_HISTORY_CONFIG, NEVER, gate).subscribe();
+            flush();
+        });
+        expect(seen).not.toHaveBeenCalled();
+        expect(storage.save).not.toHaveBeenCalled();
+        gate.release();
+        expect(seen).toHaveBeenCalledWith(historyActions.hydrated({ entries: [entry('moon')] }));
+    });
+
     it('FR-021: storage is read on subscription, not when the effect is built', () => {
         const storage = { load: vi.fn(() => []), save: vi.fn() } as unknown as HistoryStorage;
-        historyEffects.hydrate(storage);
+        historyEffects.hydrate(storage, OPEN);
         expect(storage.load).not.toHaveBeenCalled();
     });
 
@@ -62,7 +84,7 @@ describe('history effects', () => {
                 save: vi.fn(),
                 changes: () => hot<void>('--c', { c: undefined }),
             } as unknown as HistoryStorage;
-            expectObservable(historyEffects.sync(storage, of(false))).toBe('--h', {
+            expectObservable(historyEffects.sync(storage, of(false), OPEN)).toBe('--h', {
                 h: historyActions.hydrated({ entries: [entry('venus')] }),
             });
         });
@@ -78,7 +100,7 @@ describe('history effects', () => {
             // A store selector replays its current value to every subscriber.
             const open$ = hot('o-----c', { o: true, c: false }).pipe(shareReplay(1));
             open$.subscribe();
-            expectObservable(historyEffects.sync(storage, open$)).toBe('------h', {
+            expectObservable(historyEffects.sync(storage, open$, OPEN)).toBe('------h', {
                 h: historyActions.hydrated({ entries: [entry('venus')] }),
             });
         });
@@ -92,7 +114,7 @@ describe('history effects', () => {
                 o: historyActions.suggestionsToggled({ open: true }),
                 r: historyActions.remoteApplied({ upserts: [], removals: ['venus'] }),
             });
-            historyEffects.persist(actions$, store as Store, storage, DEFAULT_HISTORY_CONFIG, NEVER).subscribe();
+            historyEffects.persist(actions$, store as Store, storage, DEFAULT_HISTORY_CONFIG, NEVER, OPEN).subscribe();
             flush();
         });
         expect(storage.save).toHaveBeenCalledTimes(1);
@@ -169,7 +191,7 @@ describe('history effects', () => {
         const storage = { load: vi.fn(() => []), save: vi.fn() } as unknown as HistoryStorage;
         scheduler.run(({ hot, flush }) => {
             const actions$ = hot('a', { a: historyActions.matchesLost({ phrase: 'moon', at: T0, used: false }) });
-            historyEffects.persist(actions$, store as Store, storage, DEFAULT_HISTORY_CONFIG, NEVER).subscribe();
+            historyEffects.persist(actions$, store as Store, storage, DEFAULT_HISTORY_CONFIG, NEVER, OPEN).subscribe();
             flush();
         });
         expect(storage.save).toHaveBeenCalledTimes(1);
@@ -191,6 +213,7 @@ describe('history effects', () => {
                     storage,
                     { ...DEFAULT_HISTORY_CONFIG, persistDebounceMs: 250 },
                     NEVER,
+                    OPEN,
                 ),
             ).toBe('272ms x', { x: [historyActions.removed({ phrase: 'mars' }), [entry('moon'), entry('mars')]] });
             flush();
@@ -206,7 +229,7 @@ describe('history effects', () => {
             const actions$ = hot('r', { r: historyActions.removed({ phrase: 'comet tail' }) });
             const leave$ = hot<void>('50ms l', { l: undefined });
             expectObservable(
-                historyEffects.persist(actions$, store as Store, storage, DEFAULT_HISTORY_CONFIG, leave$),
+                historyEffects.persist(actions$, store as Store, storage, DEFAULT_HISTORY_CONFIG, leave$, OPEN),
             ).toBe('50ms x', { x: [historyActions.removed({ phrase: 'comet tail' }), [entry('nebula')]] });
             flush();
         });
@@ -219,7 +242,7 @@ describe('history effects', () => {
         scheduler.run(({ hot, flush }) => {
             const actions$ = hot('r', { r: historyActions.removed({ phrase: 'comet tail' }) });
             const leave$ = hot<void>('400ms l', { l: undefined });
-            historyEffects.persist(actions$, store as Store, storage, DEFAULT_HISTORY_CONFIG, leave$).subscribe();
+            historyEffects.persist(actions$, store as Store, storage, DEFAULT_HISTORY_CONFIG, leave$, OPEN).subscribe();
             flush();
         });
         expect(storage.save).toHaveBeenCalledTimes(1);
@@ -262,7 +285,7 @@ describe('history effects', () => {
         scheduler.run(({ hot, expectObservable, flush }) => {
             const actions$ = hot('h', { h: historyActions.hydrated({ entries: [] }) });
             expectObservable(
-                historyEffects.persist(actions$, store as Store, storage, DEFAULT_HISTORY_CONFIG, NEVER),
+                historyEffects.persist(actions$, store as Store, storage, DEFAULT_HISTORY_CONFIG, NEVER, OPEN),
             ).toBe('');
             flush();
             expect(storage.save).not.toHaveBeenCalled();

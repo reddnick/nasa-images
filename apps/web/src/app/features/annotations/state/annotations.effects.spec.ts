@@ -6,6 +6,7 @@ import { MockStore, provideMockStore } from '@ngrx/store/testing';
 import { NEVER, Observable, of, shareReplay, throwError } from 'rxjs';
 import { TestScheduler } from 'rxjs/testing';
 
+import { DeviceCopyGate } from '../../../core/auth/device-copy-gate';
 import { DEFAULT_ANNOTATIONS_CONFIG } from '../../../core/config/annotations-config.token';
 import { AppLogger } from '../../../core/logging/app-logger';
 import { searchActions, SearchResult } from '../../search';
@@ -69,6 +70,9 @@ function fakeDialog(closed: () => Observable<unknown>): { dialog: MatDialog; cal
     return { dialog, calls };
 }
 
+/** A device whose copy may be shown at once (sync FR-017's gate, open). */
+const OPEN = new DeviceCopyGate();
+
 describe('annotations effects', () => {
     let scheduler: TestScheduler;
     let store: MockStore;
@@ -84,11 +88,31 @@ describe('annotations effects', () => {
 
     it('FR-016: the polygons are restored the moment the effects start, once, and storage is read then', () => {
         const storage = { load: vi.fn(() => SNAPSHOT) } as unknown as AnnotationsStorage;
-        const effect = annotationsEffects.hydrate(storage);
+        const effect = annotationsEffects.hydrate(storage, OPEN);
         expect(storage.load).not.toHaveBeenCalled();
         scheduler.run(({ expectObservable }) => {
             expectObservable(effect).toBe('(h|)', { h: annotationsActions.hydrated(SNAPSHOT) });
         });
+    });
+
+    it("sync FR-017: an account's copy waits for sync to say it may be shown, and nothing is written over it meanwhile", () => {
+        const storage = { load: vi.fn(() => SNAPSHOT), save: vi.fn(() => true) } as unknown as AnnotationsStorage;
+        const gate = new DeviceCopyGate();
+        gate.hold();
+        const seen = vi.fn();
+        annotationsEffects.hydrate(storage, gate).subscribe(seen);
+        store.overrideSelector(selectPersistable, SNAPSHOT);
+        scheduler.run(({ hot, flush }) => {
+            const actions$ = hot('r', { r: annotationsActions.polygonRemoved({ id: 'p1' }) });
+            annotationsEffects
+                .persist(actions$, store as Store, storage, DEFAULT_ANNOTATIONS_CONFIG, NEVER, gate)
+                .subscribe();
+            flush();
+        });
+        expect(seen).not.toHaveBeenCalled();
+        expect(storage.save).not.toHaveBeenCalled();
+        gate.release();
+        expect(seen).toHaveBeenCalledWith(annotationsActions.hydrated(SNAPSHOT));
     });
 
     it('FR-016: a change another tab made re-hydrates this one', () => {
@@ -97,7 +121,7 @@ describe('annotations effects', () => {
                 load: vi.fn(() => SNAPSHOT),
                 changes: () => hot<void>('--c', { c: undefined }),
             } as unknown as AnnotationsStorage;
-            expectObservable(annotationsEffects.sync(storage, of(false))).toBe('--h', {
+            expectObservable(annotationsEffects.sync(storage, of(false), OPEN)).toBe('--h', {
                 h: annotationsActions.hydrated(SNAPSHOT),
             });
         });
@@ -112,7 +136,7 @@ describe('annotations effects', () => {
             // A store selector replays its current value to every subscriber.
             const gesture$ = hot('t-----f', { t: true, f: false }).pipe(shareReplay(1));
             gesture$.subscribe();
-            expectObservable(annotationsEffects.sync(storage, gesture$)).toBe('------h', {
+            expectObservable(annotationsEffects.sync(storage, gesture$, OPEN)).toBe('------h', {
                 h: annotationsActions.hydrated(SNAPSHOT),
             });
         });
@@ -127,7 +151,7 @@ describe('annotations effects', () => {
                 r: annotationsActions.remoteApplied({ images: [IMAGE], polygons: [POLYGON], removedPolygonIds: [] }),
             });
             annotationsEffects
-                .persist(actions$, store as Store, storage, DEFAULT_ANNOTATIONS_CONFIG, NEVER)
+                .persist(actions$, store as Store, storage, DEFAULT_ANNOTATIONS_CONFIG, NEVER, OPEN)
                 .subscribe();
             flush();
         });
@@ -144,7 +168,7 @@ describe('annotations effects', () => {
                 c: annotationsActions.frameMeasured({ imageId: 'PIA1', width: 400, height: 300 }),
             });
             annotationsEffects
-                .persist(actions$, store as Store, storage, DEFAULT_ANNOTATIONS_CONFIG, NEVER)
+                .persist(actions$, store as Store, storage, DEFAULT_ANNOTATIONS_CONFIG, NEVER, OPEN)
                 .subscribe();
             flush();
         });
@@ -159,7 +183,7 @@ describe('annotations effects', () => {
             const actions$ = hot('a', { a: annotationsActions.polygonRemoved({ id: 'p1' }) });
             const leave$ = hot<void>('30ms l', { l: undefined });
             expectObservable(
-                annotationsEffects.persist(actions$, store as Store, storage, DEFAULT_ANNOTATIONS_CONFIG, leave$),
+                annotationsEffects.persist(actions$, store as Store, storage, DEFAULT_ANNOTATIONS_CONFIG, leave$, OPEN),
             ).toBe('30ms x', { x: [annotationsActions.polygonRemoved({ id: 'p1' }), SNAPSHOT] });
         });
     });
@@ -173,7 +197,7 @@ describe('annotations effects', () => {
                 o: annotationsActions.viewerOpened({ image: { id: 'PIA2', title: 'Title PIA2' } }),
             });
             annotationsEffects
-                .persist(actions$, store as Store, storage, DEFAULT_ANNOTATIONS_CONFIG, NEVER)
+                .persist(actions$, store as Store, storage, DEFAULT_ANNOTATIONS_CONFIG, NEVER, OPEN)
                 .subscribe();
             flush();
         });

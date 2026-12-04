@@ -26,6 +26,7 @@ import {
     timer,
 } from 'rxjs';
 
+import { DeviceCopyGate } from '../../../core/auth/device-copy-gate';
 import { ANNOTATIONS_CONFIG, AnnotationsConfig } from '../../../core/config/annotations-config.token';
 import { PAGE_LEAVE } from '../../../core/lifecycle/page-leave.token';
 import { AppLogger } from '../../../core/logging/app-logger';
@@ -45,8 +46,9 @@ import { selectGestureActive, selectPersistable } from './annotations.selectors'
  * `rootEffectsInit` never arrives (the query-history lesson).
  */
 const hydrate = createEffect(
-    (storage: AnnotationsStorage = inject(AnnotationsStorage)) => {
-        return defer(() => of(annotationsActions.hydrated(storage.load())));
+    (storage: AnnotationsStorage = inject(AnnotationsStorage), gate: DeviceCopyGate = inject(DeviceCopyGate)) => {
+        // Sync FR-017 (changed 2026-12-04): an account's copy is shown only once sync says it may be.
+        return defer(() => gate.whenOpen()).pipe(map(() => annotationsActions.hydrated(storage.load())));
     },
     { functional: true },
 );
@@ -62,9 +64,10 @@ const sync = createEffect(
     (
         storage: AnnotationsStorage = inject(AnnotationsStorage),
         gestureActive$: Observable<boolean> = inject(Store).select(selectGestureActive),
+        gate: DeviceCopyGate = inject(DeviceCopyGate),
     ) => {
         return storage.changes().pipe(
-            switchMap(() => gestureActive$.pipe(first(active => !active))),
+            switchMap(() => gate.whenOpen().pipe(switchMap(() => gestureActive$.pipe(first(active => !active))))),
             map(() => annotationsActions.hydrated(storage.load())),
         );
     },
@@ -83,8 +86,11 @@ const persist = createEffect(
         storage: AnnotationsStorage = inject(AnnotationsStorage),
         config: AnnotationsConfig = inject(ANNOTATIONS_CONFIG),
         leave$: Observable<void> = inject(PAGE_LEAVE),
+        gate: DeviceCopyGate = inject(DeviceCopyGate),
     ) => {
         return actions$.pipe(
+            // Sync FR-017: before the copy is shown nothing is written over it.
+            filter(() => gate.isOpen),
             ofType(
                 annotationsActions.polygonAdded,
                 annotationsActions.polygonMoved,

@@ -12,7 +12,6 @@ import {
     map,
     merge,
     Observable,
-    of,
     startWith,
     switchMap,
     tap,
@@ -20,6 +19,7 @@ import {
     withLatestFrom,
 } from 'rxjs';
 
+import { DeviceCopyGate } from '../../../core/auth/device-copy-gate';
 import { HISTORY_CONFIG, HistoryConfig } from '../../../core/config/history-config.token';
 import { PAGE_LEAVE } from '../../../core/lifecycle/page-leave.token';
 import { openConfirm } from '../../../shared';
@@ -38,8 +38,9 @@ import { selectPhrase } from './search.selectors';
  * side. Deferred so that storage is read on subscription, not at import.
  */
 const hydrate = createEffect(
-    (storage: HistoryStorage = inject(HistoryStorage)) => {
-        return defer(() => of(historyActions.hydrated({ entries: storage.load() })));
+    (storage: HistoryStorage = inject(HistoryStorage), gate: DeviceCopyGate = inject(DeviceCopyGate)) => {
+        // Sync FR-017 (changed 2026-12-04): an account's copy is shown only once sync says it may be.
+        return defer(() => gate.whenOpen()).pipe(map(() => historyActions.hydrated({ entries: storage.load() })));
     },
     { functional: true },
 );
@@ -54,11 +55,12 @@ const sync = createEffect(
     (
         storage: HistoryStorage = inject(HistoryStorage),
         suggestionsOpen$: Observable<boolean> = inject(Store).select(selectSuggestionsOpen),
+        gate: DeviceCopyGate = inject(DeviceCopyGate),
     ) => {
         // Sync FR-010: the suggestions under the user's eyes never change while they choose; the latest
-        // copy is read once the panel closes.
+        // copy is read once the panel closes — and, sync FR-017, once a copy may be shown at all.
         return storage.changes().pipe(
-            switchMap(() => suggestionsOpen$.pipe(first(open => !open))),
+            switchMap(() => gate.whenOpen().pipe(switchMap(() => suggestionsOpen$.pipe(first(open => !open))))),
             map(() => historyActions.hydrated({ entries: storage.load() })),
         );
     },
@@ -122,8 +124,11 @@ const persist = createEffect(
         storage: HistoryStorage = inject(HistoryStorage),
         config: HistoryConfig = inject(HISTORY_CONFIG),
         leave$: Observable<void> = inject(PAGE_LEAVE),
+        gate: DeviceCopyGate = inject(DeviceCopyGate),
     ) => {
         return actions$.pipe(
+            // Sync FR-017: before the copy is shown nothing is written over it.
+            filter(() => gate.isOpen),
             ofType(
                 historyActions.remembered,
                 historyActions.imageOpened,
