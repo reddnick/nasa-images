@@ -460,8 +460,12 @@ move out of `SEARCH_ROUTES` into `HISTORY_PROVIDERS`
 (`features/search/history.providers.ts`, exported by the search index);
 the typeahead state stays on `search`. Measured (T413): initial bundle
 477.12 → 477.26 kB raw. The header's sync indicator is
-rendered inside `@defer (on idle)` in `app.component.html`, so no sync
-code reaches the initial bundle.
+rendered inside `@defer (when accountHeader().status !== 'checking')` in
+`app.component.html` (as built, T424: `on idle` added 2.5 kB raw of idle
+trigger runtime to the initial bundle; `when` reuses the account menu's),
+so no sync code reaches the initial bundle. The indicator selects its own
+view (`selectIndicatorView`, which reads a root state without sync as
+off), because the shell must not import sync's selectors.
 
 ### State (`features/sync/state/`, key `sync`)
 
@@ -752,7 +756,10 @@ would be shifted twice:
 
 The indicator is a `<button>` that opens a small panel with the state in
 words, the last success time and the action; its label is announced
-politely on change (FR-020, SC-008). Text only — no colour-only state.
+politely on change (FR-020, SC-008). Text only — no colour-only state. As built (T424): **Sign in again** links
+to `/account/sign-in?returnUrl=<this page>`; **Reload** calls the new
+`PAGE_RELOAD` token (`core/lifecycle/page-reload.token.ts`); Escape closes
+the panel. The dialogs are `components/sync-dialogs.ts` (T423).
 
 ## File structure
 

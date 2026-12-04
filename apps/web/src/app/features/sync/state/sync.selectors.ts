@@ -6,7 +6,7 @@ import { selectAllEntries, selectSuggestionsOpen } from '../../search';
 import { SYNC_MESSAGES } from '../data/sync-messages';
 import { SyncPhase, TrackedSnapshot } from '../data/sync.models';
 
-import { syncFeature } from './sync.reducer';
+import { SYNC_FEATURE_KEY, syncFeature, SyncState } from './sync.reducer';
 
 export const {
     selectSyncState,
@@ -42,42 +42,58 @@ export interface SyncView {
     readonly lastSuccessAt: number | null;
 }
 
-export const selectSyncView = createSelector(
-    selectPhase,
-    selectPending,
-    selectHeld,
-    selectLastSuccessAt,
-    (phase, pending, held, lastSuccessAt): SyncView => {
-        const base = {
-            status: phase.status,
-            isVisible: phase.status !== 'off',
-            isBusy: phase.status === 'combining' || phase.status === 'sending',
-            detail: null,
-            action: null,
-            actionLabel: null,
-            pending,
-            lastSuccessAt,
-        };
-        switch (phase.status) {
-            case 'off':
-                return { ...base, label: SYNC_MESSAGES.off };
-            case 'combining':
-                return { ...base, label: SYNC_MESSAGES.sending, detail: SYNC_MESSAGES.combiningDetail };
-            case 'sending':
-                return { ...base, label: SYNC_MESSAGES.sending };
-            case 'up-to-date':
-                return { ...base, label: SYNC_MESSAGES.upToDate };
-            case 'waiting':
-                return phase.reason === 'offline'
-                    ? { ...base, label: SYNC_MESSAGES.waitingOffline, detail: SYNC_MESSAGES.offlineDetail(pending) }
-                    : { ...base, label: SYNC_MESSAGES.waitingQuota, detail: SYNC_MESSAGES.quotaDetail(held) };
-            case 'failed': {
-                const words = SYNC_MESSAGES.failures[phase.reason];
-                const action = actionFor(phase.reason);
-                return { ...base, label: words.label, detail: words.detail, action, actionLabel: actionLabel(action) };
-            }
+/** What the indicator shows for a phase (plan «UI states», FR-020, SC-008). */
+export function toSyncView(phase: SyncPhase, pending: number, held: number, lastSuccessAt: number | null): SyncView {
+    const base = {
+        status: phase.status,
+        isVisible: phase.status !== 'off',
+        isBusy: phase.status === 'combining' || phase.status === 'sending',
+        detail: null,
+        action: null,
+        actionLabel: null,
+        pending,
+        lastSuccessAt,
+    };
+    switch (phase.status) {
+        case 'off':
+            return { ...base, label: SYNC_MESSAGES.off };
+        case 'combining':
+            return { ...base, label: SYNC_MESSAGES.sending, detail: SYNC_MESSAGES.combiningDetail };
+        case 'sending':
+            return { ...base, label: SYNC_MESSAGES.sending };
+        case 'up-to-date':
+            return { ...base, label: SYNC_MESSAGES.upToDate };
+        case 'waiting':
+            return phase.reason === 'offline'
+                ? { ...base, label: SYNC_MESSAGES.waitingOffline, detail: SYNC_MESSAGES.offlineDetail(pending) }
+                : { ...base, label: SYNC_MESSAGES.waitingQuota, detail: SYNC_MESSAGES.quotaDetail(held) };
+        case 'failed': {
+            const words = SYNC_MESSAGES.failures[phase.reason];
+            const action = actionFor(phase.reason);
+            return { ...base, label: words.label, detail: words.detail, action, actionLabel: actionLabel(action) };
         }
+    }
+}
+
+export const selectSyncView = createSelector(selectPhase, selectPending, selectHeld, selectLastSuccessAt, toSyncView);
+
+const OFF_VIEW = toSyncView({ status: 'off' }, 0, 0, null);
+
+function isSyncState(value: unknown): value is SyncState {
+    return typeof value === 'object' && value !== null && 'phase' in value && 'pending' in value;
+}
+
+/**
+ * The indicator's view from the root state (FR-020): the header renders
+ * before the lazy route registers sync, so a state without sync reads as
+ * off — no feature-selector warning, no crash.
+ */
+export const selectIndicatorView = createSelector(
+    (state: object): SyncState | null => {
+        const sync: unknown = Reflect.get(state, SYNC_FEATURE_KEY);
+        return isSyncState(sync) ? sync : null;
     },
+    (sync): SyncView => (sync ? toSyncView(sync.phase, sync.pending, sync.held, sync.lastSuccessAt) : OFF_VIEW),
 );
 
 function actionFor(reason: Extract<SyncPhase, { status: 'failed' }>['reason']): SyncAction | null {

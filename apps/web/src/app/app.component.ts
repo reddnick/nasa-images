@@ -3,11 +3,15 @@ import { RouterLink, RouterOutlet } from '@angular/router';
 import { Store } from '@ngrx/store';
 
 import { accountActions, AccountMenuComponent, selectAccountHeader } from './features/account';
+import { SyncIndicatorComponent } from './features/sync';
 
-/** The shell: a sticky header with the account menu (FR-009), and the routed page. No logic lives here. */
+/**
+ * The shell: a sticky header with the sync state (sync FR-020, deferred: none of sync is in the initial
+ * bundle) and the account menu (FR-009), and the routed page. No logic lives here.
+ */
 @Component({
     selector: 'app-root',
-    imports: [RouterOutlet, RouterLink, AccountMenuComponent],
+    imports: [RouterOutlet, RouterLink, AccountMenuComponent, SyncIndicatorComponent],
     templateUrl: './app.component.html',
     styleUrl: './app.component.scss',
 })

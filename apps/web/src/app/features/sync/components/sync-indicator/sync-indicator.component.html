@@ -1,0 +1,85 @@
+@let state = view();
+@if (state.isVisible) {
+    <div class="relative">
+        <button
+            type="button"
+            class="flex max-w-40 min-w-0 items-center gap-2 rounded-md px-2 py-2 text-sm text-on-surface-variant hover:bg-surface-container focus-visible:outline-2 focus-visible:outline-primary sm:max-w-64"
+            [attr.aria-expanded]="isOpen()"
+            [attr.aria-controls]="panelId"
+            [attr.aria-label]="'Sync: ' + state.label"
+            (click)="toggle()"
+        >
+            @if (state.isBusy) {
+                <mat-spinner diameter="16" aria-hidden="true" />
+            } @else if (state.status === 'up-to-date') {
+                <svg
+                    class="h-4 w-4 shrink-0"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    stroke-width="2"
+                    stroke-linecap="round"
+                    stroke-linejoin="round"
+                    aria-hidden="true"
+                >
+                    <path d="M20 6 9 17l-5-5" />
+                </svg>
+            } @else {
+                <svg
+                    class="h-4 w-4 shrink-0"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    stroke-width="2"
+                    stroke-linecap="round"
+                    stroke-linejoin="round"
+                    aria-hidden="true"
+                >
+                    <path d="M12 8v4" />
+                    <path d="M12 16h.01" />
+                    <circle cx="12" cy="12" r="10" />
+                </svg>
+            }
+            <span class="hidden truncate sm:inline">{{ state.label }}</span>
+        </button>
+        <!-- FR-020, SC-008: every change of the state is said, politely, once. -->
+        <span class="sr-only" aria-live="polite">{{ state.label }}</span>
+
+        @if (isOpen()) {
+            <div
+                [id]="panelId"
+                role="region"
+                aria-label="Sync"
+                class="absolute right-0 z-(--z-sticky) mt-1 w-72 max-w-[calc(100vw-2rem)] rounded-md border border-outline-variant bg-surface p-3 text-sm text-on-surface shadow-md"
+            >
+                <p class="font-medium">{{ state.label }}</p>
+                @if (state.detail) {
+                    <p class="mt-1 text-on-surface-variant">{{ state.detail }}</p>
+                }
+                @if (state.lastSuccessAt !== null) {
+                    <p class="mt-1 text-on-surface-variant">
+                        Last synced
+                        <time [attr.datetime]="state.lastSuccessAt | date: 'yyyy-MM-ddTHH:mm:ss'">{{
+                            state.lastSuccessAt | date: 'short'
+                        }}</time>
+                    </p>
+                }
+                @switch (state.action) {
+                    @case ('sign-in') {
+                        <a
+                            class="mt-2 inline-block font-medium text-primary underline"
+                            routerLink="/account/sign-in"
+                            [queryParams]="{ returnUrl: returnUrl() }"
+                            >{{ state.actionLabel }}</a
+                        >
+                    }
+                    @case ('reload') {
+                        <button type="button" class="mt-2 font-medium text-primary underline" (click)="reload()">
+                            {{ state.actionLabel }}
+                        </button>
+                    }
+                }
+            </div>
+        }
+    </div>
+}

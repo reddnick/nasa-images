@@ -14,3 +14,5 @@ import { syncFeature } from './state/sync.reducer';
  * and the account's copy must leave the device there too (FR-021, FR-022).
  */
 export const SYNC_PROVIDERS: EnvironmentProviders[] = [provideState(syncFeature), provideEffects(syncEffects)];
+
+export { SyncIndicatorComponent } from './components/sync-indicator/sync-indicator.component';
