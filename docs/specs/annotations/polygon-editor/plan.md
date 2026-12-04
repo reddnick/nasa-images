@@ -406,6 +406,9 @@ No environment variables, no secrets.
   reaches 50 and leaves with the draft (closed or discarded).
 - **Drag to the edge**: `clampDelta` on the rotated bbox keeps every vertex
   inside the frame (FR-019); rotation is not clamped (centre stays inside).
+  Per axis the allowed delta is `[min(0, −minX), max(0, width − maxX)]`, so a
+  bbox that rotation left outside never goes further out and moves back in
+  only as far as asked (FR-019, changed 2026-12-04, QA re-test 5).
 - **Resize during a gesture**: `displaySize` changes `view.scale`; the
   interaction state is in image px, so the gesture continues correctly
   (spec User Story 5, scenario 4).

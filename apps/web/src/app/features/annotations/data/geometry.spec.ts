@@ -197,6 +197,32 @@ describe('clampDelta', () => {
         expect(clampDelta(box, { x: 0, y: 150 }, frame)).toEqual({ x: 0, y: 50 });
     });
 
+    describe('a polygon that rotation pushed partly outside (FR-019, changed 2026-12-04)', () => {
+        // 23 px above the top edge, as a quarter turn near the top leaves it (QA re-test 5)
+        const above = { minX: 100, minY: -23, maxX: 200, maxY: 80 };
+
+        it('FR-019: a move further out is refused, not turned into a jump the other way', () => {
+            expect(clampDelta(above, { x: 0, y: -1 }, frame)).toEqual({ x: 0, y: 0 });
+            expect(clampDelta(above, { x: 0, y: -40 }, frame)).toEqual({ x: 0, y: 0 });
+        });
+
+        it('FR-019: a move back in goes exactly as far as asked', () => {
+            expect(clampDelta(above, { x: 0, y: 1 }, frame)).toEqual({ x: 0, y: 1 });
+            expect(clampDelta(above, { x: 0, y: 40 }, frame)).toEqual({ x: 0, y: 40 });
+        });
+
+        it('FR-019: the other axis still moves freely up to its edges', () => {
+            expect(clampDelta(above, { x: -1, y: 0 }, frame)).toEqual({ x: -1, y: 0 });
+            expect(clampDelta(above, { x: 150, y: 0 }, frame)).toEqual({ x: 100, y: 0 });
+        });
+
+        it('FR-019: a polygon out on both sides of one axis does not move along it', () => {
+            const wide = { minX: -10, minY: 0, maxX: 310, maxY: 100 };
+            expect(clampDelta(wide, { x: -5, y: 0 }, frame)).toEqual({ x: 0, y: 0 });
+            expect(clampDelta(wide, { x: 5, y: 0 }, frame)).toEqual({ x: 0, y: 0 });
+        });
+    });
+
     it('FR-019: a diagonal move is clamped on each axis on its own', () => {
         expect(clampDelta(box, { x: -300, y: 300 }, frame)).toEqual({ x: -100, y: 50 });
     });
