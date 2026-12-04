@@ -65,8 +65,13 @@ export const syncActions = createActionGroup({
          * for their changes before signing out (FR-022), or the owner signed in again (FR-017).
          */
         'Sync Requested': emptyProps(),
-        /** FR-017: the device holds the owner's copy and the owner is not signed in — sign in again. */
-        'Sign In Needed': emptyProps(),
+        /**
+         * FR-017 (changed 2026-12-04): the owner's session ended — its copy is hidden on this device and
+         * `outbox` of its changes wait for it; the device goes on without an account. Sign in again.
+         */
+        'Copy Hidden': props<{ outbox: OutboxCount }>(),
+        /** FR-017: the owner signed in again — its copy (`meta`) is shown again and what waits is sent. */
+        'Copy Restored': props<{ meta: SyncMeta; outbox: OutboxCount }>(),
         /** FR-019, FR-020: the leader tab wrote the meta; this tab follows. `null`: another tab removed it. */
         'Meta Changed Elsewhere': props<{ meta: SyncMeta | null }>(),
     },

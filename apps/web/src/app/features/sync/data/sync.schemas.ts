@@ -95,6 +95,15 @@ export const stagedCombineSchema = z.object({
     summary: combineSummarySchema,
 });
 
+const hiddenCopySchema = z.object({
+    owner: nonEmptySchema,
+    cursor: countSchema,
+    lastSuccessAt: z.nullable(z.number()),
+    quotaNoticeShown: z.boolean(),
+    history: z.nullable(z.string()),
+    annotations: z.nullable(z.string()),
+});
+
 export const syncMetaSchema = z.object({
     version: z.literal(1),
     owner: z.nullable(nonEmptySchema),
@@ -104,4 +113,5 @@ export const syncMetaSchema = z.object({
     status: syncPhaseSchema,
     lastSuccessAt: z.nullable(z.number()),
     quotaNoticeShown: z.boolean(),
+    hidden: z.optional(hiddenCopySchema),
 });

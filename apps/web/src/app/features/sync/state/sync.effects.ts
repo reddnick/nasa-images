@@ -30,6 +30,7 @@ import {
     timer,
 } from 'rxjs';
 
+import { DeviceCopyGate } from '../../../core/auth/device-copy-gate';
 import { SignOutChecks } from '../../../core/auth/sign-out-checks';
 import { ANNOTATIONS_CONFIG, AnnotationsConfig } from '../../../core/config/annotations-config.token';
 import { HISTORY_CONFIG, HistoryConfig } from '../../../core/config/history-config.token';
@@ -45,8 +46,8 @@ import { historyActions } from '../../search';
 import { confirmOtherAccount, confirmSignOut } from '../components/sync-dialogs';
 import { applyRemote } from '../data/apply-remote';
 import { backoff, SyncAttempts } from '../data/backoff';
-import { combine, combinedMadeAt } from '../data/combine';
-import { FinishedCombine, SyncDeviceCopy } from '../data/device-copy';
+import { combine, combinedMadeAt, CombineLimits } from '../data/combine';
+import { FinishedCombine, ShownCopy, SyncDeviceCopy } from '../data/device-copy';
 import { diffSnapshots } from '../data/diff';
 import { nextBatch, outboxCount, pendingItemKeys, toOutboxEntries } from '../data/outbox';
 import { ChangeIds, SyncClock } from '../data/sync-clock';
@@ -73,6 +74,7 @@ import {
     selectCanSync,
     selectInboxView,
     selectOwner,
+    selectShownCopy,
     selectSignedInAccountId,
     selectSignOutView,
     selectSyncState,
@@ -205,6 +207,17 @@ function failure(
 
 const isOnline = (action: ReturnType<typeof syncActions.connectivityChanged>): boolean => action.online;
 
+const STORAGE_FULL: SyncError = { kind: 'failed', reason: 'storage-full' };
+
+/** The source features' limits a combine keeps (FR-006), from their config tokens. */
+function limitsOf(historyConfig: HistoryConfig, annotationsConfig: AnnotationsConfig): CombineLimits {
+    return {
+        maxPhrases: historyConfig.maxEntries,
+        maxPolygonsPerImage: annotationsConfig.maxPolygonsPerImage,
+        paletteSize: annotationsConfig.palette.length,
+    };
+}
+
 /** The actions that make a written-out combine the stores' and sync's (FR-005, FR-007). */
 function combineDone(done: FinishedCombine, staged: StagedCombine): Action[] {
     return [
@@ -226,7 +239,11 @@ function combineDone(done: FinishedCombine, staged: StagedCombine): Action[] {
  * read on subscription.
  */
 const start = createEffect(
-    (storage: SyncStorage = inject(SyncStorage), copy: SyncDeviceCopy = inject(SyncDeviceCopy)) => {
+    (
+        storage: SyncStorage = inject(SyncStorage),
+        copy: SyncDeviceCopy = inject(SyncDeviceCopy),
+        gate: DeviceCopyGate = inject(DeviceCopyGate),
+    ) => {
         return defer(() => {
             const meta = storage.loadMeta();
             if (meta?.phase === 'combining' && meta.staged) {
@@ -237,7 +254,11 @@ const start = createEffect(
                     ...combineDone(done, staged),
                 ]);
             }
-            const outbox = outboxCount(storage.loadOutbox(), meta?.owner ?? null);
+            // FR-017: a hide a reload interrupted is finished; with no account's copy shown there is
+            // nothing to wait for, and the device shows what it holds at once.
+            copy.finishHide();
+            if ((meta?.owner ?? null) === null) gate.release();
+            const outbox = outboxCount(storage.loadOutbox(), meta?.owner ?? meta?.hidden?.owner ?? null);
             return of(syncActions.started({ meta, outbox }));
         });
     },
@@ -644,9 +665,10 @@ interface SessionChange {
 }
 
 /** FR-018, FR-021, FR-024, SC-010: the copy leaves the device; the stores show a device never used. */
-function removedCopy(copy: SyncDeviceCopy, reason: DeviceCopyRemovalReason): Observable<Action> {
+function removedCopy(copy: SyncDeviceCopy, gate: DeviceCopyGate, reason: DeviceCopyRemovalReason): Observable<Action> {
     return defer(() => {
         copy.remove();
+        gate.release();
         return from([
             historyActions.hydrated({ entries: [] }),
             annotationsActions.hydrated({ images: [], polygons: [] }),
@@ -655,11 +677,126 @@ function removedCopy(copy: SyncDeviceCopy, reason: DeviceCopyRemovalReason): Obs
     });
 }
 
+function isEmptyCopy(snapshot: TrackedSnapshot): boolean {
+    return snapshot.phrases.length === 0 && snapshot.polygons.length === 0;
+}
+
+/**
+ * FR-017 (changed 2026-12-04): the owner's session ended — its copy is set
+ * aside, the stores show a device without an account, and nothing is queued
+ * for the owner until it is back. The stores' copy is written first when the
+ * page shows it; before that (a cold start) storage holds the whole copy. A
+ * browser that cannot hold the copy twice while it moves leaves it in place,
+ * still not shown, and the gate stays shut — nothing made meanwhile is
+ * written over it.
+ */
+function hiddenCopy(
+    copy: SyncDeviceCopy,
+    gate: DeviceCopyGate,
+    storage: SyncStorage,
+    logger: AppLogger,
+    shown: ShownCopy,
+    owner: string,
+): Observable<Action> {
+    return defer(() => {
+        if (copy.hide(gate.isOpen ? shown : null)) {
+            gate.release();
+        } else {
+            logger.warn('The account copy could not be set aside; it stays in place and is not shown');
+            gate.hold();
+        }
+        return from([
+            historyActions.hydrated({ entries: [] }),
+            annotationsActions.hydrated({ images: [], polygons: [] }),
+            syncActions.copyHidden({ outbox: outboxCount(storage.loadOutbox(), owner) }),
+        ]);
+    });
+}
+
+/** What restoring a hidden copy needs besides the copy itself. */
+interface RestoreTools {
+    readonly copy: SyncDeviceCopy;
+    readonly storage: SyncStorage;
+    readonly gate: DeviceCopyGate;
+    readonly limits: CombineLimits;
+    readonly clock: SyncClock;
+    readonly ids: ChangeIds;
+    readonly logger: AppLogger;
+}
+
+/**
+ * FR-017 (changed 2026-12-04): the owner signed in again — its copy is shown
+ * again and its waiting changes are sent (`becameReady`). What the device
+ * made meanwhile, without an account, joins it as device data on sign-in
+ * (FR-005): combined with the hidden copy by the source features' rules,
+ * staged in one write, its changes queued at the hidden copy's cursor, and
+ * told in one message (FR-007). A copy already the owner's in storage —
+ * another tab restored it, or it could not be set aside — is followed.
+ */
+function restoredCopy(tools: RestoreTools, accountId: string, meanwhile: TrackedSnapshot): Observable<Action> {
+    const { copy, storage, gate } = tools;
+    return defer((): Observable<Action> => {
+        const hidden = copy.hiddenCopy();
+        gate.release();
+        if (hidden === null) {
+            const meta = storage.loadMeta();
+            if (meta?.owner !== accountId) return EMPTY;
+            const stored = copy.read();
+            return from([
+                historyActions.hydrated({ entries: stored.phrases }),
+                annotationsActions.hydrated(stored.annotations),
+                syncActions.copyRestored({ meta, outbox: outboxCount(storage.loadOutbox(), accountId) }),
+            ]);
+        }
+        if (isEmptyCopy(meanwhile)) {
+            const done = copy.unhide();
+            if (done === null) return EMPTY;
+            return from([
+                historyActions.hydrated({ entries: done.phrases }),
+                annotationsActions.hydrated(done.annotations),
+                syncActions.copyRestored({ meta: done.meta, outbox: done.outbox }),
+            ]);
+        }
+        const own: TrackedSnapshot = {
+            phrases: hidden.phrases,
+            images: hidden.annotations.images,
+            polygons: hidden.annotations.polygons,
+        };
+        // Both copies are this device's, on its own clock: no offset to rebase by (ADR-0009).
+        const result = combine(meanwhile, own, 0, tools.limits);
+        const now = tools.clock.now();
+        const staged: StagedCombine = {
+            accountId,
+            cursor: hidden.cursor,
+            phrases: result.snapshot.phrases,
+            images: result.snapshot.images,
+            polygons: result.snapshot.polygons,
+            entries: toOutboxEntries(result.changes, {
+                accountId,
+                baseCursor: hidden.cursor,
+                nextId: () => tools.ids.next(),
+                madeAt: change => combinedMadeAt(change, own, 0, now),
+            }),
+            summary: result.summary,
+        };
+        if (!storage.stage(staged)) {
+            tools.logger.warn('The returning copy and what was made meanwhile do not fit in browser storage', {
+                entries: staged.entries.length,
+            });
+            return of(syncActions.combineFailed({ error: STORAGE_FULL }));
+        }
+        return from(combineDone(copy.finishCombine(staged), staged));
+    });
+}
+
 /**
  * FR-005, FR-017, FR-018, FR-021, FR-024 (plan «Session reconcile»): what
- * the session means for the device copy, once sync has read its meta. The
- * owner signed in again needs nothing here: sync resumes by itself
- * (`becameReady`).
+ * the session means for the device copy, once sync has read its meta — and
+ * so when the history and polygons may be shown (the gate, FR-017). The
+ * owner signed in on a page that shows its copy needs nothing here: sync
+ * resumes by itself (`becameReady`). While the account service cannot be
+ * reached the copy is shown: the session has not been found ended, and the
+ * device works on its copy offline (FR-015).
  */
 const reconcile = createEffect(
     (
@@ -667,7 +804,23 @@ const reconcile = createEffect(
         store: Store = inject<Store>(Store),
         copy: SyncDeviceCopy = inject(SyncDeviceCopy),
         dialog: MatDialog = inject(MatDialog),
+        gate: DeviceCopyGate = inject(DeviceCopyGate),
+        storage: SyncStorage = inject(SyncStorage),
+        historyConfig: HistoryConfig = inject(HISTORY_CONFIG),
+        annotationsConfig: AnnotationsConfig = inject(ANNOTATIONS_CONFIG),
+        clock: SyncClock = inject(SyncClock),
+        ids: ChangeIds = inject(ChangeIds),
+        logger: AppLogger = inject(AppLogger),
     ) => {
+        const tools: RestoreTools = {
+            copy,
+            storage,
+            gate,
+            limits: limitsOf(historyConfig, annotationsConfig),
+            clock,
+            ids,
+            logger,
+        };
         const sessions$ = store.select(selectSession).pipe(
             distinctUntilChanged((a, b) => sessionKey(a) === sessionKey(b)),
             scan(
@@ -683,39 +836,67 @@ const reconcile = createEffect(
             ofType(syncActions.started),
             take(1),
             switchMap(() => sessions$),
-            concatLatestFrom(() => [store.select(selectSyncState), store.select(selectTrackedSnapshot)]),
-            mergeMap(([{ session, previous }, state, snapshot]): Observable<Action> => {
+            concatLatestFrom(() => [
+                store.select(selectSyncState),
+                store.select(selectTrackedSnapshot),
+                store.select(selectShownCopy),
+            ]),
+            mergeMap(([{ session, previous }, state, snapshot, shown]): Observable<Action> => {
                 const owner = state.owner;
-                if (session.status === 'checking' || session.status === 'unavailable') return EMPTY;
+                if (session.status === 'checking') return EMPTY;
+                if (session.status === 'unavailable') {
+                    gate.release();
+                    return EMPTY;
+                }
                 if (session.status === 'signed-in') {
                     const id = session.account.id;
-                    if (owner === id || state.phase.status === 'combining') return EMPTY;
-                    if (owner === null) {
-                        const isEmpty = snapshot.phrases.length === 0 && snapshot.polygons.length === 0;
-                        return of(isEmpty ? syncActions.ownerAdopted({ accountId: id }) : syncActions.combineStarted());
+                    if (state.phase.status === 'combining') return EMPTY;
+                    if (owner === id) {
+                        gate.release();
+                        return EMPTY;
                     }
+                    // The persisted word: whose copy is hidden, or stored (FR-017).
+                    const meta = storage.loadMeta();
+                    const hiddenOwner = meta?.hidden?.owner ?? null;
+                    if (owner === null && (hiddenOwner === id || meta?.owner === id)) {
+                        return restoredCopy(tools, id, snapshot);
+                    }
+                    if (owner === null && hiddenOwner === null) {
+                        gate.release();
+                        return of(
+                            isEmptyCopy(snapshot)
+                                ? syncActions.ownerAdopted({ accountId: id })
+                                : syncActions.combineStarted(),
+                        );
+                    }
+                    // FR-018: another account's copy, shown or hidden — the dialog first; nothing shown meanwhile.
                     return confirmOtherAccount(dialog, state.pending).pipe(
                         map(isConfirmed =>
                             isConfirmed ? syncActions.otherAccountConfirmed() : syncActions.otherAccountCancelled(),
                         ),
                     );
                 }
-                if (owner === null) return EMPTY;
+                if (owner === null) {
+                    gate.release();
+                    return EMPTY;
+                }
                 const isOwnersSession = previous === owner;
+                const hide = (): Observable<Action> => hiddenCopy(copy, gate, storage, logger, shown, owner);
                 switch (session.reason) {
                     case 'account-deleted':
-                        return removedCopy(copy, 'account-deleted');
+                        return removedCopy(copy, gate, 'account-deleted');
                     case 'signed-out':
                     case 'signed-out-elsewhere':
-                        return isOwnersSession ? removedCopy(copy, 'signed-out') : of(syncActions.signInNeeded());
+                        return isOwnersSession ? removedCopy(copy, gate, 'signed-out') : hide();
                     case 'deleted-here':
-                        if (!isOwnersSession) return of(syncActions.signInNeeded());
-                        if (session.way === 'password') return removedCopy(copy, 'signed-out');
+                        if (!isOwnersSession) return hide();
+                        if (session.way === 'password') return removedCopy(copy, gate, 'signed-out');
                         copy.release();
+                        gate.release();
                         return of(syncActions.ownerReleased());
                     case 'session-expired':
                     case 'none':
-                        return of(syncActions.signInNeeded());
+                        return hide();
                 }
             }),
         );
@@ -726,22 +907,38 @@ const reconcile = createEffect(
 /**
  * FR-018 (plan «Effects» otherAccount): the user chose — drop the other
  * account's copy and take the signed-in account's, or keep it and sign the
- * new session out.
+ * new session out. A hidden copy (FR-017) leaves with its waiting changes;
+ * what the device shows was made without an account, so it joins the
+ * signed-in account as device data (FR-005).
  */
 const otherAccount = createEffect(
     (
         actions$: Actions = inject<Actions>(Actions),
         store: Store = inject<Store>(Store),
         copy: SyncDeviceCopy = inject(SyncDeviceCopy),
+        gate: DeviceCopyGate = inject(DeviceCopyGate),
+        storage: SyncStorage = inject(SyncStorage),
     ) => {
         return actions$.pipe(
             ofType(syncActions.otherAccountConfirmed, syncActions.otherAccountCancelled),
-            concatLatestFrom(() => store.select(selectSignedInAccountId)),
-            mergeMap(([action, accountId]) => {
+            concatLatestFrom(() => [store.select(selectSignedInAccountId), store.select(selectTrackedSnapshot)]),
+            mergeMap(([action, accountId, snapshot]) => {
                 if (action.type === syncActions.otherAccountCancelled.type)
                     return of(accountActions.signOutRequested());
+                if (storage.loadMeta()?.hidden) {
+                    copy.release();
+                    const join =
+                        accountId === null
+                            ? EMPTY
+                            : of(
+                                  isEmptyCopy(snapshot)
+                                      ? syncActions.ownerAdopted({ accountId })
+                                      : syncActions.combineStarted(),
+                              );
+                    return concat(of(syncActions.deviceCopyRemoved({ reason: 'other-account' })), join);
+                }
                 const adopt = accountId === null ? EMPTY : of(syncActions.ownerAdopted({ accountId }));
-                return concat(removedCopy(copy, 'other-account'), adopt);
+                return concat(removedCopy(copy, gate, 'other-account'), adopt);
             }),
         );
     },
@@ -771,8 +968,6 @@ function fullPull(
     );
 }
 
-const STORAGE_FULL: SyncError = { kind: 'failed', reason: 'storage-full' };
-
 /**
  * FR-005, FR-006, FR-007 (plan «Effects» combine): a device with data made
  * without an account signs in — the whole account is pulled, combined with
@@ -797,11 +992,7 @@ const combineCopies = createEffect(
         attempts: SyncAttempts = inject(SyncAttempts),
         logger: AppLogger = inject(AppLogger),
     ) => {
-        const limits = {
-            maxPhrases: historyConfig.maxEntries,
-            maxPolygonsPerImage: annotationsConfig.maxPolygonsPerImage,
-            paletteSize: annotationsConfig.palette.length,
-        };
+        const limits = limitsOf(historyConfig, annotationsConfig);
         const run = (accountId: string): Observable<Action> =>
             fullPull(api, config.pullPageSize).pipe(
                 concatLatestFrom(() => store.select(selectTrackedSnapshot)),

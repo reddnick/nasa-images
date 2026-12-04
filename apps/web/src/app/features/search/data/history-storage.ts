@@ -26,7 +26,14 @@ export class HistoryStorage {
     private readonly logger = inject(AppLogger);
 
     load(): RememberedQuery[] {
-        const raw = this.storage.get(this.config.storageKey);
+        return this.read(this.storage.get(this.config.storageKey));
+    }
+
+    /**
+     * A stored history document read by the same rules as `load` — sync FR-017 keeps an account's
+     * copy aside, verbatim, while it is hidden. `null` (no document) reads as empty.
+     */
+    read(raw: string | null): RememberedQuery[] {
         if (raw === null) return [];
 
         let json: unknown;

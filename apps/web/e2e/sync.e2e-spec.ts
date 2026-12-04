@@ -131,7 +131,7 @@ test.describe('sync of history between devices', () => {
         await expect(indicator(page)).toHaveCount(0);
     });
 
-    test('FR-017: an expired session keeps the waiting changes and asks to sign in again; signing in again sends them', async ({
+    test('FR-017 (changed 2026-12-04): an expired session hides the copy and keeps the waiting changes; signing in again brings it back and sends them', async ({
         page,
         account,
         syncServer,
@@ -143,6 +143,8 @@ test.describe('sync of history between devices', () => {
         await search(page, 'moon');
         await expect(indicator(page)).toHaveAccessibleName('Sync: Sync paused — sign in again');
         expect(await outboxSize(page)).toBe(1);
+        // Hidden, not removed: whoever uses the browser meanwhile neither sees the copy nor adds to it.
+        await expect.poll(() => storedPhrases(page)).toEqual([]);
 
         await indicator(page).click();
         await page.getByRole('region', { name: 'Sync' }).getByRole('link', { name: 'Sign in again' }).click();
@@ -151,6 +153,7 @@ test.describe('sync of history between devices', () => {
         await page.getByRole('button', { name: 'Sign in', exact: true }).click();
         await expect.poll(() => syncServer.phrases(EMAIL)).toEqual(['moon']);
         await expect.poll(() => outboxSize(page)).toBe(0);
+        await expect.poll(() => storedPhrases(page)).toEqual(['moon']);
         await expect(indicator(page)).toHaveAccessibleName(UP_TO_DATE);
     });
 
@@ -164,7 +167,7 @@ test.describe('sync of history between devices', () => {
         await openSearch(page);
         await search(page, 'moon');
         await expect.poll(() => syncServer.phrases(EMAIL)).toEqual(['moon']);
-        // The session ends without a sign-out; the copy stays on the device (FR-017).
+        // The session ends without a sign-out; the copy stays on the device, hidden (FR-017).
         account.loseSession('auth.session-expired');
         await returnTo(page);
         await expect(indicator(page)).toHaveAccessibleName('Sync: Sync paused — sign in again');

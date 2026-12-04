@@ -71,7 +71,7 @@ export const SYNC_MESSAGES = {
     failures: {
         'session-expired': {
             label: 'Sync paused — sign in again',
-            detail: 'Your session ended. Your changes are kept on this device and sent after you sign in again.',
+            detail: "Your session ended. This account's history and polygons are kept on this device, hidden, and come back with your waiting changes when you sign in again.",
         },
         'reload-required': {
             label: 'Sync stopped — reload the page',

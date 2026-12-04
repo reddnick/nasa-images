@@ -58,6 +58,14 @@ export class SyncStorage {
         this.storage.set(this.config.storageKey, JSON.stringify(meta));
     }
 
+    /**
+     * FR-017: a meta that must land whole — it reaches the browser profile, or nothing changed
+     * (`false`, not even in memory).
+     */
+    replaceMeta(meta: SyncMeta): boolean {
+        return this.storage.trySet(this.config.storageKey, JSON.stringify(meta));
+    }
+
     removeMeta(): void {
         this.storage.remove(this.config.storageKey);
     }
@@ -73,7 +81,8 @@ export class SyncStorage {
     stage(staged: StagedCombine): boolean {
         const key = this.config.storageKey;
         const previous = this.storage.get(key);
-        const base = this.loadMeta() ?? FIRST_META;
+        // A copy hidden for its owner (FR-017) is inside `staged` now: the meta never holds it twice.
+        const { hidden: _hidden, ...base } = this.loadMeta() ?? FIRST_META;
         const meta: SyncMeta = { ...base, phase: 'combining', status: { status: 'combining' }, staged };
         if (this.storage.set(key, JSON.stringify(meta)) || !this.storage.isAvailable) return true;
         if (previous === null) this.storage.remove(key);

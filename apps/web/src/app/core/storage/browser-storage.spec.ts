@@ -138,6 +138,28 @@ describe('BrowserStorage', () => {
         expect(logger.warn).toHaveBeenCalledTimes(1);
     });
 
+    it('sync FR-005, FR-017: a write that must land whole either reaches the profile or changes nothing, not even in memory', () => {
+        const saved = new Map<string, string>([['k', 'old']]);
+        const refusingLarge = {
+            getItem: (key: string): string | null => saved.get(key) ?? null,
+            setItem: (key: string, value: string): void => {
+                if (value.length > 3) throw new Error('QuotaExceededError');
+                saved.set(key, value);
+            },
+            removeItem: (key: string): void => void saved.delete(key),
+        };
+        const storage = configure({ localStorage: refusingLarge });
+        expect(storage.trySet('k', 'too large')).toBe(false);
+        expect(storage.get('k')).toBe('old');
+        expect(storage.trySet('k', 'new')).toBe(true);
+        expect(saved.get('k')).toBe('new');
+        expect(TestBed.inject(AppLogger).warn).toHaveBeenCalledTimes(1);
+
+        const inMemory = configureAgain(null);
+        expect(inMemory.trySet('k', 'too large')).toBe(true);
+        expect(inMemory.get('k')).toBe('too large');
+    });
+
     it('sync FR-015, FR-019: lists the keys under a prefix — saved ones and those kept in memory — once each, sorted', () => {
         const refusingLarge = {
             store: new Map<string, string>([

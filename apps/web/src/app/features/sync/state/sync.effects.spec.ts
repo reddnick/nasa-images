@@ -24,6 +24,7 @@ import { SyncStorage } from '../data/sync-storage';
 import { SyncApi } from '../data/sync.api';
 import { OutboxEntry, SyncMeta } from '../data/sync.models';
 import { PhraseRecord, PullResult, PushResult, SyncRecord, WireChange } from '../data/sync.schemas';
+import { SYNC_GATE_PROVIDERS } from '../index';
 
 import { SyncNotices } from './sync-notices';
 import { syncActions } from './sync.actions';
@@ -107,6 +108,8 @@ function setUpHarness(config: Partial<SyncConfig> = {}, providers: (Provider | E
             provideHttpClient(),
             provideHttpClientTesting(),
             ACCOUNT_PROVIDERS,
+            // As on the route: an account's copy waits for the session before the history shows it (FR-017).
+            SYNC_GATE_PROVIDERS,
             HISTORY_PROVIDERS,
             ANNOTATIONS_PROVIDERS,
             provideState(syncFeature),
@@ -745,42 +748,169 @@ describe('sync effects', () => {
                 expect(notices).toEqual(['This account no longer exists; its data was removed from this device.']);
             });
 
-            it('FR-017: an expired session keeps the copy and the waiting changes and asks to sign in again', async () => {
+            it('FR-017 (changed 2026-12-04): an expired session hides the copy; nothing is queued for the owner meanwhile and what is made stays on the device', async () => {
                 setUpWithDialogs();
+                storage.saveMeta(META);
                 storage.putEntry(phrasePut(1, 'moon'));
                 h.run(() => syncEffects.reconcile());
+                h.run(() => syncEffects.track());
                 h.dispatch(syncActions.started({ meta: META, outbox: { pending: 1, held: 0 } }), signedIn());
+                // Shown and queued, not yet written by the history's debounce: what the page shows is kept.
+                h.dispatch(remember('mars'));
                 h.dispatch(accountActions.sessionLost({ reason: 'session-expired' }));
-                expect(storage.loadOutbox()).toHaveLength(1);
+                expect(await phrases(h)).toEqual([]);
+                expect(storedHistory()).toBeNull();
+                expect(storage.loadMeta()?.hidden).toMatchObject({ owner: ACCOUNT.id, cursor: 7 });
+                expect(storage.loadMeta()?.hidden?.history).toContain('mars');
                 expect(await h.state()).toMatchObject({
-                    owner: ACCOUNT.id,
-                    pending: 1,
+                    owner: null,
+                    pending: 2,
                     phase: { status: 'failed', reason: 'session-expired', retryAt: null },
                 });
+
+                h.dispatch(remember('venus'));
+                vi.advanceTimersByTime(1_000);
+                expect(storage.loadOutbox()).toHaveLength(2);
+                expect(storedHistory()).toContain('venus');
             });
 
-            it('FR-017: after signing in to the same account again, the waiting changes are sent', () => {
-                setUpWithDialogs();
+            /** The owner's copy (mars) stored, a change waiting, and the session found expired. */
+            async function hiddenOwnersCopy(): Promise<void> {
+                storage.saveMeta(META);
                 storage.putEntry(phrasePut(1, 'moon'));
+                h.dispatch(remember('mars'));
+                vi.advanceTimersByTime(1_000);
                 h.run(() => syncEffects.reconcile());
                 h.run(() => syncEffects.push());
+                h.watch(() => syncEffects.notify());
                 h.dispatch(
                     syncActions.started({ meta: META, outbox: { pending: 1, held: 0 } }),
                     accountActions.sessionAbsent({ reason: 'session-expired' }),
                 );
+                expect(await phrases(h)).toEqual([]);
+            }
+
+            it('FR-017: the same account back — its copy returns as it was and the waiting changes are sent', async () => {
+                setUpWithDialogs();
+                await hiddenOwnersCopy();
                 expect(h.api.pushes).toEqual([]);
                 h.dispatch(accountActions.signInSucceeded({ account: ACCOUNT, returnUrl: null }));
+                expect(await phrases(h)).toEqual(['mars']);
                 expect(h.api.pushes).toHaveLength(1);
+                expect(h.api.pushes[0]?.changes.map(change => change.id)).toEqual([uuid(1)]);
+                expect(storage.loadMeta()).toMatchObject({ owner: ACCOUNT.id, cursor: 7 });
+                expect(storage.loadMeta()?.hidden).toBeUndefined();
+                expect(notices).toEqual([]);
             });
 
-            it("FR-018: a different account's sign-out never removes the owner's copy", async () => {
+            it('FR-017, FR-005, FR-007: what was made meanwhile joins the returning copy as device data, told in one message', async () => {
                 setUpWithDialogs();
+                await hiddenOwnersCopy();
+                h.dispatch(remember('venus'));
+                h.dispatch(accountActions.signInSucceeded({ account: ACCOUNT, returnUrl: null }));
+                expect(await phrases(h)).toEqual(['mars', 'venus']);
+                expect(notices).toEqual(['Added 1 phrase and 0 images to your account.']);
+                const sent = h.api.pushes.flatMap(push => push.changes);
+                expect(sent).toEqual(
+                    expect.arrayContaining([
+                        expect.objectContaining({ id: uuid(1) }),
+                        expect.objectContaining({
+                            op: 'phrase.put',
+                            baseCursor: 7,
+                            phrase: expect.objectContaining({ phrase: 'venus' }),
+                        }),
+                    ]),
+                );
+                expect(storage.loadMeta()).toMatchObject({ owner: ACCOUNT.id, cursor: 7, phase: 'ready' });
+            });
+
+            it('FR-018: a different account is warned of the hidden copy; continuing drops it and what was made meanwhile joins the new account', async () => {
+                setUpWithDialogs();
+                await hiddenOwnersCopy();
+                h.dispatch(remember('venus'));
+                h.run(() => syncEffects.otherAccount());
+                answers.push(true);
+                h.dispatch(signedIn(OTHER));
+                expect(dialogs).toEqual([
+                    expect.objectContaining({
+                        message: expect.stringMatching(/its 1 change not sent yet will be lost/i),
+                    }),
+                ]);
+                expect(h.emitted.slice(-2)).toEqual([
+                    syncActions.deviceCopyRemoved({ reason: 'other-account' }),
+                    syncActions.combineStarted(),
+                ]);
+                expect(storage.loadMeta()?.hidden).toBeUndefined();
+                expect(storage.loadOutbox()).toEqual([]);
+                expect(await phrases(h)).toEqual(['venus']);
+            });
+
+            it("FR-018: a different account's sign-out never removes the owner's copy; it stays hidden for its owner", async () => {
+                setUpWithDialogs();
+                storage.saveMeta(META);
                 h.dispatch(remember('moon'));
                 h.run(() => syncEffects.reconcile());
                 h.dispatch(syncActions.started({ meta: META, outbox: { pending: 0, held: 0 } }), signedIn(OTHER));
                 h.dispatch(accountActions.signedOut());
-                expect(await phrases(h)).toEqual(['moon']);
-                expect((await h.state()).owner).toBe(ACCOUNT.id);
+                expect(await phrases(h)).toEqual([]);
+                expect(storage.loadMeta()?.hidden).toMatchObject({ owner: ACCOUNT.id });
+                expect(storage.loadMeta()?.hidden?.history).toContain('moon');
+            });
+
+            describe('a cold start (FR-017)', () => {
+                const MARS_DOCUMENT = JSON.stringify({ version: 1, entries: [phraseRecord('mars')] });
+
+                /** The profile as the owner's page left it, before this page starts. */
+                function openWithOwnersCopy(): void {
+                    localStorage.setItem('nasa-search.sync.v1', JSON.stringify(META));
+                    localStorage.setItem('nasa-search.history.v1', MARS_DOCUMENT);
+                    setUpWithDialogs();
+                    h.run(() => syncEffects.reconcile());
+                    h.run(() => syncEffects.start());
+                }
+
+                it('already signed out: the stored meta names the owner, so its copy is hidden before anything shows it', async () => {
+                    openWithOwnersCopy();
+                    expect(await phrases(h)).toEqual([]);
+                    h.dispatch(accountActions.sessionAbsent({ reason: 'none' }));
+                    expect(await phrases(h)).toEqual([]);
+                    expect(storedHistory()).toBeNull();
+                    expect(storage.loadMeta()?.hidden).toMatchObject({ owner: ACCOUNT.id, history: MARS_DOCUMENT });
+                    expect((await h.state()).phase).toEqual({
+                        status: 'failed',
+                        reason: 'session-expired',
+                        retryAt: null,
+                    });
+                });
+
+                it('the owner signed in: the copy is shown once the session is known', async () => {
+                    openWithOwnersCopy();
+                    expect(await phrases(h)).toEqual([]);
+                    h.dispatch(signedIn());
+                    expect(await phrases(h)).toEqual(['mars']);
+                });
+
+                it('FR-015: the account service out of reach — the copy is shown and the device works offline', async () => {
+                    openWithOwnersCopy();
+                    h.dispatch(
+                        accountActions.sessionCheckFailed({
+                            error: { reason: 'unavailable', message: 'down', fieldIssues: [], retryAfterSeconds: null },
+                        }),
+                    );
+                    expect(await phrases(h)).toEqual(['mars']);
+                });
+
+                it('a reload after the copy was hidden shows what was made meanwhile at once', async () => {
+                    openWithOwnersCopy();
+                    h.dispatch(accountActions.sessionAbsent({ reason: 'none' }));
+                    h.dispatch(remember('venus'));
+                    vi.advanceTimersByTime(1_000);
+                    TestBed.resetTestingModule();
+                    setUpWithDialogs();
+                    h.run(() => syncEffects.start());
+                    expect(await phrases(h)).toEqual(['venus']);
+                    expect((await h.state()).phase).toMatchObject({ status: 'failed', reason: 'session-expired' });
+                });
             });
         });
 

@@ -1,11 +1,27 @@
 // The public entry of the sync domain (root CLAUDE.md → Architecture rules).
 // The app shell imports from here and nowhere deeper; no other domain imports sync.
-import { EnvironmentProviders } from '@angular/core';
+import { EnvironmentProviders, inject, provideEnvironmentInitializer } from '@angular/core';
 import { provideEffects } from '@ngrx/effects';
 import { provideState } from '@ngrx/store';
 
+import { DeviceCopyGate } from '../../core/auth/device-copy-gate';
+
+import { SyncDeviceCopy } from './data/device-copy';
 import { syncEffects } from './state/sync.effects';
 import { syncFeature } from './state/sync.reducer';
+
+/**
+ * FR-017 (changed 2026-12-04): while the browser profile holds an account's
+ * copy, nothing of it is shown until sync knows the session — read from the
+ * stored meta, before the history and the annotations restore themselves.
+ * Provided first on the route, ahead of `HISTORY_PROVIDERS` and
+ * `ANNOTATIONS_PROVIDERS`: their effects start in provider order.
+ */
+export const SYNC_GATE_PROVIDERS: EnvironmentProviders[] = [
+    provideEnvironmentInitializer(() => {
+        if (inject(SyncDeviceCopy).holdsAccountCopy()) inject(DeviceCopyGate).hold();
+    }),
+];
 
 /**
  * Sync's state and effects (ADR-0002), provided on the lazy route around

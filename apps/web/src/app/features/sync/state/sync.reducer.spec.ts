@@ -421,24 +421,57 @@ describe('syncReducer', () => {
     });
 
     describe('session (T423)', () => {
-        it('FR-017: the owner not signed in keeps the copy and asks to sign in again', () => {
-            expect(reduce(SYNCED, syncActions.signInNeeded()).phase).toEqual({
-                status: 'failed',
-                reason: 'session-expired',
-                retryAt: null,
+        it('FR-017 (changed 2026-12-04): a hidden copy leaves no owner, cursor or inbox; its waiting changes are counted', () => {
+            const busy = reduce(
+                SYNCED,
+                syncActions.pageReceived({ records: [MOON], cursor: 41, hasMore: false, quota: QUOTA, at: T0 + 1 }),
+            );
+            const hidden = reduce(busy, syncActions.copyHidden({ outbox: { pending: 2, held: 1 } }));
+            expect(hidden).toMatchObject({
+                owner: null,
+                cursor: 0,
+                inbox: [],
+                inboxCursor: null,
+                pending: 2,
+                held: 1,
+                lastSuccessAt: T0 + 1,
+                phase: { status: 'failed', reason: 'session-expired', retryAt: null },
             });
-            expect(reduce(initialSyncState, syncActions.signInNeeded())).toEqual(initialSyncState);
         });
 
-        it('FR-017: the owner signing in again resumes — the waiting changes are about to be sent', () => {
-            const paused = reduce(SYNCED, syncActions.signInNeeded());
-            expect(reduce(paused, accountActions.signInSucceeded({ account: ACCOUNT, returnUrl: null })).phase).toEqual(
-                {
-                    status: 'sending',
-                },
+        it("FR-017: the owner back — its copy is the device's again and the waiting changes are about to be sent", () => {
+            const hidden = reduce(SYNCED, syncActions.copyHidden({ outbox: { pending: 1, held: 0 } }));
+            const restored = reduce(
+                hidden,
+                syncActions.copyRestored({ meta: { ...META, cursor: 44 }, outbox: { pending: 1, held: 0 } }),
             );
-            const other = { ...ACCOUNT, id: 'acc-2' };
-            expect(reduce(paused, accountActions.sessionConfirmed({ account: other })).phase).toEqual(paused.phase);
+            expect(restored).toMatchObject({ owner: 'acc-1', cursor: 44, pending: 1, phase: { status: 'sending' } });
+        });
+
+        it('FR-017: a reload or another tab finds the copy hidden and asks to sign in again', () => {
+            const meta: SyncMeta = {
+                ...META,
+                owner: null,
+                cursor: 0,
+                hidden: {
+                    owner: 'acc-1',
+                    cursor: 40,
+                    lastSuccessAt: T0,
+                    quotaNoticeShown: false,
+                    history: null,
+                    annotations: null,
+                },
+            };
+            const started = reduce(initialSyncState, syncActions.started({ meta, outbox: { pending: 3, held: 0 } }));
+            expect(started).toMatchObject({
+                owner: null,
+                pending: 3,
+                phase: { status: 'failed', reason: 'session-expired' },
+            });
+            expect(reduce(SYNCED, syncActions.metaChangedElsewhere({ meta }))).toMatchObject({
+                owner: null,
+                phase: { status: 'failed', reason: 'session-expired' },
+            });
         });
 
         it('Edge Cases (large first sync): a combine the browser cannot hold says so', () => {

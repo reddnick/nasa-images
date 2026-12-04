@@ -104,6 +104,23 @@ export interface StagedCombine {
     readonly summary: CombineSummary;
 }
 
+/**
+ * FR-017 (changed 2026-12-04): the copy of an account whose session ended,
+ * kept on the device but hidden until that account signs in again. The two
+ * tier 1 documents are kept verbatim, so nothing is lost or re-derived, with
+ * what sync needs to resume where it stopped.
+ */
+export interface HiddenCopy {
+    readonly owner: string;
+    readonly cursor: number;
+    readonly lastSuccessAt: number | null;
+    readonly quotaNoticeShown: boolean;
+    /** The query history's stored document, as it was; `null` when there was none. */
+    readonly history: string | null;
+    /** The annotations' stored document, as it was; `null` when there was none. */
+    readonly annotations: string | null;
+}
+
 /** What sync keeps under its meta key (plan «Device storage»). */
 export interface SyncMeta {
     readonly version: 1;
@@ -118,6 +135,8 @@ export interface SyncMeta {
     readonly lastSuccessAt: number | null;
     /** FR-027: the "did not fit" notice is shown once until the quota frees. */
     readonly quotaNoticeShown: boolean;
+    /** FR-017: an account's copy hidden until it signs in again; `owner` is then `null` (the copy shown has none). */
+    readonly hidden?: HiddenCopy;
 }
 
 /*

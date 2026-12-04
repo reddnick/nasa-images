@@ -77,6 +77,15 @@ describe('AnnotationsStorage', () => {
         expect(storage.load()).toEqual(snapshot);
     });
 
+    it('sync FR-017: a document kept aside reads by the same rules as the stored one', () => {
+        const snapshot = { images: [IMAGE], polygons: [polygon()] };
+        storage.save(snapshot);
+        const document = stored.get(KEY) ?? null;
+        stored.clear();
+        expect(storage.read(document)).toEqual(snapshot);
+        expect(storage.read(null)).toEqual({ images: [], polygons: [] });
+    });
+
     it('FR-016: the document carries the shape version so an older shape can be told apart', () => {
         storage.save({ images: [IMAGE], polygons: [polygon()] });
         expect(JSON.parse(stored.get(KEY) ?? '{}')).toMatchObject({ version: 1 });

@@ -89,6 +89,16 @@ The owner's words for these three are to be recorded in `HANDOFF.md` → Decisio
 - [x] T451 Logs and nits: the receipt sweep logs the error, the exception filter keeps a safe message, a sweep heartbeat, `accountId` on refused versions, `decideClear` through `isClearedBy`, the synchronous-transaction comment · `apps/api/src/{common/filters,modules/sync}/` — 238acfd (api unit 201/201; `LogSafeError`)
 - [x] T452 Effective time never after the push arrived, also for chained changes of one item in one push; ADR-0009 text; convergence with several seeds — ADR-0009, FR-011, FR-014 · `apps/api/src/modules/sync/effective-time.ts` — 41a3262 (api unit 204/204, api e2e 83/83; convergence green on 41 seeds: 20261204 and 1–40)
 
+## Review of the web half (2026-12-04)
+
+The owner's choices are in `HANDOFF.md` → Decisions (2026-12-04, "Hide the copy until sign-in" and the three fix sets) and in the spec (FR-017 and its Edge Case, changed 2026-12-04).
+
+- [ ] T460 FR-017 (changed): an expired session hides the account's copy until its owner signs in; work made meanwhile stays without an account and joins on sign-in (FR-005); a cold start already signed out hides by the stored owner; sync holds and releases the history and annotations gate + tests — FR-005, FR-007, FR-015, FR-017, FR-018 · `core/auth/device-copy-gate.ts`, `core/storage/browser-storage.ts`, `features/sync/{index.ts,data/device-copy.ts,state/}`, `app.routes.ts`
+- [ ] T461 Storage and tabs: every failed write of sync's surfaces `storage-full`; `SyncLeader` survives a synchronous Web Locks throw; a follower drops its owner when another tab removed the copy; a push answer that acknowledges nothing is a logged failure with back-off + tests — FR-015, FR-016, FR-019, FR-020 · `features/sync/`
+- [ ] T462 Initial bundle back near 477 kB raw (Zod helpers of the sync wire schemas out of `main`) — `packages/contracts`, `apps/web`
+- [ ] T463 Small items: polygon id collision logged in the combine, indicator comment, `stage()` without its rollback, an image left without polygons by a remote removal, tier 1 `persist` reports a refused save + tests — FR-006, FR-010, FR-020 · `features/{sync,search,annotations}/`
+- [ ] T464 Convergence suite with several seeds, then `pnpm verify` once
+
 ## Verification
 
 - [x] T440 Targeted tests of the touched files — `sync`, `history`, `annotations`, `account` (N/N) — sync 233/233, search (history) 243/243, annotations 221/221, account 251/251

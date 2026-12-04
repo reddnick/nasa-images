@@ -153,12 +153,12 @@ limit bounds them.
 
 ### Device storage (web, `localStorage` through `BrowserStorage`)
 
-| Key                               | Holds                                                                                                                                           | Written by           | FR             |
-| --------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------- | -------------------- | -------------- |
-| `nasa-search.history.v1`          | unchanged tier 1 shape — the device copy, anonymous or the owner's                                                                              | history `persist`    | FR-003         |
-| `nasa-search.annotations.v1`      | tier 1 shape + optional `title` (image) and `changedAt` (polygon), see below                                                                    | annotations          | FR-003, FR-006 |
-| `nasa-search.sync.v1`             | `SyncMeta`: `{ version: 1, owner: accountId \| null, cursor, phase: 'ready' \| 'combining', staged?, status, lastSuccessAt, quotaNoticeShown }` | sync                 | FR-018, FR-020 |
-| `nasa-search.sync.v1.outbox.<id>` | one `OutboxEntry` per queued change: `{ accountId, itemKey, held: boolean, change: WireChange }`                                                | the tab that made it | FR-015, FR-019 |
+| Key                               | Holds                                                                                                                                                    | Written by           | FR                     |
+| --------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------- | ---------------------- |
+| `nasa-search.history.v1`          | unchanged tier 1 shape — the device copy, anonymous or the owner's                                                                                       | history `persist`    | FR-003                 |
+| `nasa-search.annotations.v1`      | tier 1 shape + optional `title` (image) and `changedAt` (polygon), see below                                                                             | annotations          | FR-003, FR-006         |
+| `nasa-search.sync.v1`             | `SyncMeta`: `{ version: 1, owner: accountId \| null, cursor, phase: 'ready' \| 'combining', staged?, status, lastSuccessAt, quotaNoticeShown, hidden? }` | sync                 | FR-017, FR-018, FR-020 |
+| `nasa-search.sync.v1.outbox.<id>` | one `OutboxEntry` per queued change: `{ accountId, itemKey, held: boolean, change: WireChange }`                                                         | the tab that made it | FR-015, FR-019         |
 
 Everything read back is validated (`syncMetaSchema`, `outboxEntrySchema`
 in `features/sync/data/sync.schemas.ts`): an unreadable outbox entry is
@@ -175,7 +175,12 @@ combine in progress: the combined snapshot and its changes, written in
 one `setItem` before anything else, so a reload half-way repeats the
 copy, never the summing (FR-005). `status` and `lastSuccessAt` are
 written by the leader tab so that every tab shows the same state
-(FR-019, FR-020).
+(FR-019, FR-020). `hidden` (FR-017, changed 2026-12-04) holds an account's
+copy while its session has ended: `{ owner, cursor, lastSuccessAt,
+quotaNoticeShown, history, annotations }`, the two tier 1 documents
+verbatim, moved there in one `trySet` (a write that lands whole or changes
+nothing, `BrowserStorage.trySet`) before the tier 1 keys are removed; the
+meta then has `owner: null`, because what the device shows has no account.
 
 ### Tier 1 model additions (both invisible without an account, FR-001)
 
@@ -636,7 +641,7 @@ and is logged. `backoff(attempt, config)` is the wait before the
 | `signed-out`: `deleted-here`, way `password`       | that account            | as sign-out (accounts FR-016)                                                                                          |
 | `signed-out`: `deleted-here`, way `email`          | that account            | outbox and meta removed, the copy stays as data without an account (accounts FR-016)                                   |
 | `signed-out`: `account-deleted`                    | any                     | outbox discarded, copy removed, notice "This account no longer exists; its data was removed from this device" (FR-024) |
-| `signed-out`: `session-expired`, `none`            | set                     | keep everything; `failed: session-expired` with "Sign in again" (FR-017)                                               |
+| `signed-out`: `session-expired`, `none`            | set                     | hide the copy, keep the outbox; `failed: session-expired` with "Sign in again" (FR-017, changed 2026-12-04)            |
 
 **As built (T423).** `reconcile` waits for `started`, then reads the
 session stream (a re-check of the same account is no news). The account
@@ -646,12 +651,55 @@ the lazy sync chunk registered. The owner signed in again needs nothing
 here: `becameReady` (T422) pushes and pulls, and the reducer clears the
 `session-expired` failure. `signed-out` / `signed-out-elsewhere` /
 `deleted-here` of another account than the owner, `session-expired` and
-`none` dispatch a new action `signInNeeded` (FR-017: "Sign in again").
+`none` dispatched a new action `signInNeeded` (FR-017: "Sign in again";
+replaced by `copyHidden` in T460).
 `unavailable` and `checking` do nothing. The other-account question is
 asked by `reconcile` itself (`components/sync-dialogs.ts`); the
 `otherAccount` effect acts on the answer. The device copy is written and
 removed by `SyncDeviceCopy` (`data/device-copy.ts`): `finishCombine`,
 `remove` (outbox, meta and both tier 1 keys), `release` (outbox and meta).
+
+**As built (T460, FR-017 changed 2026-12-04).** An expired session hides
+the account's copy instead of showing it with "Sign in again":
+
+- **The gate.** `DeviceCopyGate` (`core/auth/device-copy-gate.ts`) says
+  whether the history and polygons may be shown; their `hydrate` waits for
+  it, their cross-tab `sync` waits for it, and their `persist` writes
+  nothing while it is shut. `SYNC_GATE_PROVIDERS` (sync's index, first in
+  the parent route's providers, ahead of the history's and annotations'
+  effects, which start in provider order) shuts it at start-up when the
+  stored meta names an owner, a staged combine or a hidden copy — the
+  persisted word, since the stores show nothing yet. `start` opens it when
+  the meta has no owner; `reconcile` opens it once the session decides:
+  the owner signed in, `unavailable` (the session has not been found
+  ended, and the device works on its copy offline, FR-015), a removal, or
+  a hide. It stays shut while the other-account question is open.
+- **Hide** (`signed-out` with `session-expired`, `none`, or another
+  account's sign-out or deletion; `SyncDeviceCopy.hide`): the stores'
+  copy is written first when the page shows it (it is newer than the
+  debounced write; before the gate opened storage holds the whole copy),
+  then both documents move into `meta.hidden` in one write, then the tier
+  1 keys are removed; the stores are `hydrated` empty and `copyHidden({
+outbox })` leaves sync with no owner, the hidden owner's count and
+  `failed: session-expired`. `track` queues nothing without an owner, so
+  work done meanwhile stays on the device without an account. A browser
+  that cannot hold the copy twice for that moment leaves it in place and
+  keeps the gate shut (logged). `start` finishes a hide a reload
+  interrupted (`finishHide`: a tier 1 document identical to the hidden one
+  is removed).
+- **Restore** (the hidden copy's owner signs in): with nothing made
+  meanwhile the documents return verbatim, then the meta
+  (`SyncDeviceCopy.unhide`, in that order) → `hydrated` (both) and
+  `copyRestored({ meta, outbox })`; `becameReady` pushes and pulls. With
+  work made meanwhile, it joins as device data (FR-005): `combine(meanwhile,
+hidden copy, 0)` — both on the device's clock — staged and written out
+  like the first-sign-in combine, changes at the hidden copy's cursor,
+  `combineFinished` and its FR-007 message. A copy that is already the
+  owner's in storage (another tab restored it) is followed.
+- **Another account** (FR-018) over a hidden copy: the dialog counts the
+  hidden owner's waiting changes; **Continue** removes the hidden copy and
+  its outbox (`release`) and what the device shows joins the new account
+  (combine, or adopt when empty); **Cancel** keeps it hidden.
 
 ### Tracking — `data/diff.ts` (pure) — FR-008, FR-013
 
@@ -811,14 +859,15 @@ apps/web/
 ├── e2e/live/sync.live-spec.ts                   # two contexts against the real API
 ├── e2e/perf/{sync.perf-spec.ts, editor-gestures.ts}   # drag and keystrokes while syncing (T428)
 └── src/app/
-    ├── app.routes.ts                            # parent route: history + annotations + sync providers
+    ├── app.routes.ts                            # parent route: sync's gate first, then history + annotations + sync providers
     ├── app.component.html                       # @defer sync indicator
     ├── core/
     │   ├── auth/sign-out-checks.ts (+ .spec.ts)
+    │   ├── auth/device-copy-gate.ts (+ .spec.ts)   # DeviceCopyGate: the history and polygons wait for it (FR-017, T460)
     │   ├── config/sync-config.token.ts
     │   ├── config/annotations-config.token.ts   # maxVertices = MAX_POLYGON_VERTICES (contracts, T400)
     │   ├── lifecycle/{page-return.token.ts, online.token.ts, page-reload.token.ts} (+ .spec.ts)   # PAGE_RETURN, NETWORK_ONLINE, PAGE_RELOAD
-    │   └── storage/browser-storage.ts           # + keys(prefix), changesUnder(prefix): the outbox keys, saved or in memory
+    │   └── storage/browser-storage.ts           # + keys(prefix), changesUnder(prefix): the outbox keys, saved or in memory; trySet (T460)
     ├── features/search/                         # history: remoteApplied, suggestionsToggled, gated cross-tab sync,
     │   ├── index.ts                             #   HISTORY_PROVIDERS, selectAllEntries, selectSuggestionsOpen, HistoryStorage, keepMostRecentlyUsed
     │   ├── history.providers.ts                 #   HISTORY_PROVIDERS (T412)
@@ -847,7 +896,7 @@ apps/web/
         │   ├── backoff.ts (+ .spec.ts)          # backoff(attempt, config): 5 s, 10 s, 20 s … 5 min; SyncAttempts
         │   ├── outbox.ts (+ .spec.ts)           # outboxCount, nextBatch, pendingItemKeys, toOutboxEntries (T422)
         │   ├── sync-clock.ts (+ .spec.ts)       # SyncClock (never the same ms twice), ChangeIds (always a UUID)
-        │   ├── device-copy.ts                   # SyncDeviceCopy: finishCombine, remove, release (T423)
+        │   ├── device-copy.ts (+ .spec.ts)      # SyncDeviceCopy: finishCombine, remove, release (T423); hide, unhide, finishHide (T460)
         │   └── sync-leader.ts (+ .spec.ts)      # SyncLeader.isLeader$ — Web Locks, fallback: every tab
         ├── data/sync-messages.ts                # SYNC_MESSAGES: every word of the sync state
         ├── state/sync.{actions,reducer,selectors,effects}.ts (+ specs)
@@ -914,7 +963,7 @@ sync.client-outdated` → the same. Tier 1 data written by an older app
 - **Deep-linked `/account` and a tab closed right after sign-out.** The
   parent route makes sync run on every page; if the tab closes between
   the sign-out answer and the removal, the next start sees `none` with an
-  owner and keeps the copy (FR-017's rule) — a different account signing
+  owner and hides the copy (FR-017's rule) — a different account signing
   in still never receives it (FR-018).
 - **Account deleted elsewhere while offline (FR-024).** The first sync
   request answers `401 auth.account-deleted`; the session interceptor

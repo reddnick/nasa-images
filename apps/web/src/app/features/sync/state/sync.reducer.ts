@@ -46,6 +46,7 @@ export const initialSyncState: SyncState = {
 const OFF: SyncPhase = { status: 'off' };
 const SENDING: SyncPhase = { status: 'sending' };
 const OFFLINE: SyncPhase = { status: 'waiting', reason: 'offline' };
+const SESSION_EXPIRED: SyncPhase = { status: 'failed', reason: 'session-expired', retryAt: null };
 
 /** Failures a lost connection does not explain: the user has to act (FR-020). */
 function needsTheUser(phase: SyncPhase): boolean {
@@ -84,7 +85,7 @@ function failed(error: SyncError, retryAt: number | null): SyncPhase {
 /** The state a stored meta stands for (start-up, another tab's write). */
 function fromMeta(meta: SyncMeta): SyncPhase {
     if (meta.phase === 'combining') return { status: 'combining' };
-    if (meta.owner === null) return OFF;
+    if (meta.owner === null) return meta.hidden ? SESSION_EXPIRED : OFF;
     return meta.status.status === 'off' ? SENDING : meta.status;
 }
 
@@ -119,22 +120,29 @@ export const syncFeature = createFeature({
             accountActions.sessionConfirmed,
             accountActions.signInSucceeded,
             accountActions.signUpSucceeded,
-            (state, { account }): SyncState => {
-                const next = { ...state, sessionAccountId: account.id };
-                // FR-017: the owner is back — what waited is sent now (the push follows at once).
-                const isResumed =
-                    account.id === state.owner &&
-                    state.phase.status === 'failed' &&
-                    state.phase.reason === 'session-expired';
-                return isResumed ? { ...next, phase: active(next) } : next;
-            },
+            (state, { account }): SyncState => ({ ...state, sessionAccountId: account.id }),
         ),
 
-        on(syncActions.signInNeeded, (state): SyncState =>
-            state.owner === null
-                ? state
-                : { ...state, phase: { status: 'failed', reason: 'session-expired', retryAt: null } },
-        ),
+        // FR-017 (changed 2026-12-04): nothing of the hidden copy is the device's now — no owner, no
+        // cursor, no inbox; the count of its waiting changes stays, and the user is asked to sign in.
+        on(syncActions.copyHidden, (state, { outbox }): SyncState => ({
+            ...withoutOwner(state),
+            pending: outbox.pending,
+            held: outbox.held,
+            lastSuccessAt: state.lastSuccessAt,
+            phase: SESSION_EXPIRED,
+        })),
+        on(syncActions.copyRestored, (state, { meta, outbox }): SyncState => ({
+            ...state,
+            owner: meta.owner,
+            cursor: meta.cursor,
+            lastSuccessAt: meta.lastSuccessAt,
+            pending: outbox.pending,
+            held: outbox.held,
+            inbox: [],
+            inboxCursor: null,
+            phase: active(state),
+        })),
 
         on(syncActions.ownerAdopted, (state, { accountId }): SyncState => ({
             ...state,

@@ -18,6 +18,8 @@ export const routes: Routes = [
                 {
                     path: '',
                     providers: [
+                        // First: an account's copy waits for the session before anything shows it (sync FR-017).
+                        ...sync.SYNC_GATE_PROVIDERS,
                         ...search.HISTORY_PROVIDERS,
                         ...annotations.ANNOTATIONS_PROVIDERS,
                         ...sync.SYNC_PROVIDERS,

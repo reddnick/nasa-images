@@ -62,6 +62,14 @@ describe('HistoryStorage', () => {
         expect(loaded[0]).toMatchObject({ useCount: 3, lastMatchCount: 42 });
     });
 
+    it('sync FR-017: a document kept aside reads by the same rules as the stored one', () => {
+        storage.save([entry('moon landing', { useCount: 3 })]);
+        const document = raw.get(KEY) ?? null;
+        raw.clear();
+        expect(storage.read(document)).toEqual([entry('moon landing', { useCount: 3 })]);
+        expect(storage.read(null)).toEqual([]);
+    });
+
     it('FR-021: words are recomputed on load, never trusted from storage', () => {
         raw.set(KEY, JSON.stringify({ version: 1, entries: [{ ...entry('moon landing'), words: ['tampered'] }] }));
         expect(storage.load()[0]?.words).toEqual(['moon', 'landing']);

@@ -31,7 +31,14 @@ export class AnnotationsStorage {
     private readonly logger = inject(AppLogger);
 
     load(): AnnotationsSnapshot {
-        const raw = this.storage.get(this.config.storageKey);
+        return this.read(this.storage.get(this.config.storageKey));
+    }
+
+    /**
+     * A stored annotations document read by the same rules as `load` — sync FR-017 keeps an account's
+     * copy aside, verbatim, while it is hidden. `null` (no document) reads as empty.
+     */
+    read(raw: string | null): AnnotationsSnapshot {
         if (raw === null) return EMPTY_SNAPSHOT;
 
         const parsed = persistedAnnotationsSchema.safeParse(parseJson(raw));

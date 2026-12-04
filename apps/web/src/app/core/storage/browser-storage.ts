@@ -52,6 +52,26 @@ export class BrowserStorage {
         return false;
     }
 
+    /**
+     * Sync FR-005, FR-017: a write that must land whole or not at all — the profile holds `value`
+     * afterwards, or nothing changed, not even in memory (`false`; the refusal is reported once, like
+     * `set`'s). Without any storage the whole app lives in memory, and so does this value (`true`).
+     */
+    trySet(key: string, value: string): boolean {
+        if (!this.storage) {
+            this.memory.set(key, value);
+            return true;
+        }
+        try {
+            this.storage.setItem(key, value);
+            this.memory.delete(key);
+            return true;
+        } catch (error: unknown) {
+            this.warnOnce('Browser storage refused a write; nothing was changed', { key, error });
+            return false;
+        }
+    }
+
     remove(key: string): void {
         this.memory.delete(key);
         try {
