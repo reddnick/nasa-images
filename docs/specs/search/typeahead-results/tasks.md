@@ -4,7 +4,7 @@ plan: ./plan.md
 status: Done
 owner: '@reddnick'
 created: 2026-12-03
-updated: 2026-12-03
+updated: 2026-12-04
 branch: feat/search-typeahead-results
 ---
 
@@ -80,7 +80,7 @@ FR in its `it(...)`.
 - [x] T070 Targeted tests of the touched files — run per task with `pnpm --filter web exec ng test --include '**/<file>.spec.ts'` (counts on each task above; 159/159 together)
 - [x] T071 `pnpm verify` once at the end — green on 2026-12-03 after b16a944: format ✓, lint ✓, typecheck ✓, web unit 159/159, web e2e 26/26 (chromium + Pixel 7), api unit 1/1, api e2e 1/1, build initial 489 kB raw / 131 kB transfer (budget warn 600 kB)
 - [x] T072 `/review` — d90c746 · typescript-reviewer, silent-failure-hunter, security-reviewer on `main...HEAD`: 0 CRITICAL; HIGH (cache × retry duplicate) disproved by `interceptors.integration.spec.ts`; MEDIUM dropped-items logging → `AppLogger` in the API; MEDIUM `'error' in action` → `action.type`; LOW announce `.catch`, `isAppError` without cast, template-rule wording, `SEARCH_CONFIG` note in plan; `createFeature` deviation answered (documented in plan + CLAUDE.md); FR-026 test added — unit 164/164, e2e 28/28 after fixes
-- [x] T073 `/qa docs/specs/search/typeahead-results/spec.md` — `.qa/reports/2026-12-03-1743-search-typeahead-results.md` (8 BUG: 1 high, 4 medium, 3 low — all fixed, tests first) and re-test `.qa/reports/2026-12-03-1815-search-typeahead-results-retest.md` (all 8 closed; 1 new medium — a too-short phrase did not abort the in-flight request — fixed in the next commit with `takeUntil(inputTooShort)`, announcements gated on the current phrase, total never below the loaded rows; SPEC-GAPs recorded in HANDOFF)
+- [x] T073 `/qa docs/specs/search/typeahead-results/spec.md` — `.qa/reports/2026-12-03-1743-search-typeahead-results.md` (8 BUG: 1 high, 4 medium, 3 low — all fixed, tests first, in b3ff6db) and re-test `.qa/reports/2026-12-03-1815-search-typeahead-results-retest.md` (all 8 closed; 1 new medium — a too-short phrase did not abort the in-flight request — fixed in 01666fe with `takeUntil(inputTooShort)`, announcements gated on the current phrase, total never below the loaded rows; SPEC-GAPs recorded in HANDOFF)
 
 ## 2026-12-03 — UI kit change after implementation (ADR-0005)
 
@@ -95,6 +95,14 @@ Spec unchanged (no FR changes); plan § As built updated.
 - [x] T082 — b3ff6db · Remove PrimeNG: `providePrimeNG`, `core/theme/aura.preset.ts`, packages `primeng`, `@primeuix/themes`, `primeicons`, `tailwindcss-primeui`; `pnpm verify` green — plan § As built · `app.config.ts`, `package.json`
 - [x] T084 — ea18548 (violator from `core` caught, own-domain deep import allowed) · Domain boundaries as lint: `import-x/no-restricted-paths` zones (`core` ↛ `features`/`shared`, `shared` ↛ `features`, `features/<a>` → `features/<b>` only via `index.ts`), one zone per domain documented in `apps/web/CLAUDE.md` — root CLAUDE.md → Architecture rule 2 · `apps/web/eslint.config.mjs`, `apps/web/CLAUDE.md`
 - [x] T083 — (docs commit) initial 373 kB raw / 100 kB transfer, lazy search-page 199 kB / 37 kB, data 44 kB / 14 kB; Lighthouse mobile 100/100/100, FCP/LCP 0.6 s, TBT 60 ms, CLS 0; perf 2/2: p95 17.3 ms, max 17.8 ms, 10 nodes, first results 842 ms · Re-measure and document: bundle sizes, Lighthouse, perf run; README stack + performance tables; plan § As built; `HANDOFF.md`; ADR-0005 → `Accepted` on merge — SC-001, SC-004, SC-007 · `README.md`, `docs/specs/search/typeahead-results/plan.md`
+
+## 2026-12-03 — FR-004 minimum counts letters and digits only
+
+Owner, on the QA re-test SPEC-GAP (`a!` searched — punctuation counted
+toward the two-character minimum): "Only letters and digits". Changed in the
+spec: FR-004 and an Edge Case. Branch: `fix/polygon-editor-spec-gaps`.
+
+- [x] T090 — 3efc1f2 (web unit 495/495; e2e annotations + search 62/62; lint, typecheck green) · `isTooShort` counts `\p{L}\p{N}` only; the typeahead effect and the history load use it; `normalisePhrase` unchanged; e2e "a!" shows the minimum hint and sends no request, seen failing before the fix — FR-004, FR-022 · `apps/web/src/app/features/search/data/phrase.ts`, `history-storage.ts`, `state/search.effects.ts`, their `.spec.ts`, `apps/web/e2e/search.e2e-spec.ts`
 
 ## Open
 

@@ -1,10 +1,10 @@
 ---
 spec: ./spec.md
 tasks: ./tasks.md
-status: Approved
+status: Implemented
 owner: '@reddnick'
 created: 2026-12-03
-updated: 2026-12-03
+updated: 2026-12-04
 related-adrs: [ADR-0001, ADR-0002, ADR-0003, ADR-0005]
 ---
 
@@ -120,7 +120,7 @@ Zod with per-entry `.catch(null)` as in the history plan; a polygon whose
 ```ts
 type Interaction =
   | { kind: 'idle' }
-  | { kind: 'drawing'; vertices: Vertex[]; pointer: Vertex | null }
+  | { kind: 'drawing'; vertices: Vertex[]; pointer: Vertex | null; hinted?: true } // hinted: a refused close showed the hint
   | { kind: 'dragging'; id: string; grab: Vertex; delta: Vertex }
   | { kind: 'rotating'; id: string; startAngle: number; startRotation: number; rotation: number }
   | { kind: 'nudging'; id: string; vertices: Vertex[]; rotation: number }; // keyboard, flushed on keyup
@@ -255,9 +255,14 @@ FR-021, FR-026, FR-031):
   deselects); down on polygon → `select` + `dragging` (FR-018, FR-026);
   down on handle → `rotating`.
 - `drawing` + down anywhere → add vertex unless within
-  `minVertexDistancePx / scale` of the last (FR-008) or within
-  `closeTolerancePx / scale` of the first with ≥ 3 vertices → `drawn`
-  (FR-007); `doubleClick` / Enter → `drawn` if ≥ 3 else `hint` (FR-007);
+  `minVertexDistancePx / scale` of the last (FR-008) or, with ≥ 3
+  vertices, within `closeTolerancePx / scale` of the first → `drawn`
+  (FR-007); with exactly two vertices a press near the first is a refused
+  close — no vertex, `hint` and `hinted: true` (FR-007, changed
+  2026-12-04); with one it is an ordinary vertex (FR-007, changed
+  2026-12-03); `doubleClick` / Enter → `drawn` if
+  ≥ 3 else `hint` and `hinted: true`; the next added vertex emits `hint
+{ text: null }`, which clears the hint line (FR-007, changed 2026-12-03);
   Escape → `idle` (FR-009); vertex count at `maxVertices` → `limit`
   (FR-011); presses on existing polygons add vertices (FR-012).
 - `dragging` + move → `delta = clampDelta(...)` (FR-019); up → `moved`
@@ -341,8 +346,8 @@ apps/web/src/app/
         │   ├── polygon-canvas.component.{ts,scss} (+ .spec.ts)
         │   ├── interaction.ts (+ .spec.ts)              # pure state machine
         │   └── canvas-renderer.ts (+ .spec.ts)          # pure drawing over a ctx interface
-        └── editor-toolbar/editor-toolbar.component.{ts,html,scss} (+ .spec.ts)
-apps/web/src/styles/styles.css                           # + .app-polygon-editor dialog class
+        └── editor-toolbar/editor-toolbar.component.{ts,html} (+ .spec.ts)
+apps/web/src/styles.scss                                 # + .app-polygon-editor dialog class
 apps/web/e2e/annotations.e2e-spec.ts
 ```
 
@@ -361,8 +366,10 @@ No environment variables, no secrets.
 
 ## Edge cases & security
 
-- **Unknown frame** (no dims from the search result): the figure uses
-  `fallbackAspect`; drawing is disabled until `load` fires and
+- **Unknown frame** (no dims on the chosen link): the figure takes
+  `result.image.aspect` — the proportions of any sized link of the item,
+  usually the preview (FR-002, changed 2026-12-03) — and `fallbackAspect`
+  only when no link is sized; drawing is disabled until `load` fires and
   `frameMeasured` sets the frame, with the hint "Loading image…" (FR-002).
   Polygons already stored for the image are drawn only once the frame is
   known.
@@ -377,13 +384,26 @@ No environment variables, no secrets.
   only ever works at display size × DPR, so memory is bounded by the
   viewport (FR-028).
 - **Clicks closer than 4 display px** are ignored; a click within 8 px of
-  the first vertex closes; both tolerances are divided by `scale` so they
+  the first vertex closes a draft of three or more vertices (with two it is
+  refused with the three-points hint — FR-007, changed 2026-12-04; with one
+  it is an ordinary vertex — FR-007, changed 2026-12-03); both tolerances are divided by `scale` so they
   stay constant on screen (FR-007, FR-008, FR-025).
 - **Self-intersecting / collinear polygons** are accepted; `centroid`
-  falls back to the vertex mean when the shoelace area is ~0, so rotation
-  still has a centre (spec Edge Cases).
-- **Limits**: the canvas refuses the 21st polygon / 51st vertex with a
-  hint; the reducer ignores an over-limit `polygonAdded` anyway (FR-011).
+  falls back to the vertex mean when the shoelace sum is at most `1e-9` of
+  the sum of its terms' sizes, so rotation still has a centre (FR-020,
+  changed 2026-12-04). The test is relative: an outline drawn there and
+  back on a 4000-pixel image leaves a rounding residue above a fixed
+  `1e-9`, which put the centre off the image (QA re-test 3).
+- **Selection on top**: `render` fills every polygon in stacking order,
+  outlines the others, then draws the selection's outline, dots and handle
+  last, so a later polygon cannot cover the handle (FR-026, changed
+  2026-12-04); hit-testing is unchanged.
+- **Limits**: the canvas refuses the 21st polygon / 51st vertex; the
+  reducer ignores an over-limit `polygonAdded` anyway (FR-011). The hint
+  follows the state, not the last refusal (QA re-test 4, 2026-12-04): the
+  dialog derives the polygon-limit text from the image's count, so it shows
+  at 20 and leaves below 20; the vertex-limit text shows on the vertex that
+  reaches 50 and leaves with the draft (closed or discarded).
 - **Drag to the edge**: `clampDelta` on the rotated bbox keeps every vertex
   inside the frame (FR-019); rotation is not clamped (centre stays inside).
 - **Resize during a gesture**: `displaySize` changes `view.scale`; the
@@ -462,6 +482,11 @@ Differences from the plan above, recorded as the code landed (docs/CLAUDE.md rul
 - `PolygonCanvasComponent` is `app-polygon-canvas` with an inner `<canvas>` (an attribute selector on `canvas` gets a `div` host under `TestBed`); `touch-action: none` lives in its SCSS (template style bindings are lint-forbidden); hit-testing is a pure `hit-test.ts`; the canvas focuses with `preventScroll`.
 - Keyboard selection (SC-007 needs "a polygon selected … with the keyboard alone", which no key did): Enter or Space in idle picks the next polygon from the top of the stack, Shift goes back.
 - `EditorToolbarComponent`: the count is plain text (the dialog announces it once); the angle slot is always rendered; the hint takes its own line below `sm`.
+- QA (2026-12-03, `.qa/reports/2026-12-03-2310-annotations-polygon-editor.md`): the figure's width is `min(100%, (100dvh − chrome) × aspect)` with a measured chrome (192 px from `sm`, 248 px below) instead of an 80vh cap, and the dialog is `96vw` wide; below 360 px the pane is full-screen (global rule in `styles.scss`); the dialog returns focus to the canvas (`PolygonCanvasComponent.focus()`) after Delete selected, a confirmed Remove all and Try again; a clicked result row becomes the listbox's active row (search feature), so focus returns to it.
+- QA re-test (2026-12-03, `.qa/reports/2026-12-03-2332-annotations-polygon-editor-retest.md`): Escape stays in the editor only while a gesture is under way (a draft above all); with only a selection it reaches the dialog and closes it — the plan's "draft → selection → close" precedence contradicted FR-004, whose only exception is FR-009. The default hint names deleting too (FR-029).
+- Owner decision 2026-12-03 (QA SPEC-GAP 1, FR-002 changed): `SearchImage` gained `aspect: number | null` — width ÷ height of the chosen link when it is sized, else of the largest sized link of the item (often only the preview), else `null`. `width` / `height` stay the chosen link's own, so the store's frame (`viewerOpened`) is never a guess and drawing still waits for the picture when they are missing; the dialog's `aspect` is frame → `result.image.aspect` → `fallbackAspect`. Scaling another link's dimensions into `width` / `height` was rejected: they would claim pixel sizes nobody measured, and `frameMeasured` would rescale on every such load. e2e: `PhraseFixture.sizedOnlyOnPreview` leaves the `~medium` link unsized and sizes the preview at half the picture.
+- Owner decision 2026-12-03 (QA SPEC-GAP 2; FR-004, FR-007, FR-009 changed): Escape keeps its order (the first discards a draft, the second closes) and the spec now says so. `interaction.ts`: the close-on-first-vertex test needs ≥ 3 vertices, so a second point 4–8 px from the only one is a vertex, not a refused close; a refused close sets `hinted` on the draft and the next added vertex emits `hint { text: null }` — `Emit.hint.text` and the canvas `hint` output are `string | null`, the dialog already sets its `hint` signal from it, and the toolbar falls back to the default hint.
+- Owner decision 2026-12-04 (follow-up to SPEC-GAP 2, two vertices; FR-007 changed): `addVertex` sends a press within the close tolerance of the first vertex to `closeDraft` from two vertices (`MIN_POLYGON_VERTICES - 1`), not three, so with two it adds nothing, sets `hinted` and emits the three-points hint — the same refusal as Enter or a double-click, and the next added vertex still clears it; with one vertex the press stays an ordinary vertex. The FR-008 check runs first, so a press that is also within 4 px of the last vertex is simply ignored.
 - e2e: the NASA fixture serves the `~medium` picture as a generated 400×300 PNG; positions are taken after the dialog's opening animation; SC-008 counts layout shifts after opening (opening itself blocks page scroll).
 
 ## Related

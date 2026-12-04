@@ -3,7 +3,7 @@ import { MatButton } from '@angular/material/button';
 
 /** FR-029: what the editor can do, in one line that never covers the picture. */
 export const DEFAULT_HINT =
-    'Click to add points, click the first point to close. Drag to move, use the handle to rotate.';
+    'Click to add points, click the first point to close. Drag to move, use the handle to rotate, Delete removes the selected one.';
 
 /**
  * The line under the picture (plan § Components): the hint or the editor's

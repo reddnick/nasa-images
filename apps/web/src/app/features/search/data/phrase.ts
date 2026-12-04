@@ -8,3 +8,12 @@ export function normalisePhrase(raw: string, maxLength = 100): string {
     // Only punctuation is no phrase at all (spec Edge Cases; QA bug, 2026-12-03).
     return /[\p{L}\p{N}]/u.test(phrase) ? phrase : '';
 }
+
+/**
+ * FR-004 (changed 2026-12-03): only letters and digits count toward the
+ * minimum — "a!" and "?x" are too short, "mo" and "3d" are not. The phrase
+ * itself keeps its punctuation; it is still the identity of the search.
+ */
+export function isTooShort(phrase: string, minLength: number): boolean {
+    return (phrase.match(/[\p{L}\p{N}]/gu)?.length ?? 0) < minLength;
+}

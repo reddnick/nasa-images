@@ -1,6 +1,5 @@
-import { expect, test } from '@playwright/test';
-
 import { mockNasa } from './fixtures/nasa';
+import { expect, test } from './fixtures/test';
 
 test.describe('app shell', () => {
     test('opens on the search page with the field focused and no network call yet', async ({ page }) => {

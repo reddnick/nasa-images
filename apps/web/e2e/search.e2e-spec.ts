@@ -1,7 +1,7 @@
 import AxeBuilder from '@axe-core/playwright';
-import { expect, Page, test } from '@playwright/test';
 
 import { mockNasa, NasaMock } from './fixtures/nasa';
+import { expect, Page, test } from './fixtures/test';
 
 const MOON_TOTAL = 20_299;
 
@@ -31,6 +31,16 @@ test.describe('typeahead search', () => {
         const nasa = await openSearch(page);
         await field(page).fill('m');
         await expect(page.getByText(/type at least 2 characters/i)).toBeVisible();
+        expect(nasa.requests).toHaveLength(0);
+    });
+
+    test('FR-004 (changed 2026-12-03): only letters and digits count — "a!" is too short and never searches', async ({
+        page,
+    }) => {
+        const nasa = await openSearch(page);
+        await field(page).fill('a!');
+        await expect(page.getByText(/type at least 2 characters/i)).toBeVisible();
+        await page.waitForTimeout(500); // past the typing pause, so a request would have been sent
         expect(nasa.requests).toHaveLength(0);
     });
 

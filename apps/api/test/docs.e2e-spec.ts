@@ -37,6 +37,12 @@ const SESSION_ROUTES = [
     'DELETE /api/v1/sessions/others',
 ];
 
+const API_CSP = "default-src 'none';base-uri 'none';form-action 'none';frame-ancestors 'none'";
+/** Swagger UI loads its scripts from `/docs`, styles itself inline and draws icons from data: URIs. */
+const DOCS_CSP =
+    "default-src 'self';script-src 'self';style-src 'self' 'unsafe-inline';img-src 'self' data:;" +
+    "font-src 'self' data:;connect-src 'self';object-src 'none';base-uri 'none';form-action 'none';frame-ancestors 'none'";
+
 function operations(doc: OpenApiDocument): Map<string, Operation> {
     const all = new Map<string, Operation>();
     for (const [path, byMethod] of Object.entries(doc.paths)) {
@@ -64,6 +70,26 @@ describe('API docs (e2e)', () => {
         expect(res.status).toBe(200);
         expect(res.headers['content-type']).toMatch(/text\/html/);
         expect(res.text).toContain('swagger-ui');
+    });
+
+    it('security review: the Swagger UI page and its assets get a CSP relaxed only for inline styles and data: images', async () => {
+        const server = t.app.getHttpServer();
+        for (const path of ['/docs', '/docs/swagger-ui-init.js', '/docs/swagger-ui.css']) {
+            const res = await request(server).get(path);
+
+            expect(res.status, path).toBe(200);
+            expect(res.headers['x-content-type-options'], path).toBe('nosniff');
+            expect(res.headers['content-security-policy'], path).toBe(DOCS_CSP);
+        }
+    });
+
+    it('security review: with Swagger mounted, the API routes and the OpenAPI JSON keep the strict CSP', async () => {
+        const server = t.app.getHttpServer();
+        for (const path of ['/api/v1/health', '/api/v1/nothing-here', '/docs-json', '/docs-yaml']) {
+            const res = await request(server).get(path);
+
+            expect(res.headers['content-security-policy'], path).toBe(API_CSP);
+        }
     });
 
     it('GET /docs-json is an OpenAPI 3 document that lists exactly the routes the app serves', () => {
@@ -96,5 +122,31 @@ describe('API docs (e2e)', () => {
                 `${route} has no cookie`,
             ).toBe(true);
         }
+    });
+});
+
+describe('API docs in production (e2e)', () => {
+    let t: TestApp;
+
+    beforeAll(async () => {
+        t = await createTestApp({ withDocs: true, asProduction: true });
+    });
+    afterAll(() => t.close());
+
+    it('security review: with NODE_ENV=production, setupSwagger mounts neither the UI nor the OpenAPI document', async () => {
+        const server = t.app.getHttpServer();
+        for (const path of ['/docs', '/docs/', '/docs/swagger-ui-init.js', '/docs-json', '/docs-yaml']) {
+            const res = await request(server).get(path);
+
+            expect(res.status, path).toBe(404);
+            expect(res.headers['content-security-policy'], path).not.toContain('unsafe-inline');
+        }
+    });
+
+    it('security review: the API itself still answers, with the strict CSP', async () => {
+        const res = await request(t.app.getHttpServer()).get('/api/v1/health');
+
+        expect(res.status).toBe(200);
+        expect(res.headers['content-security-policy']).toBe(API_CSP);
     });
 });

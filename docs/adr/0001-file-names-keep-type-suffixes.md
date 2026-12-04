@@ -2,8 +2,8 @@
 id: ADR-0001
 title: File names keep their type suffix
 status: Accepted
-date: YYYY-MM-DD
-deciders: ['@username']
+date: 2026-12-03
+deciders: ['@reddnick']
 ---
 
 # ADR-0001: File names keep their type suffix
@@ -44,3 +44,5 @@ generation time.
 ## Referenced by
 
 - Root `CLAUDE.md` → Naming; `apps/web/CLAUDE.md` → Naming
+- `docs/specs/search/typeahead-results/plan.md`, `docs/specs/search/query-history/plan.md`,
+  `docs/specs/annotations/polygon-editor/plan.md` (`related-adrs`)

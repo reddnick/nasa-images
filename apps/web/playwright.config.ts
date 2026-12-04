@@ -19,7 +19,8 @@ export default defineConfig({
     webServer: {
         command: 'pnpm exec ng serve --port 4300',
         url: 'http://localhost:4300',
-        reuseExistingServer: !process.env['CI'],
+        // Never reuse: a server left on this port by another worktree would be tested in silence (2026-12-03).
+        reuseExistingServer: false,
         timeout: 180_000,
     },
     projects: [

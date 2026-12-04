@@ -27,7 +27,12 @@ const RESULT: SearchResult = {
     dateCreated: '1968-12-24T00:00:00Z',
     center: 'JSC',
     thumbnailUrl: null,
-    image: { url: 'https://images-assets.nasa.gov/image/PIA1/PIA1~medium.jpg', width: 400, height: 300 },
+    image: {
+        url: 'https://images-assets.nasa.gov/image/PIA1/PIA1~medium.jpg',
+        width: 400,
+        height: 300,
+        aspect: 400 / 300,
+    },
 };
 const TRIANGLE: readonly Vertex[] = [
     { x: 10, y: 10 },
@@ -106,9 +111,17 @@ describe('PolygonEditorDialogComponent', () => {
     it('FR-002: unknown proportions fall back to 4:3 until the picture tells', async () => {
         await render(initialAnnotationsState, {
             ...RESULT,
-            image: { url: RESULT.image?.url ?? '', width: null, height: null },
+            image: { url: RESULT.image?.url ?? '', width: null, height: null, aspect: null },
         });
         expect(host.style.getPropertyValue('--image-aspect')).toBe(String(4 / 3));
+    });
+
+    it('FR-002 (changed 2026-12-03): preview dimensions count as known — the area is reserved at their proportions, not 4:3', async () => {
+        await render(initialAnnotationsState, {
+            ...RESULT,
+            image: { url: RESULT.image?.url ?? '', width: null, height: null, aspect: 423 / 486 },
+        });
+        expect(host.style.getPropertyValue('--image-aspect')).toBe(String(423 / 486));
     });
 
     it("FR-002, FR-023: the loaded picture's natural size is reported as the frame", async () => {
@@ -132,6 +145,24 @@ describe('PolygonEditorDialogComponent', () => {
         expect(host.querySelector('[role="alert"]')).toBeNull();
         expect(image()?.getAttribute('src')).toContain('r=1');
         expect(dispatched.filter(a => a.type === annotationsActions.imageCleared.type)).toEqual([]);
+    });
+
+    it('FR-003: Try again builds a fresh picture on purpose, without the NG0956 re-creation warning', async () => {
+        const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+        try {
+            await render(WITH_ONE);
+            const failed = image();
+            failed?.dispatchEvent(new Event('error'));
+            await fixture.whenStable();
+            Array.from(host.querySelectorAll('button'))
+                .find(b => /try again/i.test(b.textContent ?? ''))
+                ?.click();
+            await fixture.whenStable();
+            expect(image()).not.toBe(failed);
+            expect(warn.mock.calls.filter(args => String(args[0]).includes('NG0956'))).toEqual([]);
+        } finally {
+            warn.mockRestore();
+        }
     });
 
     it('FR-007, FR-013: a closed polygon is added under a new id, for this image', async () => {
@@ -176,18 +207,68 @@ describe('PolygonEditorDialogComponent', () => {
         expect(toolbar().hasSelection()).toBe(false);
     });
 
+    it('FR-007 (changed 2026-12-03): when the editor takes its hint away, the hint line shows the actions again', async () => {
+        await render(OPENED);
+        await load();
+        canvas().hint.emit('A polygon needs at least three points');
+        await fixture.whenStable();
+        canvas().hint.emit(null);
+        await fixture.whenStable();
+        expect(toolbar().hint()).toBeNull();
+    });
+
     it("FR-011, FR-029: the editor's messages reach the hint line", async () => {
         await render(OPENED);
         await load();
         canvas().hint.emit('A polygon needs at least three points');
         await fixture.whenStable();
         expect(toolbar().hint()).toBe('A polygon needs at least three points');
-        canvas().limitHit.emit('polygons');
-        await fixture.whenStable();
-        expect(toolbar().hint()).toMatch(/20 polygons/);
         canvas().limitHit.emit('vertices');
         await fixture.whenStable();
         expect(toolbar().hint()).toMatch(/50 points/);
+    });
+
+    describe('the polygon limit follows the image (QA re-test 4, 2026-12-04)', () => {
+        const withPolygons = (count: number): AnnotationsState =>
+            Array.from({ length: count }, (_, i) => `p${i}`).reduce(
+                (state, id) =>
+                    reducer(
+                        state,
+                        annotationsActions.polygonAdded({
+                            polygon: { id, imageId: 'PIA1', vertices: TRIANGLE, createdAt: 1 },
+                        }),
+                    ),
+                OPENED,
+            );
+        const FULL = DEFAULT_ANNOTATIONS_CONFIG.maxPolygonsPerImage;
+
+        it('FR-011, FR-029: an image that holds the most polygons says so as soon as it is opened', async () => {
+            await render(withPolygons(FULL));
+            await load();
+            expect(toolbar().hint()).toMatch(/at most 20 polygons/);
+        });
+
+        it('FR-011, FR-029: the 20th polygon brings the limit text without a refused press', async () => {
+            await render(withPolygons(FULL - 1));
+            await load();
+            expect(toolbar().hint()).toBeNull();
+            store.setState({ [ANNOTATIONS_FEATURE_KEY]: withPolygons(FULL) });
+            await fixture.whenStable();
+            expect(toolbar().hint()).toMatch(/at most 20 polygons/);
+        });
+
+        it('FR-011, FR-029: below the limit again, after a refused press, the hint line shows the actions', async () => {
+            await render(withPolygons(FULL));
+            await load();
+            canvas().limitHit.emit('polygons');
+            await fixture.whenStable();
+            store.setState({ [ANNOTATIONS_FEATURE_KEY]: withPolygons(FULL - 1) });
+            await fixture.whenStable();
+            expect(toolbar().hint()).toBeNull();
+            store.setState({ [ANNOTATIONS_FEATURE_KEY]: OPENED });
+            await fixture.whenStable();
+            expect(toolbar().hint()).toBeNull();
+        });
     });
 
     it('FR-032: a change in the number of polygons is announced, not the first count', async () => {
@@ -213,5 +294,39 @@ describe('PolygonEditorDialogComponent', () => {
                 .map((p: Polygon) => p.id),
         ).toEqual(['p1']);
         expect(toolbar().count()).toBe(1);
+    });
+
+    describe('focus stays in the editor (FR-004, QA)', () => {
+        const surface = (): HTMLCanvasElement | null => host.querySelector('app-polygon-canvas canvas');
+
+        it('after "Delete selected" the drawing area has the focus', async () => {
+            await render(WITH_ONE);
+            await load();
+            canvas().selectedId.set('p1');
+            await fixture.whenStable();
+            toolbar().deleteSelected.emit();
+            await fixture.whenStable();
+            expect(document.activeElement).toBe(surface());
+        });
+
+        it('after a confirmed "Remove all" the drawing area has the focus, once the image is empty', async () => {
+            await render(WITH_ONE);
+            await load();
+            toolbar().removeAll.emit();
+            store.setState({ [ANNOTATIONS_FEATURE_KEY]: OPENED });
+            await fixture.whenStable();
+            expect(document.activeElement).toBe(surface());
+        });
+
+        it('after "Try again" the drawing area has the focus', async () => {
+            await render(WITH_ONE);
+            image()?.dispatchEvent(new Event('error'));
+            await fixture.whenStable();
+            Array.from(host.querySelectorAll('button'))
+                .find(b => /try again/i.test(b.textContent ?? ''))
+                ?.click();
+            await fixture.whenStable();
+            expect(document.activeElement).toBe(surface());
+        });
     });
 });

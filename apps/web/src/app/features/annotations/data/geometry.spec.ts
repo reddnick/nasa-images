@@ -71,6 +71,52 @@ describe('centroid', () => {
         ];
         expectClose(centroid(line), { x: 1, y: 1 });
     });
+
+    it('FR-020: a self-crossing outline with no area turns around the vertex mean, even when rounding leaves a sliver of area', () => {
+        // A 42-point zigzag on a 4000×3000 image drawn there and back along the same 22 points (QA re-test 3, 2026-12-04).
+        // Its area is zero, but the rounded shoelace sum is not, and its "area centre" landed at y = -585, above the image.
+        const there: Vertex[] = [
+            [37, 50],
+            [285.5, 515.8],
+            [534.1, 1913.2],
+            [782.6, 1342.2],
+            [1031.2, 1702.8],
+            [1279.7, 95],
+            [1528.2, 2318.8],
+            [1776.8, 2574.2],
+            [2025.3, 861.2],
+            [2273.9, 79.8],
+            [2522.4, 230],
+            [2770.9, 1311.8],
+            [3019.5, 425.2],
+            [3268, 470.2],
+            [3516.6, 1446.8],
+            [3765.1, 455],
+            [113.6, 394.8],
+            [362.2, 1266.2],
+            [610.7, 169.2],
+            [859.3, 2903.8],
+            [1107.8, 770],
+            [1356.3, 2467.8],
+        ].map(([x = 0, y = 0]) => ({ x, y }));
+        const zigzag = [...there, ...there.slice(1, -1).reverse()];
+        const mean = zigzag.reduce((sum, v) => ({ x: sum.x + v.x / zigzag.length, y: sum.y + v.y / zigzag.length }), {
+            x: 0,
+            y: 0,
+        });
+        expectClose(centroid(zigzag), mean);
+    });
+
+    it('FR-020: a thin but real polygon still turns around the centre of its area', () => {
+        const sliver: Vertex[] = [
+            { x: 0, y: 0 },
+            { x: 3000, y: 0 },
+            { x: 3000, y: 0.01 },
+            { x: 1000, y: 0.01 },
+        ];
+        // A trapezoid: 3000 wide at the bottom, 2000 at the top — its area centre (1733.3) is left of the vertex mean (1750).
+        expect(centroid(sliver).x).toBeCloseTo(1733.33, 1);
+    });
 });
 
 describe('rotatePoint and worldVertices', () => {

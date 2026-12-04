@@ -255,7 +255,17 @@ describe('PolygonCanvasComponent', () => {
         expect(moved).toEqual([{ id: 'p1', vertices: SQUARE.map(v => ({ x: v.x + 10, y: v.y })) }]);
     });
 
-    it('FR-005, FR-009: Escape while drawing discards the draft and stays inside the editor; otherwise it reaches the dialog', async () => {
+    it('FR-007 (changed 2026-12-03): a refused close reports the hint, and the next point takes it away', async () => {
+        await render();
+        const hints: (string | null)[] = [];
+        fixture.componentInstance.hint.subscribe(text => hints.push(text));
+        press(10, 10);
+        key('keydown', 'Enter');
+        press(100, 10);
+        expect(hints).toEqual(['A polygon needs at least three points', null]);
+    });
+
+    it('FR-004, FR-009 (changed 2026-12-03): the first Escape discards the draft and stays inside the editor; the second reaches the dialog', async () => {
         await render();
         const outside = vi.fn();
         (fixture.nativeElement as HTMLElement).parentElement?.addEventListener('keydown', outside);
@@ -265,6 +275,17 @@ describe('PolygonCanvasComponent', () => {
         expect(first.defaultPrevented).toBe(true);
         expect(outside).not.toHaveBeenCalled();
         key('keydown', 'Escape');
+        expect(outside).toHaveBeenCalledTimes(1);
+    });
+
+    it('QA re-test BUG-1 (FR-004): with a polygon selected and no draft, Escape reaches the dialog, which closes', async () => {
+        await render([POLYGON]);
+        const outside = vi.fn();
+        (fixture.nativeElement as HTMLElement).parentElement?.addEventListener('keydown', outside);
+        press(150, 150);
+        expect(fixture.componentInstance.selectedId()).toBe('p1');
+        const escape = key('keydown', 'Escape');
+        expect(escape.defaultPrevented).toBe(false);
         expect(outside).toHaveBeenCalledTimes(1);
     });
 

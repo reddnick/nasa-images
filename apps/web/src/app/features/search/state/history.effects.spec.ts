@@ -36,6 +36,9 @@ describe('history effects', () => {
         store = TestBed.inject(MockStore);
     });
 
+    // overrideSelector changes the global selector for good; other spec files share it (test isolation).
+    afterEach(() => store.resetSelectors());
+
     it('FR-021: the history is restored from storage the moment the effects start, once', () => {
         const storage = { load: vi.fn(() => [entry('moon')]), save: vi.fn() } as unknown as HistoryStorage;
         scheduler.run(({ expectObservable }) => {

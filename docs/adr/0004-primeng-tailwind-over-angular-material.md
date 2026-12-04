@@ -95,7 +95,5 @@ double the styling work for no gain on a reference implementation.
 
 ## Referenced by
 
-- `docs/specs/search/typeahead-results/plan.md` → Styling, Components
-- `docs/specs/search/query-history/plan.md` → Components
-- `docs/specs/annotations/polygon-editor/plan.md` → Effects, Components
-- `apps/web/CLAUDE.md` → Styles
+- Historical: `docs/specs/search/typeahead-results/plan.md` → Styling, Components (the approved
+  plan, before ADR-0005); the other plans and `apps/web/CLAUDE.md` now follow ADR-0005

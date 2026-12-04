@@ -188,19 +188,66 @@ describe('step — drawing', () => {
         expect(emits).toEqual([{ type: 'drawn', vertices: TRIANGLE_VERTICES }]);
     });
 
-    it('FR-007: a press near the first vertex of a draft with fewer than three vertices is refused with a hint', () => {
-        const { state, emits } = run(
-            [down({ x: 10, y: 10 }), down({ x: 60, y: 10 }), down({ x: 16, y: 10 })],
-            context(),
-        );
+    it('FR-007 (changed 2026-12-03): with a single vertex, a press near it — beyond 4 px, within 8 px — adds a second vertex, not a refused close', () => {
+        const { state, emits } = run([down({ x: 10, y: 10 }), down({ x: 16, y: 10 })], context());
         expect(state).toMatchObject({
+            kind: 'drawing',
+            vertices: [
+                { x: 10, y: 10 },
+                { x: 16, y: 10 },
+            ],
+        });
+        expect(emits).toEqual([]);
+    });
+
+    it('FR-007 (changed 2026-12-04): with two vertices, a press on the first — or within 8 px of it — adds nothing and shows the three-points hint', () => {
+        const two = run([down({ x: 10, y: 10 }), down({ x: 60, y: 10 })], context());
+        for (const pt of [
+            { x: 10, y: 10 },
+            { x: 16, y: 10 },
+        ]) {
+            const refused = run([down(pt)], context(), two.state);
+            expect(refused.state).toMatchObject({
+                kind: 'drawing',
+                vertices: [
+                    { x: 10, y: 10 },
+                    { x: 60, y: 10 },
+                ],
+                hinted: true,
+            });
+            expect(refused.emits).toEqual([{ type: 'hint', text: HINT_THREE_POINTS }]);
+        }
+    });
+
+    it('FR-007 (changed 2026-12-04): after the refused press a third vertex clears the hint, and a press on the first then closes', () => {
+        const refused = run([down({ x: 10, y: 10 }), down({ x: 60, y: 10 }), down({ x: 12, y: 12 })], context());
+        const third = run([down({ x: 30, y: 50 })], context(), refused.state);
+        expect(third.state).toMatchObject({ kind: 'drawing', vertices: TRIANGLE_VERTICES });
+        expect(third.emits).toEqual([{ type: 'hint', text: null }]);
+        const closed = run([down({ x: 10, y: 14 })], context(), third.state);
+        expect(closed.state).toBe(IDLE);
+        expect(closed.emits).toEqual([{ type: 'drawn', vertices: TRIANGLE_VERTICES }]);
+    });
+
+    it('FR-007 (changed 2026-12-03): the three-points hint goes away when the next vertex is added', () => {
+        const refused = run([down({ x: 10, y: 10 }), key('Enter')], context());
+        expect(refused.emits).toEqual([{ type: 'hint', text: HINT_THREE_POINTS }]);
+        const next = run([down({ x: 60, y: 10 })], context(), refused.state);
+        expect(next.state).toMatchObject({
             kind: 'drawing',
             vertices: [
                 { x: 10, y: 10 },
                 { x: 60, y: 10 },
             ],
         });
-        expect(emits).toEqual([{ type: 'hint', text: HINT_THREE_POINTS }]);
+        expect(next.emits).toEqual([{ type: 'hint', text: null }]);
+        // Only once: the hint is gone, further vertices have nothing to take away.
+        expect(run([down({ x: 30, y: 50 })], context(), next.state).emits).toEqual([]);
+    });
+
+    it('FR-007 (changed 2026-12-03): a press ignored as too close (FR-008) leaves the hint in place', () => {
+        const refused = run([down({ x: 10, y: 10 }), doubleClick], context());
+        expect(run([down({ x: 12, y: 10 })], context(), refused.state).emits).toEqual([]);
     });
 
     it('FR-007: a double-click closes a draft of three or more vertices, and hints with fewer', () => {
@@ -217,7 +264,7 @@ describe('step — drawing', () => {
         ]);
     });
 
-    it('FR-009: Escape discards the draft without emitting anything', () => {
+    it('FR-009 (changed 2026-12-03): Escape discards the draft without emitting anything — the viewer stays open', () => {
         const { state, emits } = run([...TRIANGLE_PRESSES, key('Escape')], context());
         expect(state).toBe(IDLE);
         expect(emits).toEqual([]);
@@ -244,7 +291,11 @@ describe('step — drawing', () => {
         const ctx = context({ config: { ...DEFAULT_ANNOTATIONS_CONFIG, maxVertices: 3 } });
         const { state, emits } = run([...TRIANGLE_PRESSES, down({ x: 90, y: 90 })], ctx);
         expect(state).toMatchObject({ kind: 'drawing', vertices: TRIANGLE_VERTICES });
-        expect(emits).toEqual([{ type: 'limit', limit: 'vertices' }]);
+        // the third vertex reaches the limit and says so; the refused fourth says it again (QA re-test 4)
+        expect(emits).toEqual([
+            { type: 'limit', limit: 'vertices' },
+            { type: 'limit', limit: 'vertices' },
+        ]);
     });
 
     it('FR-006: a release or an unrelated key leaves the draft as it is', () => {
@@ -372,6 +423,20 @@ describe('step — nudging with the keyboard', () => {
         ]);
     });
 
+    it('FR-031 (e2e finding): a turn that starts before the store caught up with a move never sends the old vertices back', () => {
+        const moved = run([key('ArrowRight', true), keyUp('ArrowRight')], ctx);
+        expect(moved.emits).toEqual([{ type: 'moved', id: 'a', vertices: translate(SQUARE, { x: 10, y: 0 }) }]);
+        // `]` arrives while the canvas still holds the old polygon; its keyup arrives after the store updated.
+        const turning = run([key(']')], ctx);
+        const caughtUp = context({
+            polygons: [polygon('a', { vertices: translate(SQUARE, { x: 10, y: 0 }) })],
+            selectedId: 'a',
+        });
+        const { emits } = run([keyUp(']')], caughtUp, turning.state);
+        expect(emits).toMatchObject([{ type: 'rotated', id: 'a' }]);
+        expect(emits.some(emit => emit.type === 'moved')).toBe(false);
+    });
+
     it('FR-019: a nudge past the image edge is clamped and an unmoved polygon emits nothing', () => {
         const atEdge = context({
             polygons: [polygon('a', { vertices: translate(SQUARE, { x: -100, y: 0 }) })],
@@ -398,5 +463,31 @@ describe('step — nudging with the keyboard', () => {
         const { state, emits } = run([key('ArrowRight'), key(']'), keyUp(']')], context({ polygons: [polygon('a')] }));
         expect(state).toBe(IDLE);
         expect(emits).toEqual([]);
+    });
+});
+
+describe('limit and hint follow the draft (QA re-test 4, 2026-12-04)', () => {
+    /** 49 points along a zigzag, every one well away from the first and from its neighbour. */
+    const FORTY_NINE: readonly Vertex[] = Array.from({ length: 49 }, (_, i) => ({ x: 20 + i * 7, y: i % 2 ? 40 : 20 }));
+    const drawing = (vertices: readonly Vertex[], hinted?: true): Interaction =>
+        hinted ? { kind: 'drawing', vertices, pointer: null, hinted } : { kind: 'drawing', vertices, pointer: null };
+
+    it('FR-011: the vertex that reaches the limit explains it at once, not only the refused one after it', () => {
+        const { state, emits } = run([down({ x: 380, y: 280 })], context(), drawing(FORTY_NINE));
+        expect(state.kind === 'drawing' && state.vertices.length).toBe(DEFAULT_ANNOTATIONS_CONFIG.maxVertices);
+        expect(emits).toEqual([{ type: 'limit', limit: 'vertices' }]);
+    });
+
+    it('FR-009, FR-011: discarding a draft that shows a limit or a refusal takes the hint away', () => {
+        const { state, emits } = run([down({ x: 380, y: 280 }), key('Escape')], context(), drawing(FORTY_NINE));
+        expect(state).toEqual(IDLE);
+        expect(emits.at(-1)).toEqual({ type: 'hint', text: null });
+        expect(run([cancel], context(), drawing(TRIANGLE_VERTICES.slice(0, 2), true)).emits).toEqual([
+            { type: 'hint', text: null },
+        ]);
+    });
+
+    it('FR-009: discarding a draft with no hint emits nothing', () => {
+        expect(run([key('Escape')], context(), drawing(TRIANGLE_VERTICES.slice(0, 2))).emits).toEqual([]);
     });
 });

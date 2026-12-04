@@ -38,7 +38,12 @@ const result = (id: string, width: number | null, height: number | null): Search
     dateCreated: '2020-01-01T00:00:00Z',
     center: null,
     thumbnailUrl: null,
-    image: { url: `https://images-assets.nasa.gov/image/${id}/${id}~medium.jpg`, width, height },
+    image: {
+        url: `https://images-assets.nasa.gov/image/${id}/${id}~medium.jpg`,
+        width,
+        height,
+        aspect: width && height ? width / height : null,
+    },
 });
 
 const QUIET = { warn: () => undefined, error: () => undefined } as unknown as AppLogger;
@@ -72,6 +77,9 @@ describe('annotations effects', () => {
         TestBed.configureTestingModule({ providers: [provideMockStore()] });
         store = TestBed.inject(MockStore);
     });
+
+    // overrideSelector changes the global selector for good; other spec files share it (test isolation).
+    afterEach(() => store.resetSelectors());
 
     it('FR-016: the polygons are restored the moment the effects start, once, and storage is read then', () => {
         const storage = { load: vi.fn(() => SNAPSHOT) } as unknown as AnnotationsStorage;

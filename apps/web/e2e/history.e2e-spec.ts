@@ -1,7 +1,7 @@
 import AxeBuilder from '@axe-core/playwright';
-import { expect, Locator, Page, test } from '@playwright/test';
 
 import { mockNasa, NasaMock } from './fixtures/nasa';
+import { expect, Locator, Page, test } from './fixtures/test';
 
 const STORAGE_KEY = 'nasa-search.history.v1';
 const T0 = 1_700_000_000_000;

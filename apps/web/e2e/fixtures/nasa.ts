@@ -15,6 +15,13 @@ export interface PhraseFixture {
     readonly failFirst?: readonly number[];
     /** Milliseconds to hold every answer. */
     readonly delayMs?: number;
+    /** The viewer picture's size for this phrase's results; `VIEWER_IMAGE` when absent. */
+    readonly image?: { readonly width: number; readonly height: number };
+    /**
+     * As about 2 in 400 real items: the `~medium` link carries no width/height and only the preview is
+     * sized — at half the picture's size, so with its proportions (FR-002, owner decision 2026-12-03).
+     */
+    readonly sizedOnlyOnPreview?: boolean;
 }
 
 export interface NasaMock {
@@ -38,8 +45,13 @@ const PIXEL = Buffer.from(
     'base64',
 );
 
-function item(phrase: string, index: number): NasaItem {
+function item(phrase: string, index: number, fixture: PhraseFixture): NasaItem {
     const id = `${phrase.replace(/\s+/g, '-')}-${index}`;
+    const image = fixture.image ?? VIEWER_IMAGE;
+    const preview = fixture.sizedOnlyOnPreview
+        ? { width: Math.round(image.width / 2), height: Math.round(image.height / 2) }
+        : { width: 640, height: 480 };
+    const medium = fixture.sizedOnlyOnPreview ? {} : { width: image.width, height: image.height };
     return {
         data: [
             {
@@ -50,14 +62,8 @@ function item(phrase: string, index: number): NasaItem {
             },
         ],
         links: [
-            { href: `${ASSETS}/${id}/${id}~thumb.jpg`, rel: 'preview', render: 'image', width: 640, height: 480 },
-            {
-                href: `${ASSETS}/${id}/${id}~medium.jpg`,
-                rel: 'alternate',
-                render: 'image',
-                width: VIEWER_IMAGE.width,
-                height: VIEWER_IMAGE.height,
-            },
+            { href: `${ASSETS}/${id}/${id}~thumb.jpg`, rel: 'preview', render: 'image', ...preview },
+            { href: `${ASSETS}/${id}/${id}~medium.jpg`, rel: 'alternate', render: 'image', ...medium },
         ],
     };
 }
@@ -68,6 +74,13 @@ function item(phrase: string, index: number): NasaItem {
  */
 export async function mockNasa(page: Page, phrases: Record<string, PhraseFixture>): Promise<NasaMock> {
     const fixtures = new Map(Object.entries(phrases));
+    /** The picture size each phrase promises, looked up by the asset URL's id (`<phrase>-<n>`). */
+    const sizeOf = (url: string): { width: number; height: number } => {
+        for (const [phrase, fixture] of fixtures) {
+            if (url.includes(`/${phrase.replace(/\s+/g, '-')}-`)) return fixture.image ?? VIEWER_IMAGE;
+        }
+        return VIEWER_IMAGE;
+    };
     const pendingFailures = new Map<string, number[]>();
     const requests: { phrase: string; page: number }[] = [];
 
@@ -98,7 +111,7 @@ export async function mockNasa(page: Page, phrases: Record<string, PhraseFixture
 
         const first = (pageNumber - 1) * PAGE_SIZE;
         const count = Math.max(0, Math.min(PAGE_SIZE, fixture.total - first));
-        const items = Array.from({ length: count }, (_, i) => item(phrase, first + i));
+        const items = Array.from({ length: count }, (_, i) => item(phrase, first + i, fixture));
         await route.fulfill({
             status: 200,
             contentType: 'application/json',
@@ -113,7 +126,7 @@ export async function mockNasa(page: Page, phrases: Record<string, PhraseFixture
         route.fulfill({
             status: 200,
             contentType: 'image/png',
-            body: route.request().url().includes('~medium') ? viewerPicture() : PIXEL,
+            body: route.request().url().includes('~medium') ? viewerPicture(sizeOf(route.request().url())) : PIXEL,
         }),
     );
 
@@ -127,12 +140,17 @@ export async function mockNasa(page: Page, phrases: Record<string, PhraseFixture
     };
 }
 
-let viewerPng: Buffer | null = null;
+const viewerPngs = new Map<string, Buffer>();
 
-/** A solid dark PNG of `VIEWER_IMAGE` size, built once — no binary fixture in the repository. */
-function viewerPicture(): Buffer {
-    viewerPng ??= solidPng(VIEWER_IMAGE.width, VIEWER_IMAGE.height, [24, 32, 56]);
-    return viewerPng;
+/** A solid dark PNG of the promised size, built once per size — no binary fixture in the repository. */
+function viewerPicture({ width, height }: { width: number; height: number }): Buffer {
+    const key = `${width}x${height}`;
+    let png = viewerPngs.get(key);
+    if (!png) {
+        png = solidPng(width, height, [24, 32, 56]);
+        viewerPngs.set(key, png);
+    }
+    return png;
 }
 
 function solidPng(width: number, height: number, [r, g, b]: readonly [number, number, number]): Buffer {

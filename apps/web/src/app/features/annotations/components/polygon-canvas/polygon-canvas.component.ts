@@ -71,7 +71,8 @@ export class PolygonCanvasComponent {
     readonly polygonMoved = output<PolygonMove>();
     readonly polygonRotated = output<PolygonTurn>();
     readonly polygonRemoved = output<string>();
-    readonly hint = output<string>();
+    /** A message for the hint line; `null` when it no longer applies (FR-007, changed 2026-12-03). */
+    readonly hint = output<string | null>();
     readonly limitHit = output<'polygons' | 'vertices'>();
     /** Degrees of the selected polygon, live while it turns (FR-021); `null` without a selection. */
     readonly angleChange = output<number | null>();
@@ -136,6 +137,11 @@ export class PolygonCanvasComponent {
         });
     }
 
+    /** The dialog hands the focus back here when a control it was on goes away (FR-004). */
+    focus(): void {
+        this.canvas.focus({ preventScroll: true });
+    }
+
     protected onPointerDown(event: PointerEvent): void {
         const view = this.view();
         if (!view) return;
@@ -158,13 +164,14 @@ export class PolygonCanvasComponent {
     }
 
     /**
-     * Escape belongs to the editor while there is a draft or a selection
-     * (FR-005, FR-009: discard, then deselect); otherwise it reaches the
-     * dialog, which closes. Editing keys never scroll the page.
+     * Escape belongs to the editor only while a gesture is under way — a
+     * draft above all (FR-005, FR-009); otherwise it reaches the dialog,
+     * which closes, a selection included (FR-004, QA re-test 2026-12-03).
+     * Editing keys never scroll the page.
      */
     protected onKeyDown(event: KeyboardEvent): void {
         if (this.selectWithKeyboard(event)) return;
-        const busy = this.interaction().kind !== 'idle' || this.selectedId() !== null;
+        const busy = this.interaction().kind !== 'idle';
         if (event.key === 'Escape' && busy) {
             event.preventDefault();
             event.stopPropagation();

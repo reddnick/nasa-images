@@ -61,6 +61,17 @@ describe('search effects', () => {
             });
         });
 
+        it('FR-004 (changed 2026-12-03): only letters and digits count toward the minimum — "a!" and "?x" never search, "3d" does', () => {
+            scheduler.run(({ hot, expectObservable }) => {
+                const actions$ = hot('a 400ms b 400ms c', { a: input('a!'), b: input('?x'), c: input('3d') });
+                expectObservable(searchEffects.typeahead(actions$, CONFIG)).toBe('300ms s 400ms t 400ms r', {
+                    s: searchActions.inputTooShort({ phrase: 'a!' }),
+                    t: searchActions.inputTooShort({ phrase: '?x' }),
+                    r: searchActions.searchRequested({ phrase: '3d' }),
+                });
+            });
+        });
+
         it('FR-006: clearing the field (or typing only spaces) clears the search', () => {
             scheduler.run(({ hot, expectObservable }) => {
                 const actions$ = hot('a 400ms b', { a: input('moon'), b: input('   ') });
@@ -186,6 +197,9 @@ describe('search effects', () => {
             TestBed.configureTestingModule({ providers: [provideMockStore()] });
             store = TestBed.inject(MockStore);
         });
+
+        // overrideSelector changes the global selector for good; other spec files share it (test isolation).
+        afterEach(() => store.resetSelectors());
 
         it('FR-009: load more fetches the next page of the current phrase while the tail is loading', () => {
             store.overrideSelector(selectLoadRequest, { phrase: 'moon', nextPage: 3, tail: 'loading' });

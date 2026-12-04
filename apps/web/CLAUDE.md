@@ -7,6 +7,9 @@ How to build a feature step by step: the `angular-feature` skill.
 ## Structure
 
 ```
+proxy.conf.mjs                 # dev server: /api → API_PROXY_TARGET (default :3000), one origin for the cookie
+playwright.config.ts           # e2e, NASA and account API mocked (e2e/fixtures/test.ts)
+playwright.live.config.ts      # one journey against the real API (:3100) — pnpm test:e2e:live
 src/
 ├── main.ts
 ├── styles/                    # styles.css: Tailwind + tailwindcss-primeui + @theme tokens (ADR-0004)
@@ -15,9 +18,11 @@ src/
     ├── app.routes.ts          # top-level routes — lazy-loads each feature's routes
     ├── app.component.ts       # shell: header, <router-outlet>, global toasts
     ├── core/                  # app-wide singletons, imported once
-    │   ├── config/            # API_BASE_URL and other InjectionTokens
-    │   ├── http/              # interceptors: base URL, auth, error mapping
-    │   └── error/             # global ErrorHandler, AppError type
+    │   ├── config/            # NASA_API_BASE_URL, ACCOUNT_API_BASE_URL and other InjectionTokens
+    │   ├── http/              # interceptors: retry → cache → session → error (AppError, API envelope)
+    │   ├── auth/              # SessionEvents: a session the server stopped accepting (no feature import)
+    │   ├── store/             # devtools action sanitizer (passwords redacted)
+    │   └── error/             # AppError type
     ├── shared/                # reusable, domain-free
     │   ├── ui/                # presentational components (button, spinner, empty-state…)
     │   ├── pipes/ directives/ utils/
@@ -201,4 +206,6 @@ pnpm --filter web test         # ng test (Vitest), single run
 pnpm --filter web lint         # eslint
 pnpm --filter web typecheck    # tsc --noEmit for app and spec configs
 pnpm --filter web build        # production build
+pnpm --filter web test:e2e     # Playwright on :4300, APIs mocked
+pnpm --filter web test:e2e:live  # one journey: real API on :3100 + ng serve on :4301
 ```

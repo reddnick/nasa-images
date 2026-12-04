@@ -1,9 +1,10 @@
-<h2 mat-dialog-title class="pr-12">{{ result.title }}</h2>
+<!-- Important: the unlayered Material title padding would beat a layered utility (QA BUG-5). -->
+<h2 mat-dialog-title class="pr-14!">{{ result.title }}</h2>
 
 <mat-dialog-content>
     <figure class="editor-figure relative overflow-hidden rounded-md bg-surface-container">
-        @for (src of sources(); track src) {
-            <img [ngSrc]="src" fill priority [alt]="result.title" (load)="onLoad($event)" (error)="onError()" />
+        @for (source of sources(); track source.attempt) {
+            <img [ngSrc]="source.src" fill priority [alt]="result.title" (load)="onLoad($event)" (error)="onError()" />
         }
 
         @if (frame(); as frame) {
@@ -47,7 +48,7 @@
         class="mt-3"
         [count]="count()"
         [angle]="angle()"
-        [hint]="hint()"
+        [hint]="hintLine()"
         [hasSelection]="hasSelection()"
         (deleteSelected)="onDeleteSelected()"
         (removeAll)="onRemoveAll()"

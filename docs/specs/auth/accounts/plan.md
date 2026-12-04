@@ -259,7 +259,10 @@ app's business (FR-016). **Response `204`.** **Errors:** 422 ·
 
 ### Swagger
 
-`/docs` (outside the `api/v1` prefix), the OpenAPI JSON on `/docs-json`,
+Not in production: with `NODE_ENV=production` `setupSwagger` mounts
+nothing, so `/docs` and `/docs-json` answer `404` (owner, 2026-12-04:
+"Swagger only outside production"); the docs e2e suite checks both.
+Elsewhere: `/docs` (outside the `api/v1` prefix), the OpenAPI JSON on `/docs-json`,
 built by `setupSwagger(app)` in `app.setup.ts`, which `main.ts` calls after
 `configureApp` and the docs e2e suite calls through
 `createTestApp({ withDocs: true })`; it runs before `init()`, or the routes
@@ -269,34 +272,37 @@ that the document lists exactly the served routes, that each documents a
 the cookie and their 401 (owner, 2026-12-04: "also add Swagger to the backend"). Each route
 documents its `2xx` through `@ApiDataResponse(View)`, its `422` through
 `@ApiValidationFailed()`, its `401`s through `@ApiSessionRequired()` and
-the cookie through `addCookieAuth('__Host-session')`.
+the cookie through `addCookieAuth('__Host-session')`. Swagger UI and its
+assets (`/docs`, `/docs/*`) get the relaxed CSP of «Edge cases & security»;
+`/docs-json` keeps the API's strict one.
 
 ## Shared API foundation (new — `apps/api/CLAUDE.md` «Structure»)
 
-| File                                              | Role                                                                                                                                                                    |
-| ------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `src/app.setup.ts`                                | `configureApp(app)`: prefix `api/v1`, trust proxy, CORS, `no-store`, validation pipe (422), filter, interceptor, shutdown hooks — used by `main.ts` and every e2e suite |
-| `src/config/env.schema.ts`                        | Zod schema of the environment; `ConfigModule.forRoot({ validate })` stops start-up with a readable list                                                                 |
-| `src/config/app.config.ts`                        | `AppConfig` (typed getters over `ConfigService`) + global `AppConfigModule`                                                                                             |
-| `src/common/errors/app.exception.ts`              | `AppException(status, code, message, { details?, headers? })`                                                                                                           |
-| `src/common/errors/error-codes.ts`                | `CommonErrorCode` (`validation.failed`, `internal.error`, `http.*`)                                                                                                     |
-| `src/common/filters/global-exception.filter.ts`   | every error → the error envelope; unknown errors → `500 internal.error`, logged                                                                                         |
-| `src/common/interceptors/response.interceptor.ts` | every body → `{ data }`; `undefined` (204) passes through                                                                                                               |
-| `src/common/openapi/api-responses.decorators.ts`  | `@ApiDataResponse`, `@ApiValidationFailed`, `@ApiErrorResponse`                                                                                                         |
-| `src/common/clock/clock.ts`                       | `Clock` (abstract, `now(): Date`) + `SystemClock`; tests swap in a `FakeClock`                                                                                          |
-| `src/database/database.module.ts`                 | global `DATABASE` provider: opens `better-sqlite3`, pragmas, runs migrations, closes on shutdown                                                                        |
-| `src/database/database.ts`                        | `openDatabase(url)` (pragmas + migrations) + `AppDatabase` type — also used by unit tests with `:memory:`                                                               |
-| `src/modules/health/`                             | `GET /api/v1/health`                                                                                                                                                    |
+| File                                              | Role                                                                                                                                                                                             |
+| ------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `src/app.setup.ts`                                | `configureApp(app)`: prefix `api/v1`, trust proxy, helmet security headers, CORS, `no-store`, validation pipe (422), filter, interceptor, shutdown hooks — used by `main.ts` and every e2e suite |
+| `src/config/env.schema.ts`                        | Zod schema of the environment; `ConfigModule.forRoot({ validate })` stops start-up with a readable list                                                                                          |
+| `src/config/app.config.ts`                        | `AppConfig` (typed getters over `ConfigService`) + global `AppConfigModule`                                                                                                                      |
+| `src/common/errors/app.exception.ts`              | `AppException(status, code, message, { details?, headers? })`                                                                                                                                    |
+| `src/common/errors/error-codes.ts`                | `CommonErrorCode` (`validation.failed`, `internal.error`, `http.*`)                                                                                                                              |
+| `src/common/filters/global-exception.filter.ts`   | every error → the error envelope; unknown errors → `500 internal.error`, logged                                                                                                                  |
+| `src/common/interceptors/response.interceptor.ts` | every body → `{ data }`; `undefined` (204) passes through                                                                                                                                        |
+| `src/common/openapi/api-responses.decorators.ts`  | `@ApiDataResponse`, `@ApiValidationFailed`, `@ApiErrorResponse`                                                                                                                                  |
+| `src/common/clock/clock.ts`                       | `Clock` (abstract, `now(): Date`) + `SystemClock`; tests swap in a `FakeClock`                                                                                                                   |
+| `src/database/database.module.ts`                 | global `DATABASE` provider: opens `better-sqlite3`, pragmas, runs migrations, closes on shutdown                                                                                                 |
+| `src/database/database.ts`                        | `openDatabase(url)` (pragmas + migrations) + `AppDatabase` type — also used by unit tests with `:memory:`                                                                                        |
+| `src/modules/health/`                             | `GET /api/v1/health`                                                                                                                                                                             |
 
 The sample `AppController`/`AppService` and their tests are removed.
 
 ## Web
 
-Planned 2026-12-04, not built yet. The API half above is unchanged; this
-section maps the remaining FRs onto `apps/web` and names what the web half
-relies on from the contract. The UI choices that were the owner's are in
-«Owner questions (web)» at the end of this section, all answered on
-2026-12-04; the routes and pages below follow those answers.
+Planned and built 2026-12-04 on `feat/auth-accounts` (tasks T350–T375). The
+API half above is unchanged; this section maps the remaining FRs onto
+`apps/web` and names what the web half relies on from the contract. The UI
+choices that were the owner's are in «Owner questions (web)» at the end of
+this section, all answered on 2026-12-04; the routes and pages below follow
+those answers. Choices made while building are in «As built (web)».
 
 ### What it covers
 
@@ -427,20 +433,24 @@ operation, and `selectSessionNotice` (the one-off message after
 
 `state/account.effects.ts` (functional):
 
-| Effect                                                | On                                                                                      | Does                                                                                                                                                                                                                                                                                                                                        |
-| ----------------------------------------------------- | --------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `checkSession$`                                       | `ROOT_EFFECTS_INIT`, `sessionCheckRequested`, `sessionChangedElsewhere`, after a cancel | `switchMap` → `GET /accounts/me` → `sessionConfirmed` \| `sessionAbsent(reason from the 401 code)` \| `sessionCheckFailed` (status 0, 5xx, timeout, bad body)                                                                                                                                                                               |
-| `signIn$`, `signUp$`                                  | `…Submitted`                                                                            | `exhaustMap` (a double submit is ignored), `takeUntil(…Cancelled)` aborts the request (`withFetch`); a cancel is followed by `sessionCheckRequested`, because the server may have finished; a `201` is confirmed by `GET /accounts/me` — a `401` there means the browser refused the cookie — sign-in fails with a message to allow cookies |
-| `signOut$`                                            | `signOutRequested`                                                                      | `DELETE /sessions/current` → `signedOut`; failure → `signOutFailed` ("still signed in", retry) — sync FR-022's warning will sit before this request                                                                                                                                                                                         |
-| `signOutOthers$`, `changePassword$`, `deleteAccount$` | their submit actions                                                                    | `exhaustMap` → the endpoint → success \| failure                                                                                                                                                                                                                                                                                            |
-| `navigate$`                                           | `signInSucceeded`, `signUpSucceeded`, `signedOut`, `accountDeleted`                     | to the checked `returnUrl` (default `/search`) after sign-in/up; to `/search` after sign-out and deletion                                                                                                                                                                                                                                   |
-| `broadcast$`                                          | every change of signed-in-ness in this tab                                              | writes `account.session-changed` = timestamp through `BrowserStorage` (FR-010, cross-tab)                                                                                                                                                                                                                                                   |
-| `listenOtherTabs$`                                    | `BrowserStorage.changes('account.session-changed')`                                     | `sessionChangedElsewhere` → re-check with the server; a tab never hears its own write                                                                                                                                                                                                                                                       |
-| `sessionLost$`                                        | `SessionEvents.lost$` (core)                                                            | `sessionLost({ reason })`                                                                                                                                                                                                                                                                                                                   |
-| `notify$`                                             | `signedOut`, `sessionLost`, `accountDeleted`, `sessionAbsent` after a broadcast         | `MatSnackBar` with a polite live region; "Your session expired — sign in again", "This account no longer exists", "Signed out"                                                                                                                                                                                                              |
+| Effect                                                | On                                                                                               | Does                                                                                                                                                                                                                                                                                                                                                                                                                |
+| ----------------------------------------------------- | ------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `checkSession$`                                       | `ROOT_EFFECTS_INIT`, `sessionCheckRequested`, `sessionChangedElsewhere`, after a cancel          | `switchMap` → `GET /accounts/me` → `sessionConfirmed` \| `sessionAbsent(reason from the 401 code)` \| `sessionCheckFailed` (status 0, 5xx, timeout, bad body)                                                                                                                                                                                                                                                       |
+| `signIn$`, `signUp$`                                  | `…Submitted`                                                                                     | `exhaustMap` (a double submit is ignored), `takeUntil(…Cancelled)` aborts the request (`withFetch`); a cancel is followed by `sessionCheckRequested`, because the server may have finished; a `201` is confirmed by `GET /accounts/me` — a `401` there means the browser refused the cookie — sign-in fails with a message to allow cookies; any other failure of that check keeps the sign-in answer and is logged |
+| `signOut$`                                            | `signOutRequested`                                                                               | `DELETE /sessions/current` → `signedOut`; failure → `signOutFailed` ("still signed in", retry) — sync FR-022's warning will sit before this request                                                                                                                                                                                                                                                                 |
+| `signOutOthers$`, `changePassword$`, `deleteAccount$` | their submit actions                                                                             | `exhaustMap` → the endpoint → success \| failure                                                                                                                                                                                                                                                                                                                                                                    |
+| `navigate$`                                           | `signInSucceeded`, `signUpSucceeded`, `signedOut`, `accountDeleted`                              | to the checked `returnUrl` (default `/search`) after sign-in/up; to `/search` after sign-out and deletion                                                                                                                                                                                                                                                                                                           |
+| `leaveAccountPage$`                                   | `sessionLost`, `sessionAbsent` (reason ≠ `none`) while on `/account`                             | to `/account/sign-in?returnUrl=%2Faccount` («Edge cases & security (web)»: expired while a form is open)                                                                                                                                                                                                                                                                                                            |
+| `broadcast$`                                          | every change of signed-in-ness in this tab                                                       | writes `account.session-changed` = timestamp through `BrowserStorage` (FR-010, cross-tab)                                                                                                                                                                                                                                                                                                                           |
+| `listenOtherTabs$`                                    | `BrowserStorage.changes('account.session-changed')`                                              | `sessionChangedElsewhere` → re-check with the server; a tab never hears its own write                                                                                                                                                                                                                                                                                                                               |
+| `sessionLost$`                                        | `SessionEvents.lost$` (core)                                                                     | `sessionLost({ reason })`                                                                                                                                                                                                                                                                                                                                                                                           |
+| `notify$`                                             | `signedOut`, `signOutFailed`, `sessionLost`, `accountDeleted`, `sessionAbsent` (reason ≠ `none`) | `MatSnackBar` with a polite live region; "Your session expired — sign in again", "This account no longer exists", "Signed out", "You were signed out in another tab", and a failed sign-out from the header menu ("still signed in")                                                                                                                                                                                |
 
 The re-check after another tab's change asks the server instead of trusting
 the message, so a stale or forged storage value cannot sign a tab in.
+A re-check is silent unless the session was `unavailable` (the header does
+not flicker), a failed re-check keeps the session that is known, and
+"signed out in another tab" is told only to a tab that was signed in.
 
 ### Who is signed in at start-up (FR-008, FR-009)
 
@@ -495,18 +505,19 @@ Interceptor order in `app.config.ts` (outermost first):
   today.
 - `features/account/data/account-errors.ts` — `toAccountError(AppError)`:
 
-| `apiCode` / `code`                                                     | Reason                | Shown where             | Message (one place, `account-messages.ts`)                                      |
-| ---------------------------------------------------------------------- | --------------------- | ----------------------- | ------------------------------------------------------------------------------- |
-| `validation.failed`                                                    | `invalid`             | the fields in `details` | the client rule for that field (FR-002, FR-003)                                 |
-| `auth.password-too-common`                                             | `password-too-common` | password field          | "This password is too common. Choose one that is harder to guess."              |
-| `auth.sign-up-refused`                                                 | `sign-up-refused`     | form                    | "We could not create an account with these details." (FR-004, FR-019)           |
-| `auth.invalid-credentials`                                             | `invalid-credentials` | form                    | "The email or the password is not correct." (FR-012)                            |
-| `auth.wrong-password`                                                  | `wrong-password`      | password field          | "This password is not correct."                                                 |
-| `auth.email-mismatch`                                                  | `email-mismatch`      | email field             | "This is not the email of this account." (FR-017)                               |
-| `auth.too-many-attempts`                                               | `too-many-attempts`   | form, submit disabled   | "Too many attempts. Try again in N seconds." — counts down, re-enables (FR-011) |
-| `auth.session-expired` / `auth.account-deleted` / `auth.not-signed-in` | `session-ended`       | notice + sign-in        | see «Session lost while in use»                                                 |
-| `network.offline`, `network.unavailable` (no `apiCode`), timeout       | `unavailable`         | form                    | "The account service is unavailable. Everything else keeps working." (FR-022)   |
-| `response.invalid`, `unknown`                                          | `unknown`             | form                    | "Something went wrong. Please try again."                                       |
+| `apiCode` / `code`                                                             | Reason                | Shown where             | Message (one place, `account-messages.ts`)                                      |
+| ------------------------------------------------------------------------------ | --------------------- | ----------------------- | ------------------------------------------------------------------------------- |
+| `validation.failed`                                                            | `invalid`             | the fields in `details` | the client rule for that field (FR-002, FR-003)                                 |
+| `auth.password-too-common`                                                     | `password-too-common` | password field          | "This password is too common. Choose one that is harder to guess."              |
+| `auth.sign-up-refused`                                                         | `sign-up-refused`     | form                    | "We could not create an account with these details." (FR-004, FR-019)           |
+| `auth.invalid-credentials`                                                     | `invalid-credentials` | form                    | "The email or the password is not correct." (FR-012)                            |
+| `auth.wrong-password`                                                          | `wrong-password`      | password field          | "This password is not correct."                                                 |
+| `auth.email-mismatch`                                                          | `email-mismatch`      | email field             | "This is not the email of this account." (FR-017)                               |
+| `auth.too-many-attempts`                                                       | `too-many-attempts`   | form, submit disabled   | "Too many attempts. Try again in N seconds." — counts down, re-enables (FR-011) |
+| `auth.session-expired` / `auth.account-deleted` / `auth.not-signed-in`         | `session-ended`       | notice + sign-in        | see «Session lost while in use»                                                 |
+| `201` on sign-in/up, then `401` on the confirming `GET /accounts/me`           | `cookies-blocked`     | form                    | "Your browser blocked the sign-in. Allow cookies for this site to sign in."     |
+| `network.offline`, any `5xx`, `network.unavailable` without `apiCode`, timeout | `unavailable`         | form                    | "The account service is unavailable. Everything else keeps working." (FR-022)   |
+| `response.invalid`, `unknown`                                                  | `unknown`             | form                    | "Something went wrong. Please try again."                                       |
 
 No message mentions whether an email is registered (FR-019).
 
@@ -630,25 +641,30 @@ apps/web/
         ├── app.routes.ts                       # + account, privacy
         ├── app.component.{ts,html}             # header: <app-account-menu> fed by selectAccountHeader
         ├── core/
-        │   ├── config/account-api-base-url.token.ts
+        │   ├── config/account-api-base-url.token.ts (+ .spec.ts)
         │   ├── auth/session-events.ts (+ .spec.ts)
         │   ├── error/app-error.ts              # + apiCode, fieldIssues, retryAfterSeconds
         │   ├── http/{api-error.schemas.ts, session.interceptor.ts (+ .spec.ts)}
+        │   ├── http/http-context.tokens.ts     # + REPORTS_SESSION_LOSS
         │   ├── http/error.interceptor.ts (+ .spec.ts)   # reads the API error envelope
-        │   └── store/devtools-sanitizer.ts (+ .spec.ts)
+        │   ├── store/devtools-sanitizer.ts (+ .spec.ts)
+        │   └── logging/describe-error.ts (+ .spec.ts)  # log-safe cause of a failure
         └── features/account/
-            ├── data/{account.models.ts, account.schemas.ts (+ .spec), account.mapper.ts,
+            ├── data/{account.models.ts, account.schemas.ts (+ .spec), account.mapper.ts (+ .spec),
             │         account.api.ts (+ .spec), account-errors.ts (+ .spec),
             │         account-messages.ts, account.validators.ts (+ .spec)}
             ├── state/{account.actions.ts, account.reducer.ts (+ .spec), account.selectors.ts (+ .spec),
-            │          account.effects.ts (+ .spec)}
-            ├── guards/{signed-in.guard.ts, signed-out.guard.ts, return-url.ts} (+ .spec)
+            │          account.effects.ts (+ .spec), account-notices.ts (+ .spec)}
+            ├── guards/{signed-in.guard.ts, signed-out.guard.ts, known-session.ts,
+            │           account.guards.spec.ts, return-url.ts (+ .spec)}
             ├── pages/{sign-in, sign-up, account, privacy-policy}/<page>.page.{ts,html} (+ .spec)
-            ├── components/{account-menu, password-field, forgotten-password-note,
+            ├── components/{account-menu (+ account-menu-panel, lazy), password-field, forgotten-password-note,
             │               form-error-summary, delete-account-form}/ (+ .spec)
-            ├── account.routes.ts               # ACCOUNT_ROUTES, PRIVACY_ROUTES
+            ├── components/form-feedback.ts     # field messages, FR-011 countdown — shared by the forms
+            ├── account.routes.ts (+ .spec)     # ACCOUNT_ROUTES, PRIVACY_ROUTES
+            ├── account.providers.spec.ts       # ACCOUNT_PROVIDERS at the root: the start-up check
             └── index.ts                        # ACCOUNT_PROVIDERS, routes, AccountMenuComponent,
-                                                # accountActions, selectSession, selectIsSignedIn, Account
+                                                # accountActions, selectors, Account, Session, AccountHeader
 ```
 
 ### Edge cases & security (web)
@@ -777,6 +793,70 @@ questions 1–6)"). The options are kept for the record.
    ADR-0007. **Recommendation A.**
    **Resolved 2026-12-04 — A.** Owner: "Sign-in fails with a message" — the spec edge case is changed (2026-12-04); ADR-0007 stands.
 
+### As built (web, 2026-12-04)
+
+Choices made while building the web half (T350–T375), none of which changes
+the contract or an FR:
+
+- **Effect names** drop the `$` (the codebase's functional effects are
+  plain names): `checkSession`, `signIn`, `signUp`, `signOut`,
+  `signOutOthers`, `changePassword`, `deleteAccount`, `navigate`,
+  `broadcast`, `listenOtherTabs`, `notify` (through `AccountNotices`); `sessionLost$` is
+  `reportSessionLoss`. Three more: `recheckAfterCancel` (the cancel →
+  re-check of the table), `leaveAccountPage` (the edge case "expired
+  while a form is open") and `reportRefreshFailure` (review finding 1). `broadcast` also fires on `sessionLost`, so the
+  other tabs re-check too; re-check results are never broadcast.
+- **Reducer:** a re-check is silent unless the session was `unavailable`;
+  a failed re-check keeps the known session — not silently: the
+  `reportRefreshFailure` effect shows "Could not refresh your account
+  status. It may be out of date." and the failure is logged (review
+  finding 1); the first check failing shows no notice, the header says
+  "unavailable"; `signed-out-elsewhere` is
+  applied only to a tab that was signed in; signing in, out or another
+  account confirmed clears every operation of the previous account.
+- **`cookies-blocked`** is its own `AccountErrorReason` (row added to the
+  error table). A failure of the confirming `GET /accounts/me` other than
+  `401` keeps the sign-in answer and is logged with its status and cause.
+- **Logging (review findings 2, 3, 7):** every failed account call is
+  logged with its reason and `describeError(cause)`
+  (`core/logging/describe-error.ts`): status, path, API code and schema
+  paths, never a body, a query, an input value or an error message (FR-018).
+  A navigation the router refuses is logged with its target.
+- **`returnUrl` (review finding 8):** the pages read the raw query
+  parameter into the submit action; `navigate` maps the sign-in and
+  sign-up successes through `safeReturnUrl` in their own branch — the one
+  place it is used.
+- **Sign-out failure** on the account page shows the error's own message
+  and "This device is still signed in." (review finding 6).
+- **Forms:** `components/form-feedback.ts` holds `fieldMessage` (client
+  rule on submit, else the server's issue) and `retryCountdown` (FR-011,
+  a signal ticking once a second from the failure). The change-password
+  form lives in the account page; deletion is `DeleteAccountFormComponent`.
+  Clearing a refused password also clears the "submitted" flag, so the
+  emptied field never replaces the server's message (found by the FR-012
+  e2e test).
+- **Header:** the account menu's trigger is a plain `<button>`, not
+  `matButton`: Material's label box does not shrink, and a long email
+  overflowed 360 px by 131 px (found by the SC-008 e2e test). The menu
+  panel is lazy (review finding 5): `AccountMenuComponent` renders an eager
+  placeholder button with the same name and look; its first click loads
+  `AccountMenuPanelComponent` through `@defer (when …)`, whose trigger
+  replaces it and opens the menu at once with focus on the first item. A
+  Tab never loads it.
+- **Error summary** items are buttons that focus their field, not
+  `#fragment` links — with `<base href="/">` a fragment would leave the page.
+- **Initial bundle:** with the snack bar eager the initial total was
+  649.6 kB raw, over the 600 kB warning budget (Material button and
+  snack-bar code came with it). `notify` now calls `AccountNotices`
+  (`state/account-notices.ts`), which loads `MatSnackBar` on the first
+  notice: 595.4 kB raw / 151.7 kB transfer, snack bar a 15.5 kB lazy chunk.
+  The lazy menu panel then took it to 476.8 kB raw / 126.5 kB transfer
+  (panel 27.9 kB lazy); what remains of the growth is the root NgRx account
+  state and `zod/mini` for the account schema.
+- **Live e2e:** the API web server runs `pnpm run build && node dist/main.js`
+  in `apps/api`; the journey waits 1.5 s after the wrong password for the
+  real FR-011 pause before signing in.
+
 ## File structure
 
 The API half; the web half's tree is in «Web › File structure (web)».
@@ -786,7 +866,7 @@ apps/api/
 ├── drizzle.config.ts                         # drizzle-kit: schema glob, out dir, dialect
 ├── drizzle/                                  # generated SQL migrations + meta (committed)
 ├── .env.example                              # every variable of «Configuration»
-├── package.json                              # + drizzle-orm, better-sqlite3, drizzle-kit; db:generate script
+├── package.json                              # + drizzle-orm, better-sqlite3, drizzle-kit, helmet; db:generate script
 ├── vitest.config.e2e.ts                      # test env: DATABASE_URL=:memory:, TRUST_PROXY=1
 ├── src/
 │   ├── main.ts                               # configureApp + setupSwagger + listen
@@ -799,7 +879,7 @@ apps/api/
 │   │   ├── filters/global-exception.filter.ts (+ .spec.ts)
 │   │   ├── interceptors/response.interceptor.ts
 │   │   └── openapi/api-responses.decorators.ts
-│   ├── database/{database.module.ts, database.ts}
+│   ├── database/{database.module.ts, database.ts (+ .spec.ts)}
 │   └── modules/
 │       ├── health/{health.module.ts, health.controller.ts, index.ts}
 │       └── auth/
@@ -845,14 +925,16 @@ Read only in `src/config/` (`apps/api/CLAUDE.md`); validated at start-up.
 | `DATABASE_URL`          | api | SQLite file path, or `:memory:`                                                 | in production | `data/api.sqlite`       |
 | `CORS_ORIGINS`          | api | comma-separated web origins allowed with credentials                            | in production | `http://localhost:4200` |
 | `SESSION_COOKIE_SECURE` | api | `false` only for plain-HTTP local runs; also drops the `__Host-` prefix         | no            | `true`                  |
-| `TRUST_PROXY`           | api | number of proxy hops whose `X-Forwarded-For` is trusted for the source (FR-011) | no            | `0`                     |
+| `TRUST_PROXY`           | api | number of proxy hops whose `X-Forwarded-For` is trusted for the source (FR-011) | in production | `0`                     |
 | `API_PROXY_TARGET`      | web | dev server only (`proxy.conf.mjs`): where `/api` is forwarded                   | no            | `http://localhost:3000` |
 
 The web app's account base URL is `environment.accountApiBaseUrl`
 (`/api/v1`, relative — same origin), read only through
-`ACCOUNT_API_BASE_URL`. `apps/api/data/` is git-ignored. With `NODE_ENV=production` the API refuses to start unless `DATABASE_URL` and `CORS_ORIGINS` are set — the defaults are for development and test only. In production `CORS_ORIGINS` must name
-the deployed web origin and `TRUST_PROXY` the real hop count, or every
-client shares the proxy's address and its limits.
+`ACCOUNT_API_BASE_URL`. `apps/api/data/` is git-ignored. With `NODE_ENV=production` the API refuses to start unless `DATABASE_URL`, `CORS_ORIGINS` and `TRUST_PROXY` are set — the defaults are for development and test only; `TRUST_PROXY=0`
+is accepted when written out, a blank value is not. In production
+`CORS_ORIGINS` must name the deployed web origin and `TRUST_PROXY` the real
+hop count, or every client shares the proxy's address and its limits (too
+few hops), or forges its own through `X-Forwarded-For` (too many).
 
 ## Edge cases & security
 
@@ -892,6 +974,23 @@ client shares the proxy's address and its limits.
   sweep (which sweeper, error class) at `error`; a malformed session cookie
   at `debug`, without its value; unexpected errors by class, `code` and
   stack frames.
+- **Security headers** (helmet, in `configureApp`, so every e2e suite runs
+  with them): `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`,
+  `Referrer-Policy: no-referrer`, COOP/CORP `same-origin` and helmet's other
+  defaults. CSP on the API (it answers JSON only):
+  `default-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'`.
+  CSP on the Swagger UI pages only (`/docs`, `/docs/*`), which load their
+  scripts and styles from `/docs`, add inline styles and draw data: icons:
+  `default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'`
+  — no inline script, which the UI does not need. HSTS
+  `max-age=31536000`: the Secure `__Host-` cookie already requires HTTPS,
+  and browsers ignore HSTS over plain HTTP, so local runs are unaffected; no
+  `includeSubDomains` or `preload`, because the API does not own the other
+  hosts of the domain it is deployed on.
+- **Database file:** a file-backed database (and its WAL and shared-memory
+  files) is readable and writable by its owner only (`0600`) — it holds
+  password and session hashes; `openDatabase` creates the file with that
+  mode before SQLite opens it and tightens one left wider by an older run.
 - **Never logged or returned** (FR-018, FR-024): passwords (any of them),
   password hashes, session tokens and cookies, emails, source addresses,
   request bodies, and driver error **messages** (SQLite and Drizzle
@@ -989,6 +1088,29 @@ Review fixes (2026-12-04):
   session sweeper.
 - **Production config:** with `NODE_ENV=production`, `DATABASE_URL` and
   `CORS_ORIGINS` have no defaults — the API refuses to start without them.
+
+Security review fixes (2026-12-04, branch `fix/auth-security-hardening`):
+
+- **`TRUST_PROXY` required in production** (owner: "TRUST_PROXY
+  required"): the per-source limits of FR-011 key on `req.ip`, which
+  Express derives from the trusted hop count; a defaulted `0` behind a proxy
+  would put every client in one window. It joins `DATABASE_URL` and
+  `CORS_ORIGINS` in the production-required set; `0` written out is valid.
+- **Database file `0600`** (owner: "Mode 600 on the DB file"): the file was
+  created with the umask default (usually world-readable `0644`), exposing
+  password and session hashes to any local user; see «Edge cases &
+  security».
+- **Security headers** (owner: "Security headers"): helmet `8.3.0` in
+  `configureApp`, a strict CSP on every route and a relaxed one only on the
+  Swagger UI pages; see «Edge cases & security». Checked in headless
+  Chromium: `/docs` renders, "Try it out" and "Authorize" work, no CSP
+  violation.
+- **Swagger only outside production** (owner: "Swagger only outside
+  production"): the OpenAPI document maps every route and error code for
+  anyone who asks; `setupSwagger` returns without mounting when
+  `NODE_ENV=production`, and the relaxed docs CSP is then never used.
+  `test/support/test-app.ts` gained `asProduction`, which reports
+  `NODE_ENV=production` through `AppConfig` and leaves the test env alone.
 
 ## Related
 
