@@ -29,6 +29,7 @@ const POLYGON: Polygon = {
     colorIndex: 0,
     order: 0,
     createdAt: 1,
+    changedAt: 1,
 };
 const SNAPSHOT: AnnotationsSnapshot = { images: [IMAGE], polygons: [POLYGON] };
 
@@ -107,8 +108,8 @@ describe('annotations effects', () => {
         const storage = { save: vi.fn(() => true) } as unknown as AnnotationsStorage;
         scheduler.run(({ hot, flush }) => {
             const actions$ = hot('a 10ms b 10ms c', {
-                a: annotationsActions.polygonMoved({ id: 'p1', vertices: POLYGON.vertices }),
-                b: annotationsActions.polygonRotated({ id: 'p1', rotation: 0.3 }),
+                a: annotationsActions.polygonMoved({ id: 'p1', vertices: POLYGON.vertices, at: 2 }),
+                b: annotationsActions.polygonRotated({ id: 'p1', rotation: 0.3, at: 3 }),
                 c: annotationsActions.frameMeasured({ imageId: 'PIA1', width: 400, height: 300 }),
             });
             annotationsEffects
@@ -138,7 +139,7 @@ describe('annotations effects', () => {
         scheduler.run(({ hot, flush }) => {
             const actions$ = hot('h-o', {
                 h: annotationsActions.hydrated(SNAPSHOT),
-                o: annotationsActions.viewerOpened({ image: { id: 'PIA2' } }),
+                o: annotationsActions.viewerOpened({ image: { id: 'PIA2', title: 'Title PIA2' } }),
             });
             annotationsEffects
                 .persist(actions$, store as Store, storage, DEFAULT_ANNOTATIONS_CONFIG, NEVER)
@@ -165,7 +166,9 @@ describe('annotations effects', () => {
                     SILENT,
                 ),
             ).toBe('-v', {
-                v: annotationsActions.viewerOpened({ image: { id: 'PIA1', frameWidth: 640, frameHeight: 480 } }),
+                v: annotationsActions.viewerOpened({
+                    image: { id: 'PIA1', frameWidth: 640, frameHeight: 480, title: 'Title PIA1' },
+                }),
             });
         });
         expect(calls).toHaveLength(1);
@@ -187,7 +190,7 @@ describe('annotations effects', () => {
             const { dialog, calls } = fakeDialog(() => cold('---c|', { c: undefined }));
             const actions$ = hot('-a-a---a', { a: searchActions.resultActivated({ id: 'PIA1' }) });
             const opened = annotationsActions.viewerOpened({
-                image: { id: 'PIA1', frameWidth: 640, frameHeight: 480 },
+                image: { id: 'PIA1', frameWidth: 640, frameHeight: 480, title: 'Title PIA1' },
             });
             expectObservable(
                 annotationsEffects.openViewer(
@@ -224,7 +227,7 @@ describe('annotations effects', () => {
                     QUIET,
                     SILENT,
                 ),
-            ).toBe('---v', { v: annotationsActions.viewerOpened({ image: { id: 'PIA2' } }) });
+            ).toBe('---v', { v: annotationsActions.viewerOpened({ image: { id: 'PIA2', title: 'Title PIA2' } }) });
         });
         expect(calls).toHaveLength(1);
     });
@@ -245,7 +248,9 @@ describe('annotations effects', () => {
                     SILENT,
                 ),
             ).toBe('-v', {
-                v: annotationsActions.viewerOpened({ image: { id: 'PIA1', frameWidth: 640, frameHeight: 480 } }),
+                v: annotationsActions.viewerOpened({
+                    image: { id: 'PIA1', frameWidth: 640, frameHeight: 480, title: 'Title PIA1' },
+                }),
             });
         });
         expect(calls[0]?.config).toMatchObject({ enterAnimationDuration: 0, exitAnimationDuration: 0 });
@@ -276,7 +281,9 @@ describe('annotations effects', () => {
             expectObservable(
                 annotationsEffects.openViewer(actions$, dialog, load, false, find, logger, { announce }),
             ).toBe('---v', {
-                v: annotationsActions.viewerOpened({ image: { id: 'PIA1', frameWidth: 640, frameHeight: 480 } }),
+                v: annotationsActions.viewerOpened({
+                    image: { id: 'PIA1', frameWidth: 640, frameHeight: 480, title: 'Title PIA1' },
+                }),
             });
         });
         expect(calls).toHaveLength(1);

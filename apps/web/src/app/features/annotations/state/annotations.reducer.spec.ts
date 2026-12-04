@@ -34,7 +34,7 @@ describe('annotations reducer', () => {
     });
 
     it('FR-016, FR-017: hydration replaces both collections and marks the state hydrated', () => {
-        const stored: Polygon = { ...drawn('a'), rotation: 0.5, colorIndex: 2, order: 4 };
+        const stored: Polygon = { ...drawn('a'), rotation: 0.5, colorIndex: 2, order: 4, changedAt: 1_500 };
         const state = reduce(open(), add('x'), annotationsActions.hydrated({ images: [IMAGE], polygons: [stored] }));
         expect(state.hydrated).toBe(true);
         expect(state.polygons.ids).toEqual(['a']);
@@ -104,23 +104,28 @@ describe('annotations reducer', () => {
         const moved = TRIANGLE.map(v => ({ x: v.x + 5, y: v.y + 7 }));
         const state = reduce(
             add('a'),
-            annotationsActions.polygonMoved({ id: 'a', vertices: moved }),
-            annotationsActions.polygonRotated({ id: 'a', rotation: 0.75 }),
+            annotationsActions.polygonMoved({ id: 'a', vertices: moved, at: 2_000 }),
+            annotationsActions.polygonRotated({ id: 'a', rotation: 0.75, at: 3_000 }),
         );
         expect(polygon(state, 'a')).toMatchObject({ vertices: moved, rotation: 0.75 });
     });
 
     it('FR-020, FR-022: a rotation is kept within (-π, π]', () => {
-        const turned = reduce(add('a'), annotationsActions.polygonRotated({ id: 'a', rotation: (3 * Math.PI) / 2 }));
+        const turned = reduce(
+            add('a'),
+            annotationsActions.polygonRotated({ id: 'a', rotation: (3 * Math.PI) / 2, at: 2_000 }),
+        );
         expect(polygon(turned, 'a')?.rotation).toBeCloseTo(-Math.PI / 2, 12);
-        const half = reduce(add('a'), annotationsActions.polygonRotated({ id: 'a', rotation: -Math.PI }));
+        const half = reduce(add('a'), annotationsActions.polygonRotated({ id: 'a', rotation: -Math.PI, at: 2_000 }));
         expect(polygon(half, 'a')?.rotation).toBeCloseTo(Math.PI, 12);
     });
 
     it('FR-013: a move or rotation of an unknown polygon changes nothing', () => {
         const before = reduce(add('a'));
-        expect(reducer(before, annotationsActions.polygonMoved({ id: 'zz', vertices: TRIANGLE }))).toBe(before);
-        expect(reducer(before, annotationsActions.polygonRotated({ id: 'zz', rotation: 1 }))).toBe(before);
+        expect(reducer(before, annotationsActions.polygonMoved({ id: 'zz', vertices: TRIANGLE, at: 2_000 }))).toBe(
+            before,
+        );
+        expect(reducer(before, annotationsActions.polygonRotated({ id: 'zz', rotation: 1, at: 2_000 }))).toBe(before);
     });
 
     it('FR-027: one polygon can be removed, or every polygon of one image; the frame stays', () => {
@@ -134,5 +139,53 @@ describe('annotations reducer', () => {
     it('FR-015: a polygon added after a removal still goes on top', () => {
         const state = reduce(add('a'), add('b'), annotationsActions.polygonRemoved({ id: 'a' }), add('c'));
         expect(polygon(state, 'c')?.order).toBe(2);
+    });
+
+    describe('sync seams (sync plan «Tier 1 model additions»)', () => {
+        it('sync FR-006: a closed polygon changed last when it was created', () => {
+            expect(polygon(reduce(add('a')), 'a')?.changedAt).toBe(1_000);
+        });
+
+        it('sync FR-006: a finished move or rotation records when it happened', () => {
+            const moved = reduce(add('a'), annotationsActions.polygonMoved({ id: 'a', vertices: TRIANGLE, at: 2_000 }));
+            expect(polygon(moved, 'a')?.changedAt).toBe(2_000);
+            const turned = reducer(moved, annotationsActions.polygonRotated({ id: 'a', rotation: 0.3, at: 3_000 }));
+            expect(polygon(turned, 'a')?.changedAt).toBe(3_000);
+        });
+
+        it('sync FR-006: a frame rescale is not a change by the user — the time stays', () => {
+            const state = reduce(
+                open(),
+                add('a'),
+                annotationsActions.frameMeasured({ imageId: 'PIA1', width: 800, height: 600 }),
+            );
+            expect(polygon(state, 'a')?.changedAt).toBe(1_000);
+        });
+
+        it("sync FR-007: opening an image records the search result's title, also on a known frame", () => {
+            const titled = reduce(open({ ...IMAGE, title: 'Gale crater' }));
+            expect(titled.images.entities['PIA1']).toEqual({ ...IMAGE, title: 'Gale crater' });
+            const later = reducer(reduce(open()), open({ id: 'PIA1', title: 'Gale crater' }));
+            expect(later.images.entities['PIA1']).toEqual({ ...IMAGE, title: 'Gale crater' });
+            expect(reducer(titled, open({ id: 'PIA1', title: 'Gale crater' }))).toBe(titled);
+        });
+
+        it('sync FR-007: an image first known by its measured frame keeps the title it was opened with', () => {
+            const state = reduce(
+                open({ id: 'PIA2', title: 'Olympus Mons' }),
+                annotationsActions.frameMeasured({ imageId: 'PIA2', width: 640, height: 480, title: 'Olympus Mons' }),
+            );
+            expect(state.images.entities['PIA2']).toEqual({
+                id: 'PIA2',
+                frameWidth: 640,
+                frameHeight: 480,
+                title: 'Olympus Mons',
+            });
+            const rescaled = reducer(
+                state,
+                annotationsActions.frameMeasured({ imageId: 'PIA2', width: 320, height: 240 }),
+            );
+            expect(rescaled.images.entities['PIA2']?.title).toBe('Olympus Mons');
+        });
     });
 });

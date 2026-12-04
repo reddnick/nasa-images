@@ -90,9 +90,11 @@ function toSnapshot(
 ): { snapshot: AnnotationsSnapshot; dropped: number } {
     const images = persisted.images.filter(image => image !== null);
     const knownImages = new Set(images.map(image => image.id));
+    // sync FR-026: data saved before sync is upgraded — a polygon without a change time changed when created.
     const readable = persisted.polygons
         .filter(polygon => polygon !== null)
-        .filter(polygon => knownImages.has(polygon.imageId));
+        .filter(polygon => knownImages.has(polygon.imageId))
+        .map((polygon): Polygon => ({ ...polygon, changedAt: polygon.changedAt ?? polygon.createdAt }));
     const byImage = new Map<string, Polygon[]>();
     for (const polygon of readable) byImage.set(polygon.imageId, [...(byImage.get(polygon.imageId) ?? []), polygon]);
     const kept = new Set(

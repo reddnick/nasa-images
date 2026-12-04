@@ -179,12 +179,12 @@ written by the leader tab so that every tab shows the same state
 
 ### Tier 1 model additions (both invisible without an account, FR-001)
 
-| Where                                     | Change                                                                                                                  | FR             |
-| ----------------------------------------- | ----------------------------------------------------------------------------------------------------------------------- | -------------- |
-| `Polygon.changedAt` (`number`)            | set to `createdAt` on add, to the action's `at` on move and rotate; persisted optional, read as `createdAt` when absent | FR-006, FR-026 |
-| `AnnotatedImage.title?` (`string`)        | from the search result at `viewerOpened` (1–500 chars, cut); persisted optional                                         | FR-007         |
-| `annotationsActions.polygonMoved/Rotated` | gain `at` (epoch ms), like the history actions already carry                                                            | FR-006         |
-| `selectPolygonsForImage`                  | ties of `order` broken by `createdAt`, then `id` — two devices may give two new polygons the same `order`               | FR-011         |
+| Where                                     | Change                                                                                                                                                                 | FR             |
+| ----------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------- |
+| `Polygon.changedAt` (`number`)            | set to `createdAt` on add, to the action's `at` on move and rotate; persisted optional, read as `createdAt` when absent                                                | FR-006, FR-026 |
+| `AnnotatedImage.title?` (`string`)        | from the search result at `viewerOpened`, and at `frameMeasured` for an image first known there (1–500 chars, trimmed, cut; `data/image-title.ts`); persisted optional | FR-007         |
+| `annotationsActions.polygonMoved/Rotated` | gain `at` (epoch ms), like the history actions already carry                                                                                                           | FR-006         |
+| `selectPolygonsForImage`                  | ties of `order` broken by `createdAt`, then `id` — two devices may give two new polygons the same `order`                                                              | FR-011         |
 
 Old saved data without the new fields loads and is upgraded on the next
 save (FR-026: older data is upgraded, never dropped); the persisted

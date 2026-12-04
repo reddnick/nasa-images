@@ -21,6 +21,7 @@ const POLYGON: Polygon = {
     colorIndex: 0,
     order: 0,
     createdAt: 0,
+    changedAt: 0,
 };
 
 class FakeContext {

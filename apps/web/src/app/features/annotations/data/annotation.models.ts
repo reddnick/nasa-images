@@ -29,6 +29,11 @@ export interface Polygon {
     readonly order: number;
     /** Epoch milliseconds, set when the polygon closes. */
     readonly createdAt: number;
+    /**
+     * Epoch milliseconds of the last close, move or rotation (sync FR-006: the
+     * 20 most recently changed stay). Saved data without it reads `createdAt`.
+     */
+    readonly changedAt: number;
 }
 
 /** An image of the library with the frame its polygons refer to; the URL and title come from the search result (FR-014). */
@@ -39,4 +44,6 @@ export interface AnnotatedImage {
     readonly frameWidth: number;
     /** Natural height in px, > 0. */
     readonly frameHeight: number;
+    /** The search result's title, 1–500 characters — the name sync messages use (sync FR-007). */
+    readonly title?: string;
 }

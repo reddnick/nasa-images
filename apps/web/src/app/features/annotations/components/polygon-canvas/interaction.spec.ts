@@ -25,7 +25,17 @@ const SQUARE: readonly Vertex[] = [
 ];
 
 function polygon(id: string, overrides: Partial<Polygon> = {}): Polygon {
-    return { id, imageId: 'img', vertices: SQUARE, rotation: 0, colorIndex: 0, order: 0, createdAt: 0, ...overrides };
+    return {
+        id,
+        imageId: 'img',
+        vertices: SQUARE,
+        rotation: 0,
+        colorIndex: 0,
+        order: 0,
+        createdAt: 0,
+        changedAt: 0,
+        ...overrides,
+    };
 }
 
 function context(overrides: Partial<InteractionContext> = {}): InteractionContext {

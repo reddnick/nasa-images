@@ -21,11 +21,22 @@ export function selectImage(imageId: string): MemoizedSelector<object, Annotated
     return createSelector(selectImagesState, state => state.entities[imageId] ?? null);
 }
 
-/** FR-014, FR-015: one image's polygons, bottom to top. Create once per viewer; memoised on the collection. */
+/**
+ * FR-014, FR-015: one image's polygons, bottom to top. Create once per viewer; memoised on the collection.
+ * Two devices may give two new polygons the same place in the stack (sync FR-011): the earlier created is
+ * below, then the smaller id, so every device draws them alike.
+ */
 export function selectPolygonsForImage(imageId: string): MemoizedSelector<object, readonly Polygon[]> {
     return createSelector(selectAllPolygons, (all): readonly Polygon[] =>
-        all.filter(polygon => polygon.imageId === imageId).sort((a, b) => a.order - b.order),
+        all.filter(polygon => polygon.imageId === imageId).sort(byStackPlace),
     );
+}
+
+function byStackPlace(a: Polygon, b: Polygon): number {
+    if (a.order !== b.order) return a.order - b.order;
+    if (a.createdAt !== b.createdAt) return a.createdAt - b.createdAt;
+    if (a.id === b.id) return 0;
+    return a.id < b.id ? -1 : 1;
 }
 
 /** FR-011, FR-029: how many polygons one image holds. */

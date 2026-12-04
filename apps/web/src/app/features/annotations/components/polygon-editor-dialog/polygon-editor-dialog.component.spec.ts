@@ -124,11 +124,11 @@ describe('PolygonEditorDialogComponent', () => {
         expect(host.style.getPropertyValue('--image-aspect')).toBe(String(423 / 486));
     });
 
-    it("FR-002, FR-023: the loaded picture's natural size is reported as the frame", async () => {
+    it("FR-002, FR-023, sync FR-007: the loaded picture's natural size is reported as the frame, with the title", async () => {
         await render(OPENED);
         await load(800, 600);
         expect(dispatched).toContainEqual(
-            annotationsActions.frameMeasured({ imageId: 'PIA1', width: 800, height: 600 }),
+            annotationsActions.frameMeasured({ imageId: 'PIA1', width: 800, height: 600, title: 'Earthrise' }),
         );
     });
 
@@ -176,16 +176,18 @@ describe('PolygonEditorDialogComponent', () => {
         );
     });
 
-    it('FR-013, FR-027: finished moves, turns and removals reach the store', async () => {
+    it('FR-013, FR-027, sync FR-006: finished moves, turns and removals reach the store, with their time', async () => {
         await render(WITH_ONE);
         await load();
+        vi.spyOn(Date, 'now').mockReturnValue(5_000);
         canvas().polygonMoved.emit({ id: 'p1', vertices: TRIANGLE });
         canvas().polygonRotated.emit({ id: 'p1', rotation: 0.5 });
         canvas().polygonRemoved.emit('p1');
+        vi.restoreAllMocks();
         expect(dispatched).toEqual([
-            annotationsActions.frameMeasured({ imageId: 'PIA1', width: 400, height: 300 }),
-            annotationsActions.polygonMoved({ id: 'p1', vertices: TRIANGLE }),
-            annotationsActions.polygonRotated({ id: 'p1', rotation: 0.5 }),
+            annotationsActions.frameMeasured({ imageId: 'PIA1', width: 400, height: 300, title: 'Earthrise' }),
+            annotationsActions.polygonMoved({ id: 'p1', vertices: TRIANGLE, at: 5_000 }),
+            annotationsActions.polygonRotated({ id: 'p1', rotation: 0.5, at: 5_000 }),
             annotationsActions.polygonRemoved({ id: 'p1' }),
         ]);
     });

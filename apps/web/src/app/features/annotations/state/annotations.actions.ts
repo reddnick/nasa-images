@@ -16,16 +16,22 @@ export const annotationsActions = createActionGroup({
     events: {
         /** Restored from the browser profile (FR-016, FR-017). */
         Hydrated: props<{ images: readonly AnnotatedImage[]; polygons: readonly Polygon[] }>(),
-        /** The viewer opened an image; its frame is known when the search result had dimensions (FR-001, FR-002). */
-        'Viewer Opened': props<{ image: AnnotatedImage | { readonly id: string } }>(),
-        /** The picture loaded and its natural size is the authority for the frame (FR-002, FR-023, FR-024). */
-        'Frame Measured': props<{ imageId: string; width: number; height: number }>(),
+        /**
+         * The viewer opened an image; its frame is known when the search result had dimensions (FR-001,
+         * FR-002), and its title is the search result's (sync FR-007).
+         */
+        'Viewer Opened': props<{ image: AnnotatedImage | { readonly id: string; readonly title?: string } }>(),
+        /**
+         * The picture loaded and its natural size is the authority for the frame (FR-002, FR-023, FR-024);
+         * `title` names an image first known here (sync FR-007).
+         */
+        'Frame Measured': props<{ imageId: string; width: number; height: number; title?: string }>(),
         /** A polygon was closed (FR-007, FR-013). */
         'Polygon Added': props<{ polygon: NewPolygon }>(),
-        /** A drag ended (FR-018, FR-019). */
-        'Polygon Moved': props<{ id: string; vertices: readonly Vertex[] }>(),
-        /** A rotation ended (FR-020). */
-        'Polygon Rotated': props<{ id: string; rotation: number }>(),
+        /** A drag ended (FR-018, FR-019) at `at`, epoch ms (sync FR-006). */
+        'Polygon Moved': props<{ id: string; vertices: readonly Vertex[]; at: number }>(),
+        /** A rotation ended (FR-020) at `at`, epoch ms (sync FR-006). */
+        'Polygon Rotated': props<{ id: string; rotation: number; at: number }>(),
         /** The selected polygon was deleted (FR-027). */
         'Polygon Removed': props<{ id: string }>(),
         /** The user asked to remove every polygon of an image; the confirmClear effect asks first (FR-027). */

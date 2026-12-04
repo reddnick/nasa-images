@@ -25,6 +25,7 @@ function polygon(overrides: Partial<Polygon> = {}): Polygon {
         colorIndex: 0,
         order: 0,
         createdAt: 1764766800000,
+        changedAt: 1764766900000,
         ...overrides,
     };
 }
@@ -205,5 +206,18 @@ describe('AnnotationsStorage', () => {
     it('FR-017 (review): a frame under one pixel is refused, so the scale can never become infinite', () => {
         store({ version: 1, images: [{ ...IMAGE, frameWidth: 1e-9 }], polygons: [polygon()] });
         expect(storage.load()).toEqual({ images: [], polygons: [] });
+    });
+
+    it('sync FR-026: data saved before sync loads — a polygon without its change time changed when it was created', () => {
+        const { changedAt: _changedAt, ...old } = polygon();
+        store({ version: 1, images: [IMAGE], polygons: [old] });
+        expect(storage.load().polygons).toEqual([{ ...old, changedAt: old.createdAt }]);
+        expect(logger.warn).not.toHaveBeenCalled();
+    });
+
+    it("sync FR-007: an image's title and a polygon's change time round-trip", () => {
+        const titled: AnnotatedImage = { ...IMAGE, title: 'Gale crater' };
+        storage.save({ images: [titled], polygons: [polygon()] });
+        expect(storage.load()).toEqual({ images: [titled], polygons: [polygon()] });
     });
 });

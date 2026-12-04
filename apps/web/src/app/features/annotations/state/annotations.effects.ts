@@ -32,6 +32,7 @@ import { openConfirm } from '../../../shared';
 import { searchActions, SearchResult, selectResultById } from '../../search';
 import { AnnotatedImage } from '../data/annotation.models';
 import { AnnotationsStorage } from '../data/annotations-storage';
+import { toImageTitle } from '../data/image-title';
 
 import { annotationsActions } from './annotations.actions';
 import { selectPersistable } from './annotations.selectors';
@@ -107,10 +108,17 @@ const resultsIn =
     (id: string): Observable<SearchResult | null> =>
         store.select(selectResultById(id));
 
-/** What the viewer knows of an image before the picture arrives: its frame when the source gave dimensions. */
-function imageOf(result: SearchResult): AnnotatedImage | { readonly id: string } {
+/**
+ * What the viewer knows of an image before the picture arrives: its frame when the source gave dimensions,
+ * and its title (sync FR-007).
+ */
+function imageOf(result: SearchResult): AnnotatedImage | { readonly id: string; readonly title?: string } {
     const { width, height } = result.image ?? {};
-    return width && height ? { id: result.id, frameWidth: width, frameHeight: height } : { id: result.id };
+    const title = toImageTitle(result.title);
+    const named = title === undefined ? {} : { title };
+    return width && height
+        ? { id: result.id, frameWidth: width, frameHeight: height, ...named }
+        : { id: result.id, ...named };
 }
 
 /**

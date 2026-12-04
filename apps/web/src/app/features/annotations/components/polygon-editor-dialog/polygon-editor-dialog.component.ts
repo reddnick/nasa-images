@@ -11,6 +11,7 @@ import { IdGenerator } from '../../../../core/id/id-generator';
 import { AppLogger } from '../../../../core/logging/app-logger';
 import { SearchResult } from '../../../search';
 import { Frame, Vertex } from '../../data/annotation.models';
+import { toImageTitle } from '../../data/image-title';
 import { annotationsActions } from '../../state/annotations.actions';
 import { selectImage, selectPolygonsForImage } from '../../state/annotations.selectors';
 import { EditorToolbarComponent } from '../editor-toolbar/editor-toolbar.component';
@@ -139,11 +140,13 @@ export class PolygonEditorDialogComponent {
     protected onLoad(event: Event): void {
         const img = event.target;
         if (img instanceof HTMLImageElement && img.naturalWidth > 0 && img.naturalHeight > 0) {
+            const title = toImageTitle(this.result.title);
             this.store.dispatch(
                 annotationsActions.frameMeasured({
                     imageId: this.result.id,
                     width: img.naturalWidth,
                     height: img.naturalHeight,
+                    ...(title === undefined ? {} : { title }),
                 }),
             );
         }
@@ -167,11 +170,11 @@ export class PolygonEditorDialogComponent {
     }
 
     protected onMoved({ id, vertices }: PolygonMove): void {
-        this.store.dispatch(annotationsActions.polygonMoved({ id, vertices }));
+        this.store.dispatch(annotationsActions.polygonMoved({ id, vertices, at: Date.now() }));
     }
 
     protected onRotated({ id, rotation }: PolygonTurn): void {
-        this.store.dispatch(annotationsActions.polygonRotated({ id, rotation }));
+        this.store.dispatch(annotationsActions.polygonRotated({ id, rotation, at: Date.now() }));
     }
 
     protected onRemoved(id: string): void {
