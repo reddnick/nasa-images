@@ -377,7 +377,7 @@ type SignedOutReason =
   | 'signed-out-elsewhere' // another tab of this profile
   | 'session-expired' // FR-008; sync FR-017: keep data, ask to sign in again
   | 'account-deleted' // deleted from another device; sync FR-024
-  | 'deleted-here'; // FR-016, with the way it was confirmed in the action
+  | 'deleted-here'; // FR-016 — this session also carries `way: 'password' | 'email'` (sync T426)
 
 type Operation =
   | { readonly status: 'idle' }

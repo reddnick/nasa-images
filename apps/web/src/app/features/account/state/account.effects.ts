@@ -30,7 +30,7 @@ import { DEFAULT_RETURN_URL, safeReturnUrl } from '../guards/return-url';
 
 import { AccountNotices } from './account-notices';
 import { accountActions } from './account.actions';
-import { SignedOutReason } from './account.reducer';
+import { AbsentReason } from './account.reducer';
 import { selectSession } from './account.selectors';
 
 /** The one value written to the browser profile (FR-010, cross-tab): a timestamp, never a secret. */
@@ -39,7 +39,7 @@ export const SESSION_CHANGED_KEY = 'account.session-changed';
 /** Where a signed-out user is sent from the account page (plan «Web › Edge cases»). */
 export const SIGN_IN_TO_ACCOUNT = '/account/sign-in?returnUrl=%2Faccount';
 
-const ABSENT_REASON_BY_API_CODE: Readonly<Record<string, SignedOutReason>> = {
+const ABSENT_REASON_BY_API_CODE: Readonly<Record<string, AbsentReason>> = {
     'auth.not-signed-in': 'none',
     'auth.session-expired': 'session-expired',
     'auth.account-deleted': 'account-deleted',
