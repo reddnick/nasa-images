@@ -607,6 +607,16 @@ describe('SyncService', () => {
             expect((await everything()).filter(record => record.kind === 'phrase')).toHaveLength(1);
         });
 
+        it('says it ran even when nothing was old enough — a heartbeat at debug level', async () => {
+            const heartbeat = vi.spyOn(Logger.prototype, 'debug').mockImplementation(() => undefined);
+            try {
+                expect(await service.sweepReceipts()).toBe(0);
+                expect(heartbeat).toHaveBeenCalledWith('Receipt sweep: nothing older than 90 days');
+            } finally {
+                vi.restoreAllMocks();
+            }
+        });
+
         it('runs every hour; a failing sweep is logged and the timer keeps running', async () => {
             vi.useFakeTimers();
             const logged = vi.spyOn(Logger.prototype, 'error').mockImplementation(() => undefined);
@@ -618,12 +628,30 @@ describe('SyncService', () => {
 
                 expect(sweep).toHaveBeenCalledTimes(2);
                 expect(logged).toHaveBeenCalledTimes(2);
-                expect(logged).toHaveBeenCalledWith('Receipt sweep failed: RangeError');
+                // Review of the API half: the message and the stack, not the class alone.
+                expect(logged).toHaveBeenCalledWith(
+                    'Receipt sweep failed: RangeError: boom',
+                    expect.stringContaining('at '),
+                );
             } finally {
                 service.onModuleDestroy();
                 vi.useRealTimers();
                 vi.restoreAllMocks();
             }
         });
+    });
+
+    it('FR-026: a refused data version is logged with the account, never with the data', async () => {
+        const warned = vi.spyOn(Logger.prototype, 'warn').mockImplementation(() => undefined);
+        try {
+            await errorOf(service.push(ann, pushOf(now(), [historyClear({ madeAt: now() })], 2)));
+            await errorOf(serviceWith({ current: 3, oldest: 3 }).pull(ann, { since: 0, limit: 10, dataVersion: 1 }));
+            expect(warned.mock.calls.map(call => String(call[0]))).toEqual([
+                expect.stringContaining(`account ${ann}`),
+                expect.stringContaining(`account ${ann}`),
+            ]);
+        } finally {
+            vi.restoreAllMocks();
+        }
     });
 });

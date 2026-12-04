@@ -305,8 +305,12 @@ export class SyncService implements OnModuleInit, OnModuleDestroy {
 
     onModuleInit(): void {
         this.sweepTimer = setInterval(() => {
+            // A receipt sweep reads and writes timestamps only: its error message and stack carry no user data.
             this.sweepReceipts().catch((error: unknown) =>
-                this.logger.error(`Receipt sweep failed: ${error instanceof Error ? error.name : 'unknown'}`),
+                this.logger.error(
+                    `Receipt sweep failed: ${error instanceof Error ? `${error.name}: ${error.message}` : String(error)}`,
+                    error instanceof Error ? error.stack : undefined,
+                ),
             );
         }, RECEIPT_SWEEP_INTERVAL_MS);
         this.sweepTimer.unref();
@@ -325,6 +329,7 @@ export class SyncService implements OnModuleInit, OnModuleDestroy {
     async sweepReceipts(): Promise<number> {
         const swept = await this.repo.deleteReceiptsBefore(this.clock.now().getTime() - RECEIPT_TTL_MS);
         if (swept > 0) this.logger.log(`Swept ${swept} receipt(s) older than 90 days`);
+        else this.logger.debug('Receipt sweep: nothing older than 90 days');
         return swept;
     }
 
@@ -338,7 +343,7 @@ export class SyncService implements OnModuleInit, OnModuleDestroy {
             this.logger.warn(`Push for account ${accountId} refused: over the push rate limit`);
             throw SyncErrors.tooManyPushes(gate.retryAfterMs);
         }
-        this.checkDataVersion(input.dataVersion);
+        this.checkDataVersion(accountId, input.dataVersion);
         const clock = pushClockOf(this.clock.now().getTime(), input.sentAt);
         const { result, seqBefore, seqAfter } = await this.repo.transaction(accountId, store => {
             const before = store.lastSeq();
@@ -357,7 +362,7 @@ export class SyncService implements OnModuleInit, OnModuleDestroy {
      * (their `seq` then floors its next changes, ADR-0009).
      */
     async pull(accountId: string, query: PullQuery): Promise<PullResult> {
-        this.checkDataVersion(query.dataVersion);
+        this.checkDataVersion(accountId, query.dataVersion);
         const serverTime = this.clock.now().getTime();
         const page = await this.repo.transaction(accountId, store => {
             const lastSeq = store.lastSeq();
@@ -374,13 +379,17 @@ export class SyncService implements OnModuleInit, OnModuleDestroy {
     }
 
     /** FR-026: a device speaks a data version this server can answer in, or learns which way to move. */
-    private checkDataVersion(dataVersion: number): void {
+    private checkDataVersion(accountId: string, dataVersion: number): void {
         if (dataVersion > this.versions.current) {
-            this.logger.warn(`Refused data version ${dataVersion}: newer than ${this.versions.current}`);
+            this.logger.warn(
+                `Refused data version ${dataVersion} for account ${accountId}: newer than ${this.versions.current}`,
+            );
             throw SyncErrors.serverOutdated();
         }
         if (dataVersion < this.versions.oldest) {
-            this.logger.warn(`Refused data version ${dataVersion}: older than ${this.versions.oldest}`);
+            this.logger.warn(
+                `Refused data version ${dataVersion} for account ${accountId}: older than ${this.versions.oldest}`,
+            );
             throw SyncErrors.clientOutdated(this.versions.current);
         }
     }

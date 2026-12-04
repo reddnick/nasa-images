@@ -2,6 +2,7 @@ import type { ImageRecord, PhraseRecord, PolygonRecord, SyncRecord } from '@nasa
 import { Inject, Injectable } from '@nestjs/common';
 import { and, asc, count, eq, gt, lt, sql } from 'drizzle-orm';
 
+import { LogSafeError } from '../../common/errors/log-safe.error.js';
 import { type AppDatabase, DATABASE } from '../../database/database.js';
 
 import type {
@@ -28,8 +29,11 @@ import {
 /** The transaction handle Drizzle passes to `db.transaction`. */
 type Tx = Parameters<Parameters<AppDatabase['transaction']>[0]>[0];
 
-/** A stored row whose data columns are null although it is not a tombstone: the database was written by hand. */
-class CorruptRowError extends Error {
+/**
+ * A stored row whose data columns are null although it is not a tombstone: the database was written by hand.
+ * Its message names the table only, so it is logged whole (`LogSafeError`).
+ */
+class CorruptRowError extends LogSafeError {
     constructor(table: string) {
         super(`${table}: a live row without its data`);
         this.name = 'CorruptRowError';
@@ -460,6 +464,7 @@ export class SyncRepository {
         try {
             return Promise.resolve(this.db.transaction(tx => work(new AccountSyncStore(tx, accountId))));
         } catch (error) {
+            // better-sqlite3 is synchronous: the transaction has committed or rolled back by the time we are here.
             return Promise.reject(error instanceof Error ? error : new Error(String(error)));
         }
     }

@@ -48,5 +48,5 @@ export function decideRemove(current: Current | null, effectiveAt: number): Deci
 
 /** A range clear at `effectiveAt` against the range's current marker: it only ever moves forward. */
 export function decideClear(markerAt: number | null, effectiveAt: number): Decision {
-    return markerAt !== null && markerAt >= effectiveAt ? BY_MARKER : APPLY;
+    return markerAt !== null && isClearedBy(effectiveAt, markerAt) ? BY_MARKER : APPLY;
 }

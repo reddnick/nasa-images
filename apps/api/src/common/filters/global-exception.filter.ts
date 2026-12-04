@@ -2,6 +2,7 @@ import { ArgumentsHost, Catch, ExceptionFilter, HttpException, HttpStatus, Logge
 
 import { AppException } from '../errors/app.exception.js';
 import { CommonErrorCode } from '../errors/error-codes.js';
+import { LogSafeError } from '../errors/log-safe.error.js';
 
 interface ErrorEnvelope {
     readonly error: { readonly code: string; readonly message: string; readonly details?: unknown };
@@ -42,7 +43,8 @@ const INTERNAL: Outcome = {
  * Every error leaves the API as `{ error: { code, message, details? } }`.
  * Unexpected errors are logged by class, code and stack frames only: driver
  * messages embed query parameters (emails, hashes), which must never reach a
- * log (auth/accounts FR-024) or a response.
+ * log (auth/accounts FR-024) or a response. A `LogSafeError` — our own,
+ * whose message names only code facts — is logged with its message too.
  */
 @Catch()
 export class GlobalExceptionFilter implements ExceptionFilter {
@@ -88,5 +90,6 @@ function describe(exception: unknown): string {
         .split('\n')
         .filter(line => line.trimStart().startsWith('at '))
         .join('\n');
-    return `${exception.name}${code}\n${frames}`;
+    const message = exception instanceof LogSafeError ? `: ${exception.message}` : '';
+    return `${exception.name}${code}${message}\n${frames}`;
 }
