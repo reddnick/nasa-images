@@ -358,8 +358,11 @@ Two additions this plan asks of it (tasks T426, T427): the signed-out
 accounts decides whether the device keeps its copy); and `signOut$` asks
 `SignOutChecks.confirm()` (`core/auth/sign-out-checks.ts`, a root service
 sync registers a check with) before `DELETE /sessions/current` — the
-FR-022 warning. Sync imports `features/account/index.ts` only; account
-never imports sync.
+FR-022 warning. `confirm()` is cold and asks the registered checks one
+after another, stopping at the first refusal; a check that fails is
+logged and counts as agreeing, so a bug never locks a user into an account
+on a shared computer. Sync imports `features/account/index.ts` only;
+account never imports sync.
 
 ### Registration (ADR-0002)
 
