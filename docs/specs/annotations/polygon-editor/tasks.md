@@ -118,7 +118,7 @@ Branch: `fix/polygon-editor-limit-hint`.
 - [x] T295 [BUG · Low] the limit hint followed the last refused press: no text at 20 polygons, and "at most 20 polygons" stayed after Remove all. The dialog derives the polygon-limit text from the count; the vertex limit shows on the 50th vertex and leaves with the draft — 94a938b · unit tests seen failing (5), annotations unit 196/196, web lint and typecheck green
 - [x] T296 Plan § Edge cases «Limits», this section, HANDOFF Done — this commit
 - [x] T298 [SPEC-GAP → owner: "Frame and handle on top"] the selected polygon's outline, dots and handle are drawn above every polygon; fills keep their order (FR-026, changed 2026-12-04) — 7f0ab54 · renderer test seen failing, annotations unit 197/197, web lint and typecheck green; spec FR-026, plan § Edge cases — this commit
-- [ ] T297 QA re-test of FR-011, FR-026 and FR-029 (`/qa docs/specs/annotations/polygon-editor/spec.md --retest .qa/reports/2026-12-04-0124-annotations-polygon-editor-retest-4.md`)
+- [x] T297 QA re-test of FR-011, FR-026 and FR-029 — `.qa/reports/2026-12-04-0212-annotations-polygon-editor-retest-5.md` at b5d8e15: 0 BUG; BUG-1 fixed and FR-026 confirmed; 1 new SPEC-GAP (a move after rotation pushed a vertex outside) to the owner
 
 ## Open
 
