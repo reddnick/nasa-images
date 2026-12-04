@@ -535,9 +535,16 @@ never moves a polygon under the pointer either.
 
 ### Combining — `data/combine.ts` (pure) — FR-005, FR-006, FR-007
 
-`combine(local, account, offsetMs)` where `offsetMs = serverTime −
-deviceNow` from the full pull; local times are rebased first, so both
-sides speak the server's clock:
+`combine(local, account, offsetMs, limits)` where `offsetMs = serverTime −
+deviceNow` from the full pull and `limits = { maxPhrases, maxPolygonsPerImage,
+paletteSize }` come from `HISTORY_CONFIG` and `ANNOTATIONS_CONFIG`; both
+sides are `TrackedSnapshot`s (the account's built from the full pull).
+Local times are rebased first, so both sides speak the server's clock;
+it returns `{ snapshot, changes, summary }` — the combined copy on the
+server's clock (what `staged` holds and the tier 1 keys get), and the
+changes on the **device's** clock again, because the server rebases every
+pushed timestamp by the push's offset (ADR-0009) and server-clock values
+would be shifted twice:
 
 - **Phrases**: equal phrases become one — counts added, earliest
   `firstUsedAt`, latest `lastUsedAt`, `lastMatchCount` of the newer use
@@ -553,7 +560,8 @@ sides speak the server's clock:
   account's frame wins and local polygons are rescaled to it (the
   `frameMeasured` rule). Changes: `polygon.put` for kept local polygons,
   `polygon.remove` for dropped account polygons; dropped local polygons
-  are simply not sent.
+  are simply not sent. An annotated account image that gains the device's
+  title without any polygon being sent gets an `image.put`.
 - **Summary**: phrases added (local phrases not in the account and
   kept), images added (images with a kept local polygon that had none in
   the account), and every image that lost polygons, with its title (the
