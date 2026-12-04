@@ -378,13 +378,13 @@ profile of the 4.19 s measurement of 2026-12-04, recorded in the plan),
 first visit, empty cache, production build, median of 5 runs.
 
 - **SC-001**: The largest paint of the search page is at most **1.8 s**.
-  [NEEDS CLARIFICATION: Q6 — the target]
+  (target set 2026-12-04, Q6 A)
 - **SC-002**: The search field becomes usable (typing searches) within
   **3.0 s**, and no more than 5 % later than the same build without this
-  feature. [NEEDS CLARIFICATION: Q6 — the target]
+  feature. (target set 2026-12-04, Q6 A)
 - **SC-003**: The cumulative layout shift from opening the page until it
   is usable is at most **0.02**, and the shift caused by takeover itself
-  is **0**. [NEEDS CLARIFICATION: Q6 — the target]
+  is **0**. (target set 2026-12-04, Q6 A)
 - **SC-004**: The page's performance score stays at 90 or above
   (`search/typeahead-results` SC-007), and an automated accessibility
   audit of the page as shown, before takeover, reports no "serious" or
@@ -488,12 +488,12 @@ Each blocks `Approved`; the owner answers, the answer goes to `HANDOFF.md`
       after 10 s, a message "The app could not load" with "Reload"; (B) a
       message only when a script fails to load, no time limit; (C)
       nothing. → FR-013. Owner.
-- [ ] **Q6** — Targets on the audit's profile: (A) largest paint ≤ 1.8 s,
+- [x] **Q6** — Resolved 2026-12-04, A (owner: "LCP ≤ 1.8 s, ready ≤ 3 s, CLS ≤ 0.02"). Was: Targets on the audit's profile: (A) largest paint ≤ 1.8 s,
       usable ≤ 3.0 s, layout shift ≤ 0.02 and 0 from takeover; (B)
       largest paint ≤ 2.5 s, usable no later than without the feature,
       layout shift ≤ 0.1; (C) relative only — largest paint at least 50 %
       below the measured baseline. → SC-001 to SC-003. Owner.
-- [ ] **Q7** — The baseline, given items 1–7: (A) build items 1–7 first,
+- [x] **Q7** — Resolved 2026-12-04, A (owner: "1–7 first, then a measurement and the question"); Q1–Q5 and Q8 wait for that measurement. Was: The baseline, given items 1–7: (A) build items 1–7 first,
       measure, and ask again if the largest paint already meets SC-001;
       (B) build this feature regardless; (C) drop it automatically if
       SC-001 is already met. → Assumptions. Owner.
