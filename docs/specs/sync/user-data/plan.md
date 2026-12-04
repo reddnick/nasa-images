@@ -785,6 +785,8 @@ apps/api/
 ├── src/common/openapi/standard-schema.converter.ts   # zod/mini → OpenAPI for Swagger (T407)
 ├── src/common/openapi/api-responses.decorators.ts    # + ApiDataSchemaResponse(schema)
 ├── src/app.module.ts                            # + SyncModule
+├── src/config/{env.schema.ts, app.config.ts}     # + SYNC_PUSHES_PER_MINUTE (T450)
+├── src/common/errors/log-safe.error.ts          # an error whose message the filter may log (T451)
 ├── src/modules/sync/
 │   ├── sync.module.ts
 │   ├── sync.constants.ts
@@ -793,9 +795,10 @@ apps/api/
 │   ├── sync.tables.ts
 │   ├── sync.models.ts                           # Marker, NewVersion, Stored*, ItemRef, Receipt (T402)
 │   ├── sync.repository.ts (+ .spec.ts)          # the only Drizzle user; one transaction per push; AccountSyncStore
-│   ├── effective-time.ts (+ .spec.ts)           # rebase + clamp (ADR-0009)
+│   ├── effective-time.ts (+ .spec.ts)           # rebase, floor, then the arrival as a ceiling (ADR-0009, T452)
 │   ├── conflict.ts (+ .spec.ts)                 # decide(current, markers, change) → outcome
 │   ├── sync.service.ts (+ .spec.ts)             # push, pull, caps, quota, receipts, sweep
+│   ├── sync-push-limiter.ts (+ .spec.ts)        # per-account pushes per sliding minute (T450)
 │   ├── sync.controller.ts
 │   ├── views/{push-result.view.ts, pull.view.ts}
 │   └── index.ts
@@ -806,6 +809,7 @@ apps/api/
 apps/web/
 ├── e2e/{sync.e2e-spec.ts, sync-offline.e2e-spec.ts, fixtures/sync-api.ts, fixtures/sync-journeys.ts}   # stateful mock of the two routes (one server, many contexts); journey helpers
 ├── e2e/live/sync.live-spec.ts                   # two contexts against the real API
+├── e2e/perf/{sync.perf-spec.ts, editor-gestures.ts}   # drag and keystrokes while syncing (T428)
 └── src/app/
     ├── app.routes.ts                            # parent route: history + annotations + sync providers
     ├── app.component.html                       # @defer sync indicator
@@ -813,20 +817,22 @@ apps/web/
     │   ├── auth/sign-out-checks.ts (+ .spec.ts)
     │   ├── config/sync-config.token.ts
     │   ├── config/annotations-config.token.ts   # maxVertices = MAX_POLYGON_VERTICES (contracts, T400)
-    │   ├── lifecycle/{page-return.token.ts, online.token.ts} (+ .spec.ts)   # PAGE_RETURN, NETWORK_ONLINE
-    │   └── storage/browser-storage.ts           # + keys(prefix): the outbox keys, saved or in memory
+    │   ├── lifecycle/{page-return.token.ts, online.token.ts, page-reload.token.ts} (+ .spec.ts)   # PAGE_RETURN, NETWORK_ONLINE, PAGE_RELOAD
+    │   └── storage/browser-storage.ts           # + keys(prefix), changesUnder(prefix): the outbox keys, saved or in memory
     ├── features/search/                         # history: remoteApplied, suggestionsToggled, gated cross-tab sync,
-    │   ├── index.ts                             #   HISTORY_PROVIDERS, selectAllEntries, HistoryStorage, keepMostRecentlyUsed
+    │   ├── index.ts                             #   HISTORY_PROVIDERS, selectAllEntries, selectSuggestionsOpen, HistoryStorage, keepMostRecentlyUsed
+    │   ├── history.providers.ts                 #   HISTORY_PROVIDERS (T412)
     │   ├── search.routes.ts                     #   history providers moved out
     │   ├── data/history.schemas.ts              #   re-exports packages/contracts
     │   ├── state/history.{actions,reducer,effects}.ts (+ specs)
     │   └── pages/search/search.page.ts          #   panelToggled → suggestionsToggled
     ├── features/annotations/                    # changedAt, title, at, remoteApplied, gestureChanged, gated sync
-    │   ├── index.ts                             #   + annotationsActions, selectPersistable, AnnotationsStorage
+    │   ├── index.ts                             #   + annotationsActions, selectPersistable, selectGestureActive, AnnotationsStorage
     │   ├── data/{annotation.models.ts, annotations.schemas.ts}   # schemas re-export packages/contracts (+ MIN_POLYGON_VERTICES)
+    │   ├── data/image-title.ts (+ .spec.ts)     #   toImageTitle: trimmed, cut to 500 (T410)
     │   ├── state/annotations.{actions,reducer,selectors,effects}.ts (+ specs)
     │   └── components/{polygon-canvas, polygon-editor-dialog}/…   # interactionChanged output, at on gestures
-    ├── features/account/state/account.effects.ts   # signOut$ asks SignOutChecks (T427)
+    ├── features/account/state/account.{actions,reducer,effects}.ts   # deleted-here keeps `way` (T426); signOut asks SignOutChecks, signOutCancelled (T427)
     └── features/sync/
         ├── data/
         │   ├── sync.models.ts                   # SyncPhase, SyncFailure, SyncError, SyncMeta, OutboxEntry, LocalChange, CombineSummary
@@ -838,10 +844,14 @@ apps/web/
         │   ├── item-keys.ts (+ .spec.ts)        # itemKeyOfChange, itemKeyOfRecord — one key per item (ADR-0009)
         │   ├── apply-remote.ts (+ .spec.ts)     # applyRemote → RemoteApplication
         │   ├── combine.ts (+ .spec.ts)
-        │   ├── backoff.ts (+ .spec.ts)          # backoff(attempt, config): 5 s, 10 s, 20 s … 5 min
+        │   ├── backoff.ts (+ .spec.ts)          # backoff(attempt, config): 5 s, 10 s, 20 s … 5 min; SyncAttempts
+        │   ├── outbox.ts (+ .spec.ts)           # outboxCount, nextBatch, pendingItemKeys, toOutboxEntries (T422)
+        │   ├── sync-clock.ts (+ .spec.ts)       # SyncClock (never the same ms twice), ChangeIds (always a UUID)
+        │   ├── device-copy.ts                   # SyncDeviceCopy: finishCombine, remove, release (T423)
         │   └── sync-leader.ts (+ .spec.ts)      # SyncLeader.isLeader$ — Web Locks, fallback: every tab
         ├── data/sync-messages.ts                # SYNC_MESSAGES: every word of the sync state
         ├── state/sync.{actions,reducer,selectors,effects}.ts (+ specs)
+        ├── state/sync-notices.ts                # SyncNotices: the lazily loaded snack bar (T423)
         ├── components/
         │   ├── sync-indicator/sync-indicator.component.{ts,html} (+ .spec.ts)
         │   └── sync-dialogs.ts                  # sign-out warning, other account — openConfirm with labels
