@@ -63,12 +63,12 @@ export function ApiValidationFailed(...domainCodes: readonly string[]): MethodDe
         ApiErrorResponse(
             HttpStatus.UNPROCESSABLE_ENTITY,
             [CommonErrorCode.ValidationFailed, ...domainCodes],
-            'The request fails its schema or a rule; `details` lists `{ path, message }` per field.',
+            'The request fails its schema or a rule — including a JSON body that is not an object; `details` lists `{ path, message }` per field.',
         ),
         ApiErrorResponse(
             HttpStatus.BAD_REQUEST,
             [CommonErrorCode.BadRequest],
-            'The body is not valid JSON (malformed or truncated).',
+            'The body cannot be parsed as JSON (malformed or truncated). Valid JSON of the wrong shape — not an object — is a 422.',
         ),
         ApiErrorResponse(
             HttpStatus.UNSUPPORTED_MEDIA_TYPE,

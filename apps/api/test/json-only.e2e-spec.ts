@@ -1,6 +1,6 @@
 import request from 'supertest';
 
-import { clientOf, newEmail, PASSWORD, sessionSetCookie } from './support/http.js';
+import { clientOf, newEmail, PASSWORD, sessionCookie, sessionSetCookie } from './support/http.js';
 import { createTestApp, newSource, type TestApp } from './support/test-app.js';
 
 const UNSUPPORTED = {
@@ -89,6 +89,36 @@ describe('JSON-only request bodies (e2e, QA 2026-12-04 login CSRF)', () => {
         const res = await request(server()).delete('/api/v1/sessions/current').set('Content-Length', '0').send();
 
         expect(res.status).toBe(204);
+    });
+
+    it.each(['null', '123', '"text"', 'true', '[]'])(
+        'QA re-test 2026-12-04: valid JSON that is not an object (%s) gets 422 validation.failed on every body route',
+        async body => {
+            const signUp = await clientOf(t.app).signUp(newEmail()).expect(201);
+            const cookie = sessionCookie(signUp);
+            for (const [method, path] of BODY_ROUTES) {
+                const res = await request(server())
+                    [method === 'POST' ? 'post' : method === 'PUT' ? 'put' : 'delete'](path)
+                    .set('X-Forwarded-For', newSource())
+                    .set('Cookie', cookie)
+                    .set('Content-Type', 'application/json')
+                    .send(body);
+
+                expect(res.status, `${method} ${path} ${body}`).toBe(422);
+                expect(res.body.error.code, `${method} ${path} ${body}`).toBe('validation.failed');
+            }
+        },
+    );
+
+    it('QA re-test 2026-12-04: only unparseable JSON keeps the 400 http.bad-request', async () => {
+        const res = await request(server())
+            .post('/api/v1/sessions')
+            .set('X-Forwarded-For', newSource())
+            .set('Content-Type', 'application/json')
+            .send('{"email":');
+
+        expect(res.status).toBe(400);
+        expect(res.body.error.code).toBe('http.bad-request');
     });
 
     it('the JSON body limit stays 100 kB', async () => {

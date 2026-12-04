@@ -135,8 +135,10 @@ export function configureApp(app: NestExpressApplication): void {
         next();
     });
     // JSON bodies only, refused with 415 otherwise; the JSON parser keeps Express's 100 kB limit.
+    // `strict: false` parses any JSON value, so `null` or `123` reach the schema and get 422 like
+    // `[]` does; only unparseable JSON is a 400 (QA re-test 2026-12-04).
     app.use(jsonOnlyBodies());
-    app.useBodyParser('json');
+    app.useBodyParser('json', { strict: false });
     app.setGlobalPrefix(API_PREFIX);
     app.enableShutdownHooks();
     app.useGlobalPipes(
