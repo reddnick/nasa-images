@@ -150,6 +150,21 @@ describe('SyncDeviceCopy', () => {
         expect(copy.unhide()).toBeNull();
     });
 
+    it('FR-020 (web review, 2026-12-04): writing out a copy says whether the browser held all of it', () => {
+        const staged = {
+            accountId: 'acc-1',
+            cursor: 3,
+            phrases: [],
+            images: [],
+            polygons: [],
+            entries: [WAITING],
+            summary: { phrasesAdded: 0, imagesAdded: 0, trimmed: [] },
+        };
+        expect(copy.finishCombine(staged).isStored).toBe(true);
+        vi.spyOn(SyncStorage.prototype, 'putEntry').mockReturnValue(false);
+        expect(copy.finishCombine(staged).isStored).toBe(false);
+    });
+
     it('FR-017: a hide the page left half-way is finished; what was made since stays', () => {
         const documents = ownersCopy();
         copy.hide(null);

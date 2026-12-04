@@ -91,7 +91,7 @@ export const SYNC_MESSAGES = {
         },
         'storage-full': {
             label: 'Sync stopped — browser storage is full',
-            detail: 'This browser could not hold your account next to what this device keeps. Nothing on this device was changed. Free some space and sign in again to try again.',
+            detail: 'This browser could not save everything sync needs. What it could not save is kept only until this page is closed; changes still reach your account while you are online. Free some space in this browser, then sign in again.',
         },
     } satisfies Readonly<Record<SyncFailure, { readonly label: string; readonly detail: string }>>,
 } as const;

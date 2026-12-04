@@ -12,7 +12,10 @@ export type SyncFailure =
     | 'rejected'
     /** No action: the account cannot be reached; retrying (FR-016). */
     | 'unavailable'
-    /** No action now: the browser could not hold the combined copy; tried again at the next sign-in (Edge Cases). */
+    /**
+     * No action now: the browser refused a write — the combined copy (tried again at the next sign-in,
+     * Edge Cases), or a change, the copy or the meta (kept in memory until the page closes, FR-020).
+     */
     | 'storage-full';
 
 /**

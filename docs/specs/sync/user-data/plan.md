@@ -701,6 +701,21 @@ hidden copy, 0)` — both on the device's clock — staged and written out
   its outbox (`release`) and what the device shows joins the new account
   (combine, or adopt when empty); **Cancel** keeps it hidden.
 
+**As built (T461, web review 2026-12-04).** Every write of sync's that the
+browser can refuse says so: `SyncStorage.putEntry` and `saveMeta` return
+`false` when refused (never without any storage — the app then lives in
+memory by design), `finishCombine` and `unhide` report `isStored` over the
+tier 1 saves, the outbox and the meta; `track`, the push's held entries,
+`releaseHeld`, the combine, the restore and the leader's `status` write
+dispatch `storageRefused` (`status` once, not after every action). The
+reducer shows `failed: storage-full` and keeps it while sync goes on —
+only a failure that asks the user to act replaces it — until the page
+closes or the copy changes hands. A push answer that acknowledges none of
+its batch is a logged `pushFailed` (`unavailable`) with back-off, not a
+pull. `SyncLeader` leads alone, logged, also when `navigator.locks.request`
+throws instead of rejecting. A follower tab whose meta another tab removed
+(`metaChangedElsewhere({ meta: null })`) drops its owner.
+
 ### Tracking — `data/diff.ts` (pure) — FR-008, FR-013
 
 `diffSnapshots(prev, next, cause): LocalChange[]` compares the items of
@@ -888,7 +903,7 @@ apps/web/
         │   ├── sync.schemas.ts                  # re-exports the wire schemas of packages/contracts; { data } envelopes
         │   ├── sync.api.ts (+ .spec.ts)         # SyncApi: push(), pull() — validated (FR-026), 30 s timeout
         │   ├── sync-errors.ts (+ .spec.ts)      # AppError → SyncError (offline | cursor-ahead | failed: SyncFailure), isRetryable
-        │   ├── sync-storage.ts (+ .spec.ts)     # SyncStorage: loadMeta/saveMeta/removeMeta, stage(staged), putEntry/loadOutbox/removeEntries/clearOutbox, metaChanges
+        │   ├── sync-storage.ts (+ .spec.ts)     # SyncStorage: loadMeta/saveMeta/replaceMeta/removeMeta, stage(staged), putEntry/loadOutbox/removeEntries/clearOutbox, metaChanges
         │   ├── diff.ts (+ .spec.ts)             # diffSnapshots, toPhraseRecord/toImageRecord/toPolygonRecord
         │   ├── item-keys.ts (+ .spec.ts)        # itemKeyOfChange, itemKeyOfRecord — one key per item (ADR-0009)
         │   ├── apply-remote.ts (+ .spec.ts)     # applyRemote → RemoteApplication

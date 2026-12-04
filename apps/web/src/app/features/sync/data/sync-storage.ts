@@ -54,8 +54,9 @@ export class SyncStorage {
         return parsed.data;
     }
 
-    saveMeta(meta: SyncMeta): void {
-        this.storage.set(this.config.storageKey, JSON.stringify(meta));
+    /** `false` when the browser refused it: it lives in memory until the page closes (FR-020 says so). */
+    saveMeta(meta: SyncMeta): boolean {
+        return this.write(this.config.storageKey, JSON.stringify(meta));
     }
 
     /**
@@ -90,9 +91,9 @@ export class SyncStorage {
         return false;
     }
 
-    /** FR-015: one change, under its own key. */
-    putEntry(entry: OutboxEntry): void {
-        this.storage.set(this.entryKey(entry.change.id), JSON.stringify(entry));
+    /** FR-015: one change, under its own key. `false` when the browser refused it (kept in memory). */
+    putEntry(entry: OutboxEntry): boolean {
+        return this.write(this.entryKey(entry.change.id), JSON.stringify(entry));
     }
 
     /**
@@ -135,6 +136,14 @@ export class SyncStorage {
     /** FR-019: another tab of this profile queued a change or saw one answered. */
     outboxChanges(): Observable<void> {
         return this.storage.changesUnder(this.outboxPrefix);
+    }
+
+    /**
+     * A write that reached the browser profile — or there is no profile, and the whole app lives in
+     * memory by design. `false` only when the browser refused it.
+     */
+    private write(key: string, value: string): boolean {
+        return this.storage.set(key, value) || !this.storage.isAvailable;
     }
 
     private entryKey(changeId: string): string {

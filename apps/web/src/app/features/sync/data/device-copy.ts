@@ -16,6 +16,8 @@ export interface FinishedCombine {
     readonly phrases: RememberedQuery[];
     readonly annotations: AnnotationsSnapshot;
     readonly outbox: OutboxCount;
+    /** `false`: the browser refused a write — that part lives in memory until the page closes (FR-020). */
+    readonly isStored: boolean;
 }
 
 /** What the stores show right now: written before the copy is hidden, so the newest state is the one kept. */
@@ -59,9 +61,11 @@ export class SyncDeviceCopy {
      */
     finishCombine(staged: StagedCombine): FinishedCombine {
         // `save` keeps the phrase record and drops `words`; the history derives them on load.
-        this.history.save(staged.phrases.map(phrase => ({ ...phrase, words: [] })));
-        this.annotations.save({ images: staged.images, polygons: staged.polygons });
-        for (const entry of staged.entries) this.storage.putEntry(entry);
+        const writes = [
+            this.history.save(staged.phrases.map(phrase => ({ ...phrase, words: [] }))) || !this.browser.isAvailable,
+            this.annotations.save({ images: staged.images, polygons: staged.polygons }) || !this.browser.isAvailable,
+            ...staged.entries.map(entry => this.storage.putEntry(entry)),
+        ];
         const meta: SyncMeta = {
             version: 1,
             owner: staged.accountId,
@@ -71,12 +75,13 @@ export class SyncDeviceCopy {
             lastSuccessAt: this.storage.loadMeta()?.lastSuccessAt ?? null,
             quotaNoticeShown: false,
         };
-        this.storage.saveMeta(meta);
+        writes.push(this.storage.saveMeta(meta));
         return {
             meta,
             phrases: this.history.load(),
             annotations: this.annotations.load(),
             outbox: outboxCount(this.storage.loadOutbox(), staged.accountId),
+            isStored: writes.every(Boolean),
         };
     }
 
@@ -164,8 +169,10 @@ export class SyncDeviceCopy {
     unhide(): FinishedCombine | null {
         const hidden = this.storage.loadMeta()?.hidden;
         if (!hidden) return null;
-        this.putDocument(this.historyConfig.storageKey, hidden.history);
-        this.putDocument(this.annotationsConfig.storageKey, hidden.annotations);
+        const writes = [
+            this.putDocument(this.historyConfig.storageKey, hidden.history),
+            this.putDocument(this.annotationsConfig.storageKey, hidden.annotations),
+        ];
         const meta: SyncMeta = {
             version: 1,
             owner: hidden.owner,
@@ -175,12 +182,13 @@ export class SyncDeviceCopy {
             lastSuccessAt: hidden.lastSuccessAt,
             quotaNoticeShown: hidden.quotaNoticeShown,
         };
-        this.storage.saveMeta(meta);
+        writes.push(this.storage.saveMeta(meta));
         return {
             meta,
             phrases: this.history.load(),
             annotations: this.annotations.load(),
             outbox: outboxCount(this.storage.loadOutbox(), hidden.owner),
+            isStored: writes.every(Boolean),
         };
     }
 
@@ -206,8 +214,11 @@ export class SyncDeviceCopy {
         this.browser.remove(this.annotationsConfig.storageKey);
     }
 
-    private putDocument(key: string, document: string | null): void {
-        if (document === null) this.browser.remove(key);
-        else this.browser.set(key, document);
+    private putDocument(key: string, document: string | null): boolean {
+        if (document === null) {
+            this.browser.remove(key);
+            return true;
+        }
+        return this.browser.set(key, document) || !this.browser.isAvailable;
     }
 }

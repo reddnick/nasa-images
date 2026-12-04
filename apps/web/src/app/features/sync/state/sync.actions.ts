@@ -72,6 +72,11 @@ export const syncActions = createActionGroup({
         'Copy Hidden': props<{ outbox: OutboxCount }>(),
         /** FR-017: the owner signed in again — its copy (`meta`) is shown again and what waits is sent. */
         'Copy Restored': props<{ meta: SyncMeta; outbox: OutboxCount }>(),
+        /**
+         * FR-015, FR-020: the browser refused a write of the device copy, the outbox or the meta — what
+         * it holds lives in memory until the page closes, and the state says so.
+         */
+        'Storage Refused': emptyProps(),
         /** FR-019, FR-020: the leader tab wrote the meta; this tab follows. `null`: another tab removed it. */
         'Meta Changed Elsewhere': props<{ meta: SyncMeta | null }>(),
     },

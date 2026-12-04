@@ -415,8 +415,14 @@ describe('syncReducer', () => {
             });
         });
 
-        it('FR-021: a meta removed by another tab is left to the session to explain', () => {
-            expect(reduce(SYNCED, syncActions.metaChangedElsewhere({ meta: null }))).toBe(SYNCED);
+        it('FR-019, FR-021 (web review, 2026-12-04): a meta removed by another tab takes the owner with it', () => {
+            const follower = reduce(SYNCED, syncActions.outboxChanged({ outbox: { pending: 2, held: 0 } }));
+            expect(reduce(follower, syncActions.metaChangedElsewhere({ meta: null }))).toMatchObject({
+                owner: null,
+                cursor: 0,
+                pending: 0,
+                phase: { status: 'off' },
+            });
         });
     });
 
@@ -472,6 +478,29 @@ describe('syncReducer', () => {
                 owner: null,
                 phase: { status: 'failed', reason: 'session-expired' },
             });
+        });
+
+        it('FR-020 (web review, 2026-12-04): a refused write shows storage full while sync goes on; only a failure that asks the user replaces it', () => {
+            const full = reduce(SYNCED, syncActions.storageRefused());
+            const STORAGE_FULL = { status: 'failed', reason: 'storage-full', retryAt: null };
+            expect(full.phase).toEqual(STORAGE_FULL);
+            const page = syncActions.pageReceived({ records: [], cursor: 41, hasMore: false, quota: QUOTA, at: T0 });
+            const unavailable = { kind: 'failed', reason: 'unavailable' } as const;
+            const going = reduce(
+                full,
+                syncActions.pushStarted(),
+                syncActions.pullStarted(),
+                page,
+                syncActions.pushFailed({ error: unavailable, retryAt: T0 + 5 }),
+            );
+            expect(going.phase).toEqual(STORAGE_FULL);
+            const reloadRequired = { kind: 'failed', reason: 'reload-required' } as const;
+            expect(reduce(full, syncActions.pushFailed({ error: reloadRequired, retryAt: null })).phase).toEqual({
+                status: 'failed',
+                reason: 'reload-required',
+                retryAt: null,
+            });
+            expect(reduce(initialSyncState, syncActions.storageRefused())).toEqual(initialSyncState);
         });
 
         it('Edge Cases (large first sync): a combine the browser cannot hold says so', () => {

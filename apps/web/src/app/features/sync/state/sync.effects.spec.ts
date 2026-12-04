@@ -267,6 +267,16 @@ describe('sync effects', () => {
             expect(storage.loadOutbox()).toEqual([]);
         });
 
+        it('FR-020 (web review, 2026-12-04): a change the browser refuses to store is queued in memory and the state says storage is full', async () => {
+            setUp();
+            own(h);
+            h.run(() => syncEffects.track());
+            vi.spyOn(SyncStorage.prototype, 'putEntry').mockReturnValue(false);
+            h.dispatch(remember('moon'));
+            expect(h.emitted.at(-1)).toEqual(syncActions.storageRefused());
+            expect((await h.state()).phase).toEqual({ status: 'failed', reason: 'storage-full', retryAt: null });
+        });
+
         it('FR-013: an action that changes nothing the account keeps costs a reference check and queues nothing', () => {
             setUp();
             own(h);
@@ -379,6 +389,27 @@ describe('sync effects', () => {
             );
             expect(storage.loadOutbox()).toHaveLength(1);
             expect((await h.state()).phase).toEqual({ status: 'failed', reason: 'unavailable', retryAt: T0 + 5_000 });
+        });
+
+        it('FR-016 (web review, 2026-12-04): an answer about none of the changes sent is a logged failure, tried again later', () => {
+            setUp();
+            storage.putEntry(phrasePut(1, 'moon'));
+            own(h);
+            h.api.answerPush = () => of(appliedAll([{ ...phrasePut(2, 'mars').change }]));
+            h.run(() => syncEffects.retry());
+            h.run(() => syncEffects.push());
+            expect(h.emitted).toContainEqual(
+                syncActions.pushFailed({ error: { kind: 'failed', reason: 'unavailable' }, retryAt: T0 + 5_000 }),
+            );
+            expect(h.logger.warn).toHaveBeenCalledWith('Sync push was answered without any of its changes', {
+                sent: 1,
+                answered: 1,
+            });
+            expect(storage.loadOutbox()).toHaveLength(1);
+            expect(h.api.pushes).toHaveLength(1);
+            expect(h.api.pulls).toEqual([]);
+            vi.advanceTimersByTime(5_000);
+            expect(h.api.pushes).toHaveLength(2);
         });
 
         it('security review of the API half, 2026-12-04: a push over the rate limit waits at least as long as the account asks', async () => {
@@ -591,6 +622,15 @@ describe('sync effects', () => {
             own(h, 12);
             h.dispatch(syncActions.pullStarted());
             expect(storage.loadMeta()).toMatchObject({ owner: ACCOUNT.id, cursor: 12, status: { status: 'sending' } });
+        });
+
+        it('FR-020 (web review, 2026-12-04): a meta the browser refuses is said once, not once per action', () => {
+            setUp();
+            vi.spyOn(SyncStorage.prototype, 'saveMeta').mockReturnValue(false);
+            h.run(() => syncEffects.status());
+            own(h, 12);
+            h.dispatch(syncActions.pullStarted(), syncActions.pushStarted());
+            expect(h.emitted).toEqual([syncActions.storageRefused()]);
         });
 
         it('FR-019: a tab that does not lead writes nothing', () => {
@@ -1024,6 +1064,18 @@ describe('sync effects', () => {
                 );
                 expect(await phrases(h)).toEqual(['moon']);
                 expect((await h.state()).owner).toBeNull();
+            });
+
+            it('FR-020 (web review, 2026-12-04): a combined copy the browser refuses to write out says storage is full', async () => {
+                setUpWithDialogs();
+                h.dispatch(remember('moon'));
+                vi.spyOn(SyncStorage.prototype, 'putEntry').mockReturnValue(false);
+                startCombine();
+                expect(h.emitted.slice(-2)).toEqual([
+                    expect.objectContaining({ type: syncActions.combineFinished.type }),
+                    syncActions.storageRefused(),
+                ]);
+                expect((await h.state()).phase).toEqual({ status: 'failed', reason: 'storage-full', retryAt: null });
             });
 
             it('FR-019: only the leading tab combines; the others follow its meta', () => {

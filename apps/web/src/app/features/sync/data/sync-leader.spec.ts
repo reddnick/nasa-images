@@ -10,8 +10,10 @@ import { SyncLeader } from './sync-leader';
 class FakeLocks {
     readonly requests: { name: string; grant: () => Promise<unknown> }[] = [];
     failWith: Error | null = null;
+    throwWith: Error | null = null;
 
     request(name: string, callback: (lock: unknown) => Promise<unknown>): Promise<unknown> {
+        if (this.throwWith) throw this.throwWith;
         if (this.failWith) return Promise.reject(this.failWith);
         return new Promise((resolve, reject) => {
             this.requests.push({ name, grant: () => callback({ name }).then(resolve, reject) });
@@ -94,6 +96,14 @@ describe('SyncLeader', () => {
         const seen = watch(configure({ locks }));
         await Promise.resolve();
         await Promise.resolve();
+        expect(seen).toEqual([false, true]);
+        expect(warn).toHaveBeenCalledTimes(1);
+    });
+
+    it('FR-019: a Web Locks API that throws instead of refusing makes this tab lead too, and says so in the log', () => {
+        const locks = new FakeLocks();
+        locks.throwWith = new TypeError('locks.request is not a function of this realm');
+        const seen = watch(configure({ locks }));
         expect(seen).toEqual([false, true]);
         expect(warn).toHaveBeenCalledTimes(1);
     });

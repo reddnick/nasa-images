@@ -62,6 +62,7 @@ import {
     StagedCombine,
     SyncError,
     SyncMeta,
+    SyncPhase,
     TrackedCause,
     TrackedSnapshot,
 } from '../data/sync.models';
@@ -208,6 +209,7 @@ function failure(
 const isOnline = (action: ReturnType<typeof syncActions.connectivityChanged>): boolean => action.online;
 
 const STORAGE_FULL: SyncError = { kind: 'failed', reason: 'storage-full' };
+const UNAVAILABLE: SyncError = { kind: 'failed', reason: 'unavailable' };
 
 /** The source features' limits a combine keeps (FR-006), from their config tokens. */
 function limitsOf(historyConfig: HistoryConfig, annotationsConfig: AnnotationsConfig): CombineLimits {
@@ -229,7 +231,13 @@ function combineDone(done: FinishedCombine, staged: StagedCombine): Action[] {
             cursor: staged.cursor,
             outbox: done.outbox,
         }),
+        ...refused(done.isStored),
     ];
+}
+
+/** FR-020: a write the browser refused is said, after the action that set the state it belongs to. */
+function refused(isStored: boolean): Action[] {
+    return isStored ? [] : [syncActions.storageRefused()];
 }
 
 /**
@@ -301,8 +309,11 @@ const track = createEffect(
                         nextId: () => ids.next(),
                         madeAt: () => madeAt,
                     });
-                    for (const entry of entries) storage.putEntry(entry);
-                    return of(syncActions.changesQueued({ outbox: outboxCount(storage.loadOutbox(), owner) }));
+                    const isStored = entries.map(entry => storage.putEntry(entry)).every(Boolean);
+                    return from([
+                        syncActions.changesQueued({ outbox: outboxCount(storage.loadOutbox(), owner) }),
+                        ...refused(isStored),
+                    ]);
                 }),
             );
         });
@@ -347,8 +358,17 @@ const push = createEffect(
                         )
                         .pipe(
                             mergeMap(result => {
+                                const { hasProgressed, isStored } = settle(batch, result.results, storage);
+                                if (!hasProgressed) {
+                                    // FR-016: an answer about none of the changes sent is a failure, tried again later.
+                                    logger.warn('Sync push was answered without any of its changes', {
+                                        sent: batch.length,
+                                        answered: result.results.length,
+                                    });
+                                    const retryAt = Date.now() + backoff(attempts.failed(), config);
+                                    return of(syncActions.pushFailed({ error: UNAVAILABLE, retryAt }));
+                                }
                                 attempts.succeeded();
-                                const hasProgressed = settle(batch, result.results, storage);
                                 const outbox = outboxCount(storage.loadOutbox(), owner);
                                 const succeeded = syncActions.pushSucceeded({
                                     results: result.results,
@@ -358,11 +378,8 @@ const push = createEffect(
                                     outbox,
                                 });
                                 const more = nextBatch(storage.loadOutbox(), owner, config.pushBatchSize).batch;
-                                const next =
-                                    hasProgressed && more.length > 0
-                                        ? pushRest(owner)
-                                        : of(syncActions.pullRequested());
-                                return concat(of(succeeded), next);
+                                const next = more.length > 0 ? pushRest(owner) : of(syncActions.pullRequested());
+                                return concat(from([succeeded, ...refused(isStored)]), next);
                             }),
                             catchError((error: unknown) =>
                                 of(syncActions.pushFailed(failure(error, attempts, config, logger, 'push'))),
@@ -393,22 +410,28 @@ const push = createEffect(
 
 /**
  * The account answered a batch: answered changes leave the outbox, refused
- * ones wait for the quota (FR-027). `false` when nothing of the batch was
- * answered — the push stops there instead of sending it again at once.
+ * ones wait for the quota (FR-027). `hasProgressed` is `false` when nothing
+ * of the batch was answered — a failure, never a reason to send it again at
+ * once; `isStored` is `false` when the browser refused to mark one held.
  */
-function settle(batch: readonly OutboxEntry[], results: readonly ChangeResult[], storage: SyncStorage): boolean {
+function settle(
+    batch: readonly OutboxEntry[],
+    results: readonly ChangeResult[],
+    storage: SyncStorage,
+): { hasProgressed: boolean; isStored: boolean } {
     const byId = new Map(batch.map(entry => [entry.change.id, entry]));
     const answered: string[] = [];
     let hasProgressed = false;
+    let isStored = true;
     for (const result of results) {
         const entry = byId.get(result.id);
         if (!entry) continue;
         hasProgressed = true;
-        if (result.outcome === 'over-quota') storage.putEntry({ ...entry, held: true });
+        if (result.outcome === 'over-quota') isStored = storage.putEntry({ ...entry, held: true }) && isStored;
         else answered.push(result.id);
     }
     storage.removeEntries(answered);
-    return hasProgressed;
+    return { hasProgressed, isStored };
 }
 
 /**
@@ -566,11 +589,15 @@ const releaseHeld = createEffect(
             filter(([, state]) => state.held > 0),
             map(([, state]) => state.owner),
             filter((owner): owner is string => owner !== null),
-            map(owner => {
-                for (const entry of storage.loadOutbox()) {
-                    if (entry.accountId === owner && entry.held) storage.putEntry({ ...entry, held: false });
-                }
-                return syncActions.outboxChanged({ outbox: outboxCount(storage.loadOutbox(), owner) });
+            mergeMap(owner => {
+                const released = storage
+                    .loadOutbox()
+                    .filter(entry => entry.accountId === owner && entry.held)
+                    .map(entry => storage.putEntry({ ...entry, held: false }));
+                return from([
+                    syncActions.outboxChanged({ outbox: outboxCount(storage.loadOutbox(), owner) }),
+                    ...refused(released.every(Boolean)),
+                ]);
             }),
         );
     },
@@ -598,11 +625,22 @@ function metaOf(state: SyncState, stored: SyncMeta | null): SyncMeta {
     };
 }
 
+function isStorageFull(phase: SyncPhase): boolean {
+    return phase.status === 'failed' && phase.reason === 'storage-full';
+}
+
+/** Actions the leader does not write the meta after: another tab's write, and a refused write itself. */
+const NOT_WRITTEN_AFTER: ReadonlySet<string> = new Set([
+    syncActions.metaChangedElsewhere.type,
+    syncActions.storageRefused.type,
+]);
+
 /**
  * FR-018, FR-019, FR-020: the leader writes the owner, the cursor and the
  * state into the meta after every sync action, so a reload resumes from it
  * and every tab shows the same state. Not while combining (the meta holds
- * the staged copy then) and not without an owner (nothing to resume).
+ * the staged copy then) and not without an owner (nothing to resume). A
+ * write the browser refuses is said once (FR-020).
  */
 const status = createEffect(
     (
@@ -612,17 +650,19 @@ const status = createEffect(
         leader: SyncLeader = inject(SyncLeader),
     ) => {
         return actions$.pipe(
-            filter(action => action.type.startsWith('[Sync]') && action.type !== syncActions.metaChangedElsewhere.type),
+            filter(action => action.type.startsWith('[Sync]') && !NOT_WRITTEN_AFTER.has(action.type)),
             concatLatestFrom(() => store.select(selectSyncState)),
             filter(([, state]) => state.owner !== null && state.phase.status !== 'combining'),
             concatLatestFrom(() => leader.isLeader$),
             filter(([, isLeader]) => isLeader),
             map(([[, state]]) => metaOf(state, storage.loadMeta())),
             distinctUntilChanged((a, b) => JSON.stringify(a) === JSON.stringify(b)),
-            tap(meta => storage.saveMeta(meta)),
+            // Refused once is said once: the state then says storage-full until the page closes.
+            filter(meta => !storage.saveMeta(meta) && !isStorageFull(meta.status)),
+            map(() => syncActions.storageRefused()),
         );
     },
-    { functional: true, dispatch: false },
+    { functional: true },
 );
 
 /**
@@ -755,6 +795,7 @@ function restoredCopy(tools: RestoreTools, accountId: string, meanwhile: Tracked
                 historyActions.hydrated({ entries: done.phrases }),
                 annotationsActions.hydrated(done.annotations),
                 syncActions.copyRestored({ meta: done.meta, outbox: done.outbox }),
+                ...refused(done.isStored),
             ]);
         }
         const own: TrackedSnapshot = {

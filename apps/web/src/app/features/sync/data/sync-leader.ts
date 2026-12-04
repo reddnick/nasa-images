@@ -38,15 +38,21 @@ export class SyncLeader {
         return new Observable<boolean>(subscriber => {
             subscriber.next(false);
             const held = new Promise<void>(resolve => (this.release = resolve));
-            locks
-                .request(this.config.leaderLock, () => {
-                    subscriber.next(true);
-                    return held;
-                })
-                .catch((error: unknown) => {
-                    this.logger.warn('The sync leader lock was refused; this tab syncs on its own', { error });
-                    subscriber.next(true);
-                });
+            const leadAlone = (error: unknown): void => {
+                this.logger.warn('The sync leader lock was refused; this tab syncs on its own', { error });
+                subscriber.next(true);
+            };
+            // A refusal arrives as a rejection; a broken or polyfilled API may throw at once instead.
+            try {
+                locks
+                    .request(this.config.leaderLock, () => {
+                        subscriber.next(true);
+                        return held;
+                    })
+                    .catch(leadAlone);
+            } catch (error: unknown) {
+                leadAlone(error);
+            }
         });
     }
 }

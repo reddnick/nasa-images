@@ -71,6 +71,16 @@ function settled(state: SyncState): SyncPhase {
     return { status: 'up-to-date' };
 }
 
+/**
+ * FR-020: a full browser storage stays in view while sync goes on, until the
+ * page closes or the copy changes hands — only a failure that asks the user
+ * to act (sign in, reload) takes its place.
+ */
+function keepingStorageFull(state: SyncState, next: SyncPhase): SyncPhase {
+    const isStorageFull = state.phase.status === 'failed' && state.phase.reason === 'storage-full';
+    return isStorageFull && !needsTheUser(next) ? state.phase : next;
+}
+
 function failed(error: SyncError, retryAt: number | null): SyncPhase {
     switch (error.kind) {
         case 'offline':
@@ -173,7 +183,7 @@ export const syncFeature = createFeature({
         ),
 
         on(syncActions.pushStarted, syncActions.pullStarted, (state): SyncState =>
-            state.owner === null ? state : { ...state, phase: SENDING },
+            state.owner === null ? state : { ...state, phase: keepingStorageFull(state, SENDING) },
         ),
         on(syncActions.pushSucceeded, (state, { results, at, outbox }): SyncState => {
             // A clear is answered without a record; its tombstones arrive with the pull (owner, 2026-12-04).
@@ -187,16 +197,18 @@ export const syncFeature = createFeature({
                 pending: outbox.pending,
                 held: outbox.held,
                 lastSuccessAt: at,
-                phase: state.owner === null ? state.phase : SENDING,
+                phase: state.owner === null ? state.phase : keepingStorageFull(state, SENDING),
             };
         }),
         on(syncActions.pushFailed, (state, { error, retryAt }): SyncState =>
-            state.owner === null ? state : { ...state, phase: failed(error, retryAt) },
+            state.owner === null ? state : { ...state, phase: keepingStorageFull(state, failed(error, retryAt)) },
         ),
 
         on(syncActions.pageReceived, (state, { records, cursor, hasMore, at }): SyncState => {
             const next = { ...state, inbox: [...state.inbox, ...records], inboxCursor: cursor };
-            return hasMore ? { ...next, phase: SENDING } : { ...next, lastSuccessAt: at, phase: settled(next) };
+            return hasMore
+                ? { ...next, phase: keepingStorageFull(state, SENDING) }
+                : { ...next, lastSuccessAt: at, phase: keepingStorageFull(state, settled(next)) };
         }),
         on(syncActions.inboxApplied, (state, { cursor }): SyncState => ({
             ...state,
@@ -207,9 +219,9 @@ export const syncFeature = createFeature({
         on(syncActions.pullFailed, (state, { error, retryAt }): SyncState => {
             if (state.owner === null) return state;
             if (error.kind === 'cursor-ahead') {
-                return { ...state, cursor: 0, inbox: [], inboxCursor: null, phase: SENDING };
+                return { ...state, cursor: 0, inbox: [], inboxCursor: null, phase: keepingStorageFull(state, SENDING) };
             }
-            return { ...state, phase: failed(error, retryAt) };
+            return { ...state, phase: keepingStorageFull(state, failed(error, retryAt)) };
         }),
 
         on(syncActions.connectivityChanged, (state, { online }): SyncState => {
@@ -220,11 +232,18 @@ export const syncFeature = createFeature({
             return wasOffline ? { ...next, phase: SENDING } : next;
         }),
 
+        on(syncActions.storageRefused, (state): SyncState =>
+            state.owner === null
+                ? state
+                : { ...state, phase: { status: 'failed', reason: 'storage-full', retryAt: null } },
+        ),
+
         on(syncActions.deviceCopyRemoved, syncActions.ownerReleased, (state): SyncState => withoutOwner(state)),
 
+        // FR-019, FR-021: another tab removed the meta — the copy left the device, or its owner let it go.
         on(syncActions.metaChangedElsewhere, (state, { meta }): SyncState =>
             meta === null
-                ? state
+                ? withoutOwner(state)
                 : {
                       ...state,
                       owner: meta.owner,

@@ -140,6 +140,25 @@ describe('SyncStorage', () => {
             expect(warn).toHaveBeenCalledWith(expect.any(String), { dropped: 2 });
         });
 
+        it('FR-020 (web review, 2026-12-04): a change or a meta the browser refuses is reported; without any storage nothing is', () => {
+            const refusing = {
+                getItem: (): null => null,
+                setItem: (): void => {
+                    throw new Error('QuotaExceededError');
+                },
+                removeItem: (): void => undefined,
+                key: (): null => null,
+                length: 0,
+            };
+            const storage = configure({ localStorage: refusing });
+            expect(storage.putEntry(entry(ID_A))).toBe(false);
+            expect(storage.saveMeta(META)).toBe(false);
+            TestBed.resetTestingModule();
+            const inMemory = configure(null);
+            expect(inMemory.putEntry(entry(ID_A))).toBe(true);
+            expect(inMemory.saveMeta(META)).toBe(true);
+        });
+
         it('FR-015: an empty outbox loads as empty without a word', () => {
             expect(configure().loadOutbox()).toEqual([]);
             expect(warn).not.toHaveBeenCalled();
