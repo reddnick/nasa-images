@@ -397,7 +397,9 @@ interface SyncState {
   readonly cursor: number; // applied up to this seq
   readonly pending: number; // outbox entries of the owner, held ones included
   readonly held: number; // waiting for the quota (FR-027)
-  readonly inbox: readonly SyncRecord[]; // pulled, waiting for the user's action to end (FR-010)
+  readonly inbox: readonly SyncRecord[]; // pulled or answered, waiting for the user's action to end (FR-010)
+  readonly inboxCursor: number | null; // cursor of the last page in the inbox; applying moves `cursor` there
+  readonly online: boolean; // the browser's last word on the network (FR-015, FR-020)
   readonly lastSuccessAt: number | null;
   readonly phase: SyncPhase;
 }
@@ -429,21 +431,45 @@ it) and treats an answer in a newer version like `409
 sync.client-outdated`; a pull page whose records are not after `since`,
 in order, up to its `cursor`, is unreadable.
 
-`selectSyncView` derives what the indicator renders: the label, the
-action (`sign-in` \| `reload` \| none) and the time of the last success
-(FR-020); "waiting — over the quota" whenever `held > 0` and nothing else
-is being sent (FR-027).
+The reducer (`syncFeature`, `createFeature`) settles the phase when
+nothing is in flight — the last pull page, a count change while settled:
+offline → `waiting: offline`; changes not yet sent → `sending`; only held
+ones → `waiting: quota` (FR-027: "whenever `held > 0` and nothing else is
+being sent"); else `up-to-date`. A failure that needs the user (every
+reason but `unavailable`) is not hidden by going offline. `inboxCursor`
+exists because push answers also land in the inbox, and their `seq`s must
+never move the cursor past records not pulled yet. `sessionAccountId` is
+set from `accountActions.sessionConfirmed`, `signInSucceeded` and
+`signUpSucceeded`.
+
+`selectSyncView` derives what the indicator renders (`SyncView`: status,
+`isVisible`, `isBusy`, label, detail, action `sign-in` \| `reload` \|
+none with its label, pending count, last success; words in
+`data/sync-messages.ts`) (FR-020). `selectPendingChanges` is what a
+sign-out would lose (FR-022). `selectUserBusy(gestureActive,
+suggestionsOpen)` builds the gate from the two selectors the annotations
+and search entries export (T411, T412), so sync never reads their state
+shapes.
 
 ### Actions (`sync.actions.ts`, `createActionGroup({ source: 'Sync' })`)
 
-`started({ meta })`, `ownerAdopted({ accountId })`, `combineStarted`,
-`combineFinished({ summary })`, `combineFailed({ error })`,
-`changesQueued({ count })`, `pushStarted`, `pushSucceeded({ results,
-trimmed, quota, at })`, `pushFailed({ error, retryAt })`, `pullStarted`,
-`pageReceived({ records, cursor, hasMore, quota })`, `inboxApplied({
-cursor })`, `pullFailed({ error, retryAt })`, `connectivityChanged({
-online })`, `deviceCopyRemoved({ reason })`, `otherAccountConfirmed`,
-`otherAccountCancelled`, `metaChangedElsewhere({ meta })`.
+`started({ meta, outbox })`, `ownerAdopted({ accountId })`,
+`combineStarted`, `combineFinished({ summary, owner, cursor, outbox })`,
+`combineFailed({ error })`, `changesQueued({ outbox })`,
+`outboxChanged({ outbox })`, `pushStarted`, `pushSucceeded({ results,
+trimmed, quota, at, outbox })`, `pushFailed({ error, retryAt })`,
+`pullRequested`, `pullStarted`, `pageReceived({ records, cursor,
+hasMore, quota, at })`, `inboxApplied({ cursor })`, `pullFailed({ error,
+retryAt })`, `connectivityChanged({ online })`, `deviceCopyRemoved({
+reason })` (`signed-out` \| `account-deleted` \| `other-account`),
+`ownerReleased` (deleted here by email: outbox and meta go, the copy
+stays), `otherAccountConfirmed`, `otherAccountCancelled`,
+`metaChangedElsewhere({ meta })` (`null` when another tab removed it).
+`error` is a `SyncError`. The outbox counts travel as `outbox: { pending,
+held }` read from storage after each write, so every path (queue, answer,
+quota release, another tab) sets the same numbers; `outboxChanged` covers
+the paths without a new change. `pullRequested` is the push's "then pull"
+(plan «Effects»).
 
 New tier 1 actions, handled by their own reducers and persisted by their
 own `persist` effects, **never tracked** as local changes:
@@ -666,6 +692,7 @@ apps/web/
         │   ├── combine.ts (+ .spec.ts)
         │   ├── backoff.ts (+ .spec.ts)          # backoff(attempt, config): 5 s, 10 s, 20 s … 5 min
         │   └── sync-leader.ts (+ .spec.ts)      # SyncLeader.isLeader$ — Web Locks, fallback: every tab
+        ├── data/sync-messages.ts                # SYNC_MESSAGES: every word of the sync state
         ├── state/sync.{actions,reducer,selectors,effects}.ts (+ specs)
         ├── components/
         │   ├── sync-indicator/sync-indicator.component.{ts,html} (+ .spec.ts)

@@ -62,6 +62,21 @@ export interface OutboxEntry {
     readonly change: WireChange;
 }
 
+/** What the outbox of the owner holds: every queued change, and how many of them wait for the quota (FR-022, FR-027). */
+export interface OutboxCount {
+    readonly pending: number;
+    readonly held: number;
+}
+
+/** Why the account's copy left this device (plan «Session reconcile»). */
+export type DeviceCopyRemovalReason =
+    /** FR-021, SC-010: this tab or another signed out. */
+    | 'signed-out'
+    /** FR-024: the account no longer exists. */
+    | 'account-deleted'
+    /** FR-018: another account signed in over this one's copy. */
+    | 'other-account';
+
 /** An image that lost polygons to the 20-polygon limit, by the name the user knows it by (FR-007). */
 export interface TrimmedImage {
     readonly imageId: string;

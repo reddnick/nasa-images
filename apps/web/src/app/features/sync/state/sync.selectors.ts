@@ -1,0 +1,112 @@
+import { createSelector, MemoizedSelector } from '@ngrx/store';
+
+import { SYNC_MESSAGES } from '../data/sync-messages';
+import { SyncPhase } from '../data/sync.models';
+
+import { syncFeature } from './sync.reducer';
+
+export const {
+    selectSyncState,
+    selectOwner,
+    selectSessionAccountId,
+    selectCursor,
+    selectPending,
+    selectHeld,
+    selectInbox,
+    selectInboxCursor,
+    selectOnline,
+    selectLastSuccessAt,
+    selectPhase,
+} = syncFeature;
+
+/** What the user acts on when sync stopped (FR-017, FR-026). */
+export type SyncAction = 'sign-in' | 'reload';
+
+/** Everything the sync indicator renders (plan «UI states», FR-020, SC-008). */
+export interface SyncView {
+    readonly status: SyncPhase['status'];
+    /** `off`: the indicator is not rendered. */
+    readonly isVisible: boolean;
+    /** `combining`, `sending`: a spinner. */
+    readonly isBusy: boolean;
+    /** The state in words, announced politely when it changes. */
+    readonly label: string;
+    /** The panel's explanation, when there is more to say than the label. */
+    readonly detail: string | null;
+    readonly action: SyncAction | null;
+    readonly actionLabel: string | null;
+    readonly pending: number;
+    readonly lastSuccessAt: number | null;
+}
+
+export const selectSyncView = createSelector(
+    selectPhase,
+    selectPending,
+    selectHeld,
+    selectLastSuccessAt,
+    (phase, pending, held, lastSuccessAt): SyncView => {
+        const base = {
+            status: phase.status,
+            isVisible: phase.status !== 'off',
+            isBusy: phase.status === 'combining' || phase.status === 'sending',
+            detail: null,
+            action: null,
+            actionLabel: null,
+            pending,
+            lastSuccessAt,
+        };
+        switch (phase.status) {
+            case 'off':
+                return { ...base, label: SYNC_MESSAGES.off };
+            case 'combining':
+                return { ...base, label: SYNC_MESSAGES.sending, detail: SYNC_MESSAGES.combiningDetail };
+            case 'sending':
+                return { ...base, label: SYNC_MESSAGES.sending };
+            case 'up-to-date':
+                return { ...base, label: SYNC_MESSAGES.upToDate };
+            case 'waiting':
+                return phase.reason === 'offline'
+                    ? { ...base, label: SYNC_MESSAGES.waitingOffline, detail: SYNC_MESSAGES.offlineDetail(pending) }
+                    : { ...base, label: SYNC_MESSAGES.waitingQuota, detail: SYNC_MESSAGES.quotaDetail(held) };
+            case 'failed': {
+                const words = SYNC_MESSAGES.failures[phase.reason];
+                const action = actionFor(phase.reason);
+                return { ...base, label: words.label, detail: words.detail, action, actionLabel: actionLabel(action) };
+            }
+        }
+    },
+);
+
+function actionFor(reason: Extract<SyncPhase, { status: 'failed' }>['reason']): SyncAction | null {
+    switch (reason) {
+        case 'session-expired':
+            return 'sign-in';
+        case 'unavailable':
+            return null;
+        case 'reload-required':
+        case 'unreadable':
+        case 'rejected':
+            return 'reload';
+    }
+}
+
+function actionLabel(action: SyncAction | null): string | null {
+    if (action === null) return null;
+    return action === 'sign-in' ? SYNC_MESSAGES.signInAgain : SYNC_MESSAGES.reload;
+}
+
+/** FR-022: what a sign-out now would lose — every queued change of the owner, held ones included. */
+export const selectPendingChanges = selectPending;
+
+/**
+ * FR-010 (plan «Applying remote records»): the user is in the middle of
+ * something — a gesture on the canvas or the suggestions open — and incoming
+ * records wait. The two selectors come from the annotations and search
+ * domains' entries, so sync never reads their state shapes.
+ */
+export function selectUserBusy<State extends object>(
+    gestureActive: (state: State) => boolean,
+    suggestionsOpen: (state: State) => boolean,
+): MemoizedSelector<State, boolean> {
+    return createSelector(gestureActive, suggestionsOpen, (gesture, suggestions) => gesture || suggestions);
+}
