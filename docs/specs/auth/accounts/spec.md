@@ -393,9 +393,11 @@ up with the same email creates a new, empty account.
   contact the operator. Its
   content MUST match these requirements; a change to them changes the
   policy in the same step.
-- **FR-024**: Records kept for the limits of FR-011 (the email or the
-  source of failed attempts and sign-ups, with times) MUST be erased no
-  later than one hour after the last attempt they record. Logs of the
+- **FR-024** _(changed 2026-12-04)_: Records kept for the limits of FR-011
+  (the email or the source of failed password checks, and the source of
+  every sign-up attempt, successful or not, with times) MUST be held only
+  in the service's memory and MUST be erased no later than one hour after
+  the last attempt they record. Logs of the
   account service MUST NOT contain passwords, sessions, emails or synced
   data.
 
@@ -408,9 +410,10 @@ up with the same email creates a new, empty account.
   Account — created, last used, expires (14 days unused, 90 days at most);
   ended by sign-out, "sign out of all other devices", a password change,
   expiry or account deletion.
-- **Attempt Record**: recent failed password checks per email and failed
-  sign-ins and sign-ups per source, kept at most one hour after the last
-  attempt (FR-024).
+- **Attempt Record** _(changed 2026-12-04)_: recent failed password
+  checks per email, failed sign-ins per source, and every sign-up attempt
+  per source, successful or not — held in memory, at most one hour after
+  the last attempt, only to enforce FR-011 (FR-024).
 - **Privacy Policy**: the published description of what the service
   stores and why ([`privacy-policy.md`](./privacy-policy.md)); accepted
   by signing up.

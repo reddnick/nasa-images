@@ -5,7 +5,7 @@
 
 # Privacy Policy
 
-Last updated: 2026-12-03
+Last updated: 2026-12-04
 
 This app searches the NASA Image and Video Library and lets you draw
 shapes on the images. You can use all of it without an account. An
@@ -34,9 +34,11 @@ We never see them. NASA's own policies apply to that part.
   when you used them.
 - **Your shapes** — for each image you drew on, its identifier and the
   shapes: their points, colour, angle and order.
-- **Failed sign-in and sign-up attempts** — the email or the network
-  address they came from, and when. These are kept only to slow down
-  password guessing and are erased within one hour of the last attempt.
+- **Sign-in and sign-up attempts** — for a failed sign-in, the email or
+  the network address it came from; for every sign-up attempt, successful
+  or not, the network address it came from; and when. These are held only
+  in the service's memory, only to slow down password guessing and mass
+  sign-ups, and are erased within one hour of the last attempt.
 
 We store nothing else: no name, no profile, no location, no device
 details beyond the above. Our logs never contain your password, your
