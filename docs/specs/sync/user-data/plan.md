@@ -136,6 +136,14 @@ The wire limits — `MIN_POLYGON_VERTICES` / `MAX_POLYGON_VERTICES`,
 | `nasa-search.sync.v1`             | `SyncMeta`: `{ version: 1, owner: accountId \| null, cursor, phase: 'ready' \| 'combining', staged?, status, lastSuccessAt, quotaNoticeShown }` | sync                 | FR-018, FR-020 |
 | `nasa-search.sync.v1.outbox.<id>` | one `OutboxEntry` per queued change: `{ accountId, itemKey, held: boolean, change: WireChange }`                                                | the tab that made it | FR-015, FR-019 |
 
+Everything read back is validated (`syncMetaSchema`, `outboxEntrySchema`
+in `features/sync/data/sync.schemas.ts`): an unreadable outbox entry is
+removed and the count logged; an unreadable meta reads as absent and is
+left in place. `BrowserStorage.keys(prefix)` lists the outbox keys, saved
+or held in memory. A `stage()` the browser refuses (quota) restores the
+previous meta and reports `false`; without any browser storage the
+combine runs in memory like the rest of the app.
+
 One key per outbox entry keeps every write a single synchronous
 `setItem` that no other tab overwrites (FR-019); changes commute
 (ADR-0009), so their order in storage does not matter. `staged` holds a
@@ -604,7 +612,8 @@ apps/web/
     │   ├── auth/sign-out-checks.ts (+ .spec.ts)
     │   ├── config/sync-config.token.ts
     │   ├── config/annotations-config.token.ts   # maxVertices = MAX_POLYGON_VERTICES (contracts, T400)
-    │   └── lifecycle/{page-return.token.ts, online.token.ts} (+ .spec.ts)
+    │   ├── lifecycle/{page-return.token.ts, online.token.ts} (+ .spec.ts)   # PAGE_RETURN, NETWORK_ONLINE
+    │   └── storage/browser-storage.ts           # + keys(prefix): the outbox keys, saved or in memory
     ├── features/search/                         # history: remoteApplied, suggestionsToggled, gated cross-tab sync,
     │   ├── index.ts                             #   HISTORY_PROVIDERS, selectAllEntries, HistoryStorage, keepMostRecentlyUsed
     │   ├── search.routes.ts                     #   history providers moved out
@@ -623,7 +632,7 @@ apps/web/
         │   ├── sync.schemas.ts                  # re-exports the wire schemas of packages/contracts; { data } envelopes
         │   ├── sync.api.ts (+ .spec.ts)         # SyncApi: push(), pull() — validated (FR-026), 30 s timeout
         │   ├── sync-errors.ts (+ .spec.ts)      # AppError → SyncError (offline | cursor-ahead | failed: SyncFailure), isRetryable
-        │   ├── sync-storage.ts (+ .spec.ts)     # meta + per-entry outbox keys
+        │   ├── sync-storage.ts (+ .spec.ts)     # SyncStorage: loadMeta/saveMeta/removeMeta, stage(staged), putEntry/loadOutbox/removeEntries/clearOutbox, metaChanges
         │   ├── diff.ts (+ .spec.ts)
         │   ├── apply-remote.ts (+ .spec.ts)
         │   ├── combine.ts (+ .spec.ts)

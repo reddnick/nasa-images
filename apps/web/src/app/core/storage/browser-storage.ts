@@ -62,6 +62,28 @@ export class BrowserStorage {
     }
 
     /**
+     * Every key that starts with `prefix`, saved or held in memory, once each and sorted — how
+     * sync finds its outbox, one key per queued change (sync FR-015, FR-019). A storage that
+     * refuses to list reads as holding none.
+     */
+    keys(prefix: string): string[] {
+        const found = new Set<string>();
+        try {
+            const storage = this.storage;
+            for (let index = 0; storage && index < storage.length; index++) {
+                const key = storage.key(index);
+                if (key?.startsWith(prefix)) found.add(key);
+            }
+        } catch (error: unknown) {
+            this.warnOnce('Browser storage refused to list its keys; treating them as absent', { prefix, error });
+        }
+        for (const key of this.memory.keys()) {
+            if (key.startsWith(prefix)) found.add(key);
+        }
+        return [...found].sort();
+    }
+
+    /**
      * FR-025 (query history, added 2026-12-03): another tab or window of the same profile changed
      * `key`, or cleared the whole storage. The browser sends `storage` only to the *other* documents,
      * so a tab never hears its own writes. No window: there are no other tabs.
