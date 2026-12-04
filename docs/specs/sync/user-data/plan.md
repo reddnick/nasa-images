@@ -472,7 +472,12 @@ stays the way a whole copy is replaced (combine, sign-out, another tab).
 
 The leader is elected with the Web Locks API (`navigator.locks.request(
 'nasa-search.sync.leader')`, held while the tab lives); without it every
-tab pushes and pulls, which receipts make harmless (FR-019).
+tab pushes and pulls, which receipts make harmless (FR-019). `SyncLeader.
+isLeader$` asks for the lock on its first subscription only (a signed-out
+tab never competes), replays `false` while waiting and `true` once held,
+and lets go when the app is destroyed; a refused lock makes the tab lead
+and is logged. `backoff(attempt, config)` is the wait before the
+`attempt`-th retry (1-based), without jitter.
 
 ### Session reconcile (`reconcile`) — FR-005, FR-017, FR-018, FR-021, FR-024
 
@@ -659,8 +664,8 @@ apps/web/
         │   ├── item-keys.ts (+ .spec.ts)        # itemKeyOfChange, itemKeyOfRecord — one key per item (ADR-0009)
         │   ├── apply-remote.ts (+ .spec.ts)     # applyRemote → RemoteApplication
         │   ├── combine.ts (+ .spec.ts)
-        │   ├── backoff.ts (+ .spec.ts)
-        │   └── sync-leader.ts (+ .spec.ts)      # Web Locks, fallback: every tab
+        │   ├── backoff.ts (+ .spec.ts)          # backoff(attempt, config): 5 s, 10 s, 20 s … 5 min
+        │   └── sync-leader.ts (+ .spec.ts)      # SyncLeader.isLeader$ — Web Locks, fallback: every tab
         ├── state/sync.{actions,reducer,selectors,effects}.ts (+ specs)
         ├── components/
         │   ├── sync-indicator/sync-indicator.component.{ts,html} (+ .spec.ts)
