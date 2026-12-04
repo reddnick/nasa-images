@@ -49,18 +49,18 @@ code task carries its test, written first, named after the FR it proves.
 - [ ] T410 Annotations model: `Polygon.changedAt`, `AnnotatedImage.title`, `at` on move and rotate, old saved data upgraded, stacking ties by `createdAt` then `id` + tests — FR-006, FR-007, FR-026 · `apps/web/src/app/features/annotations/{data,state,components}/`
 - [ ] T411 Annotations: `remoteApplied`, `gestureChanged` (canvas `interactionChanged`, release before the fact), `persist` saves `remoteApplied`, cross-tab `sync` waits for the gesture + tests — FR-010 · `apps/web/src/app/features/annotations/`
 - [ ] T412 History: `remoteApplied`, `suggestionsToggled` (from `panelToggled`), cross-tab `sync` waits for the panel, `HISTORY_PROVIDERS` out of `SEARCH_ROUTES`, index exports + tests — FR-010 · `apps/web/src/app/features/search/`
-- [ ] T413 Parent route around every page with history, annotations and sync providers; lint zone `features/sync`; initial bundle measured before/after — plan «Web → Registration» · `apps/web/src/app/app.routes.ts`, `apps/web/eslint.config.mjs`
+- [ ] T413 Parent route around every page with history, annotations and sync providers; lint zone `features/sync`; initial bundle measured before/after — plan «Web → Registration» · `apps/web/src/app/app.routes.ts`, `apps/web/eslint.config.mjs` (the `features/sync` lint zone landed early with T415, fc7a222)
 
 ## Web — sync
 
-- [ ] T414 Core: `SYNC_CONFIG`, `PAGE_RETURN`, `NETWORK_ONLINE`, `SignOutChecks` + tests — FR-009, FR-016, FR-022 · `apps/web/src/app/core/{config,lifecycle,auth}/`
-- [ ] T415 Models, `SyncApi` (validated responses), `toSyncFailure` + tests — FR-017, FR-024, FR-026 · `apps/web/src/app/features/sync/data/{sync.models,sync.api,sync-errors}.ts`
-- [ ] T416 `SyncStorage`: meta, one key per outbox entry, staged combine + tests — FR-015, FR-018, FR-019 · `features/sync/data/sync-storage.ts`
-- [ ] T417 `diffSnapshots` + tests (prefix replacement, eviction, rescale, clears, untracked actions) — FR-008, FR-013 · `features/sync/data/diff.ts`
-- [ ] T418 `applyRemote` + tests (pending items skipped) — FR-010, FR-011 · `features/sync/data/apply-remote.ts`
-- [ ] T419 `combine` + tests (sums, caps, union, order, frames, summary with titles) — FR-005, FR-006, FR-007, SC-002 · `features/sync/data/combine.ts`
-- [ ] T420 `backoff` and `SyncLeader` (Web Locks, fallback) + tests — FR-016, FR-019 · `features/sync/data/{backoff,sync-leader}.ts`
-- [ ] T421 Actions, reducer, selectors (`SyncPhase`, `selectSyncView`, `selectUserBusy`) + tests — FR-020, FR-027, SC-008 · `features/sync/state/`
+- [x] T414 Core: `SYNC_CONFIG`, `PAGE_RETURN`, `NETWORK_ONLINE`, `SignOutChecks` + tests — FR-009, FR-016, FR-022 · `apps/web/src/app/core/{config,lifecycle,auth}/` — f7dd0fd (web unit 20 new)
+- [x] T415 Models, `SyncApi` (validated responses), `toSyncFailure` + tests — FR-017, FR-024, FR-026 · `apps/web/src/app/features/sync/data/{sync.models,sync.api,sync-errors}.ts` — fc7a222 (web unit 25 new: sync-errors 12, sync.api 13; `features/sync` lint zone included)
+- [x] T416 `SyncStorage`: meta, one key per outbox entry, staged combine + tests — FR-015, FR-018, FR-019 · `features/sync/data/sync-storage.ts` — 43416a8 (web unit 19 new: sync-storage 17, `BrowserStorage.keys` 2)
+- [x] T417 `diffSnapshots` + tests (prefix replacement, eviction, rescale, clears, untracked actions) — FR-008, FR-013 · `features/sync/data/diff.ts` — af62033 (web unit 18 new)
+- [x] T418 `applyRemote` + tests (pending items skipped) — FR-010, FR-011 · `features/sync/data/apply-remote.ts` — 55cfc34 (web unit 9 new: apply-remote 6, item-keys 3)
+- [x] T419 `combine` + tests (sums, caps, union, order, frames, summary with titles) — FR-005, FR-006, FR-007, SC-002 · `features/sync/data/combine.ts` — 2f314b6 (web unit 19 new)
+- [x] T420 `backoff` and `SyncLeader` (Web Locks, fallback) + tests — FR-016, FR-019 · `features/sync/data/{backoff,sync-leader}.ts` — 2bfddcb (web unit 10 new: backoff 4, sync-leader 6)
+- [x] T421 Actions, reducer, selectors (`SyncPhase`, `selectSyncView`, `selectUserBusy`) + tests — FR-020, FR-027, SC-008 · `features/sync/state/` — 4b9b3a6 (web unit 46 new: reducer 35, selectors 11; web unit 950/950 after T414–T421, 784 before)
 - [ ] T422 Effects `start`, `track`, `push`, `pull`, `applyInbox`, `retry`, `status` + marble tests — FR-001, FR-008, FR-009, FR-010, FR-015, FR-016, FR-019, FR-020, FR-027 · `features/sync/state/sync.effects.ts`
 - [ ] T423 Effects `reconcile`, `combine`, `otherAccount`, `signOutCheck`, `notify` + tests — FR-005, FR-007, FR-017, FR-018, FR-021, FR-022, FR-024 · `sync.effects.ts`
 - [ ] T424 Sync indicator (four states, action, live label), sign-out and other-account dialogs, `@defer` in the shell + tests — FR-018, FR-020, FR-022 · `features/sync/components/`, `apps/web/src/app/app.component.html`
