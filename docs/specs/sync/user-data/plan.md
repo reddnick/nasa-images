@@ -287,6 +287,28 @@ in array order:
    applies the result agrees (FR-006, FR-026).
 5. **Receipts** for `applied` and `superseded`.
 
+As built (T404):
+
+- Each answer's `record` is read **after** the caps, so it is the item's
+  current record — the same thing a receipt answers with later.
+- A **range clear** (`history.clear`, `image.clear`) is answered without
+  a `record`: there is no one item to return, and its tombstones arrive
+  with the pull that follows every push. `changeResultSchema` makes
+  `record` optional on `applied` and `superseded` for this (T400's
+  contract required it).
+- A put **superseded by a range marker** of an item the account has no
+  tombstone for writes one at the marker's time, so the device that sent
+  it learns the item is gone (the answer's record) — otherwise there would
+  be no record to answer with.
+- A **cap** tombstone keeps the evicted version's own `effective_at` (a
+  later use brings the item back, as with any removal); its `change_id` is
+  the batch's last change.
+- `polygon.remove` uses the stored polygon's image, not the change's
+  `imageId`; `polygon.put` fills an image placeholder from its `image`.
+- The data versions come from an injection token, `SYNC_DATA_VERSIONS`
+  (`{ current, oldest }`, default from the constants), so a test can make
+  `sync.client-outdated` reachable.
+
 **Response `200`** (a batch of outcomes, nothing addressable is created):
 
 ```json

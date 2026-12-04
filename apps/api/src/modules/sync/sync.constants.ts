@@ -23,6 +23,20 @@ export const SYNC_DATA_VERSION = 1;
 /** FR-026: the oldest device data version this server still answers; older ones must reload. */
 export const SYNC_OLDEST_DATA_VERSION = 1;
 
+/** The data versions the server speaks and still answers (FR-026); injectable so tests can move them. */
+export interface SyncDataVersions {
+    readonly current: number;
+    readonly oldest: number;
+}
+
+/** Injection token of the `SyncDataVersions`. */
+export const SYNC_DATA_VERSIONS = Symbol('SYNC_DATA_VERSIONS');
+
+export const DEFAULT_SYNC_DATA_VERSIONS: SyncDataVersions = {
+    current: SYNC_DATA_VERSION,
+    oldest: SYNC_OLDEST_DATA_VERSION,
+};
+
 /** FR-006 (query-history FR-004): the account keeps at most this many phrases. */
 export const MAX_PHRASES = 100;
 

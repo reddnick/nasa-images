@@ -1,6 +1,6 @@
 import type { ImageRecord, PhraseRecord, PolygonRecord, SyncRecord } from '@nasa-search/contracts';
 import { Inject, Injectable } from '@nestjs/common';
-import { and, asc, count, eq, gt, lt, max, sql } from 'drizzle-orm';
+import { and, asc, count, eq, gt, lt, sql } from 'drizzle-orm';
 
 import { type AppDatabase, DATABASE } from '../../database/database.js';
 
@@ -221,22 +221,6 @@ export class AccountSyncStore {
             .orderBy(asc(syncPhrases.effectiveAt), asc(syncPhrases.phrase))
             .all()
             .map(storedPhraseOf);
-    }
-
-    /** The latest effective time among live phrases a device had seen (`seq ≤ baseCursor`); null when none. */
-    latestLivePhraseSeenBy(baseCursor: number): number | null {
-        const row = this.tx
-            .select({ latest: max(syncPhrases.effectiveAt) })
-            .from(syncPhrases)
-            .where(
-                and(
-                    eq(syncPhrases.accountId, this.accountId),
-                    eq(syncPhrases.removed, false),
-                    sql`${syncPhrases.seq} <= ${baseCursor}`,
-                ),
-            )
-            .get();
-        return row?.latest ?? null;
     }
 
     // --- images --------------------------------------------------------------

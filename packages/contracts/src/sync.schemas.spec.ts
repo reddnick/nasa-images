@@ -265,8 +265,23 @@ describe('sync wire schemas', () => {
                 dataVersion: 1,
             };
             expect(pushResultSchema.parse(result)).toEqual(result);
-            const missingRecord = { ...result, results: [{ id: uuid(), outcome: 'applied' }] };
-            expect(pushResultSchema.safeParse(missingRecord).success).toBe(false);
+            const quotaWithRecord = { ...result, results: [{ id: uuid(), outcome: 'over-quota', record: RECORD }] };
+            expect(pushResultSchema.safeParse(quotaWithRecord).success).toBe(false);
+        });
+
+        it('FR-012: a range clear is answered without a record — its tombstones arrive with the next pull', () => {
+            const result = {
+                results: [
+                    { id: uuid(), outcome: 'applied' },
+                    { id: uuid(), outcome: 'superseded' },
+                ],
+                trimmed: [],
+                quota: QUOTA,
+                serverTime: NOW,
+                dataVersion: 1,
+            };
+
+            expect(pushResultSchema.parse(result)).toEqual(result);
         });
 
         it('FR-009: a pull returns records, the cursor and whether more follow', () => {

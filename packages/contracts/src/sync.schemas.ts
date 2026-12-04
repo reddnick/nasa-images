@@ -170,10 +170,16 @@ export const syncQuotaSchema = z.strictObject({
     limit: z.int().check(z.gte(1)),
 });
 
-/** The outcome of one pushed change; a refused one (`over-quota`) carries no record and is sent again later. */
+/**
+ * The outcome of one pushed change. An item change carries the item's
+ * current record; a range clear (`history.clear`, `image.clear`) has no one
+ * item, so it carries none — the tombstones it made arrive with the pull
+ * that follows every push. A refused change (`over-quota`) carries no record
+ * and is sent again later.
+ */
 export const changeResultSchema = z.discriminatedUnion('outcome', [
-    z.strictObject({ id: z.uuid(), outcome: z.literal('applied'), record: syncRecordSchema }),
-    z.strictObject({ id: z.uuid(), outcome: z.literal('superseded'), record: syncRecordSchema }),
+    z.strictObject({ id: z.uuid(), outcome: z.literal('applied'), record: z.optional(syncRecordSchema) }),
+    z.strictObject({ id: z.uuid(), outcome: z.literal('superseded'), record: z.optional(syncRecordSchema) }),
     z.strictObject({ id: z.uuid(), outcome: z.literal('over-quota') }),
 ]);
 
