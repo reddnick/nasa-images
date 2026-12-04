@@ -85,6 +85,32 @@ test.describe('accounts: accessibility (SC-008)', () => {
         await expect(page.getByRole('menuitem', { name: 'Sign in' })).toBeFocused();
     });
 
+    for (const form of [
+        { path: '/account/sign-in', submit: 'Sign in' },
+        { path: '/account/sign-up', submit: 'Create account' },
+    ]) {
+        test(`QA re-test 2026-12-04: after an empty submit on ${form.path}, every keystroke stays in the field and Tab follows the DOM`, async ({
+            page,
+        }) => {
+            await page.goto(form.path);
+            await page.getByRole('button', { name: form.submit }).click();
+            await expect(page.getByRole('alert')).toBeFocused();
+
+            const email = page.getByLabel('Email');
+            await email.click();
+            await email.pressSequentially('ann@example.com', { delay: 60 });
+            await expect(email).toHaveValue('ann@example.com');
+            await expect(email).toBeFocused();
+
+            await page.keyboard.press('Tab');
+            const password = page.getByLabel('Password', { exact: true });
+            await expect(password).toBeFocused();
+            await page.keyboard.type('xyz secret', { delay: 60 });
+            await expect(password).toHaveValue('xyz secret');
+            await expect(password).toBeFocused();
+        });
+    }
+
     for (const width of [360, 400]) {
         test(`QA 2026-12-04: at ${width} px the password hint overlaps neither the policy sentence nor the button`, async ({
             page,

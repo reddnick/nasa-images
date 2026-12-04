@@ -89,6 +89,22 @@ describe('SignInPage', () => {
         );
     });
 
+    it('QA re-test 2026-12-04: after an empty submit, typing keeps focus in the field and the summary as it was', async () => {
+        const host = await render();
+        await submit(host);
+        const alert = host.querySelector('[role="alert"]');
+        expect(TestBed.inject(DOCUMENT).activeElement).toBe(alert);
+        const summaryText = alert?.textContent;
+
+        input(host, 'sign-in-email').focus();
+        for (const value of ['a', 'ab', 'abc', 'abcd']) {
+            type(host, 'sign-in-email', value);
+            await fixture.whenStable();
+            expect(TestBed.inject(DOCUMENT).activeElement).toBe(input(host, 'sign-in-email'));
+        }
+        expect(host.querySelector('[role="alert"]')?.textContent).toBe(summaryText);
+    });
+
     it('FR-007: a valid form submits the email, the password and the returnUrl', async () => {
         const host = await render(SIGNED_OUT, '/account');
         const dispatch = vi.spyOn(store, 'dispatch');

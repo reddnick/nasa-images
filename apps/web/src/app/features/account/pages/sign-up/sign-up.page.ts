@@ -83,18 +83,17 @@ export class SignUpPage {
     });
     protected readonly emailState: ErrorStateMatcher = { isErrorState: () => this.emailError() !== null };
 
+    /** One per submit: the summary takes focus once for each (SC-008), not on every keystroke. */
+    protected readonly submitAttempt = signal(0);
+    /**
+     * The client-side errors as they were at submit (QA re-test 2026-12-04): a summary that followed
+     * every keystroke re-took focus and swallowed what the user typed. Field errors stay live.
+     */
+    private readonly clientSummary = signal<FormSummary | null>(null);
+
     protected readonly summary = computed((): FormSummary | null => {
-        const email = this.emailError();
-        const password = this.passwordError();
-        if (this.isSubmitted() && this.form.invalid) {
-            return {
-                message: ACCOUNT_MESSAGES.invalidForm,
-                items: [
-                    ...(email ? [{ fieldId: FIELD_IDS.email, message: email }] : []),
-                    ...(password ? [{ fieldId: FIELD_IDS.password, message: password }] : []),
-                ],
-            };
-        }
+        const client = this.clientSummary();
+        if (client) return client;
         const operation = this.view().operation;
         if (operation.status !== 'failed') return null;
         return {
@@ -115,12 +114,26 @@ export class SignUpPage {
     protected submit(): void {
         if (this.isPending() || this.secondsLeft() > 0) return;
         this.isSubmitted.set(true);
+        this.submitAttempt.update(attempt => attempt + 1);
+        this.clientSummary.set(this.form.invalid ? this.clientErrors() : null);
         if (this.form.invalid) {
             this.store.dispatch(accountActions.operationReset({ operation: 'signUp' }));
             return;
         }
         const { email, password } = this.form.getRawValue();
         this.store.dispatch(accountActions.signUpSubmitted({ email, password, returnUrl: this.returnUrl }));
+    }
+
+    private clientErrors(): FormSummary {
+        const email = this.emailError();
+        const password = this.passwordError();
+        return {
+            message: ACCOUNT_MESSAGES.invalidForm,
+            items: [
+                ...(email ? [{ fieldId: FIELD_IDS.email, message: email }] : []),
+                ...(password ? [{ fieldId: FIELD_IDS.password, message: password }] : []),
+            ],
+        };
     }
 
     protected cancel(): void {

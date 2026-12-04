@@ -9,8 +9,8 @@ export interface FormErrorItem {
 
 /**
  * The error summary of a form (SC-008, plan «Accessibility»): an alert that
- * takes focus when it appears or its content changes (a new failed
- * submit), whose items move focus to the field they name. Buttons, not
+ * takes focus once per failed submit, whose items move focus to the field
+ * they name. Buttons, not
  * `#fragment` links — with `<base href="/">` a fragment would leave the page.
  */
 @Component({
@@ -40,14 +40,19 @@ export interface FormErrorItem {
 export class FormErrorSummaryComponent {
     readonly message = input.required<string>();
     readonly items = input<readonly FormErrorItem[]>([]);
+    /**
+     * Which submit this summary answers. Focus moves here when the summary appears and when the
+     * attempt changes — never because its content changed while the user types (QA re-test
+     * 2026-12-04: a refocus per keystroke swallowed what was typed).
+     */
+    readonly attempt = input(0);
 
     private readonly document = inject(DOCUMENT);
     private readonly summary = viewChild.required<ElementRef<HTMLElement>>('summary');
 
     constructor() {
         afterRenderEffect(() => {
-            this.message();
-            this.items();
+            this.attempt();
             this.summary().nativeElement.focus();
         });
     }

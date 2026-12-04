@@ -44,4 +44,27 @@ describe('FormErrorSummaryComponent', () => {
         item?.click();
         expect(document.activeElement).toBe(target);
     });
+
+    it('QA re-test 2026-12-04: takes focus once per submit — a change of its content while the user types does not', async () => {
+        const document = TestBed.inject(DOCUMENT);
+        const fixture = TestBed.createComponent(FormErrorSummaryComponent);
+        fixture.componentRef.setInput('message', 'Check the fields marked below.');
+        fixture.componentRef.setInput('items', [{ fieldId: 'a', message: 'Enter your email.' }]);
+        fixture.componentRef.setInput('attempt', 1);
+        document.body.appendChild(fixture.nativeElement as HTMLElement);
+        await fixture.whenStable();
+        const field = document.createElement('input');
+        field.className = 'target';
+        document.body.appendChild(field);
+        field.focus();
+
+        fixture.componentRef.setInput('items', [{ fieldId: 'b', message: 'Enter the password.' }]);
+        fixture.componentRef.setInput('message', 'Something else.');
+        await fixture.whenStable();
+        expect(document.activeElement).toBe(field);
+
+        fixture.componentRef.setInput('attempt', 2);
+        await fixture.whenStable();
+        expect(document.activeElement).toBe((fixture.nativeElement as HTMLElement).querySelector('[role="alert"]'));
+    });
 });
