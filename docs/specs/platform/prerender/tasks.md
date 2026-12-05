@@ -88,11 +88,11 @@ marked _(Qn)_.
   - Reload;
   - one reload on a failed same-origin script or `modulepreload`, keyed by the failed `main` in `sessionStorage`, failing closed.
 
-  Done in COMMIT (in all four built HTML files, 937 bytes; written compact under `prettier-ignore` because the build does not minify inline scripts; the browser proof is T825 and T826).
+  Done in b762318 (in all four built HTML files, 937 bytes; written compact under `prettier-ignore` because the build does not minify inline scripts; the browser proof is T825 and T826).
 
 ## Browser checks on the built output
 
-- [ ] T820 `playwright.prebuilt.config.ts`: built output on :4401 through `serve-dist`; Chromium and Pixel 7, plus Firefox and WebKit for T824; `test:e2e:prebuilt` script, run by the root `verify` after `build` — plan «Verification» · `apps/web/playwright.prebuilt.config.ts`, `apps/web/package.json`, `package.json`
+- [x] T820 `playwright.prebuilt.config.ts`: built output on :4401 through `serve-dist`; Chromium and Pixel 7, plus Firefox and WebKit for T824; `test:e2e:prebuilt` script, run by the root `verify` after `build` — plan «Verification» · `apps/web/playwright.prebuilt.config.ts`, `apps/web/package.json`, `package.json` — COMMIT (Firefox and WebKit run only `no-scripts`; `npx playwright install firefox webkit` was needed on this machine; proved by T821 8/8)
 - [ ] T821 First page with the app's scripts blocked — FR-001–FR-004, US1 · `apps/web/e2e/prebuilt/first-page.prebuilt-spec.ts`:
   - header, focused field and hint are shown;
   - `/` and `/search` give the same page in one document request with no redirect;
