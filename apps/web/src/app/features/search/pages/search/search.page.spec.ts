@@ -61,7 +61,9 @@ describe('SearchPage', () => {
     const options = (): HTMLElement[] => Array.from(document.querySelectorAll<HTMLElement>('mat-option'));
     const optionTexts = (): string[] => options().map(o => o.textContent?.replace(/\s+/g, ' ').trim() ?? '');
     const clearButton = (): HTMLButtonElement | undefined =>
-        Array.from(host.querySelectorAll('button')).find(b => /clear history/i.test(b.textContent ?? ''));
+        Array.from(host.querySelectorAll('button')).find(b =>
+            /clear history/i.test(b.getAttribute('aria-label') ?? ''),
+        );
 
     /** The suggestion panel reacts to option changes after a macrotask (`delay(0)` inside the trigger). */
     async function settle(): Promise<void> {
@@ -310,6 +312,67 @@ describe('SearchPage', () => {
             await settle();
             expect(options()).toEqual([]);
             expect(host.textContent).toMatch(/at least 2 characters/i);
+        });
+    });
+
+    describe('platform/prerender: the page the app takes over', () => {
+        afterEach(() => vi.restoreAllMocks());
+
+        it('FR-010: a phrase typed before takeover is searched once — one paused search, even if the typing is replayed', async () => {
+            const create = document.createElement.bind(document);
+            vi.spyOn(document, 'createElement').mockImplementation((tag: string, init?: ElementCreationOptions) => {
+                const element = create(tag, init);
+                if (element instanceof HTMLInputElement) element.value = 'moon';
+                return element;
+            });
+            await render(initialSearchState);
+            const field = host.querySelector('input');
+            if (!field) throw new Error('no field');
+            // Hydration's event replay hands the same keystroke to the app once it runs.
+            field.dispatchEvent(new Event('input', { bubbles: true }));
+            await settle();
+            expect(field.value).toBe('moon');
+            expect(dispatched.filter(action => action.type === searchActions.inputChanged.type)).toEqual([
+                searchActions.inputChanged({ raw: 'moon', immediate: false }),
+            ]);
+        });
+
+        it('FR-017: the list area holds the scripts message, outside the page states', async () => {
+            await render(initialSearchState);
+            const message = host.querySelector('section > noscript');
+            expect(message?.textContent?.trim()).toBe('Searching needs scripts to be enabled in your browser.');
+            await setState(READY);
+            expect(host.querySelector('section > noscript')).toBe(message);
+        });
+
+        it('FR-013: the list area holds the load-failure message, hidden, with Reload, outside the page states', async () => {
+            await render(initialSearchState);
+            const failure = host.querySelector<HTMLElement>('section > [data-app-load-failed]');
+            expect(failure?.hidden).toBe(true);
+            expect(failure?.getAttribute('role')).toBe('alert');
+            expect(failure?.textContent).toContain('The app could not load');
+            const reload = failure?.querySelector('button');
+            expect(reload?.textContent?.trim()).toBe('Reload');
+            expect(reload?.type).toBe('button');
+            expect(reload?.hasAttribute('data-app-reload')).toBe(true);
+            await setState(READY);
+            expect(host.querySelector('section > [data-app-load-failed]')).toBe(failure);
+        });
+
+        it('FR-008 (Q5): the clear-history slot is there with and without a history, so the field never changes size', async () => {
+            await render(initialSearchState);
+            const empty = host.querySelector<HTMLElement>('[data-clear-history-slot]');
+            expect(empty).not.toBeNull();
+            expect(empty?.children).toHaveLength(0);
+            const emptyClasses = empty?.className;
+
+            store.setState({ [SEARCH_FEATURE_KEY]: initialSearchState, [HISTORY_FEATURE_KEY]: HISTORY });
+            await settle();
+            const filled = host.querySelector<HTMLElement>('[data-clear-history-slot]');
+            expect(filled?.className).toBe(emptyClasses);
+            expect(filled?.contains(clearButton() ?? null)).toBe(true);
+            // Icon only at every width: the label is the button's accessible name, never visible text.
+            expect(clearButton()?.textContent?.trim()).toBe('');
         });
     });
 

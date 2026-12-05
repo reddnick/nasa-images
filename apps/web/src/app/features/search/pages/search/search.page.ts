@@ -9,7 +9,7 @@ import {
     untracked,
     viewChild,
 } from '@angular/core';
-import { MatButton } from '@angular/material/button';
+import { MatButton, MatIconButton } from '@angular/material/button';
 import { Store } from '@ngrx/store';
 
 import { HISTORY_CONFIG } from '../../../../core/config/history-config.token';
@@ -45,7 +45,14 @@ const IDLE_TAIL: Tail = { kind: 'idle' };
  */
 @Component({
     selector: 'app-search-page',
-    imports: [SearchBoxComponent, ResultListComponent, AsyncStateComponent, PreconnectOnFocusDirective, MatButton],
+    imports: [
+        SearchBoxComponent,
+        ResultListComponent,
+        AsyncStateComponent,
+        PreconnectOnFocusDirective,
+        MatButton,
+        MatIconButton,
+    ],
     templateUrl: './search.page.html',
     styleUrl: './search.page.scss',
 })

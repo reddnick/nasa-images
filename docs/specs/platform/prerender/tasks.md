@@ -73,12 +73,15 @@ marked _(Qn)_.
 
   Then `autofocus` with a line-level lint exception, and the code.
 
-  Done in COMMIT (web unit: search box 25/25, the six takeover cases red first except the two that hold today; search feature 262/262). The lint exception is a disable/enable pair around the `<input>` (plan updated). The tests stand the renderer's new `<input>` in for the hydrated node.
+  Done in 701d381 (web unit: search box 25/25, the six takeover cases red first except the two that hold today; search feature 262/262). The lint exception is a disable/enable pair around the `<input>` (plan updated). The tests stand the renderer's new `<input>` in for the hydrated node.
 
-- [ ] T812 Search page — FR-010, FR-013, FR-017, FR-008 _(Q5)_ · `apps/web/src/app/features/search/pages/search/search.page.{ts,html}` (+ spec). Tests first:
+- [x] T812 Search page — FR-010, FR-013, FR-017, FR-008 _(Q5)_ · `apps/web/src/app/features/search/pages/search/search.page.{ts,html}` (+ spec). Tests first:
   - a phrase typed before takeover is searched once (one `inputChanged`, one search after the pause);
   - the `<noscript>` message and the hidden load-failure message are in the list area, outside the `@switch`;
   - the clear-history slot keeps its size with and without a history.
+
+  Done in COMMIT (web unit: search page 31/31, the three markup cases red first; the typed-before-takeover case already held after T811). `pnpm build` is green from here: `check-prebuilt-pages: 4 pages, 10 policy headings — ok`.
+
 - [ ] T813 Privacy page heading focus: only when nothing has focus, `preventScroll`. Test first — FR-008 · `apps/web/src/app/features/account/pages/privacy-policy/privacy-policy.page.ts` (+ spec)
 - [ ] T814 Inline start-up script in `index.html`, proved by T825 and T826 — FR-013, FR-018 · `apps/web/src/index.html`:
   - a 10 s watchdog that shows the load-failure message and hides it again on `data-app-ready`;
