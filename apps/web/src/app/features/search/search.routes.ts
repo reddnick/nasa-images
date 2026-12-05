@@ -1,4 +1,3 @@
-import { Type } from '@angular/core';
 import { Routes } from '@angular/router';
 import { provideEffects } from '@ngrx/effects';
 import { provideState } from '@ngrx/store';
@@ -14,15 +13,21 @@ import { SEARCH_FEATURE_KEY, searchReducer } from './state/search.reducer';
  * them — a redirect would be prebuilt as a refresh page, one more round trip. One parent carries the
  * state for both addresses: providing it on two sibling routes would run the effects twice.
  */
-const searchPage = (): Promise<Type<unknown>> => import('./pages/search/search.page').then(m => m.SearchPage);
-
 export const SEARCH_ROUTES: Routes = [
     {
         path: '',
         providers: [provideState(SEARCH_FEATURE_KEY, searchReducer), provideEffects(searchEffects)],
         children: [
-            { path: '', pathMatch: 'full', loadComponent: searchPage },
-            { path: 'search', loadComponent: searchPage },
+            // Each import inline: the build maps an inline `import()` to its chunk and preloads it on the page.
+            {
+                path: '',
+                pathMatch: 'full',
+                loadComponent: () => import('./pages/search/search.page').then(m => m.SearchPage),
+            },
+            {
+                path: 'search',
+                loadComponent: () => import('./pages/search/search.page').then(m => m.SearchPage),
+            },
         ],
     },
 ];

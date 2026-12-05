@@ -4,7 +4,9 @@ import { describe, it } from 'node:test';
 import {
     firstPageChunks,
     type Metafile,
+    PAGE_ENTRIES,
     parseMetafile,
+    preloadsByPage,
     withModulePreloads,
     withInputs,
 } from './first-page-preloads.mts';
@@ -162,5 +164,79 @@ describe('withInputs', () => {
 
     it('perf item 4: is empty when the dialog code is not on the list', () => {
         assert.deepEqual(withInputs(BUILD, ['main-M.js', 'chunk-SEARCH.js'], /fesm2022\/dialog\.mjs$/), []);
+    });
+});
+
+describe('preloadsByPage (platform/prerender FR-012)', () => {
+    /** The app's entries, each with an output: the lazy parent's three domains, the account domain, two pages. */
+    const BUILD: Metafile = {
+        outputs: {
+            'main-M.js': {
+                entryPoint: 'src/main.ts',
+                imports: [
+                    { path: 'chunk-SEARCH.js', kind: 'dynamic-import' },
+                    { path: 'chunk-ANNOTATIONS.js', kind: 'dynamic-import' },
+                    { path: 'chunk-SYNC.js', kind: 'dynamic-import' },
+                ],
+            },
+            'chunk-SEARCH.js': {
+                entryPoint: 'src/app/features/search/index.ts',
+                imports: [{ path: 'chunk-SEARCH-PAGE.js', kind: 'dynamic-import' }],
+            },
+            'chunk-ANNOTATIONS.js': { entryPoint: 'src/app/features/annotations/index.ts', imports: [] },
+            'chunk-SYNC.js': { entryPoint: 'src/app/features/sync/index.ts', imports: [] },
+            'chunk-SEARCH-PAGE.js': {
+                entryPoint: 'src/app/features/search/pages/search/search.page.ts',
+                imports: [{ path: 'chunk-FORMS.js', kind: 'import-statement' }],
+            },
+            'chunk-FORMS.js': { imports: [] },
+            'chunk-ACCOUNT.js': {
+                entryPoint: 'src/app/features/account/index.ts',
+                imports: [{ path: 'chunk-PRIVACY.js', kind: 'dynamic-import' }],
+            },
+            'chunk-PRIVACY.js': {
+                entryPoint: 'src/app/features/account/pages/privacy-policy/privacy-policy.page.ts',
+                imports: [],
+            },
+        },
+    };
+    const PARENT = ['chunk-SEARCH.js', 'chunk-ANNOTATIONS.js', 'chunk-SYNC.js'];
+
+    it('FR-001, FR-003: / and /search preload the lazy parent and the search page', () => {
+        const preloads = preloadsByPage(BUILD, ['index.html', 'search/index.html']);
+        for (const page of ['index.html', 'search/index.html']) {
+            assert.deepEqual(preloads.get(page), [...PARENT, 'chunk-SEARCH-PAGE.js', 'chunk-FORMS.js']);
+        }
+    });
+
+    it('FR-002: /privacy preloads the lazy parent, the account domain and the policy — not the search page', () => {
+        const preloads = preloadsByPage(BUILD, ['privacy/index.html']).get('privacy/index.html') ?? [];
+        assert.deepEqual(preloads, [...PARENT, 'chunk-ACCOUNT.js', 'chunk-PRIVACY.js']);
+        assert.ok(!preloads.includes('chunk-SEARCH-PAGE.js'));
+    });
+
+    it('FR-004: index.csr.html keeps the preloads the client index had before prerender', () => {
+        assert.deepEqual(preloadsByPage(BUILD, ['index.csr.html']).get('index.csr.html'), [
+            ...PARENT,
+            'chunk-SEARCH-PAGE.js',
+            'chunk-FORMS.js',
+        ]);
+    });
+
+    it('SC-002 baseline: a build without prerender (only index.html) gets the same preloads as before', () => {
+        assert.deepEqual([...preloadsByPage(BUILD, ['index.html']).keys()], ['index.html']);
+    });
+
+    it('fails, naming the page, for an HTML file it has no entries for — a new prebuilt page must not lose its preloads in silence', () => {
+        assert.throws(() => preloadsByPage(BUILD, ['index.html', 'account/index.html']), /account\/index\.html/);
+    });
+
+    it('lists every page the build may write', () => {
+        assert.deepEqual(Object.keys(PAGE_ENTRIES).sort(), [
+            'index.csr.html',
+            'index.html',
+            'privacy/index.html',
+            'search/index.html',
+        ]);
     });
 });

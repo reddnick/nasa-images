@@ -370,11 +370,25 @@ change the page at takeover, and the fix for each:
 - `@angular/build` 22.3.0 gives the server manifest the browser metafile
   (`generateAngularServerAppManifest(…, browserMetafile, publicPath)`). Each
   prerendered route then gets `modulepreload` links for its lazy chunks.
-  T806 checks the first build. Either Angular's links cover
-  `FIRST_PAGE_ENTRIES`, and `preload-first-page.mts` keeps only the dialog
-  guard and the preloads of `index.csr.html`. Or they do not, and the
-  script adds the missing ones to every prebuilt page. This is the
-  "revisit" the spec's Assumptions ask for.
+  T806 checked the first build: they do not cover the first page. Angular
+  maps a route to its chunks only through an inline `loadComponent` /
+  `loadChildren` `import()`, so it never preloads the lazy parent's three
+  domains (one `Promise.all` of imports), and `/search` and `/` got no
+  link at all until `search.routes.ts` kept its two `import()`s inline;
+  `/privacy` got two (the account domain and the policy). So
+  `preload-first-page.mts` adds the missing ones to every HTML file of the
+  build, by `PAGE_ENTRIES` in `first-page-preloads.mts`:
+  - `index.html` and `search/index.html`: the lazy parent and the search
+    page (12 chunks, 452 kB raw);
+  - `privacy/index.html`: the lazy parent, the account domain and the
+    policy (11 chunks, 224 kB raw), not the search page;
+  - `index.csr.html`: what the client index preloaded before prerender
+    (FR-004), as `index.html` still does in the `csr` build.
+
+  A link Angular already wrote is not repeated, and an HTML file without
+  entries fails the build. This closes the "revisit" the spec's
+  Assumptions ask for.
+
 - The perf item 4 guard (no Material dialog code on the first page) is
   checked against every prebuilt page and `index.csr.html`.
 - Hydration code lands in the initial bundle. T833 records the initial
@@ -416,8 +430,8 @@ apps/web/
 ├── package.json                              # @angular/ssr, @angular/platform-server; build: + check-prebuilt-pages; test:e2e:prebuilt
 ├── playwright.prebuilt.config.ts             # new: the built output on :4401 via serve-dist
 ├── scripts/
-│   ├── preload-first-page.mts                # every prebuilt page + index.csr.html; dialog guard on each
-│   ├── first-page-preloads.mts (+ .spec.mts) # per-page entries
+│   ├── preload-first-page.mts                # every HTML file of the build; dialog guard on each
+│   ├── first-page-preloads.mts (+ .spec.mts) # per-page entries (`PAGE_ENTRIES`, `preloadsByPage`)
 │   ├── prebuilt-pages.mts (+ .spec.mts)      # new: pure checks of the delivered HTML
 │   └── check-prebuilt-pages.mts              # new: runs them on dist/web/browser, fails the build
 ├── e2e/
