@@ -88,7 +88,7 @@ were written the same day (owner: "ADR for PWA (T600–T602)").
 
 ## API — image proxy for saving (plan «API contract»)
 
-- [ ] T670 Env `IMAGE_ASSETS_TIMEOUT_MS`, `IMAGE_ASSETS_MAX_BYTES`, `IMAGE_ASSETS_PER_MINUTE` + `AppConfig` getters + env schema tests — plan «Configuration» · `apps/api/src/config/{env.schema,app.config}.ts`
+- [x] T670 Env `IMAGE_ASSETS_TIMEOUT_MS`, `IMAGE_ASSETS_MAX_BYTES`, `IMAGE_ASSETS_PER_MINUTE` + `AppConfig` getters + env schema tests — plan «Configuration» · `apps/api/src/config/{env.schema,app.config}.ts` — a98ef94 (env schema 12/12)
 - [ ] T671 `imageAssetParamsSchema` + tests (pattern, `/`, `\`, `..`, control characters, lengths) — plan «API contract» · `apps/api/src/modules/image-assets/image-assets.schemas.ts`
 - [ ] T672 `ImageAssetsErrorCode`, `NASA_ASSET_ORIGINS` allow-list — plan «API contract» · `image-assets.{errors,constants}.ts`
 - [ ] T673 `NasaAssetSource` (upstream fetch: no redirect, no cookies, timeout, size cut-off with and without `Content-Length`) + tests against a local HTTP server — FR-011 · `nasa-asset-source.ts`

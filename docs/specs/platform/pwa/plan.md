@@ -242,10 +242,10 @@ image-assets.too-many-requests` with `Retry-After`. The web saves at
 **Params** (`imageAssetParamsSchema` in `image-assets.schemas.ts`, type
 `ImageAssetParamsInput`):
 
-| Field      | Type     | Required | Validation                                                                                     |
-| ---------- | -------- | -------- | ---------------------------------------------------------------------------------------------- |
-| `nasaId`   | `string` | yes      | 1–200 chars after decoding, no `/`, `\`, `..` or control characters (NASA ids may have spaces) |
-| `fileName` | `string` | yes      | ≤ 250 chars, `^[^/\\]+~(thumb\|small\|medium\|large\|orig)\.(jpe?g\|png\|gif)$`i               |
+| Field      | Type     | Required | Validation                                                                                               |
+| ---------- | -------- | -------- | -------------------------------------------------------------------------------------------------------- |
+| `nasaId`   | `string` | yes      | 1–200 chars after decoding, no `/`, `\`, `..`, not `.`, no control characters (NASA ids may have spaces) |
+| `fileName` | `string` | yes      | ≤ 250 chars, `^[^/\\]+~(thumb\|small\|medium\|large\|orig)\.(jpe?g\|png\|gif)$`i, no control characters  |
 
 **Response `200`:** the image bytes. This is the one binary route, so
 there is no JSON envelope. Headers:
