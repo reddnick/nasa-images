@@ -25,15 +25,16 @@ merges (owner: "Prerender plan now"). For the user: the search page and
 the privacy policy appear as soon as the page arrives, the app takes over
 without a jump, and nothing personal is ever in the delivered page.
 
-Order: the owner answers Q1–Q5 in the plan, then T800 (ADR), then the build
+Order: T800 (ADR), then the build
 (T801–T807), then takeover (T810–T814), then browser checks on the built
 output (T820–T829), then measurement (T830–T834). Every code task carries
-its test, written first and named after the FR it proves. Tasks marked
-_(Qn)_ change with the owner's answer.
+its test, written first and named after the FR it proves. The owner's
+answers to Q1–Q5 (2026-12-05, plan «Decisions») are folded into the tasks
+marked _(Qn)_.
 
 ## Decisions
 
-- [ ] T800 ADR "Build-time prerender with hydration" — Q1, Q2: prerender in static output mode over an app shell, a snapshot or a run-time server; v22 hydration defaults; the two new dependencies; the costs (server entry, the start-up code rule, `index.csr.html` for hosts and the service worker). Add it to the ADR index and the plan's `related-adrs` · `docs/adr/NNNN-build-time-prerender-with-hydration.md`, `docs/adr/README.md`
+- [ ] T800 ADR-0013 "Build-time prerender with hydration" — Q1, Q2: prerender in static output mode over an app shell, a snapshot or a run-time server; v22 hydration defaults; the two new dependencies; the costs (server entry, the start-up code rule, `index.csr.html` for hosts and the service worker). Add it to the ADR index and the plan's `related-adrs` · `docs/adr/0013-build-time-prerender-with-hydration.md`, `docs/adr/README.md`
 
 ## Build
 
@@ -124,13 +125,13 @@ _(Qn)_ change with the owner's answer.
   - 20 attempts typing "moon" as soon as the field shows: 20/20 keep it, one search each, 0 focus moves;
   - 20 signed-in loads: 0 show the sign-in offer, and the email appears no later than in the `csr` build.
 - [ ] T833 Sizes: initial bundle (raw and transfer) against the 600 / 700 kB budget, and HTML of each prebuilt page, before and after; Lighthouse mobile on `/` ≥ 90 — FR-012, SC-004 · `README.md` performance table
-- [ ] T834 If T831 misses a target: try critical CSS inline off, the preload set and Q2 C, one at a time, measured; the owner decides before any spec change — SC-001–SC-003 · `apps/web/angular.json`
+- [ ] T834 If T831 misses a target: try critical CSS inline off, the preload set and `@defer (hydrate on …)` triggers (Q2, not chosen), one at a time, measured; the owner decides before any spec change — SC-001–SC-003 · `apps/web/angular.json`
 
 ## Docs
 
 - [ ] T850 `apps/web/CLAUDE.md`: the server files, `playwright.prebuilt.config.ts`, `test:e2e:prebuilt`, and the rule "start-up code renders on the server without HTTP, storage or a window"; README stack and performance — plan «File structure» · `apps/web/CLAUDE.md`, `README.md`
 - [ ] T851 Spec and plan match the code (routes, file names, the T801 API names, the T806 preload outcome); plan → `Implemented`, spec → `Implemented`, `docs/specs/README.md` row
-- [ ] T852 `HANDOFF.md`: the owner's Q1–Q5 answers (Decisions), deviations, known issues (the PWA hand-off below), Done with the T831 numbers
+- [ ] T852 `HANDOFF.md`: deviations, known issues (the PWA hand-off below), Done with the T831 numbers
 
 ## Verification
 
@@ -141,7 +142,7 @@ _(Qn)_ change with the owner's answer.
 
 ## Open
 
-- **Q1–Q5** (plan «Open questions for the owner») block T800 and the tasks marked _(Qn)_. Owner.
+- **ADR-0013** is `Proposed`; it becomes `Accepted` when this branch is merged. Owner.
 - **FR-019, SC-009, User Story 5** cannot be built or measured until `platform/pwa` exists. Whichever of the two ships second does these. Owner decides, when the second one ships, how the worker serves the prebuilt pages.
   - List `/search/index.html`, `/privacy/index.html` and `/index.csr.html` in `ngsw-config.json`.
   - Decide how the worker serves navigations. The Angular worker serves one `index` for every address; the prebuilt search page served for `/privacy` would break hydration, and `index.csr.html` gives an offline start without a prebuilt page.

@@ -5,7 +5,7 @@ status: Draft
 owner: '@reddnick'
 created: 2026-12-05
 updated: 2026-12-05
-related-adrs: [ADR-0002, ADR-0005, ADR-0007]
+related-adrs: [ADR-0002, ADR-0005, ADR-0007, ADR-0013]
 ---
 
 # Plan: Prerender
@@ -23,74 +23,64 @@ around every page and sync's start-up. Grounded in the installed
 22.3.2; neither `@angular/ssr` nor `@angular/platform-server` is
 installed yet.
 
-## Open questions for the owner
+## Decisions (owner, 2026-12-05)
 
-Each choice below is written into the plan as the recommendation, marked
-`[OWNER: Qn]`. The plan stays `Draft` until the owner answers; each answer
-goes to `HANDOFF.md` → Decisions, then here, then into the ADR (T800).
+The owner answered the five questions of the first draft and chose the
+recommended option each time (`HANDOFF.md` → Decisions, 2026-12-05). The
+sections below follow these answers; [ADR-0013](../../../adr/0013-build-time-prerender-with-hydration.md)
+records Q1 and Q2.
 
-- **Q1 — How the pages are built.** Recommended **A**.
-  (A) Angular's build-time prerender: the application builder with
-  `outputMode: "static"`, a server entry and server routes
-  (`RenderMode.Prerender` for the two pages, `RenderMode.Client` for the
-  rest), hydrated in the browser. It adds two first-party dependencies,
-  `@angular/ssr` and `@angular/platform-server`, used at build time only.
-  (B) Angular's app shell (`appShell: true`): one shell route rendered into
-  `index.html`, which the app then destroys and draws again. That breaks
-  FR-008 and FR-010 (flicker, typed text lost) and cannot hold the full
-  privacy policy (FR-002).
-  (C) Our own post-build snapshot, for example Playwright saving the drawn
-  DOM. It has no hydration data, so it fails the same way as B.
-  (D) Rendering per request on a server is excluded by the spec's Out of
-  Scope.
-- **Q2 — Hydration.** Recommended **A**.
-  (A) Angular 22's defaults: `provideClientHydration(withNoHttpTransferCache())`.
-  Full hydration, with incremental hydration and its event replay left on
-  as v22 ships them, and no `hydrate` triggers added. FR-010 does not rely
-  on event replay (see «Takeover»).
-  (B) `withNoIncrementalHydration()` as well. There is then no event
-  replay and no jsaction contract script in the page, but it moves away
-  from the framework default.
-  (C) Incremental hydration with `@defer (hydrate on …)` around the header
-  or the hint. Less code runs before "usable", at the cost of more moving
-  parts. Only worth it if T831 misses SC-002.
-- **Q3 — How browser-only start-up code stays out of the build.**
-  Recommended **A**.
-  (A) Server-only providers in `app.config.server.ts`:
-  - the account domain exports `ACCOUNT_SERVER_PROVIDERS`, so the session
-    check never answers on the server and the header stays "checking";
-  - a core interceptor refuses every request during the render;
-  - a server `ErrorHandler` turns any error during the render into a build
-    failure;
-  - feature code stays as it is and keeps its existing "no window" guards.
+- **Q1 — How the pages are built: Angular's build-time prerender with
+  hydration.** Owner: "Angular prerender + hydration (Recommended)". The
+  application builder in `outputMode: "static"`, with a server entry and
+  server routes: `RenderMode.Prerender` for the two pages,
+  `RenderMode.Client` for the rest. It adds `@angular/ssr` and
+  `@angular/platform-server`, which run at build time only. → «Build and
+  server rendering». Not chosen:
+  - Angular's app shell, which redraws the page at takeover (breaks FR-008
+    and FR-010) and holds one shell, not the privacy policy (FR-002);
+  - our own post-build snapshot, which has no hydration data, so it fails
+    the same way;
+  - rendering per request on a server, which the spec's Out of Scope
+    excludes.
+- **Q2 — Hydration: Angular 22's defaults without the HTTP transfer
+  cache.** Owner: "v22 defaults without the transfer cache (Recommended)".
+  `provideClientHydration(withNoHttpTransferCache())`: full hydration,
+  with incremental hydration and its event replay as v22 ships them, and
+  no `hydrate` triggers. → «Build and server rendering», «Takeover». Not
+  chosen:
+  - `withNoIncrementalHydration()` (no event replay);
+  - `@defer (hydrate on …)` around parts of the page. This stays the last
+    tuning step if T831 misses SC-002 (T834).
+- **Q3 — Browser-only start-up code: server-only providers.** Owner:
+  "Server providers (Recommended)". `app.config.server.ts` adds three
+  providers, and feature code keeps its existing "no window" guards.
+  → «Start-up code on the server». The three providers:
+  - `ACCOUNT_SERVER_PROVIDERS`: the session check never answers on the
+    server;
+  - a core interceptor that refuses every request;
+  - a server `ErrorHandler` that fails the build.
 
-  (B) `isPlatformBrowser(PLATFORM_ID)` checks inside each start-up effect
-  and initializer (account, sync, history, annotations).
-  (C) Both A and B.
+  Not chosen: `isPlatformBrowser` checks inside each start-up effect, or
+  both.
 
-- **Q4 — The root address and `/search`** (FR-003; item 7 was dropped,
-  "Keep the router", so `/search` keeps its address). Recommended **A**.
-  (A) `/` and `/search` both draw the search page and are both prebuilt
-  (same content). The address stays as opened, so `/` no longer becomes
-  `/search` in the address bar. Sign-in still returns to `/search`.
-  (B) `/` becomes the search page's only address, and `/search` becomes a
-  prebuilt redirect page (one extra round trip for old links).
-  `DEFAULT_RETURN_URL` becomes `/`.
-  (C) `/` draws the prebuilt page and, after takeover, the address is
-  rewritten to `/search` without navigating. Today's visible address is
-  kept, through an unusual router trick.
-- **Q5 — The "Clear history" button at takeover** (FR-008, FR-015). Today
-  it appears beside the field once a history exists, and narrows the field.
-  On a prebuilt page it would appear at takeover. Recommended **A**.
-  (A) Reserve an icon-sized slot beside the field from the first paint,
-  for everyone. The slot is empty without a history, the label becomes
-  the accessible name only, and the field's size never changes.
-  (B) Put the button inside the field's box at its trailing end. The field
-  keeps its size, but the button sits next to the browser's own
-  clear-text button.
-  (C) Keep it as it is. The field's right edge moves left at takeover when
-  a history exists (its left edge and height do not, so the layout-shift
-  score stays 0). FR-008 is amended to allow it.
+- **Q4 — The root address and `/search`: both addresses, the same page.**
+  Owner: "Both addresses — the same page (Recommended)". `/` and
+  `/search` both draw the search page and are both prebuilt. The address
+  stays as opened, so `/` no longer becomes `/search`; sign-in still
+  returns to `/search`. → «Routes». Not chosen:
+  - `/` as the only address, with `/search` a prebuilt redirect page (one
+    more round trip for old links);
+  - rewriting the address to `/search` after takeover.
+- **Q5 — The "Clear history" button: space reserved from the first
+  paint.** Owner: "Reserve the space from the first frame (Recommended)". An
+  icon-sized slot beside the field for everyone. The slot is empty without
+  a history, and the visible label becomes the accessible name only, so
+  the field never changes size at takeover. → «Takeover». Not chosen:
+  - the button inside the field's trailing end, next to the browser's own
+    clear-text button;
+  - keeping today's button and amending FR-008 to let the field narrow at
+    takeover.
 
 ## Summary
 
@@ -108,8 +98,9 @@ goes to `HANDOFF.md` → Decisions, then here, then into the ADR (T800).
 
 The build stays static: `pnpm build` writes HTML files and the same hashed
 scripts as today. There is no server at run time, no API change and no
-persisted data (FR-005). An ADR records Q1 and Q2 (T800, the next free
-number — ADR-0013 if the PWA ADRs 0010–0012 land first).
+persisted data (FR-005).
+[ADR-0013](../../../adr/0013-build-time-prerender-with-hydration.md)
+records Q1 and Q2.
 
 ## Measurement profile (SC-001–SC-003)
 
@@ -160,7 +151,7 @@ are built (Q3, FR-005, FR-014).
 
 ## Web
 
-### Build and server rendering — FR-001, FR-002, FR-004 `[OWNER: Q1]`
+### Build and server rendering — FR-001, FR-002, FR-004
 
 - `pnpm --filter web add @angular/ssr@22.3.0 @angular/platform-server@22.3.2`
   (pinned to the installed `@angular/build` and `@angular/core`). These are
@@ -203,16 +194,16 @@ bootstrapApplication(AppComponent, config, context)`.
 - `src/app/app.config.server.ts`:
   `mergeApplicationConfig(appConfig, { providers: [provideServerRendering(withRoutes(serverRoutes)), …Q3] })`.
 - `app.config.ts`: add `provideClientHydration(withNoHttpTransferCache())`
-  `[OWNER: Q2]`. The transfer cache is on by default and would embed any
+  (Q2). The transfer cache is on by default and would embed any
   GET made while rendering into the page, so it is turned off as a second
   line of defence for FR-005.
 
-### Routes — FR-003 `[OWNER: Q4]`
+### Routes — FR-003
 
 Today `''` has `redirectTo: 'search'`. In static output mode
 `@angular/build` writes a redirect route as a `<meta http-equiv="refresh">`
 page (`generateRedirectStaticPage`), which is the extra round trip FR-003
-forbids. With Q4 A:
+forbids. With Q4:
 
 - `search.routes.ts`: `SEARCH_ROUTES` becomes one component-less parent
   that carries `provideState(SEARCH_FEATURE_KEY, …)` and
@@ -229,7 +220,7 @@ forbids. With Q4 A:
   `/search`. `e2e/app.e2e-spec.ts` and `e2e/account-area.e2e-spec.ts`
   (which expect `/` → `/search`) change with Q4.
 
-### Start-up code on the server — FR-005, FR-014 `[OWNER: Q3]`
+### Start-up code on the server — FR-005, FR-014
 
 What runs while a page is built today, and what the plan does about it:
 
@@ -246,7 +237,7 @@ What runs while a page is built today, and what the plan does about it:
 | `LiveAnnouncer` (search box)                                                                        | Appends a live region to `<body>`                            | Serialised into the page; the CDK removes the stale one on the client                                                                            | None. The hydration e2e asserts no `NG05xx` console errors                                                                                    |
 | `@defer` blocks (sync indicator `when … !== 'checking'`; account menu panel)                        | —                                                            | The server renders the placeholder (none for sync; the "Checking sign-in" button for the account)                                                | Wanted (FR-014, FR-015)                                                                                                                       |
 
-`app.config.server.ts` (Q3 A) adds `ACCOUNT_SERVER_PROVIDERS` (exported
+`app.config.server.ts` (Q3) adds `ACCOUNT_SERVER_PROVIDERS` (exported
 from `features/account/index.ts`, so no deep import),
 `withInterceptors([noNetworkInterceptor])` and a `ServerErrorHandler`
 (`core/error/server-error-handler.ts`) that rethrows. Angular's prerender
@@ -254,7 +245,7 @@ reports a render error as a build error, so nothing fails silently. No
 storage is written on the server: every write is behind a debounce or a
 user action.
 
-### Takeover — FR-008–FR-011, FR-020 `[OWNER: Q2, Q5]`
+### Takeover — FR-008–FR-011, FR-020
 
 Hydration keeps the DOM nodes the browser already shows. What would still
 change the page at takeover, and the fix for each:
@@ -275,7 +266,7 @@ change the page at takeover, and the fix for each:
   and minimum length (typeahead FR-003, FR-004). The caret and selection
   are untouched because the value is never rewritten. A phrase restored by
   the store (typeahead FR-021, client navigation back to `/search`) still
-  reaches an empty field through the effect. With Q2 A, a replayed
+  reaches an empty field through the effect. With Q2, a replayed
   `input` event sets the same value. `distinctUntilChanged` after the
   debounce in `search.effects.ts` keeps it to one search (SC-006).
 
@@ -294,7 +285,7 @@ change the page at takeover, and the fix for each:
   render. On a prebuilt page that would scroll a reader back to the top.
   It becomes `focus({ preventScroll: true })`, and only when nothing else
   has focus.
-- **"Clear history" (FR-008, FR-015) `[OWNER: Q5]`.** With Q5 A, the
+- **"Clear history" (FR-008, FR-015), Q5.** The
   search page's field row always holds a fixed icon-sized slot. The
   `@if (historyCount() > 0)` button renders inside it, and the visible
   "Clear history" label (shown `sm:` and up) becomes the accessible name
@@ -496,7 +487,7 @@ No environment variable. Build switches only:
 - **NASA down** — the first search shows typeahead's error state, as
   today.
 - **360 px** — the prebuilt page uses the same Tailwind layout. The
-  clear-history slot (Q5 A) is icon-sized at every width.
+  clear-history slot (Q5) is icon-sized at every width.
 - **A trailing slash** (`/search/`) — the directory format serves
   `search/index.html` for both. A host that redirects `/search` →
   `/search/` would cost a round trip, so `prerender.format: "file"` is the
@@ -564,6 +555,8 @@ No environment variable. Build switches only:
   [ADR-0005](../../../adr/0005-angular-material-over-primeng-after-licence-change.md)
   (Material components rendered on the server),
   [ADR-0007](../../../adr/0007-opaque-session-cookie-over-jwt.md) (why the
-  session is unknown until the browser asks); the prerender ADR is T800
+  session is unknown until the browser asks),
+  [ADR-0013](../../../adr/0013-build-time-prerender-with-hydration.md)
+  (build-time prerender with hydration)
 - Interacts with: [`platform/pwa`](../pwa/spec.md) — plan on branch
   `docs/platform-pwa-plan`
