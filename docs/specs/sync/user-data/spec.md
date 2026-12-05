@@ -315,7 +315,8 @@ and confirm its data can no longer be retrieved by any device.
   phrases; an image's polygons from both sides are all kept, except
   copies of the same polygon, which are kept once. When an image would
   hold more than 20 polygons, the 20 most recently changed MUST stay and
-  the others MUST be dropped.
+  the others MUST be dropped. A device's polygons keep their colour and go above the
+  account's polygons, in their own order (changed 2026-12-04).
 - **FR-007**: After combining, the user MUST be told in one message how
   many phrases and images were added to the account and, by title, every
   image that lost polygons to the 20-polygon limit.
@@ -356,7 +357,9 @@ and confirm its data can no longer be retrieved by any device.
 - **FR-015**: While the device is offline or the account cannot be
   reached, the app MUST keep working on the device's copy; changes MUST
   wait on the device, survive a reload and a browser restart, and be sent
-  exactly once, within 10 s of the account becoming reachable again.
+  exactly once: within 10 s of the device's own connection returning;
+  when only the account was unreachable, at the next retry of FR-016
+  (changed 2026-12-04).
 - **FR-016**: Failed sends MUST be retried without the user's action: the
   first retry after 5 s, each next wait doubled, never more than 5 min
   apart.
@@ -404,7 +407,11 @@ and confirm its data can no longer be retrieved by any device.
 **Validity, versions and limits**
 
 - **FR-026**: The account MUST accept only data that satisfies the shapes
-  and limits of the source features. A device MUST NOT overwrite or
+  and limits of the source features — counts are whole numbers from 0, a
+  phrase's first use is not after its last use, vertices are finite and
+  within the image's frame plus room for any rotation, an angle is one
+  turn at most, a colour is one of the palette's, and identifiers are 1 to
+  200 characters (changed 2026-12-04). A device MUST NOT overwrite or
   discard account data it cannot read; data from an older version MUST be
   upgraded, never dropped; data from a newer version MUST stop sync on
   that device with a request to reload the app.
