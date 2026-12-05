@@ -559,15 +559,21 @@ const applyInbox = createEffect(
  */
 const askLeader = createEffect(
     (
+        actions$: Actions = inject<Actions>(Actions),
         store: Store = inject<Store>(Store),
         leader: SyncLeader = inject(SyncLeader),
         pageReturn$: Observable<void> = inject(PAGE_RETURN),
     ) => {
-        const opened$ = store.select(selectCanSync).pipe(distinctUntilChanged(), filter(Boolean));
-        return merge(opened$, pageReturn$).pipe(
-            concatLatestFrom(() => store.select(selectCanSync)),
-            filter(([, canSync]) => canSync),
-            concatLatestFrom(() => leader.isLeader$),
+        // As `becameReady`, for a tab that does not lead: opened with the owner signed in, or back in front.
+        // The session is read once sync has started, as `reconcile` does.
+        return actions$.pipe(
+            ofType(syncActions.started),
+            take(1),
+            switchMap(() => store.select(selectCanSync)),
+            distinctUntilChanged(),
+            switchMap(canSync =>
+                canSync ? merge(of(undefined), pageReturn$).pipe(concatLatestFrom(() => leader.isLeader$)) : EMPTY,
+            ),
             filter(([, isLeader]) => !isLeader),
             tap(() => leader.askToSync()),
         );
@@ -1249,8 +1255,11 @@ const notify = createEffect(
         // QA 2026-12-04 BUG 3: the tab that pushes is the leader, often in the background, so the tab in
         // front says it — any tab: every one follows the held count. Marked shown only once it is on screen.
         const overQuota$ = merge(store.select(syncFeature.selectHeld).pipe(distinctUntilChanged()), pageReturn$).pipe(
-            concatLatestFrom(() => [store.select(syncFeature.selectHeld), store.select(selectCanSync)]),
-            filter(([, held, canSync]) => held > 0 && canSync && isVisible()),
+            concatLatestFrom(() => store.select(syncFeature.selectHeld)),
+            filter(([, held]) => held > 0 && isVisible()),
+            // Read only now: the session is the account feature's, asked for once something waits.
+            concatLatestFrom(() => store.select(selectCanSync)),
+            filter(([, canSync]) => canSync),
             filter(() => storage.loadMeta()?.quotaNoticeShown === false),
             exhaustMap(() => from(notices.show(SYNC_NOTICES.overQuota(MAX_ANNOTATED_IMAGES)))),
             tap(isShown => {
