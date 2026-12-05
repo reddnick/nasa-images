@@ -628,7 +628,9 @@ action, `syncRequested` ("push what waits, then pull, now"), is what the
 back-off timer, the sign-out warning's **Wait for them** and the push and
 pull triggers share. `status` is split into `connectivity` (the browser's
 network events), `status` (the leader writes the meta after every sync
-action except `metaChangedElsewhere`, only when it changed) and
+action except `metaChangedElsewhere`, only when its owner, cursor, state or
+last success changed — those fields compared, the stored meta read only then;
+re-review 2026-12-05, T493) and
 `followOtherTabs` (the meta key and the outbox keys of other tabs —
 `BrowserStorage.changesUnder(prefix)` / `SyncStorage.outboxChanges()` — so
 the leader pushes what a follower queued and every tab shows the same

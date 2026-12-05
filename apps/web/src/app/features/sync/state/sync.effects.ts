@@ -703,6 +703,23 @@ function metaOf(state: SyncState, stored: SyncMeta | null): SyncMeta {
     };
 }
 
+/** Two states of sync shown alike: the same status, and the same reason and retry time where it has them. */
+function isSamePhase(a: SyncPhase, b: SyncPhase): boolean {
+    if (a.status === 'waiting' && b.status === 'waiting') return a.reason === b.reason;
+    if (a.status === 'failed' && b.status === 'failed') return a.reason === b.reason && a.retryAt === b.retryAt;
+    return a.status === b.status;
+}
+
+/** What of the state the meta carries is unchanged: the leader has nothing new to write (re-review 2026-12-05). */
+function isSameMeta(a: SyncState, b: SyncState): boolean {
+    return (
+        a.owner === b.owner &&
+        a.cursor === b.cursor &&
+        a.lastSuccessAt === b.lastSuccessAt &&
+        isSamePhase(a.phase, b.phase)
+    );
+}
+
 function isStorageFull(phase: SyncPhase): boolean {
     return phase.status === 'failed' && phase.reason === 'storage-full';
 }
@@ -715,7 +732,7 @@ const NOT_WRITTEN_AFTER: ReadonlySet<string> = new Set([
 
 /**
  * FR-018, FR-019, FR-020: the leader writes the owner, the cursor and the
- * state into the meta after every sync action, so a reload resumes from it
+ * state into the meta after a sync action that changed them, so a reload resumes from it
  * and every tab shows the same state. Not while combining (the meta holds
  * the staged copy then) and not without an owner (nothing to resume). A
  * write the browser refuses is said once (FR-020).
@@ -733,8 +750,9 @@ const status = createEffect(
             filter(([, state]) => state.owner !== null && state.phase.status !== 'combining'),
             concatLatestFrom(() => leader.isLeader$),
             filter(([, isLeader]) => isLeader),
+            // A few fields compared, and storage read only for a meta that changed (re-review 2026-12-05).
+            distinctUntilChanged(([[, a]], [[, b]]) => isSameMeta(a, b)),
             map(([[, state]]) => metaOf(state, storage.loadMeta())),
-            distinctUntilChanged((a, b) => JSON.stringify(a) === JSON.stringify(b)),
             // Refused once is said once: the state then says storage-full until the page closes.
             filter(meta => !storage.saveMeta(meta) && !isStorageFull(meta.status)),
             map(() => syncActions.storageRefused()),

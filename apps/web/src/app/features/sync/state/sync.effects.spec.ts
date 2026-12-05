@@ -848,6 +848,37 @@ describe('sync effects', () => {
             expect(storage.loadMeta()).toMatchObject({ owner: ACCOUNT.id, cursor: 12, status: { status: 'sending' } });
         });
 
+        it('FR-019, FR-020 (re-review 2026-12-05): the meta is written only when what it says changes, not after every action', () => {
+            setUp();
+            const saves = vi.spyOn(SyncStorage.prototype, 'saveMeta');
+            const reads = vi.spyOn(SyncStorage.prototype, 'loadMeta');
+            h.watch(() => syncEffects.status());
+            own(h, 12);
+            h.dispatch(syncActions.pullStarted());
+            const [saved, read] = [saves.mock.calls.length, reads.mock.calls.length];
+            // Same owner, cursor, state and last success: nothing to write, and the stored meta is not read either.
+            h.dispatch(syncActions.pushStarted(), syncActions.pullStarted(), syncActions.pullRequested());
+            expect(saves.mock.calls.length).toBe(saved);
+            expect(reads.mock.calls.length).toBe(read);
+
+            h.dispatch(syncActions.inboxApplied({ cursor: 13 }));
+            expect(saves.mock.calls.length).toBe(saved + 1);
+            expect(storage.loadMeta()).toMatchObject({ cursor: 13 });
+            const retryAt = Date.now() + 5_000;
+            h.dispatch(syncActions.pullFailed({ error: { kind: 'failed', reason: 'unavailable' }, retryAt }));
+            h.dispatch(syncActions.pullFailed({ error: { kind: 'failed', reason: 'unavailable' }, retryAt }));
+            expect(saves.mock.calls.length).toBe(saved + 2);
+            h.dispatch(
+                syncActions.pullFailed({ error: { kind: 'failed', reason: 'unavailable' }, retryAt: retryAt + 1 }),
+            );
+            expect(saves.mock.calls.length).toBe(saved + 3);
+            expect(storage.loadMeta()?.status).toEqual({
+                status: 'failed',
+                reason: 'unavailable',
+                retryAt: retryAt + 1,
+            });
+        });
+
         it('FR-020 (web review, 2026-12-04): a meta the browser refuses is said once, not once per action', () => {
             setUp();
             vi.spyOn(SyncStorage.prototype, 'saveMeta').mockReturnValue(false);
