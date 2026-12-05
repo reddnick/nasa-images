@@ -503,6 +503,15 @@ describe('syncReducer', () => {
             expect(reduce(initialSyncState, syncActions.storageRefused())).toEqual(initialSyncState);
         });
 
+        it('FR-017, FR-020 (re-review 2026-12-05): a copy that could not be set aside says storage is full', () => {
+            const hidden = reduce(SYNCED, syncActions.copyHidden({ outbox: { pending: 1, held: 0 } }));
+            expect(reduce(hidden, syncActions.storageRefused()).phase).toEqual({
+                status: 'failed',
+                reason: 'storage-full',
+                retryAt: null,
+            });
+        });
+
         it('Edge Cases (large first sync): a combine the browser cannot hold says so', () => {
             const state = reduce(
                 initialSyncState,

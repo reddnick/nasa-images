@@ -806,7 +806,9 @@ function isEmptyCopy(snapshot: TrackedSnapshot): boolean {
  * page shows it; before that (a cold start) storage holds the whole copy. A
  * browser that cannot hold the copy twice while it moves leaves it in place,
  * still not shown, and the gate stays shut — nothing made meanwhile is
- * written over it.
+ * written over it — and the indicator says storage is full (FR-020). The
+ * owner signing in again shows the copy in place, with nothing to write;
+ * a reload tries the hide again (re-review 2026-12-05).
  */
 function hiddenCopy(
     copy: SyncDeviceCopy,
@@ -817,7 +819,8 @@ function hiddenCopy(
     owner: string,
 ): Observable<Action> {
     return defer(() => {
-        if (copy.hide(gate.isOpen ? shown : null)) {
+        const isHidden = copy.hide(gate.isOpen ? shown : null);
+        if (isHidden) {
             gate.release();
         } else {
             logger.warn('The account copy could not be set aside; it stays in place and is not shown');
@@ -827,6 +830,7 @@ function hiddenCopy(
             historyActions.hydrated({ entries: [] }),
             annotationsActions.hydrated({ images: [], polygons: [] }),
             syncActions.copyHidden({ outbox: outboxCount(storage.loadOutbox(), owner) }),
+            ...refused(isHidden),
         ]);
     });
 }

@@ -768,9 +768,12 @@ the account's copy instead of showing it with "Sign in again":
   1 keys are removed; the stores are `hydrated` empty and `copyHidden({
 outbox })` leaves sync with no owner, the hidden owner's count and
   `failed: session-expired`. `track` queues nothing without an owner, nor while the gate is shut (the start-up window before the session is known), so
-  work done meanwhile stays on the device without an account. A browser
-  that cannot hold the copy twice for that moment leaves it in place and
-  keeps the gate shut (logged). `start` finishes a hide a reload
+  work done meanwhile stays on the device without an account. A browser that cannot hold the copy twice for that moment leaves it in place and
+  keeps the gate shut (logged), and says so: `storageRefused` after `copyHidden`
+  shows `failed: storage-full`, which the reducer accepts for a copy set aside
+  as for an owned one (re-review 2026-12-05, T492). The owner signing in again
+  shows the copy in place with nothing to write (`copyRestored` clears the
+  failure); a reload tries the hide again, which succeeds once space is free. `start` finishes a hide a reload
   interrupted (`finishHide`: a tier 1 document identical to the hidden one
   is removed).
 - **Restore** (the hidden copy's owner signs in): with nothing made

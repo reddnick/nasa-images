@@ -110,6 +110,11 @@ function withOutbox(state: SyncState, outbox: OutboxCount): SyncState {
 }
 
 /** The account's copy left this device: nothing of it stays in sync's state. */
+/** FR-017: the copy on the device waits for its owner to sign in again. */
+function isSessionExpired(phase: SyncPhase): boolean {
+    return phase.status === 'failed' && phase.reason === 'session-expired';
+}
+
 function withoutOwner(state: SyncState): SyncState {
     return { ...initialSyncState, sessionAccountId: state.sessionAccountId, online: state.online };
 }
@@ -237,8 +242,9 @@ export const syncFeature = createFeature({
             return wasOffline ? { ...next, phase: SENDING } : next;
         }),
 
+        // FR-020: said while the device holds an account's copy — its own, or one set aside (FR-017).
         on(syncActions.storageRefused, (state): SyncState =>
-            state.owner === null
+            state.owner === null && !isSessionExpired(state.phase)
                 ? state
                 : { ...state, phase: { status: 'failed', reason: 'storage-full', retryAt: null } },
         ),

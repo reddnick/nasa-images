@@ -1082,6 +1082,24 @@ describe('sync effects', () => {
                 expect(notices).toEqual([]);
             });
 
+            it('FR-017, FR-020 (re-review 2026-12-05): a copy the browser cannot set aside stays in place, not shown, and storage full is said; signing in again shows it', async () => {
+                setUpWithDialogs();
+                const refusal = vi.spyOn(storage, 'replaceMeta').mockReturnValue(false);
+                await hiddenOwnersCopy();
+                expect(h.emitted.map(action => action.type)).toContain(syncActions.storageRefused.type);
+                expect((await h.state()).phase).toEqual({ status: 'failed', reason: 'storage-full', retryAt: null });
+                expect(storage.loadMeta()).toMatchObject({ owner: ACCOUNT.id, cursor: 7 });
+                expect(storage.loadMeta()?.hidden).toBeUndefined();
+                expect(storedHistory()).toContain('mars');
+
+                // Nothing needs writing to show it again: the owner back, the copy in place is followed.
+                refusal.mockRestore();
+                h.dispatch(accountActions.signInSucceeded({ account: ACCOUNT, returnUrl: null }));
+                expect(await phrases(h)).toEqual(['mars']);
+                expect(await h.state()).toMatchObject({ owner: ACCOUNT.id });
+                expect((await h.state()).phase).not.toMatchObject({ reason: 'storage-full' });
+            });
+
             it('FR-017, FR-005, FR-007: what was made meanwhile joins the returning copy as device data, told in one message', async () => {
                 setUpWithDialogs();
                 await hiddenOwnersCopy();
