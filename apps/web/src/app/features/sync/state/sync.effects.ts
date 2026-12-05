@@ -404,14 +404,16 @@ const push = createEffect(
                             }),
                             catchError((error: unknown) => {
                                 const appError = toAppError(error);
-                                if (appError.status !== UNPROCESSABLE) {
-                                    return of(syncActions.pushFailed(failure(error, attempts, config, logger, 'push')));
-                                }
+                                const fields = (appError.fieldIssues ?? []).map(issue => issue.field);
                                 // FR-015 (changed 2026-12-05, QA re-test 2 BUG 2): sending a refused change again
                                 // is refused again and blocks every change after it — it leaves the queue, said once;
-                                // the device copy keeps its data. The rest of the batch goes on.
-                                const fields = (appError.fieldIssues ?? []).map(issue => issue.field);
-                                const refusedChanges = refusedEntries(batch, fields);
+                                // the device copy keeps its data. The rest of the batch goes on. A refusal that names
+                                // no change drops nothing and stops sync: reload (owner 2026-12-05).
+                                const refusedChanges =
+                                    appError.status === UNPROCESSABLE ? refusedEntries(batch, fields) : [];
+                                if (refusedChanges.length === 0) {
+                                    return of(syncActions.pushFailed(failure(error, attempts, config, logger, 'push')));
+                                }
                                 storage.removeEntries(refusedChanges.map(entry => entry.change.id));
                                 logger.warn('Sync push: the account refused changes; they left the queue', {
                                     refused: refusedChanges.length,

@@ -81,13 +81,13 @@ describe('outbox', () => {
         ]);
     });
 
-    it('QA 2026-12-05 re-test 2 BUG 2, FR-015: a refusal names the changes it refused by their place in the batch; one that names none refuses the batch', () => {
+    it('QA 2026-12-05 re-test 2 BUG 2, FR-015 (owner 2026-12-05: «Stopped — reload»): a refusal names the changes it refused by their place in the batch; one that names none refuses none', () => {
         const batch = [entry(1, 'moon', 1), entry(2, 'mars', 2), entry(3, 'venus', 3)];
         expect(refusedEntries(batch, ['changes.2.madeAt', 'changes.0.phrase', 'changes.2.phrase'])).toEqual([
             batch[2],
             batch[0],
         ]);
-        expect(refusedEntries(batch, ['changes.7.madeAt', 'sentAt', 'changes'])).toEqual(batch);
-        expect(refusedEntries(batch, [])).toEqual(batch);
+        expect(refusedEntries(batch, ['changes.7.madeAt', 'sentAt', 'changes'])).toEqual([]);
+        expect(refusedEntries(batch, [])).toEqual([]);
     });
 });

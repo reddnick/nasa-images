@@ -506,20 +506,19 @@ describe('sync effects', () => {
             expect((await h.state()).phase).toEqual({ status: 'sending' });
         });
 
-        it('QA 2026-12-05 re-test 2 BUG 2, FR-015: a refusal that names no change of the batch takes the whole batch off the queue, never blocks the changes after it', () => {
+        it('QA 2026-12-05 re-test 2 BUG 2, FR-015 (owner 2026-12-05: «Stopped — reload»): a refusal that names no change of the batch drops nothing; sync stops with a request to reload', async () => {
             setUp({ pushBatchSize: 2 });
             ['a1', 'a2', 'a3'].forEach((phrase, index) => storage.putEntry(phrasePut(index + 1, phrase, T0 + index)));
             own(h);
-            let answers = 0;
-            h.api.answerPush = changes => (answers++ === 0 ? throwError(() => refusedBy()) : of(appliedAll(changes)));
+            h.api.answerPush = () => throwError(() => refusedBy());
             h.run(() => syncEffects.push());
-            h.dispatch(syncActions.syncRequested());
-            expect(h.api.pushes.map(push => push.changes.map(change => change.id))).toEqual([
-                [uuid(1), uuid(2)],
-                [uuid(3)],
-            ]);
-            expect(h.emitted).toContainEqual(syncActions.changesRefused({ count: 2, outbox: { pending: 1, held: 0 } }));
-            expect(storage.loadOutbox()).toEqual([]);
+            expect(h.api.pushes).toHaveLength(1);
+            expect(h.emitted).toContainEqual(
+                syncActions.pushFailed({ error: { kind: 'failed', reason: 'rejected' }, retryAt: null }),
+            );
+            expect(h.emitted.map(action => action.type)).not.toContain(syncActions.changesRefused.type);
+            expect(storage.loadOutbox()).toHaveLength(3);
+            expect((await h.state()).phase).toEqual({ status: 'failed', reason: 'rejected', retryAt: null });
         });
 
         it('FR-015: coming back online or to the page sends what waits at once', () => {

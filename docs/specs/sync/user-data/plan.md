@@ -808,8 +808,8 @@ effects, as before.
 sync with `failed: rejected` and the change kept: sent again it is refused
 again, so it blocked every change after it, and "reload" did not help. The
 `push` effect reads the refused changes from the error's `fieldIssues`
-(`changes.<i>.…`, the batch's order — `refusedEntries`, `data/outbox.ts`; a
-refusal that names none of them refuses the whole batch), removes them from
+(`changes.<i>.…`, the batch's order — `refusedEntries`, `data/outbox.ts`),
+removes them from
 the outbox, logs the count and the fields (never a payload), dispatches
 `changesRefused({ count, outbox })` and goes on: the rest of the batch and
 the next batches, then the pull. The device copy keeps its data. `notify`
@@ -818,7 +818,10 @@ stays only on this device." / "Your account refused N changes; they stay
 only on this device." — in the pushing (leading) tab, like the trim
 notice. Other failures (`413`, a `4xx` without our envelope, an unreadable
 answer) keep `failed`, now shown as such until the push starts again (§
-State, T505).
+State, T505). **T507 (owner 2026-12-05: "«Stopped — reload»").** A
+`422` that names no change of the batch drops nothing — T505 dropped the
+whole batch on a guess: the changes stay queued and the push fails as
+`rejected` ("Sync stopped — reload the page"), as before T505.
 
 ### Session reconcile (`reconcile`) — FR-005, FR-017, FR-018, FR-021, FR-024
 
@@ -1223,8 +1226,9 @@ The API's JSON body limit becomes 512 kB for every route (a constant in
   entry does), and the `quota` of every pull or push response releases
   the held entries as soon as the count is below 500.
 - **A change the account refuses (FR-015, FR-026, T505).** A `422` on a
-  push takes the changes it names (all of the batch if it names none) off
-  the outbox with the "refused" notice; the rest is sent. The typical case
+  push takes the changes it names off the outbox with the "refused"
+  notice; the rest is sent. One that names none drops nothing and stops
+  sync with "reload" (T507). The typical case
   is a clock set back by more than a day while changes waited (§ Wire
   schemas, T504).
 - **Unreadable account data (FR-026, Edge Cases).** A page whose own
