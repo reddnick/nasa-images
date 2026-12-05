@@ -35,9 +35,16 @@ interface PageTimings {
     readonly lcpElement: string;
     readonly usable: number;
     readonly clsUntilUsable: number;
-    /** The shift from one frame before `data-app-ready` to 1 s after it: the takeover's own (SC-003). */
+    /**
+     * The shift from one frame before `data-app-ready` to 1 s after it (SC-003), outside the account area:
+     * the takeover's own.
+     */
     readonly clsTakeover: number;
+    /** The same window, inside the account area only — its own state change as the session becomes known (FR-009). */
+    readonly clsAccountArea: number;
     readonly clsTotal: number;
+    /** What moved in the takeover window, with when (ms after `data-app-ready`) and how much. */
+    readonly takeoverShifts: readonly string[];
     readonly fetches: readonly Fetch[];
 }
 
@@ -47,7 +54,7 @@ interface FirstPageProbe {
     ready?: number;
     usable?: number;
     lcp: { t: number; element: string }[];
-    shifts: { t: number; value: number }[];
+    shifts: { t: number; value: number; sources: string[]; isAccountArea: boolean }[];
 }
 
 declare global {
@@ -72,8 +79,26 @@ function installProbe(): void {
             probe.lcp.push({ t: entry.startTime, element: describe(entry.element) });
     }).observe({ type: 'largest-contentful-paint', buffered: true });
     new PerformanceObserver(list => {
-        for (const entry of list.getEntries() as (PerformanceEntry & { value: number; hadRecentInput: boolean })[])
-            if (!entry.hadRecentInput) probe.shifts.push({ t: entry.startTime, value: entry.value });
+        for (const entry of list.getEntries() as (PerformanceEntry & {
+            value: number;
+            hadRecentInput: boolean;
+            sources?: readonly { node: Node | null }[];
+        })[])
+            if (!entry.hadRecentInput)
+                probe.shifts.push({
+                    t: entry.startTime,
+                    value: entry.value,
+                    sources: (entry.sources ?? []).map(source =>
+                        source.node instanceof Element ? describe(source.node) : (source.node?.nodeName ?? '(gone)'),
+                    ),
+                    // FR-009: the account area changes inside its own space as the session becomes known.
+                    isAccountArea: (entry.sources ?? []).every(source => {
+                        const element =
+                            source.node instanceof Element ? source.node : (source.node?.parentElement ?? null);
+                        // The header's right-hand group (`ml-auto`) or anything in it.
+                        return (element?.closest('header .ml-auto') ?? null) !== null;
+                    }),
+                });
     }).observe({ type: 'layout-shift', buffered: true });
     // Usable: the app has taken over (`core/lifecycle/takeover.ts` marks `<html data-app-ready>` once its
     // first page is drawn) and the task that drew it is over — the first moment a keystroke is handled.
@@ -86,7 +111,8 @@ function installProbe(): void {
         channel.port1.onmessage = () => (probe.usable = performance.now());
         channel.port2.postMessage(0);
     });
-    ready.observe(document.documentElement, { attributes: true, attributeFilter: ['data-app-ready'] });
+    // `<html>` does not exist yet when this runs: watch the document for it and its attribute.
+    ready.observe(document, { subtree: true, attributes: true, attributeFilter: ['data-app-ready'] });
 }
 
 /** A request's round: one more than the latest round of any request that had finished when it started. */
@@ -149,9 +175,15 @@ test('first page on the throttled mobile profile, median of 5 cold runs', async 
                     usable,
                     clsUntilUsable: probe.shifts.filter(s => s.t <= usable).reduce((sum, s) => sum + s.value, 0),
                     clsTakeover: probe.shifts
-                        .filter(s => s.t >= ready - FRAME && s.t <= ready + 1_000)
+                        .filter(s => s.t >= ready - FRAME && s.t <= ready + 1_000 && !s.isAccountArea)
+                        .reduce((sum, s) => sum + s.value, 0),
+                    clsAccountArea: probe.shifts
+                        .filter(s => s.t >= ready - FRAME && s.t <= ready + 1_000 && s.isAccountArea)
                         .reduce((sum, s) => sum + s.value, 0),
                     clsTotal: probe.shifts.reduce((sum, s) => sum + s.value, 0),
+                    takeoverShifts: probe.shifts
+                        .filter(s => s.t >= ready - FRAME && s.t <= ready + 1_000)
+                        .map(s => `+${Math.round(s.t - ready)} ms ${s.value.toFixed(4)}: ${s.sources.join(' | ')}`),
                     fetches: [navigation, ...ownCode].map(entry => ({
                         name: entry.entryType === 'navigation' ? '(document)' : new URL(entry.name).pathname.slice(1),
                         start: entry.startTime,
@@ -188,15 +220,20 @@ test('first page on the throttled mobile profile, median of 5 cold runs', async 
     const lines = runs.map(
         (run, index) =>
             `run ${index + 1}: FCP ${ms(run.fcp)}, LCP ${ms(run.lcp)} (${run.lcpElement}), usable ${ms(run.usable)}, ` +
-            `CLS ${run.clsUntilUsable.toFixed(4)} until usable / ${run.clsTakeover.toFixed(4)} takeover / ${run.clsTotal.toFixed(4)} total, ` +
+            `CLS ${run.clsUntilUsable.toFixed(4)} until usable / ${run.clsTakeover.toFixed(4)} takeover ` +
+            `(+${run.clsAccountArea.toFixed(4)} inside the account area) / ${run.clsTotal.toFixed(4)} total, ` +
             `${run.roundsBeforeLcp} rounds and ${(run.bytesBeforeLcp / 1024).toFixed(1)} kB before LCP`,
     );
     const middle = runs.find(run => run.lcp === median(runs.map(r => r.lcp)));
     lines.push(`waterfall of the median-LCP run:\n${middle?.waterfall ?? ''}`);
     lines.push(
+        `takeover shifts of the median-LCP run:\n${(middle?.takeoverShifts ?? []).map(l => `    ${l}`).join('\n')}`,
+    );
+    lines.push(
         `MEDIAN of ${RUNS}: FCP ${ms(median(runs.map(r => r.fcp)))}, LCP ${ms(median(runs.map(r => r.lcp)))}, ` +
             `usable ${ms(median(runs.map(r => r.usable)))}, CLS until usable ${median(runs.map(r => r.clsUntilUsable)).toFixed(4)}, ` +
-            `CLS takeover max ${Math.max(...runs.map(r => r.clsTakeover)).toFixed(4)}, ` +
+            `CLS takeover max ${Math.max(...runs.map(r => r.clsTakeover)).toFixed(4)} ` +
+            `(account area max ${Math.max(...runs.map(r => r.clsAccountArea)).toFixed(4)}), ` +
             `CLS total ${median(runs.map(r => r.clsTotal)).toFixed(4)}, rounds before LCP ${median(runs.map(r => r.roundsBeforeLcp))}, ` +
             `kB before LCP ${(median(runs.map(r => r.bytesBeforeLcp)) / 1024).toFixed(1)}`,
     );

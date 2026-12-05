@@ -132,6 +132,24 @@ URL sync, image proxy, deploy) follow; the order is in `HANDOFF.md`.
 Frame times come from `requestAnimationFrame` deltas and are bound by the
 60 Hz refresh (16.7 ms); a dropped frame would show as ≥ 33 ms.
 
+### First page on a slow phone (`platform/prerender`, measured 2026-12-05)
+
+The audit's profile: Pixel 7, 4× CPU, slow 4G (562.5 ms round trip,
+1.47 Mbps), empty cache, NASA answering in 700 ms, the account API
+unreachable; median of 5 (`pnpm --filter web perf:first-page`). The same
+commit is built with prerender (`pnpm build`) and without
+(`pnpm --filter web build:csr`).
+
+| Measure (target)                         | Prerendered `/`                                                  | Same commit, client only  |
+| ---------------------------------------- | ---------------------------------------------------------------- | ------------------------- |
+| Largest paint (≤ 1.8 s)                  | **0.74 s** — 1 round, 12.8 kB before it                          | 2.84 s — 2 rounds, 236 kB |
+| Usable (≤ 3.0 s, ≤ 5 % over client only) | **2.82 s** (−0.4 %)                                              | 2.83 s                    |
+| Layout shift until usable (≤ 0.02)       | **0**                                                            | 0                         |
+| Shift caused by takeover (0)             | **0** — 0.0004 inside the account area, as it says "unavailable" | 0.0005                    |
+
+Before prerender (2026-12-05, perf items 1–6): largest paint 2.80 s,
+usable 2.80 s.
+
 Two measured cuts worth copying: `zod/mini` instead of the chainable Zod
 build took the data chunk from 444 kB to 34 kB raw, and moving from PrimeNG
 (whose preset carries tokens for every component) to a Material theme

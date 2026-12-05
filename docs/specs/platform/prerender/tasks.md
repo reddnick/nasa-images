@@ -148,12 +148,15 @@ marked _(Qn)_.
   - a `csr` configuration (server rendering off) builds the same commit as the baseline;
   - the probe also records the shift between `data-app-ready` − 1 frame and + 1 s, which is the shift caused by takeover.
 
-  Done in COMMIT (`csr` = `server: false, ssr: false, prerender: false`, built by `pnpm --filter web build:csr` into the same `dist/web`, so the two builds are measured one after the other; plan updated).
+  Done in 906b501 (`csr` = `server: false, ssr: false, prerender: false`, built by `pnpm --filter web build:csr` into the same `dist/web`, so the two builds are measured one after the other; plan updated).
 
-- [ ] T831 Measure on the audit's profile, median of 5, prerender build against the `csr` build, and record both in `HANDOFF.md` and the README — SC-001, SC-002, SC-003, FR-012. Targets:
+- [x] T831 Measure on the audit's profile, median of 5, prerender build against the `csr` build, and record both in `HANDOFF.md` and the README — SC-001, SC-002, SC-003, FR-012. Targets:
   - **LCP ≤ 1.8 s**;
   - **usable ≤ 3.0 s and ≤ 5 % over `csr`**;
   - **CLS ≤ 0.02 until usable, 0 from takeover**.
+
+  Done in COMMIT, median of 5, prerender against `csr` of the same commit: **LCP 736 ms** (csr 2 840 ms; 1 round and 12.8 kB before it, csr 2 rounds and 236 kB) — met; **usable 2 821 ms** (csr 2 832 ms, −0.4 %) — met; **CLS until usable 0** — met; **takeover 0** — met. The probe's takeover window (ready − 1 frame … + 1 s) also catches 0.0004 from the account button itself turning "Account unavailable" at +850 ms (the account API is unreachable on this profile); that is inside the account area (FR-009) and the same in the csr build, so the probe reports it apart. Recorded in `README.md` and `HANDOFF.md`.
+
 - [ ] T832 On the throttled profile — SC-006, SC-007, FR-016 · `apps/web/e2e/perf/takeover.perf-spec.ts`:
   - 20 attempts typing "moon" as soon as the field shows: 20/20 keep it, one search each, 0 focus moves;
   - 20 signed-in loads: 0 show the sign-in offer, and the email appears no later than in the `csr` build.

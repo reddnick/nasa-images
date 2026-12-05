@@ -15,7 +15,7 @@ changelog; git already has one. When a section passes ~300 lines, move it to
 - `sync/user-data`: Implemented and merged into `main` 2026-12-05 after QA re-test 3 (one Low, fixed in `75cc2fa`) and a final `/review` of `903a431..` (six findings fixed, T442).
 - `perf/lcp-waterfall` (merged into `main` 2026-12-05): perf items 1 and 4 built and measured (`pnpm --filter web perf:first-page`) — LCP 4956 → 2804 ms, usable 4950 → 2796 ms on the audit's mobile profile; still over the prerender spec's 1.8 s LCP, so the prerender decision (item 8) is next.
 - `platform/pwa`: spec Approved (installation out of scope; FR-011, FR-013, FR-014 and the image-proxy line changed 2026-12-05 by the plan answers); plan Approved 2026-12-05, tasks Open (T600–T700) on `docs/platform-pwa-plan` — implementation starts once `feat/sync-user-data` is on main.
-- `platform/prerender` (branch `docs/prerender-spec`, with sync and perf merged in): spec, plan and ADR-0013 (Proposed) written; plan Approved 2026-12-05 ("Approved, implementation after the sync and perf merges"), tasks In progress (T800 done). Next: implement T801 onwards once `feat/sync-user-data` and `perf/lcp-waterfall` are on `main`.
+- `platform/prerender` (branch `feat/platform-prerender` from `main` 61bdaa0; owner: "Prerender first, then PWA"): implemented T801–T829, measured on the audit's profile against the same commit built client-only — largest paint 0.74 s (client only 2.84 s), usable 2.82 s (2.83 s, −0.4 %), layout shift 0 until usable and 0 from takeover (0.0004 inside the account area when it says "unavailable"). Spec targets SC-001–SC-003 met.
 
 ## Decisions
 
