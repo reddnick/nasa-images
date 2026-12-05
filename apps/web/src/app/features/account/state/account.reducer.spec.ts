@@ -112,7 +112,7 @@ describe('account reducer', () => {
             session => {
                 const state = withSession(session);
                 expect(reduce(state, accountActions.sessionCheckRequested())).toBe(state);
-                expect(reduce(state, accountActions.sessionChangedElsewhere())).toBe(state);
+                expect(reduce(state, accountActions.sessionChangedElsewhere({ ended: null }))).toBe(state);
             },
         );
 

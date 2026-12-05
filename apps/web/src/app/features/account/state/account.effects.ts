@@ -18,7 +18,7 @@ import {
     throwError,
 } from 'rxjs';
 
-import { SessionEvents } from '../../../core/auth/session-events';
+import { SessionEvents, SessionLossReason } from '../../../core/auth/session-events';
 import { SignOutChecks } from '../../../core/auth/sign-out-checks';
 import { toAppError } from '../../../core/error/app-error';
 import { AppLogger } from '../../../core/logging/app-logger';
@@ -63,6 +63,27 @@ function isUnauthorised(error: unknown): boolean {
     return toAppError(error).status === 401;
 }
 
+function isChangedElsewhere(action: Action): action is ReturnType<typeof accountActions.sessionChangedElsewhere> {
+    return action.type === accountActions.sessionChangedElsewhere.type;
+}
+
+const SESSION_LOSS_REASONS: readonly SessionLossReason[] = ['session-expired', 'account-deleted'];
+
+/**
+ * FR-010 (changed 2026-12-05): why another tab said the session ended — read from its broadcast only to
+ * choose the words of an absence the server confirms, never to decide signed-in-ness. Anything else: `null`.
+ */
+function endedIn(value: string | null): SessionLossReason | null {
+    if (value === null || !value.startsWith('{')) return null;
+    try {
+        const parsed: unknown = JSON.parse(value);
+        if (typeof parsed !== 'object' || parsed === null || !('ended' in parsed)) return null;
+        return SESSION_LOSS_REASONS.find(reason => reason === parsed.ended) ?? null;
+    } catch {
+        return null;
+    }
+}
+
 const CHECK_TRIGGERS: ReadonlySet<string> = new Set([
     ROOT_EFFECTS_INIT,
     accountActions.sessionCheckRequested.type,
@@ -88,10 +109,14 @@ const checkSession = createEffect(
                             );
                         }
                         const reason = ABSENT_REASON_BY_API_CODE[toAppError(error).apiCode ?? ''] ?? 'none';
-                        const elsewhere = trigger.type === accountActions.sessionChangedElsewhere.type;
+                        // FR-010 (changed 2026-12-05): after another tab's change, a session that is simply gone
+                        // reads as that tab found it — ended, or signed out there.
+                        const elsewhere: AbsentReason | null = isChangedElsewhere(trigger)
+                            ? (trigger.ended ?? 'signed-out-elsewhere')
+                            : null;
                         return of(
                             accountActions.sessionAbsent({
-                                reason: elsewhere && reason === 'none' ? 'signed-out-elsewhere' : reason,
+                                reason: elsewhere !== null && reason === 'none' ? elsewhere : reason,
                             }),
                         );
                     }),
@@ -334,7 +359,15 @@ const broadcast = createEffect(
                 accountActions.accountDeleted,
                 accountActions.sessionLost,
             ),
-            tap(() => storage.set(SESSION_CHANGED_KEY, String(now()))),
+            // A lost session says why (changed 2026-12-05), so the other tabs say what this one says.
+            tap(action =>
+                storage.set(
+                    SESSION_CHANGED_KEY,
+                    action.type === accountActions.sessionLost.type
+                        ? JSON.stringify({ at: now(), ended: action.reason })
+                        : String(now()),
+                ),
+            ),
         );
     },
     { functional: true, dispatch: false },
@@ -343,7 +376,11 @@ const broadcast = createEffect(
 /** FR-010: another tab changed the session — ask the server, never trust the message. */
 const listenOtherTabs = createEffect(
     (storage: BrowserStorage = inject(BrowserStorage)) => {
-        return storage.changes(SESSION_CHANGED_KEY).pipe(map(() => accountActions.sessionChangedElsewhere()));
+        return storage
+            .changes(SESSION_CHANGED_KEY)
+            .pipe(
+                map(() => accountActions.sessionChangedElsewhere({ ended: endedIn(storage.get(SESSION_CHANGED_KEY)) })),
+            );
     },
     { functional: true },
 );

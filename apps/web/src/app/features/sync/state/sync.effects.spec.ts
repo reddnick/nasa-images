@@ -1259,7 +1259,7 @@ describe('sync effects', () => {
                     h.run(() => syncEffects.otherAccount());
                     h.run(() => syncEffects.combine());
                     // This page leads and heard of the sign-in from the page where it happened.
-                    h.dispatch(accountActions.sessionChangedElsewhere(), signedIn(OTHER));
+                    h.dispatch(accountActions.sessionChangedElsewhere({ ended: null }), signedIn(OTHER));
                 }
 
                 it('the question is not asked here: the page where the account signed in asks it', async () => {
@@ -1291,7 +1291,7 @@ describe('sync effects', () => {
                 it('cancelled there — the session ends, the hidden copy stays and nothing is asked here', async () => {
                     setUpWithDialogs();
                     await signedInElsewhere();
-                    h.dispatch(accountActions.sessionChangedElsewhere(), accountActions.signedOut());
+                    h.dispatch(accountActions.sessionChangedElsewhere({ ended: null }), accountActions.signedOut());
                     continuedElsewhere();
                     expect(dialogs).toEqual([]);
                     expect(h.emitted).not.toContainEqual(syncActions.combineStarted());
@@ -1304,7 +1304,7 @@ describe('sync effects', () => {
                     h.run(() => syncEffects.otherAccount());
                     // The leading page met the ended session and told this one, which checked it.
                     h.dispatch(
-                        accountActions.sessionChangedElsewhere(),
+                        accountActions.sessionChangedElsewhere({ ended: null }),
                         accountActions.sessionAbsent({ reason: 'signed-out-elsewhere' }),
                     );
                     answers.push(true);

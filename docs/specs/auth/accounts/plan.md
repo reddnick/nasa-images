@@ -4,7 +4,7 @@ tasks: ./tasks.md
 status: Implemented
 owner: '@reddnick'
 created: 2026-12-03
-updated: 2026-12-04
+updated: 2026-12-05
 related-adrs: [ADR-0006, ADR-0007, ADR-0008]
 ---
 
@@ -462,16 +462,30 @@ operation, and `selectSessionNotice` (the one-off message after
 | `signOutOthers$`, `changePassword$`, `deleteAccount$` | their submit actions                                                                             | `exhaustMap` → the endpoint → success \| failure                                                                                                                                                                                                                                                                                                                                                                    |
 | `navigate$`                                           | `signInSucceeded`, `signUpSucceeded`, `signedOut`, `accountDeleted`                              | to the checked `returnUrl` (default `/search`) after sign-in/up; to `/search` after sign-out and deletion                                                                                                                                                                                                                                                                                                           |
 | `leaveAccountPage$`                                   | `sessionLost`, `sessionAbsent` (reason ≠ `none`) while on `/account`                             | to `/account/sign-in?returnUrl=%2Faccount` («Edge cases & security (web)»: expired while a form is open)                                                                                                                                                                                                                                                                                                            |
-| `broadcast$`                                          | every change of signed-in-ness in this tab                                                       | writes `account.session-changed` = timestamp through `BrowserStorage` (FR-010, cross-tab)                                                                                                                                                                                                                                                                                                                           |
-| `listenOtherTabs$`                                    | `BrowserStorage.changes('account.session-changed')`                                              | `sessionChangedElsewhere` → re-check with the server; a tab never hears its own write                                                                                                                                                                                                                                                                                                                               |
+| `broadcast$`                                          | every change of signed-in-ness in this tab                                                       | writes `account.session-changed` = timestamp through `BrowserStorage` (FR-010, cross-tab); a `sessionLost` writes `{"at":…,"ended":reason}` (changed 2026-12-05)                                                                                                                                                                                                                                                    |
+| `listenOtherTabs$`                                    | `BrowserStorage.changes('account.session-changed')`                                              | `sessionChangedElsewhere({ ended })` → re-check with the server; a tab never hears its own write                                                                                                                                                                                                                                                                                                                    |
 | `sessionLost$`                                        | `SessionEvents.lost$` (core)                                                                     | `sessionLost({ reason })`                                                                                                                                                                                                                                                                                                                                                                                           |
-| `notify$`                                             | `signedOut`, `signOutFailed`, `sessionLost`, `accountDeleted`, `sessionAbsent` (reason ≠ `none`) | `MatSnackBar` with a polite live region; "Your session expired — sign in again", "This account no longer exists", "Signed out", "You were signed out in another tab", and a failed sign-out from the header menu ("still signed in")                                                                                                                                                                                |
+| `notify$`                                             | `signedOut`, `signOutFailed`, `sessionLost`, `accountDeleted`, `sessionAbsent` (reason ≠ `none`) | `MatSnackBar` with a polite live region; "Your session ended. Sign in again." (changed 2026-12-05), "This account no longer exists", "Signed out", "You were signed out in another tab", and a failed sign-out from the header menu ("still signed in")                                                                                                                                                             |
 
 The re-check after another tab's change asks the server instead of trusting
 the message, so a stale or forged storage value cannot sign a tab in.
 A re-check is silent unless the session was `unavailable` (the header does
 not flicker), a failed re-check keeps the session that is known, and
 "signed out in another tab" is told only to a tab that was signed in.
+
+**Changed 2026-12-05 (FR-010, owner: "«Your session ended. Sign in
+again.»"; sync QA re-test 2 BUG 1).** A `401 auth.not-signed-in` after
+another tab's change read as "signed out in another tab" even when that
+tab had found the session expired or ended from another device. The
+broadcast of a `sessionLost` now carries its reason, `listenOtherTabs`
+reads it (`endedIn`: anything but `session-expired` / `account-deleted`
+reads as `null`) into `sessionChangedElsewhere({ ended })`, and the
+re-check turns a plain absence into that reason, so every tab says what
+the first one did — and sync's `reconcile` hides the copy there instead of
+removing it as after a sign-out. The reason only picks the words of an
+absence the server confirmed; it never signs a tab in or out. The text of
+`sessionExpired` is now the owner's "Your session ended. Sign in again."
+in every tab.
 
 ### Who is signed in at start-up (FR-008, FR-009)
 
@@ -708,8 +722,9 @@ apps/web/
   2026-12-04 («Owner questions (web)» 6); ADR-0007 stands.
 - **Open redirect** — `returnUrl` checked as above.
 - **Never in the browser's storage, logs or state:** passwords (any of
-  them), the session token. Only `account.session-changed` (a timestamp) is
-  written to `localStorage`.
+  them), the session token. Only `account.session-changed` (a timestamp, and
+  for a lost session why it ended — changed 2026-12-05) is written to
+  `localStorage`.
 - **Initial bundle** — the account state, api and Zod schemas become eager
   (Zod was only in lazy chunks); measured against the 600 kB budget in the
   verification task, `zod/mini` for the account schemas if it matters.
