@@ -47,9 +47,9 @@ marked _(Qn)_.
   - no `@font-face` — FR-007;
   - the scripts message — FR-017.
 
-  Done in COMMIT (node:test 33/33; red first: the module did not exist). FR-007 is its own `checkFonts`.
+  Done in 1f24d23 (node:test 33/33; red first: the module did not exist). FR-007 is its own `checkFonts`.
 
-- [ ] T803 Server rendering wired: `main.server.ts`, `app.config.server.ts`, `app.routes.server.ts` (Prerender `''`, `'search'`, `'privacy'`; Client `'**'`), `angular.json` (`server`, `outputMode: static`), `provideClientHydration(withNoHttpTransferCache())`; `check-prebuilt-pages.mts` runs T802 on `dist/` in `pnpm build` — FR-001, FR-002, FR-004 _(Q1, Q2)_ · `apps/web/src/main.server.ts`, `apps/web/src/app/app.config{,.server}.ts`, `apps/web/src/app/app.routes.server.ts`, `apps/web/angular.json`, `apps/web/package.json`, `apps/web/scripts/check-prebuilt-pages.mts`
+- [x] T803 Server rendering wired: `main.server.ts`, `app.config.server.ts`, `app.routes.server.ts` (Prerender `''`, `'search'`, `'privacy'`; Client `'**'`), `angular.json` (`server`, `outputMode: static`), `provideClientHydration(withNoHttpTransferCache())`; `check-prebuilt-pages.mts` runs T802 on `dist/` in `pnpm build` — FR-001, FR-002, FR-004 _(Q1, Q2)_ · `apps/web/src/main.server.ts`, `apps/web/src/app/app.config{,.server}.ts`, `apps/web/src/app/app.routes.server.ts`, `apps/web/angular.json`, `apps/web/package.json`, `apps/web/scripts/check-prebuilt-pages.mts` — COMMIT (`ng build` prerenders 3 routes and writes `index.csr.html`; the page check then fails, as planned, on what later tasks build: the session check's "Account unavailable" (T804), the `/` redirect page (T805), no autofocus (T811), no scripts message (T812). The privacy headings are read from its template)
 - [ ] T804 Server guards, each with its unit test first, then T803 is green. Confirm on the first build whether the server window lacks `navigator`; if so, guard `SyncLeader` and `NETWORK_ONLINE` with tests named after the plan row — FR-005, FR-014 · plan «Start-up code on the server» _(Q3)_. The guards:
   - `ACCOUNT_SERVER_PROVIDERS` (`me()` never answers);
   - `noNetworkInterceptor` (throws `prerender.network-refused`);

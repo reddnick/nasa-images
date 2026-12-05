@@ -1,5 +1,6 @@
 import { provideHttpClient, withFetch, withInterceptors } from '@angular/common/http';
 import { ApplicationConfig, provideBrowserGlobalErrorListeners } from '@angular/core';
+import { provideClientHydration, withNoHttpTransferCache } from '@angular/platform-browser';
 import { provideRouter } from '@angular/router';
 import { provideStore } from '@ngrx/store';
 
@@ -15,6 +16,9 @@ export const appConfig: ApplicationConfig = {
     providers: [
         provideBrowserGlobalErrorListeners(),
         provideRouter(routes),
+        // platform/prerender Q2 (ADR-0013): the browser takes over the prebuilt page's DOM instead of redrawing
+        // it. No HTTP transfer cache: nothing fetched while a page is built may travel inside it (FR-005).
+        provideClientHydration(withNoHttpTransferCache()),
         // `withFetch` lets an abandoned request (switchMap on a new phrase) really abort — FR-005.
         // Order = outermost first: retry re-runs cache + error; both see AppErrors because `error` runs innermost.
         // `session` sits just outside `error`, so it reports a lost session from mapped AppErrors (auth/accounts).
