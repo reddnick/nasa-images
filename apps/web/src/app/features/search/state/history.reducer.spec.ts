@@ -4,6 +4,7 @@ import { RememberedQuery } from '../data/history.models';
 
 import { historyActions } from './history.actions';
 import { createHistoryReducer, HistoryState, initialHistoryState } from './history.reducer';
+import { selectStoredEntries } from './history.selectors';
 
 const T0 = 1_700_000_000_000;
 
@@ -202,5 +203,79 @@ describe('history reducer', () => {
     it('ignores actions meant for other features', () => {
         const before = reduce(remember('moon', T0));
         expect(reducer(before, { type: '[Search] Load More' })).toBe(before);
+    });
+
+    describe('sync FR-009, FR-010, FR-011: records from the account and the suggestion gate', () => {
+        const record = (phrase: string, useCount = 4): Omit<RememberedQuery, 'words'> => ({
+            phrase,
+            firstUsedAt: T0,
+            lastUsedAt: T0 + 5_000,
+            useCount,
+            openCount: 2,
+            lastMatchCount: 9,
+        });
+
+        it('remote phrases are applied as given, with their words derived here, and removals go', () => {
+            const state = reduce(
+                remember('moon', T0),
+                remember('venus', T0 + 1),
+                historyActions.remoteApplied({
+                    upserts: [record('mars rover'), record('moon', 7)],
+                    removals: ['venus'],
+                }),
+            );
+            expect(entry(state, 'mars rover')).toEqual({ ...record('mars rover'), words: ['mars', 'rover'] });
+            expect(entry(state, 'moon')?.useCount).toBe(7);
+            expect(entry(state, 'venus')).toBeUndefined();
+        });
+
+        it('the account already applied the cap and the prefix rule: neither is applied again', () => {
+            const state = reduce(
+                remember('moo', T0),
+                historyActions.remoteApplied({
+                    upserts: ['moon', 'a1', 'a2', 'a3'].map(phrase => record(phrase, 1)),
+                    removals: [],
+                }),
+            );
+            expect(phrases(state)).toHaveLength(5);
+            expect(entry(state, 'moo')).toBeDefined();
+        });
+
+        it('a remote removal of the phrase remembered just before ends its prefix window', () => {
+            const state = reduce(
+                remember('moo', T0),
+                historyActions.remoteApplied({ upserts: [], removals: ['moo'] }),
+                remember('moon', T0 + 1_000),
+            );
+            expect(state.lastRemembered).toEqual({ phrase: 'moon', at: T0 + 1_000 });
+        });
+
+        it('FR-010 (changed 2026-12-04): held phrases are stored at once but shown only when applied; a whole copy ends the hold', () => {
+            const held = reduce(
+                remember('moon', T0),
+                historyActions.suggestionsToggled({ open: true }),
+                historyActions.remoteHeld({ upserts: [record('venus')], removals: ['moon'] }),
+            );
+            expect(phrases(held)).toEqual(['moon']);
+            const stored = (state: HistoryState): string[] => selectStoredEntries.projector(state).map(e => e.phrase);
+            expect(stored(held)).toEqual(['venus']);
+
+            // Each hold replaces the last: what is held is always the whole of what waits.
+            const again = reducer(held, historyActions.remoteHeld({ upserts: [record('mars')], removals: [] }));
+            expect(stored(again)).toEqual(['moon', 'mars']);
+
+            const shown = reducer(again, historyActions.remoteApplied({ upserts: [record('mars')], removals: [] }));
+            expect(phrases(shown)).toEqual(['moon', 'mars']);
+            expect(shown.heldRemote).toBeNull();
+            expect(reducer(held, historyActions.hydrated({ entries: [] })).heldRemote).toBeNull();
+        });
+
+        it('the suggestion panel is open from its opening to its closing, whatever is restored meanwhile', () => {
+            expect(reduce().suggestionsOpen).toBe(false);
+            const open = reduce(historyActions.suggestionsToggled({ open: true }));
+            expect(open.suggestionsOpen).toBe(true);
+            expect(reducer(open, historyActions.hydrated({ entries: [] })).suggestionsOpen).toBe(true);
+            expect(reducer(open, historyActions.suggestionsToggled({ open: false })).suggestionsOpen).toBe(false);
+        });
     });
 });

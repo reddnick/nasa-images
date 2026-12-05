@@ -25,6 +25,7 @@
     "db:generate": "drizzle-kit generate"
   },
   "dependencies": {
+    "@nasa-search/contracts": "workspace:*",
     "@nestjs/common": "^12.0.1",
     "@nestjs/config": "^12.1.1",
     "@nestjs/core": "^12.0.1",

@@ -36,6 +36,8 @@ export const envSchema = z
         CORS_ORIGINS: originList.optional(),
         SESSION_COOKIE_SECURE: booleanString.default(true),
         TRUST_PROXY: hopCount.optional(),
+        // Security review of the API half, 2026-12-04: pushes one account may make per sliding minute.
+        SYNC_PUSHES_PER_MINUTE: z.coerce.number().int().min(1).max(100_000).default(60),
     })
     .superRefine((env, ctx) => {
         if (env.NODE_ENV !== 'production') return;

@@ -249,12 +249,22 @@ test.describe('query history', () => {
             .getByTitle(/remove/i)
             .click();
         await expect(suggestions(page)).toHaveText(['moon landing', 'moon']);
+        // Tab B opened with its suggestions showing; they never change under the user's eyes (sync FR-010,
+        // plan «Applying remote records») and follow once the panel closes.
+        await expect.poll(async () => (await stored(page)).map(e => e.phrase).sort()).toEqual(['moon', 'moon landing']);
+        await expect(suggestions(other)).toHaveText(['mars rover', 'moon landing', 'moon']);
+        await field(other).press('Escape');
         await field(other).click();
         await expect(suggestions(other)).toHaveText(['moon landing', 'moon']);
 
         // Tab B remembers a new phrase; tab A sees it, and A's next search keeps it.
         await search(other, 'mars');
+        await expect
+            .poll(async () => (await stored(other)).map(e => e.phrase).sort())
+            .toEqual(['mars', 'moon', 'moon landing']);
+        await field(page).press('Escape');
         await field(page).fill('');
+        await field(page).click();
         await expect(suggestions(page)).toHaveText(['mars', 'moon landing', 'moon']);
         await search(page, 'moon');
         await expect

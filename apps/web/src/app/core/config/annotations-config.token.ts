@@ -1,4 +1,5 @@
 import { InjectionToken } from '@angular/core';
+import { MAX_POLYGON_VERTICES } from '@nasa-search/contracts';
 
 /** One palette entry: a translucent fill and the solid outline of the same hue (FR-010). */
 export interface PaletteColour {
@@ -55,7 +56,8 @@ export const DEFAULT_ANNOTATIONS_CONFIG: AnnotationsConfig = {
         { fill: 'rgba(0, 150, 136, .35)', stroke: '#009688' }, // teal
     ],
     maxPolygonsPerImage: 20,
-    maxVertices: 50,
+    // The same limit the stored and synced polygons are checked against (FR-011, sync FR-026).
+    maxVertices: MAX_POLYGON_VERTICES,
     closeTolerancePx: 8,
     minVertexDistancePx: 4,
     hitTolerancePx: 8,

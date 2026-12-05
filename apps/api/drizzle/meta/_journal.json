@@ -8,6 +8,13 @@
       "when": 1796335473878,
       "tag": "0000_accounts_and_sessions",
       "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "6",
+      "when": 1796345834079,
+      "tag": "0001_sync",
+      "breakpoints": true
     }
   ]
 }

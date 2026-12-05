@@ -4,7 +4,7 @@ plan: ./plan.md
 status: Done
 owner: '@reddnick'
 created: 2026-12-03
-updated: 2026-12-04
+updated: 2026-12-05
 branch: feat/auth-accounts
 ---
 
@@ -114,18 +114,30 @@ after the FR it proves.
 
 ## Docs
 
-- [x] T330 Plan matches the code (routes, files, codes); ADRs' «Referenced by» current — plan «As built (2026-12-04)», this commit
-- [x] T331 `HANDOFF.md`: what was built, deviations, known issues — this commit
+- [x] T330 Plan matches the code (routes, files, codes); ADRs' «Referenced by» current — plan «As built (2026-12-04)», f742a3f
+- [x] T331 `HANDOFF.md`: what was built, deviations, known issues — f742a3f
 
 ## Verification
 
 - [x] T340 `pnpm --filter api lint`, `typecheck`, `test`, `test:e2e`, `build` — all green on f1a1fa4: api unit 108/108 (12 files), api e2e 38/38 (4 files); root `prettier --check`, `eslint scripts` green; web untouched
-- [x] T341 `/review` — 7 findings: transaction fc0a1b7, best-effort rehash d63af9c, limiter sweep fd8e9ee, malformed-cookie log d17c958, production env f7a9d11, docs this commit; lockfile readable by pnpm (two YAML documents by pnpm 12's design, as on `main`), `pnpm audit --prod` clean
+- [x] T341 `/review` — 7 findings: transaction fc0a1b7, best-effort rehash d63af9c, limiter sweep fd8e9ee, malformed-cookie log d17c958, production env f7a9d11, docs 9daabe4; lockfile readable by pnpm (two YAML documents by pnpm 12's design, as on `main`), `pnpm audit --prod` clean
 - [x] T343 Swagger covered by tests (owner, 2026-12-04: "also add Swagger to the backend"): `setupSwagger` moved from `main.ts` to `app.setup.ts`; `test/docs.e2e-spec.ts` — `/docs` serves the UI, `/docs-json` lists exactly the 8 routes, each documents a 2xx and, with a body, a 422; session routes declare the cookie and 401 — seen failing (404), then api e2e 42/42, unit 114/114, lint, typecheck, build green
 - [x] T344 Security review fixes (owner, 2026-12-04, all four findings), test first, on `fix/auth-security-hardening`: `TRUST_PROXY` required in production e7ac2fd; SQLite file `0600` 3134a79; helmet 8.3.0 security headers, strict API CSP, docs-only relaxed CSP, HSTS 1 year c80c5b0; Swagger not mounted in production 78fa9e5 — each test seen failing first; api unit 119/119 (13 files), e2e 48/48 (5 files), lint, typecheck, build, root `prettier --check` green
 - [x] T342 `/qa docs/specs/auth/accounts/spec.md` — after the web half exists — QA on 6f3ed62: `.qa/reports/2026-12-04-0352-auth-accounts.md` (main checkout); 3 defects fixed: Critical CONTRACT-DRIFT login CSRF through form-encoded bodies f1fcb12, c00e7e1, 35188ed (JSON-only bodies, 415 `http.unsupported-media-type`; api e2e json-only 7/7); Low BUG hint overlap at 360/400 px 6ec99c2 (web e2e 4/4); Low CONTRACT-DRIFT undocumented 400 6b415a7 (api e2e docs); SPEC-CONFLICT and 3 SPEC-GAPs wait for the owner — pnpm verify green on 35188ed: api unit 119/119, api e2e 59/59, web unit 784/784, web e2e 180/180, live 1/1
 - [x] T344 QA re-test of the three fixed findings (`/qa docs/specs/auth/accounts/spec.md`), after the owner answers the SPEC-CONFLICT and the SPEC-GAPs — answered 2026-12-04 and applied: policy and FR-024 a3d4253, FR-011 020676d, sign-up with cookies blocked b1ad350, FR-020 c788eba; pnpm verify green on f05a2c2; re-test the changed FR-011, FR-020, FR-024, the policy and the cookies edge case too — re-test on 1245e0b: `.qa/reports/2026-12-04-0438-auth-accounts-retest.md` (main checkout); the three earlier findings pass; 2 new defects fixed: Medium BUG keystrokes lost after a failed submit 2784d93 (web unit form-error-summary, sign-in.page; web e2e 4/4), Low CONTRACT-DRIFT non-object JSON got 400 1368373 (api e2e json-only 6/6); 3 SPEC-GAPs wait for the owner — pnpm verify green on 1368373: api unit 119/119, api e2e 65/65, web unit 788/788, web e2e 186/186, live 1/1
 - [x] T345 QA re-test — `.qa/reports/2026-12-04-1909-auth-accounts-retest-2.md` at 35db6ce: 0 BUG, 0 CONTRACT-DRIFT, 0 SPEC-GAP; every earlier finding fixed or settled by the owner
+
+## Owner's answer on the session message across tabs (2026-12-05, sync QA re-test 2)
+
+"«Your session ended. Sign in again.»" — from `.qa/reports/2026-12-05-1507-sync-user-data-retest-2.md` BUG 1: after a session expired or was ended from another device, the other tabs said "You were signed out in another tab." though nobody signed out. Built on `feat/sync-user-data`.
+
+- [x] T346 The other tabs say what the tab that found the session's end says: "Your session ended. Sign in again." for an expired or ended session, "This account no longer exists." for a deleted one; "You were signed out in another tab." only after a sign-out there — FR-010 (changed 2026-12-05) · `features/account/state/account.effects.ts`, `features/account/state/account.actions.ts`, `features/account/data/account-messages.ts`, `e2e/account.e2e-spec.ts` — d5e343c (web account + sync unit 565/565; the two re-check tests, the broadcast test and the message test failed on the old effects; e2e "FR-010 (changed 2026-12-05)" 2/2 desktop + Pixel 7, red on the old effects: the other tab said "You were signed out in another tab."; account-area e2e 14/14 with the new text)
+
+## Owner's answer on the deletion wording across tabs (2026-12-05)
+
+"Text about the deletion, data as is" — a deletion in another tab read "You were signed out in another tab." (open point after T346). Built on `fix/account-deleted-wording`.
+
+- [x] T347 After a deletion in another tab, every other tab says what the deleting tab says, "Your account is deleted. This device is signed out."; what happens to the device's synced data stays the deleting tab's decision (sync handles the new reason as a sign-out elsewhere, as before) — FR-010, FR-016 (changed 2026-12-05) · `features/account/state/account.effects.ts`, `features/account/state/account.reducer.ts`, `features/account/state/account.selectors.ts`, `features/sync/state/sync.effects.ts`, `e2e/account.e2e-spec.ts` — 738e8e7 (web account + sync unit 572/572; the broadcast ×2, re-check, reducer and selector tests failed on the old behaviour; e2e "FR-010, FR-016 (owner 2026-12-05 …)" 2/2 desktop + Pixel 7, red without the broadcast: the other tab never said it; the sync reconcile test shows `deleted-elsewhere` handled as `signed-out-elsewhere`)
 
 ## Open
 

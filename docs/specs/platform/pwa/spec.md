@@ -581,8 +581,7 @@ polygon is still there.
 All thirteen answered by the owner on 2026-12-04, quoted from their
 selections; later the same day the owner removed installation and changed
 Q9, which superseded Q1, Q3 and the install part of Q2. Everything is
-recorded in `HANDOFF.md` → Decisions. None is open, but the spec stays
-Draft until the owner approves it.
+recorded in `HANDOFF.md` → Decisions. None is open.
 
 - [x] **Q1** — _Superseded 2026-12-04 by the removal of installation._ Was:
       how installation is offered, "Own button + menu" (our own

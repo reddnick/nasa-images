@@ -16,3 +16,4 @@ Create one with `/new-adr <kebab-title>`.
 | [ADR-0006](0006-sqlite-through-drizzle-on-better-sqlite3.md)           | SQLite through Drizzle on better-sqlite3               | Accepted               | 2026-12-03 |
 | [ADR-0007](0007-opaque-session-cookie-over-jwt.md)                     | Opaque session cookie over JWT                         | Accepted               | 2026-12-03 |
 | [ADR-0008](0008-scrypt-from-node-crypto-for-passwords.md)              | scrypt from node:crypto for passwords                  | Accepted               | 2026-12-03 |
+| [ADR-0009](0009-per-item-sync-with-server-rebased-change-times.md)     | Per-item sync with server-rebased change times         | Accepted               | 2026-12-04 |

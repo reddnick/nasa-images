@@ -76,6 +76,11 @@ export class PolygonCanvasComponent {
     readonly limitHit = output<'polygons' | 'vertices'>();
     /** Degrees of the selected polygon, live while it turns (FR-021); `null` without a selection. */
     readonly angleChange = output<number | null>();
+    /**
+     * A gesture — a draft, a drag, a rotation, a nudge — started (`true`) or ended (`false`). The end is
+     * reported before the gesture's fact, so changes held back meanwhile land first (sync FR-010).
+     */
+    readonly interactionChanged = output<boolean>();
 
     protected readonly label =
         'Polygon editor. Click to add points, click the first point or press Enter to close. ' +
@@ -206,8 +211,11 @@ export class PolygonCanvasComponent {
     protected feed(event: InteractionEvent): void {
         const context = this.context();
         if (!context) return;
+        const wasBusy = this.interaction().kind !== 'idle';
         const next = step(this.interaction(), event, context);
         this.interaction.set(next.state);
+        const isBusy = next.state.kind !== 'idle';
+        if (isBusy !== wasBusy) this.interactionChanged.emit(isBusy);
         for (const fact of next.emit) this.announce(fact);
     }
 

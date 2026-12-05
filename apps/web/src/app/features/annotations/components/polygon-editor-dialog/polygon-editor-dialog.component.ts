@@ -1,6 +1,6 @@
 import { LiveAnnouncer } from '@angular/cdk/a11y';
 import { NgOptimizedImage } from '@angular/common';
-import { Component, computed, effect, inject, signal, untracked, viewChild } from '@angular/core';
+import { Component, computed, DestroyRef, effect, inject, signal, untracked, viewChild } from '@angular/core';
 import { MatButton, MatIconButton } from '@angular/material/button';
 import { MAT_DIALOG_DATA, MatDialogClose, MatDialogContent, MatDialogTitle } from '@angular/material/dialog';
 import { MatProgressSpinner } from '@angular/material/progress-spinner';
@@ -11,6 +11,7 @@ import { IdGenerator } from '../../../../core/id/id-generator';
 import { AppLogger } from '../../../../core/logging/app-logger';
 import { SearchResult } from '../../../search';
 import { Frame, Vertex } from '../../data/annotation.models';
+import { toImageTitle } from '../../data/image-title';
 import { annotationsActions } from '../../state/annotations.actions';
 import { selectImage, selectPolygonsForImage } from '../../state/annotations.selectors';
 import { EditorToolbarComponent } from '../editor-toolbar/editor-toolbar.component';
@@ -86,6 +87,8 @@ export class PolygonEditorDialogComponent {
     private readonly canvas = viewChild(PolygonCanvasComponent);
     /** Set by "Remove all": once the image is empty, the focus goes back to the drawing area (FR-004, QA). */
     private clearAsked = false;
+    /** A gesture is under way on the canvas (sync FR-010); closing the editor must not leave the gate shut. */
+    private isGestureActive = false;
 
     /** The stored frame is the authority; before it, the search result's dimensions (FR-002, FR-023). */
     protected readonly frame = computed((): Frame | null => {
@@ -117,6 +120,9 @@ export class PolygonEditorDialogComponent {
     });
 
     constructor() {
+        inject(DestroyRef).onDestroy(() => {
+            if (this.isGestureActive) this.store.dispatch(annotationsActions.gestureChanged({ active: false }));
+        });
         // FR-032: say it when the number changes, not when the editor opens.
         let previous = this.count();
         effect(() => {
@@ -139,11 +145,13 @@ export class PolygonEditorDialogComponent {
     protected onLoad(event: Event): void {
         const img = event.target;
         if (img instanceof HTMLImageElement && img.naturalWidth > 0 && img.naturalHeight > 0) {
+            const title = toImageTitle(this.result.title);
             this.store.dispatch(
                 annotationsActions.frameMeasured({
                     imageId: this.result.id,
                     width: img.naturalWidth,
                     height: img.naturalHeight,
+                    ...(title === undefined ? {} : { title }),
                 }),
             );
         }
@@ -167,11 +175,17 @@ export class PolygonEditorDialogComponent {
     }
 
     protected onMoved({ id, vertices }: PolygonMove): void {
-        this.store.dispatch(annotationsActions.polygonMoved({ id, vertices }));
+        this.store.dispatch(annotationsActions.polygonMoved({ id, vertices, at: Date.now() }));
     }
 
     protected onRotated({ id, rotation }: PolygonTurn): void {
-        this.store.dispatch(annotationsActions.polygonRotated({ id, rotation }));
+        this.store.dispatch(annotationsActions.polygonRotated({ id, rotation, at: Date.now() }));
+    }
+
+    /** Sync FR-010: incoming changes wait while the user is in the middle of a gesture. */
+    protected onInteraction(active: boolean): void {
+        this.isGestureActive = active;
+        this.store.dispatch(annotationsActions.gestureChanged({ active }));
     }
 
     protected onRemoved(id: string): void {

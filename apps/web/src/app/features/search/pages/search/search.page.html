@@ -11,7 +11,7 @@
             (arrowDown)="focusList()"
             (suggestionPicked)="onSuggestionPicked($event)"
             (suggestionRemoved)="onSuggestionRemoved($event)"
-            (panelToggled)="suggestionsOpen.set($event)"
+            (panelToggled)="onPanelToggled($event)"
         />
         @if (historyCount() > 0) {
             <button matButton type="button" class="shrink-0" aria-label="Clear history" (click)="onClearHistory()">

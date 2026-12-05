@@ -3,7 +3,7 @@ import { NEVER, Subject } from 'rxjs';
 
 import { ANNOTATIONS_CONFIG, DEFAULT_ANNOTATIONS_CONFIG } from '../../../core/config/annotations-config.token';
 import { AppLogger } from '../../../core/logging/app-logger';
-import { BrowserStorage } from '../../../core/storage/browser-storage';
+import { BrowserStorage, StorageChange } from '../../../core/storage/browser-storage';
 
 import { AnnotatedImage, Polygon } from './annotation.models';
 import { AnnotationsStorage } from './annotations-storage';
@@ -25,6 +25,7 @@ function polygon(overrides: Partial<Polygon> = {}): Polygon {
         colorIndex: 0,
         order: 0,
         createdAt: 1764766800000,
+        changedAt: 1764766900000,
         ...overrides,
     };
 }
@@ -33,11 +34,11 @@ describe('AnnotationsStorage', () => {
     let stored: Map<string, string>;
     let storage: AnnotationsStorage;
     let logger: { warn: ReturnType<typeof vi.fn>; error: ReturnType<typeof vi.fn> };
-    let changes$: Subject<void>;
+    let changes$: Subject<StorageChange>;
 
     beforeEach(() => {
         stored = new Map();
-        changes$ = new Subject<void>();
+        changes$ = new Subject<StorageChange>();
         logger = { warn: vi.fn(), error: vi.fn() };
         const browserStorage: Pick<BrowserStorage, 'get' | 'set' | 'remove' | 'changes'> = {
             get: key => stored.get(key) ?? null,
@@ -74,6 +75,15 @@ describe('AnnotationsStorage', () => {
         storage.save(snapshot);
         expect(stored.has(KEY)).toBe(true);
         expect(storage.load()).toEqual(snapshot);
+    });
+
+    it('sync FR-017: a document kept aside reads by the same rules as the stored one', () => {
+        const snapshot = { images: [IMAGE], polygons: [polygon()] };
+        storage.save(snapshot);
+        const document = stored.get(KEY) ?? null;
+        stored.clear();
+        expect(storage.read(document)).toEqual(snapshot);
+        expect(storage.read(null)).toEqual({ images: [], polygons: [] });
     });
 
     it('FR-016: the document carries the shape version so an older shape can be told apart', () => {
@@ -175,7 +185,7 @@ describe('AnnotationsStorage', () => {
     it("FR-016: another tab's change to the saved annotations is reported", () => {
         const changed = vi.fn();
         storage.changes().subscribe(changed);
-        changes$.next();
+        changes$.next('written');
         expect(changed).toHaveBeenCalledTimes(1);
     });
 
@@ -205,5 +215,18 @@ describe('AnnotationsStorage', () => {
     it('FR-017 (review): a frame under one pixel is refused, so the scale can never become infinite', () => {
         store({ version: 1, images: [{ ...IMAGE, frameWidth: 1e-9 }], polygons: [polygon()] });
         expect(storage.load()).toEqual({ images: [], polygons: [] });
+    });
+
+    it('sync FR-026: data saved before sync loads — a polygon without its change time changed when it was created', () => {
+        const { changedAt: _changedAt, ...old } = polygon();
+        store({ version: 1, images: [IMAGE], polygons: [old] });
+        expect(storage.load().polygons).toEqual([{ ...old, changedAt: old.createdAt }]);
+        expect(logger.warn).not.toHaveBeenCalled();
+    });
+
+    it("sync FR-007: an image's title and a polygon's change time round-trip", () => {
+        const titled: AnnotatedImage = { ...IMAGE, title: 'Gale crater' };
+        storage.save({ images: [titled], polygons: [polygon()] });
+        expect(storage.load()).toEqual({ images: [titled], polygons: [polygon()] });
     });
 });

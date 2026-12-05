@@ -11,6 +11,7 @@ const polygon = (id: string, vertices: readonly Vertex[], order: number, rotatio
     colorIndex: 0,
     order,
     createdAt: 0,
+    changedAt: 0,
 });
 const square = (x: number, y: number, size: number): Vertex[] => [
     { x, y },

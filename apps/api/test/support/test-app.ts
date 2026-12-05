@@ -10,6 +10,7 @@ import { Clock } from '../../src/common/clock/clock.js';
 import { AppConfig } from '../../src/config/app.config.js';
 import type { Env } from '../../src/config/env.schema.js';
 import { PASSWORD_HASH_COST } from '../../src/modules/auth/index.js';
+import { SYNC_DATA_VERSIONS, SYNC_PUSH_LIMIT, type SyncDataVersions } from '../../src/modules/sync/index.js';
 
 import { TEST_HASH_COST } from './auth-kit.js';
 import { FakeClock } from './fake-clock.js';
@@ -43,6 +44,10 @@ export interface TestAppOptions {
     readonly withDocs?: boolean;
     /** Report `NODE_ENV=production` to the app; the rest of the test env is unchanged. */
     readonly asProduction?: boolean;
+    /** The sync data versions the server speaks and answers (FR-026). */
+    readonly syncVersions?: SyncDataVersions;
+    /** Pushes one account may make per minute (`SYNC_PUSHES_PER_MINUTE`). */
+    readonly syncPushesPerMinute?: number;
     /** The general throttle's rate (the e2e env raises it so suites never meet it). */
     readonly requestsPerMinute?: number;
 }
@@ -64,6 +69,12 @@ export async function createTestApp(options: TestAppOptions = {}): Promise<TestA
             factory: (config: ConfigService<Env, true>) => new OverriddenAppConfig(config, options),
             inject: [ConfigService],
         });
+    }
+    if (options.syncVersions !== undefined) {
+        builder = builder.overrideProvider(SYNC_DATA_VERSIONS).useValue(options.syncVersions);
+    }
+    if (options.syncPushesPerMinute !== undefined) {
+        builder = builder.overrideProvider(SYNC_PUSH_LIMIT).useValue(options.syncPushesPerMinute);
     }
     const moduleRef = await builder.compile();
     const app = moduleRef.createNestApplication<NestExpressApplication>({ ...APP_OPTIONS, logger: ['error', 'warn'] });

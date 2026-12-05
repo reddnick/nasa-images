@@ -42,6 +42,12 @@ reaches another domain only through its `index.ts`. ESLint enforces it
 domain, add its zone there (`target: './features/<new>'`, `from:
 './features'`, `except: ['./<new>', './<other>/index.ts', …]`).
 
+The shared schemas of `@nasa-search/contracts` enter a domain only through
+its own `data/*.schemas.ts`, which re-exports them (and `core/config/**`
+for limits); ESLint refuses the import anywhere else. After editing
+`packages/contracts/src`, run `pnpm build:contracts` before an app-only
+command.
+
 ## Layers
 
 ```

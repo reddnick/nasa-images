@@ -1,7 +1,7 @@
 import { Action } from '@ngrx/store';
 
 import { DEFAULT_ANNOTATIONS_CONFIG } from '../../../core/config/annotations-config.token';
-import { Vertex } from '../data/annotation.models';
+import { Polygon, Vertex } from '../data/annotation.models';
 
 import { annotationsActions } from './annotations.actions';
 import {
@@ -12,6 +12,7 @@ import {
 } from './annotations.reducer';
 import {
     selectAnnotationsHydrated,
+    selectGestureActive,
     selectImage,
     selectPersistable,
     selectPolygonCount,
@@ -72,5 +73,32 @@ describe('annotations selectors', () => {
         expect(
             selectAnnotationsHydrated(root(reducer(STATE, annotationsActions.hydrated({ images: [], polygons: [] })))),
         ).toBe(true);
+    });
+
+    it('sync FR-011: polygons of one place in the stack are ordered by creation, then by id', () => {
+        const at = (id: string, order: number, createdAt: number): Polygon => ({
+            id,
+            imageId: 'C',
+            vertices: TRIANGLE,
+            rotation: 0,
+            colorIndex: 0,
+            order,
+            createdAt,
+            changedAt: createdAt,
+        });
+        const state = reducer(
+            STATE,
+            annotationsActions.hydrated({
+                images: [{ id: 'C', frameWidth: 10, frameHeight: 10 }],
+                polygons: [at('z', 1, 5), at('y', 1, 5), at('x', 1, 4), at('w', 0, 9)],
+            }),
+        );
+        expect(selectPolygonsForImage('C')(root(state)).map(p => p.id)).toEqual(['w', 'x', 'y', 'z']);
+    });
+
+    it('sync FR-010: whether a gesture is in progress', () => {
+        expect(selectGestureActive(root(STATE))).toBe(false);
+        const busy = reducer(STATE, annotationsActions.gestureChanged({ active: true }));
+        expect(selectGestureActive(root(busy))).toBe(true);
     });
 });

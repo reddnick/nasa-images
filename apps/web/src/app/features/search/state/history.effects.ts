@@ -8,24 +8,28 @@ import {
     defer,
     exhaustMap,
     filter,
+    first,
     map,
     merge,
     Observable,
     of,
     startWith,
+    switchMap,
     tap,
     timer,
     withLatestFrom,
 } from 'rxjs';
 
+import { DeviceCopyGate } from '../../../core/auth/device-copy-gate';
 import { HISTORY_CONFIG, HistoryConfig } from '../../../core/config/history-config.token';
 import { PAGE_LEAVE } from '../../../core/lifecycle/page-leave.token';
+import { AppLogger } from '../../../core/logging/app-logger';
 import { openConfirm } from '../../../shared';
 import { HistoryStorage } from '../data/history-storage';
 import { normalisePhrase } from '../data/phrase';
 
 import { historyActions } from './history.actions';
-import { selectAllEntries } from './history.selectors';
+import { selectAllEntries, selectStoredEntries, selectSuggestionsOpen } from './history.selectors';
 import { searchActions } from './search.actions';
 import { selectPhrase } from './search.selectors';
 
@@ -36,8 +40,9 @@ import { selectPhrase } from './search.selectors';
  * side. Deferred so that storage is read on subscription, not at import.
  */
 const hydrate = createEffect(
-    (storage: HistoryStorage = inject(HistoryStorage)) => {
-        return defer(() => of(historyActions.hydrated({ entries: storage.load() })));
+    (storage: HistoryStorage = inject(HistoryStorage), gate: DeviceCopyGate = inject(DeviceCopyGate)) => {
+        // Sync FR-017 (changed 2026-12-04): an account's copy is shown only once sync says it may be.
+        return defer(() => gate.whenOpen()).pipe(map(() => historyActions.hydrated({ entries: storage.load() })));
     },
     { functional: true },
 );
@@ -46,11 +51,32 @@ const hydrate = createEffect(
  * FR-025 (added 2026-12-03): another tab changed the saved history — this
  * one re-hydrates from storage, so moving between tabs never brings removed
  * phrases back or drops new ones. The re-hydration is not written back
- * (persist ignores `hydrated`), so two tabs never ping-pong.
+ * (persist ignores `hydrated`), so two tabs never ping-pong. A history
+ * removed there — an account's copy that left or was hidden at sign-out or
+ * session end — is taken away at once, even from an open suggestion panel
+ * (sync FR-017, FR-021, SC-010; QA 2026-12-05 BUG 2).
  */
 const sync = createEffect(
-    (storage: HistoryStorage = inject(HistoryStorage)) => {
-        return storage.changes().pipe(map(() => historyActions.hydrated({ entries: storage.load() })));
+    (
+        storage: HistoryStorage = inject(HistoryStorage),
+        suggestionsOpen$: Observable<boolean> = inject(Store).select(selectSuggestionsOpen),
+        gate: DeviceCopyGate = inject(DeviceCopyGate),
+    ) => {
+        // Sync FR-010: the suggestions under the user's eyes never change while they choose; the latest
+        // copy is read once the panel closes — and, sync FR-017, once a copy may be shown at all. A
+        // removal does not wait for the panel: the phrases it lists may no longer be this device's.
+        return storage.changes().pipe(
+            switchMap(change =>
+                gate
+                    .whenOpen()
+                    .pipe(
+                        switchMap(() =>
+                            change === 'removed' ? of(undefined) : suggestionsOpen$.pipe(first(open => !open)),
+                        ),
+                    ),
+            ),
+            map(() => historyActions.hydrated({ entries: storage.load() })),
+        );
     },
     { functional: true },
 );
@@ -112,20 +138,35 @@ const persist = createEffect(
         storage: HistoryStorage = inject(HistoryStorage),
         config: HistoryConfig = inject(HISTORY_CONFIG),
         leave$: Observable<void> = inject(PAGE_LEAVE),
+        gate: DeviceCopyGate = inject(DeviceCopyGate),
+        logger: AppLogger = inject(AppLogger),
     ) => {
+        // FR-021: a history kept in memory only is said once per run of refusals, not once per write.
+        let isSaved = true;
         return actions$.pipe(
+            // Sync FR-017: before the copy is shown nothing is written over it.
+            filter(() => gate.isOpen),
             ofType(
                 historyActions.remembered,
                 historyActions.imageOpened,
                 historyActions.matchesLost,
                 historyActions.removed,
                 historyActions.cleared,
+                historyActions.remoteApplied,
+                historyActions.remoteHeld,
             ),
             // A burst is written once, after the pause — or at once when the page is left, so a remove or
             // a clear right before a reload or a tab close is not lost (QA re-test BUG-1, FR-021).
             debounce(() => merge(timer(config.persistDebounceMs), leave$)),
-            concatLatestFrom(() => store.select(selectAllEntries)),
-            tap(([, entries]) => storage.save(entries)),
+            // Sync FR-010 (changed 2026-12-04): phrases held back from this tab's display are stored with it.
+            concatLatestFrom(() => store.select(selectStoredEntries)),
+            tap(([, entries]) => {
+                const wasSaved = isSaved;
+                isSaved = storage.save(entries);
+                if (wasSaved && !isSaved) {
+                    logger.warn('The query history could not be saved in this browser; it is kept for this page only');
+                }
+            }),
         );
     },
     { functional: true, dispatch: false },

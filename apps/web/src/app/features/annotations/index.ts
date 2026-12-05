@@ -16,3 +16,9 @@ export const ANNOTATIONS_PROVIDERS: EnvironmentProviders[] = [
     provideState(ANNOTATIONS_FEATURE_KEY, annotationsReducer),
     provideEffects(annotationsEffects),
 ];
+
+export type { AnnotatedImage, Polygon } from './data/annotation.models';
+export { AnnotationsStorage } from './data/annotations-storage';
+export type { AnnotationsSnapshot } from './data/annotations-storage';
+export { annotationsActions } from './state/annotations.actions';
+export { selectGestureActive, selectPersistable, selectStoredAnnotations } from './state/annotations.selectors';

@@ -28,7 +28,8 @@ export const ACCOUNT_MESSAGES = {
     unknown: 'Something went wrong. Please try again.',
     invalidForm: 'Check the fields marked below.',
     // Session notices (FR-008, FR-010, sync FR-017, sync FR-024).
-    sessionExpired: 'Your session expired — sign in again.',
+    // FR-010 (changed 2026-12-05, owner: «Your session ended. Sign in again.»): expired, or ended elsewhere.
+    sessionExpired: 'Your session ended. Sign in again.',
     accountDeleted: 'This account no longer exists.',
     notSignedIn: 'You are not signed in.',
     signedOut: 'Signed out.',

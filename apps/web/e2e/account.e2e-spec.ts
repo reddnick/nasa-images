@@ -131,6 +131,55 @@ test.describe('accounts: sign-up, sign-in, sign-out', () => {
         expect(account.signedInAs).toBeNull();
     });
 
+    test('FR-010 (changed 2026-12-05), sync QA re-test 2 BUG 1: a session ended from another device reads "Your session ended. Sign in again." in every tab, not "signed out in another tab"', async ({
+        page,
+        context,
+        account,
+    }) => {
+        account.addAccount('ann@example.com', 'the right secret');
+        account.signIn('ann@example.com');
+        const other = await context.newPage();
+        await other.goto('/search');
+        await page.goto('/account');
+        await expect(accountButton(other)).toHaveAccessibleName('Account: signed in as ann@example.com');
+        const signOutOthers = page.getByRole('button', { name: 'Sign out of all other devices' });
+        await expect(signOutOthers).toBeVisible();
+
+        // Another device ended this session: the next request of this page is refused.
+        account.loseSession('auth.session-expired');
+        await signOutOthers.click();
+
+        await expect(accountButton(page)).toHaveAccessibleName('Account: not signed in');
+        await expect(page.getByText('Your session ended. Sign in again.').first()).toBeVisible();
+        await expect(accountButton(other)).toHaveAccessibleName('Account: not signed in');
+        await expect(other.getByText('Your session ended. Sign in again.')).toBeVisible();
+        await expect(other.getByText('You were signed out in another tab.')).toHaveCount(0);
+    });
+
+    test('FR-010, FR-016 (owner 2026-12-05: "Text about the deletion, data as is"): an account deleted in one tab reads as deleted in every tab, not "signed out in another tab"', async ({
+        page,
+        context,
+        account,
+    }) => {
+        account.addAccount('ann@example.com', 'the right secret');
+        account.signIn('ann@example.com');
+        const other = await context.newPage();
+        await other.goto('/search');
+        await page.goto('/account');
+        await expect(accountButton(other)).toHaveAccessibleName('Account: signed in as ann@example.com');
+
+        await page.getByRole('button', { name: 'Delete account' }).click();
+        await page.getByLabel('Your password').fill('the right secret');
+        await page.getByRole('button', { name: 'Delete the account and its synced data' }).click();
+
+        const deleted = 'Your account is deleted. This device is signed out.';
+        await expect(accountButton(page)).toHaveAccessibleName('Account: not signed in');
+        await expect(page.getByText(deleted)).toBeVisible();
+        await expect(accountButton(other)).toHaveAccessibleName('Account: not signed in');
+        await expect(other.getByText(deleted)).toBeVisible();
+        await expect(other.getByText('You were signed out in another tab.')).toHaveCount(0);
+    });
+
     test('US 2 #4, FR-022: with the account service unreachable the app says so and search keeps working', async ({
         page,
         account,

@@ -54,6 +54,7 @@ describe('SearchPage', () => {
     let fixture: ComponentFixture<SearchPage>;
     let store: MockStore;
     let dispatched: Action[];
+    let toggles: Action[];
     let host: HTMLElement;
 
     const options = (): HTMLElement[] => Array.from(document.querySelectorAll<HTMLElement>('mat-option'));
@@ -77,8 +78,11 @@ describe('SearchPage', () => {
         }).compileComponents();
         store = TestBed.inject(MockStore);
         dispatched = [];
+        toggles = [];
         store.scannedActions$.subscribe(action => {
-            if (action.type.startsWith('[Search]') || action.type.startsWith('[History]')) dispatched.push(action);
+            // The suggestion gate (sync FR-010) is checked on its own, so it does not crowd the other tests.
+            if (historyActions.suggestionsToggled.type === action.type) toggles.push(action);
+            else if (action.type.startsWith('[Search]') || action.type.startsWith('[History]')) dispatched.push(action);
         });
         fixture = TestBed.createComponent(SearchPage);
         await settle();
@@ -297,6 +301,33 @@ describe('SearchPage', () => {
             await settle();
             expect(options()).toEqual([]);
             expect(host.textContent).toMatch(/at least 2 characters/i);
+        });
+    });
+
+    describe('sync FR-010: the suggestion gate', () => {
+        it('opening and closing the suggestions is told to the store', async () => {
+            await render(reduce(searchActions.inputTooShort({ phrase: 'm' })), HISTORY);
+            expect(toggles).toEqual([historyActions.suggestionsToggled({ open: true })]);
+            toggles = [];
+            host.querySelector('input')?.dispatchEvent(
+                new KeyboardEvent('keydown', { key: 'Escape', keyCode: 27, bubbles: true, cancelable: true }),
+            );
+            await settle();
+            expect(toggles).toEqual([historyActions.suggestionsToggled({ open: false })]);
+        });
+
+        it('leaving the page with the suggestions open releases the gate', async () => {
+            await render(reduce(searchActions.inputTooShort({ phrase: 'm' })), HISTORY);
+            toggles = [];
+            fixture.destroy();
+            expect(toggles).toEqual([historyActions.suggestionsToggled({ open: false })]);
+        });
+
+        it('leaving the page with the suggestions closed dispatches nothing', async () => {
+            await render(READY);
+            toggles = [];
+            fixture.destroy();
+            expect(toggles).toEqual([]);
         });
     });
 });

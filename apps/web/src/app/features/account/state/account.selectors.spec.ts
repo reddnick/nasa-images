@@ -21,7 +21,8 @@ const ANN: Account = {
 };
 const IDLE: Operation = { status: 'idle' };
 const UNAVAILABLE = accountError('unavailable', 'x');
-const signedOut = (reason: SignedOutReason): Session => ({ status: 'signed-out', reason });
+const signedOut = (reason: SignedOutReason): Session =>
+    reason === 'deleted-here' ? { status: 'signed-out', reason, way: 'password' } : { status: 'signed-out', reason };
 
 describe('account selectors', () => {
     it('FR-009: the account and "signed in" only for a signed-in session', () => {
@@ -53,6 +54,7 @@ describe('account selectors', () => {
         ['session-expired', ACCOUNT_MESSAGES.sessionExpired],
         ['account-deleted', ACCOUNT_MESSAGES.accountDeleted],
         ['signed-out-elsewhere', ACCOUNT_MESSAGES.signedOutElsewhere],
+        ['deleted-elsewhere', ACCOUNT_MESSAGES.deletedHere],
         ['none', null],
         ['signed-out', null],
         ['deleted-here', null],

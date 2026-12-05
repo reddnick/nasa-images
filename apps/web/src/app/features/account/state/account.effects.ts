@@ -9,6 +9,7 @@ import {
     filter,
     map,
     merge,
+    mergeMap,
     Observable,
     of,
     switchMap,
@@ -18,6 +19,7 @@ import {
 } from 'rxjs';
 
 import { SessionEvents } from '../../../core/auth/session-events';
+import { SignOutChecks } from '../../../core/auth/sign-out-checks';
 import { toAppError } from '../../../core/error/app-error';
 import { AppLogger } from '../../../core/logging/app-logger';
 import { describeError } from '../../../core/logging/describe-error';
@@ -29,17 +31,21 @@ import { Account } from '../data/account.models';
 import { DEFAULT_RETURN_URL, safeReturnUrl } from '../guards/return-url';
 
 import { AccountNotices } from './account-notices';
-import { accountActions } from './account.actions';
-import { SignedOutReason } from './account.reducer';
+import { accountActions, SessionEndedElsewhere } from './account.actions';
+import { AbsentReason } from './account.reducer';
 import { selectSession } from './account.selectors';
 
-/** The one value written to the browser profile (FR-010, cross-tab): a timestamp, never a secret. */
+/**
+ * The one value written to the browser profile (FR-010, cross-tab), never a secret: a timestamp, and — when
+ * this tab found the session ended or deleted the account — why, one of a fixed set
+ * (`SessionEndedElsewhere`, changed 2026-12-05). It only picks the words of an absence the server confirms.
+ */
 export const SESSION_CHANGED_KEY = 'account.session-changed';
 
 /** Where a signed-out user is sent from the account page (plan «Web › Edge cases»). */
 export const SIGN_IN_TO_ACCOUNT = '/account/sign-in?returnUrl=%2Faccount';
 
-const ABSENT_REASON_BY_API_CODE: Readonly<Record<string, SignedOutReason>> = {
+const ABSENT_REASON_BY_API_CODE: Readonly<Record<string, AbsentReason>> = {
     'auth.not-signed-in': 'none',
     'auth.session-expired': 'session-expired',
     'auth.account-deleted': 'account-deleted',
@@ -59,6 +65,34 @@ function mapped(error: unknown, logger: AppLogger, what: string): AccountError {
 
 function isUnauthorised(error: unknown): boolean {
     return toAppError(error).status === 401;
+}
+
+function isChangedElsewhere(action: Action): action is ReturnType<typeof accountActions.sessionChangedElsewhere> {
+    return action.type === accountActions.sessionChangedElsewhere.type;
+}
+
+const ENDED_ELSEWHERE: readonly SessionEndedElsewhere[] = ['session-expired', 'account-deleted', 'deleted-here'];
+
+/** How a plain absence after another tab's change reads here (FR-010, changed 2026-12-05). */
+const ABSENT_AFTER: Readonly<Record<SessionEndedElsewhere, AbsentReason>> = {
+    'session-expired': 'session-expired',
+    'account-deleted': 'account-deleted',
+    'deleted-here': 'deleted-elsewhere',
+};
+
+/**
+ * FR-010 (changed 2026-12-05): why another tab said the session ended — read from its broadcast only to
+ * choose the words of an absence the server confirms, never to decide signed-in-ness. Anything else: `null`.
+ */
+function endedIn(value: string | null): SessionEndedElsewhere | null {
+    if (value === null || !value.startsWith('{')) return null;
+    try {
+        const parsed: unknown = JSON.parse(value);
+        if (typeof parsed !== 'object' || parsed === null || !('ended' in parsed)) return null;
+        return ENDED_ELSEWHERE.find(reason => reason === parsed.ended) ?? null;
+    } catch {
+        return null;
+    }
 }
 
 const CHECK_TRIGGERS: ReadonlySet<string> = new Set([
@@ -86,10 +120,16 @@ const checkSession = createEffect(
                             );
                         }
                         const reason = ABSENT_REASON_BY_API_CODE[toAppError(error).apiCode ?? ''] ?? 'none';
-                        const elsewhere = trigger.type === accountActions.sessionChangedElsewhere.type;
+                        // FR-010 (changed 2026-12-05): after another tab's change, a session that is simply gone
+                        // reads as that tab found it — ended, deleted there, or signed out there.
+                        const elsewhere: AbsentReason | null = isChangedElsewhere(trigger)
+                            ? trigger.ended === null
+                                ? 'signed-out-elsewhere'
+                                : ABSENT_AFTER[trigger.ended]
+                            : null;
                         return of(
                             accountActions.sessionAbsent({
-                                reason: elsewhere && reason === 'none' ? 'signed-out-elsewhere' : reason,
+                                reason: elsewhere !== null && reason === 'none' ? elsewhere : reason,
                             }),
                         );
                     }),
@@ -186,16 +226,31 @@ const signUp = createEffect(
     { functional: true },
 );
 
-/** FR-010: a failure keeps this device signed in and says so. */
+/**
+ * FR-010: a failure keeps this device signed in and says so. Sync FR-022:
+ * whoever registered a check (sync's warning about changes not sent yet) is
+ * asked first, before `DELETE /sessions/current`; a refusal cancels it.
+ */
 const signOut = createEffect(
-    (actions$ = inject(Actions), api: AccountApi = inject(AccountApi), logger: AppLogger = inject(AppLogger)) => {
+    (
+        actions$ = inject(Actions),
+        api: AccountApi = inject(AccountApi),
+        logger: AppLogger = inject(AppLogger),
+        checks: Pick<SignOutChecks, 'confirm'> = inject(SignOutChecks),
+    ) => {
         return actions$.pipe(
             ofType(accountActions.signOutRequested),
             exhaustMap(() =>
-                api.signOut().pipe(
-                    map(() => accountActions.signedOut()),
-                    catchError((error: unknown) =>
-                        of(accountActions.signOutFailed({ error: mapped(error, logger, 'sign-out') })),
+                checks.confirm().pipe(
+                    mergeMap(isAgreed =>
+                        isAgreed
+                            ? api.signOut().pipe(
+                                  map(() => accountActions.signedOut()),
+                                  catchError((error: unknown) =>
+                                      of(accountActions.signOutFailed({ error: mapped(error, logger, 'sign-out') })),
+                                  ),
+                              )
+                            : of(accountActions.signOutCancelled()),
                     ),
                 ),
             ),
@@ -317,16 +372,32 @@ const broadcast = createEffect(
                 accountActions.accountDeleted,
                 accountActions.sessionLost,
             ),
-            tap(() => storage.set(SESSION_CHANGED_KEY, String(now()))),
+            // A lost session or a deletion says why (changed 2026-12-05), so the other tabs say what this one says.
+            tap(action => storage.set(SESSION_CHANGED_KEY, broadcastOf(action, now()))),
         );
     },
     { functional: true, dispatch: false },
 );
 
+/** What `broadcast` writes: the time, and why the session ended when it did (FR-010, changed 2026-12-05). */
+function broadcastOf(action: Action, at: number): string {
+    if (isSessionLost(action)) return JSON.stringify({ at, ended: action.reason });
+    if (action.type === accountActions.accountDeleted.type) return JSON.stringify({ at, ended: 'deleted-here' });
+    return String(at);
+}
+
+function isSessionLost(action: Action): action is ReturnType<typeof accountActions.sessionLost> {
+    return action.type === accountActions.sessionLost.type;
+}
+
 /** FR-010: another tab changed the session — ask the server, never trust the message. */
 const listenOtherTabs = createEffect(
     (storage: BrowserStorage = inject(BrowserStorage)) => {
-        return storage.changes(SESSION_CHANGED_KEY).pipe(map(() => accountActions.sessionChangedElsewhere()));
+        return storage
+            .changes(SESSION_CHANGED_KEY)
+            .pipe(
+                map(() => accountActions.sessionChangedElsewhere({ ended: endedIn(storage.get(SESSION_CHANGED_KEY)) })),
+            );
     },
     { functional: true },
 );
@@ -362,7 +433,9 @@ function noticeFor(action: Noticed): string | null {
                   ? ACCOUNT_MESSAGES.accountDeleted
                   : action.reason === 'signed-out-elsewhere'
                     ? ACCOUNT_MESSAGES.signedOutElsewhere
-                    : null;
+                    : action.reason === 'deleted-elsewhere'
+                      ? ACCOUNT_MESSAGES.deletedHere
+                      : null;
     }
 }
 

@@ -18,6 +18,11 @@ describe('BrowserStorage', () => {
         return TestBed.inject(BrowserStorage);
     }
 
+    function configureAgain(view: unknown): BrowserStorage {
+        TestBed.resetTestingModule();
+        return configure(view);
+    }
+
     it('FR-021: round-trips a value through the browser profile storage', () => {
         const storage = configure(window);
         expect(storage.isAvailable).toBe(true);
@@ -75,6 +80,17 @@ describe('BrowserStorage', () => {
         subscription.unsubscribe();
     });
 
+    it('sync QA 2026-12-05 BUG 2: tells a removal of the key, or a clear of the whole storage, from a write', () => {
+        const storage = configure(window);
+        const kinds: string[] = [];
+        const subscription = storage.changes('k').subscribe(kind => kinds.push(kind));
+        window.dispatchEvent(new StorageEvent('storage', { key: 'k', newValue: 'v', storageArea: localStorage }));
+        window.dispatchEvent(new StorageEvent('storage', { key: 'k', newValue: null, storageArea: localStorage }));
+        window.dispatchEvent(new StorageEvent('storage', { key: null, storageArea: localStorage }));
+        expect(kinds).toEqual(['written', 'removed', 'removed']);
+        subscription.unsubscribe();
+    });
+
     it('FR-025 (review): a session-storage change under the same key is not a change of the saved history', () => {
         const storage = configure(window);
         const changed = vi.fn();
@@ -82,6 +98,19 @@ describe('BrowserStorage', () => {
         window.dispatchEvent(new StorageEvent('storage', { key: 'k', storageArea: sessionStorage }));
         expect(changed).not.toHaveBeenCalled();
         subscription.unsubscribe();
+    });
+
+    it('sync FR-019: reports a change another tab made to any key under a prefix, or a clear of the whole storage', () => {
+        const storage = configure(window);
+        const changed = vi.fn();
+        const subscription = storage.changesUnder('sync.outbox.').subscribe(changed);
+        window.dispatchEvent(new StorageEvent('storage', { key: 'sync.outbox.a', storageArea: localStorage }));
+        window.dispatchEvent(new StorageEvent('storage', { key: 'sync.meta', storageArea: localStorage }));
+        window.dispatchEvent(new StorageEvent('storage', { key: 'sync.outbox.b', storageArea: sessionStorage }));
+        window.dispatchEvent(new StorageEvent('storage', { key: null, storageArea: localStorage }));
+        expect(changed).toHaveBeenCalledTimes(2);
+        subscription.unsubscribe();
+        expect(() => configureAgain(null).changesUnder('x').subscribe().unsubscribe()).not.toThrow();
     });
 
     it('FR-025: without a window there are no other tabs, and nothing throws', () => {
@@ -117,6 +146,80 @@ describe('BrowserStorage', () => {
         expect(storage.get('k')).toBeNull();
         storage.remove('k');
         expect(storage.get('k2')).toBeNull();
+        expect(logger.warn).toHaveBeenCalledTimes(1);
+    });
+
+    it('sync FR-005, FR-017: a write that must land whole either reaches the profile or changes nothing, not even in memory', () => {
+        const saved = new Map<string, string>([['k', 'old']]);
+        const refusingLarge = {
+            getItem: (key: string): string | null => saved.get(key) ?? null,
+            setItem: (key: string, value: string): void => {
+                if (value.length > 3) throw new Error('QuotaExceededError');
+                saved.set(key, value);
+            },
+            removeItem: (key: string): void => void saved.delete(key),
+        };
+        const storage = configure({ localStorage: refusingLarge });
+        expect(storage.trySet('k', 'too large')).toBe(false);
+        expect(storage.get('k')).toBe('old');
+        expect(storage.trySet('k', 'new')).toBe(true);
+        expect(saved.get('k')).toBe('new');
+        expect(TestBed.inject(AppLogger).warn).toHaveBeenCalledTimes(1);
+
+        const inMemory = configureAgain(null);
+        expect(inMemory.trySet('k', 'too large')).toBe(true);
+        expect(inMemory.get('k')).toBe('too large');
+    });
+
+    it('sync FR-015, FR-019: lists the keys under a prefix — saved ones and those kept in memory — once each, sorted', () => {
+        const refusingLarge = {
+            store: new Map<string, string>([
+                ['outbox.b', '1'],
+                ['outbox.a', '1'],
+                ['other', '1'],
+            ]),
+            get length(): number {
+                return this.store.size;
+            },
+            key(index: number): string | null {
+                return [...this.store.keys()][index] ?? null;
+            },
+            getItem(key: string): string | null {
+                return this.store.get(key) ?? null;
+            },
+            setItem(key: string, value: string): void {
+                if (value.length > 3) throw new Error('QuotaExceededError');
+                this.store.set(key, value);
+            },
+            removeItem(key: string): void {
+                this.store.delete(key);
+            },
+        };
+        const storage = configure({ localStorage: refusingLarge });
+        storage.set('outbox.c', 'too large');
+        storage.set('outbox.a', 'too large');
+        expect(storage.keys('outbox.')).toEqual(['outbox.a', 'outbox.b', 'outbox.c']);
+    });
+
+    it('sync FR-015: without any storage the keys come from memory, and a storage that refuses to list is reported once', () => {
+        const inMemory = configure(null);
+        inMemory.set('outbox.a', 'v');
+        expect(inMemory.keys('outbox.')).toEqual(['outbox.a']);
+
+        TestBed.resetTestingModule();
+        const refusing = configure({
+            localStorage: {
+                get length(): number {
+                    throw new Error('InvalidStateError');
+                },
+                getItem: (): null => null,
+                setItem: (): void => undefined,
+                removeItem: (): void => undefined,
+            },
+        });
+        const logger = TestBed.inject(AppLogger);
+        expect(refusing.keys('outbox.')).toEqual([]);
+        expect(refusing.keys('outbox.')).toEqual([]);
         expect(logger.warn).toHaveBeenCalledTimes(1);
     });
 });
