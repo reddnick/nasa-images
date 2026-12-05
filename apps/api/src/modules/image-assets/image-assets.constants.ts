@@ -16,3 +16,6 @@ export const ASSET_FILE_NAME_SHAPE = /^[^/\\]+~(thumb|small|medium|large|orig)\.
  */
 export const NASA_ASSET_ORIGINS = ['https://images-assets.nasa.gov'] as const;
 export type NasaAssetOrigin = (typeof NASA_ASSET_ORIGINS)[number];
+
+/** Injection token of the `ImageAssetFetchLimits` — `IMAGE_ASSETS_TIMEOUT_MS` and `IMAGE_ASSETS_MAX_BYTES` (env). */
+export const IMAGE_ASSET_FETCH_LIMITS = Symbol('IMAGE_ASSET_FETCH_LIMITS');

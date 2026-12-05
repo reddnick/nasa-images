@@ -194,7 +194,10 @@ already answers `Cache-Control: no-store` (auth/accounts plan,
 
 Controller → Service → `NasaAssetSource`. There is no repository and no
 entity: nothing is stored. The source is the boundary that does the
-upstream `fetch`, and unit tests replace it with a fake.
+upstream `fetch`, and unit tests replace it with a fake. It is an abstract
+class (the DI token, like `Clock`); `FetchNasaAssetSource` is the real one,
+and it answers a result union (`ok`, `status`, `too-large`, `timeout`,
+`failed`) instead of throwing, so the service owns every error code.
 
 - **Allow-list (not an open proxy).** `image-assets.constants.ts`:
   `NASA_ASSET_ORIGINS = ['https://images-assets.nasa.gov'] as const` is a
