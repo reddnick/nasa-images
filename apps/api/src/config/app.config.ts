@@ -40,6 +40,21 @@ export class AppConfig {
     get syncPushesPerMinute(): number {
         return this.config.get('SYNC_PUSHES_PER_MINUTE', { infer: true });
     }
+
+    /** The image proxy: how long one upstream fetch may take, in ms (platform/pwa FR-011). */
+    get imageAssetsTimeoutMs(): number {
+        return this.config.get('IMAGE_ASSETS_TIMEOUT_MS', { infer: true });
+    }
+
+    /** The image proxy: the largest image passed through, in bytes. */
+    get imageAssetsMaxBytes(): number {
+        return this.config.get('IMAGE_ASSETS_MAX_BYTES', { infer: true });
+    }
+
+    /** The image proxy: image saves one source IP may make per minute, on top of the general throttle. */
+    get imageAssetsPerMinute(): number {
+        return this.config.get('IMAGE_ASSETS_PER_MINUTE', { infer: true });
+    }
 }
 
 @Global()

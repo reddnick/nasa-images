@@ -650,13 +650,13 @@ Every new or changed `.ts` file with logic has its `.spec.ts` beside it.
 
 ## Configuration
 
-| Variable / setting        | App | Description                                      | Required | Default                                |
-| ------------------------- | --- | ------------------------------------------------ | -------- | -------------------------------------- |
-| `OFFLINE_CONFIG`          | web | limit, phrases kept, max age, proxy base (token) | —        | 50 MB, 20, 7 d, `/api/v1/image-assets` |
-| `APP_BUILD` (`--define`)  | web | build id and time, set by `scripts/build.mjs`    | no       | `dev`                                  |
-| `IMAGE_ASSETS_TIMEOUT_MS` | api | upstream timeout for one image                   | no       | `15000`                                |
-| `IMAGE_ASSETS_MAX_BYTES`  | api | largest image passed through (1 KB–50 MB)        | no       | `20971520` (20 MB)                     |
-| `IMAGE_ASSETS_PER_MINUTE` | api | image saves one IP may make per minute           | no       | `120`                                  |
+| Variable / setting        | App | Description                                        | Required | Default                                |
+| ------------------------- | --- | -------------------------------------------------- | -------- | -------------------------------------- |
+| `OFFLINE_CONFIG`          | web | limit, phrases kept, max age, proxy base (token)   | —        | 50 MB, 20, 7 d, `/api/v1/image-assets` |
+| `APP_BUILD` (`--define`)  | web | build id and time, set by `scripts/build.mjs`      | no       | `dev`                                  |
+| `IMAGE_ASSETS_TIMEOUT_MS` | api | upstream timeout for one image (1–60 000 ms)       | no       | `15000`                                |
+| `IMAGE_ASSETS_MAX_BYTES`  | api | largest image passed through (1 KB–50 MB)          | no       | `20971520` (20 MB)                     |
+| `IMAGE_ASSETS_PER_MINUTE` | api | image saves one IP may make per minute (1–100 000) | no       | `120`                                  |
 
 ## Edge cases & security
 

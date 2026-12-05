@@ -38,6 +38,15 @@ export const envSchema = z
         TRUST_PROXY: hopCount.optional(),
         // Security review of the API half, 2026-12-04: pushes one account may make per sliding minute.
         SYNC_PUSHES_PER_MINUTE: z.coerce.number().int().min(1).max(100_000).default(60),
+        // platform/pwa plan «Configuration» (FR-011): the image proxy's upstream timeout, largest image and per-IP rate.
+        IMAGE_ASSETS_TIMEOUT_MS: z.coerce.number().int().min(1).max(60_000).default(15_000),
+        IMAGE_ASSETS_MAX_BYTES: z.coerce
+            .number()
+            .int()
+            .min(1024)
+            .max(50 * 1024 * 1024)
+            .default(20 * 1024 * 1024),
+        IMAGE_ASSETS_PER_MINUTE: z.coerce.number().int().min(1).max(100_000).default(120),
     })
     .superRefine((env, ctx) => {
         if (env.NODE_ENV !== 'production') return;
