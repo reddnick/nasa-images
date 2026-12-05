@@ -4,7 +4,7 @@ tasks: ./tasks.md
 status: Implemented
 owner: '@reddnick'
 created: 2026-12-03
-updated: 2026-12-03
+updated: 2026-12-04
 related-adrs: [ADR-0001, ADR-0002, ADR-0003, ADR-0005]
 ---
 
@@ -45,7 +45,7 @@ Key decisions:
   request (with `withFetch()` it is really aborted), and the reducer still
   drops any success whose phrase is not the current one.
 - **Limits in one place.** `SEARCH_CONFIG` injection token: pause 300 ms,
-  min 2 / max 100 characters, batch 50, prefetch 10 rows, cache 5 min /
+  min 2 / max 100 characters, batch 50, prefetch 40 rows, cache 5 min /
   50 phrases, retries 2 (500 ms, 1 500 ms), browse cap 10 000.
 
 ## Data model
@@ -112,7 +112,7 @@ state in its own plan).
 | `minLength`      | `2`           | FR-004 |
 | `maxLength`      | `100`         | FR-004 |
 | `batchSize`      | `50`          | FR-008 |
-| `prefetchRows`   | `10`          | FR-009 |
+| `prefetchRows`   | `40`          | FR-009 |
 | `browseCap`      | `10000`       | FR-011 |
 | `cacheTtlMs`     | `300000`      | FR-014 |
 | `cacheMaxGroups` | `50`          | FR-014 |
@@ -292,14 +292,14 @@ tail, status }`), `selectCounts` (`{ loaded, total }` for FR-010),
 
 ### Components
 
-| Component                      | Kind             | Inputs / outputs                                                                                                                                                                                                                                                                                                                                                                                  | FR                                     |
-| ------------------------------ | ---------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------- |
-| `SearchPage`                   | routed container | reads selectors; dispatches; owns the `aria-live` region; restores `scrollIndex` on init via `viewChild(ResultListComponent)`                                                                                                                                                                                                                                                                     | FR-018, FR-021, FR-027                 |
-| `SearchBoxComponent`           | presentational   | `value` model, `maxLength` input, `(valueChange)`, `(arrowDown)`; `p-iconfield` + `<input pInputText maxlength>` (PrimeNG); autofocus on init                                                                                                                                                                                                                                                     | FR-001, FR-004, FR-024                 |
-| `ResultListComponent`          | presentational   | `results`, `total`, `tail` inputs; `(loadMore)`, `(activate)`, `(scrollIndex)`, `(escape)`; `cdk-virtual-scroll-viewport [itemSize]="ROW_HEIGHT"`, `role="listbox"`, `tabindex="0"`, `aria-activedescendant`, `activeIndex` signal with Arrow/Home/End/Enter/Space handling, `scrollToIndex` keeps the active row visible; emits `loadMore` when `renderedRange.end >= ids.length − prefetchRows` | FR-009, FR-012, FR-013, FR-023, FR-024 |
-| `ResultRowComponent`           | presentational   | `result`, `active` inputs; `role="option"`, fixed height, `<img ngSrc fill loading="lazy">` in a fixed box with `object-fit: cover`, `(error)` → placeholder; title, date (`DatePipe`), centre                                                                                                                                                                                                    | FR-016, FR-022                         |
-| `ListTailComponent`            | presentational   | `tail`, `counts` inputs; `(retry)`; renders loading-more / end / capped / tail-error with "Try again"                                                                                                                                                                                                                                                                                             | FR-010, FR-011, FR-019                 |
-| `AsyncStateComponent` (shared) | presentational   | `kind: 'hint' \| 'loading' \| 'empty' \| 'error'`, `message`, `(retry)`                                                                                                                                                                                                                                                                                                                           | FR-018–FR-020                          |
+| Component                      | Kind             | Inputs / outputs                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           | FR                                     |
+| ------------------------------ | ---------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | -------------------------------------- |
+| `SearchPage`                   | routed container | reads selectors; dispatches; owns the `aria-live` region; restores `scrollIndex` on init via `viewChild(ResultListComponent)`                                                                                                                                                                                                                                                                                                                                                                                                                                                              | FR-018, FR-021, FR-027                 |
+| `SearchBoxComponent`           | presentational   | `value` model, `maxLength` input, `(valueChange)`, `(arrowDown)`; `p-iconfield` + `<input pInputText maxlength>` (PrimeNG); autofocus on init                                                                                                                                                                                                                                                                                                                                                                                                                                              | FR-001, FR-004, FR-024                 |
+| `ResultListComponent`          | presentational   | `results`, `total`, `tail` inputs; `(loadMore)`, `(activate)`, `(scrollIndex)`, `(escape)`; `cdk-virtual-scroll-viewport [itemSize]="ROW_HEIGHT"`, `role="listbox"`, `tabindex="0"`, `aria-activedescendant`, `activeIndex` signal with Arrow/Home/End/Enter/Space handling, `scrollToIndex` keeps the active row visible; each row sits at its absolute index (`top`) inside one container whose transform cancels the CDK's wrapper offset (`virtual-row(s).directive.ts`), so recycling reports no layout shift; emits `loadMore` when `renderedRange.end >= ids.length − prefetchRows` | FR-009, FR-012, FR-013, FR-023, FR-024 |
+| `ResultRowComponent`           | presentational   | `result`, `active` inputs; `role="option"`, fixed height, `<img ngSrc fill loading="lazy">` in a fixed box with `object-fit: cover`, `(error)` → placeholder; title, date (`DatePipe`), centre                                                                                                                                                                                                                                                                                                                                                                                             | FR-016, FR-022                         |
+| `ListTailComponent`            | presentational   | `tail`, `counts` inputs; `(retry)`; renders loading-more / end / capped / tail-error with "Try again"                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      | FR-010, FR-011, FR-019                 |
+| `AsyncStateComponent` (shared) | presentational   | `kind: 'hint' \| 'loading' \| 'empty' \| 'error'`, `message`, `(retry)`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    | FR-018–FR-020                          |
 
 UI states on the page: hint (`idle`, `too-short`) · loading · error
 (retry) · empty · data (with tail states). Each state is one `@switch`
@@ -375,6 +375,7 @@ apps/web/
         │       └── error.interceptor.ts (+ .spec.ts)   # HttpErrorResponse → AppError
         ├── shared/
         │   ├── ui/async-state/async-state.component.ts (+ .spec.ts)
+        │   ├── directives/preconnect-on-focus.directive.ts (+ .spec.ts)  # SC-001: re-adds the API preconnect on focus / a stale keystroke
         │   └── index.ts
         └── features/search/
             ├── index.ts                           # SEARCH_ROUTES, searchActions (searchSucceeded, resultActivated), SearchResult, normalisePhrase

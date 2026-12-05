@@ -3,8 +3,9 @@ import { MatButton } from '@angular/material/button';
 import { Store } from '@ngrx/store';
 
 import { HISTORY_CONFIG } from '../../../../core/config/history-config.token';
+import { NASA_API_BASE_URL } from '../../../../core/config/nasa-api-base-url.token';
 import { SEARCH_CONFIG } from '../../../../core/config/search-config.token';
-import { AsyncStateComponent } from '../../../../shared';
+import { AsyncStateComponent, PreconnectOnFocusDirective } from '../../../../shared';
 import { ResultListComponent } from '../../components/result-list/result-list.component';
 import { SearchBoxComponent } from '../../components/search-box/search-box.component';
 import { suggest } from '../../data/suggest';
@@ -34,7 +35,7 @@ const IDLE_TAIL: Tail = { kind: 'idle' };
  */
 @Component({
     selector: 'app-search-page',
-    imports: [SearchBoxComponent, ResultListComponent, AsyncStateComponent, MatButton],
+    imports: [SearchBoxComponent, ResultListComponent, AsyncStateComponent, PreconnectOnFocusDirective, MatButton],
     templateUrl: './search.page.html',
     styleUrl: './search.page.scss',
 })
@@ -70,6 +71,8 @@ export class SearchPage {
     protected readonly maxLength = this.config.maxLength;
     protected readonly prefetchRows = this.config.prefetchRows;
     protected readonly rowHeight = ROW_HEIGHT_PX;
+    /** SC-001: the field warms this connection on focus, so the first search skips the TLS handshake. */
+    protected readonly nasaApiOrigin = new URL(inject(NASA_API_BASE_URL)).origin;
 
     protected readonly hintTitle = computed(() =>
         this.status() === 'too-short'

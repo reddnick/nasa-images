@@ -29,7 +29,7 @@ describe('cacheInterceptor', () => {
                         minLength: 2,
                         maxLength: 100,
                         batchSize: 50,
-                        prefetchRows: 10,
+                        prefetchRows: 40,
                         browseCap: 10_000,
                         cacheTtlMs: 1_000,
                         cacheMaxGroups: 2,

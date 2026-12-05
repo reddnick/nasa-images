@@ -72,11 +72,20 @@ async function opened(page: Page): Promise<void> {
     await expect(page.locator('mat-dialog-container')).not.toHaveClass(/mdc-dialog--opening/);
 }
 
-/** Opens the editor on the first result and waits for the picture. */
-async function openEditor(page: Page): Promise<Locator> {
+/**
+ * Opens the editor on the first result and waits for the picture. With `polygons`, it also waits until
+ * the stored polygons are in the editor: their storage is read lazily, and a click made before that
+ * lands on an empty picture (flaky under load, 2026-12-05).
+ */
+async function openEditor(page: Page, polygons?: number): Promise<Locator> {
     await page.locator(`#result-${IMAGE_ID}`).click();
     await opened(page);
     await expect(dialog(page).getByRole('status')).toBeHidden();
+    if (polygons !== undefined) {
+        await expect(dialog(page).getByTestId('count')).toHaveText(
+            polygons === 1 ? '1 polygon' : `${polygons} polygons`,
+        );
+    }
     return canvas(page);
 }
 
@@ -276,7 +285,7 @@ test.describe('polygon editor', () => {
 
     test('QA re-test BUG-1 (FR-004): Escape closes the viewer even while a polygon is selected', async ({ page }) => {
         await openSearch(page, seeded());
-        const surface = await openEditor(page);
+        const surface = await openEditor(page, 1);
         await clickAt(page, surface, centre(SQUARE));
         await expect(dialog(page).getByRole('button', { name: 'Delete selected' })).toBeEnabled();
         await page.keyboard.press('Escape');
@@ -314,7 +323,7 @@ test.describe('polygon editor', () => {
             ...seeded(),
             polygons: [{ ...(seeded() as { polygons: object[] }).polygons[0], rotation: 0.6 }],
         });
-        const surface = await openEditor(page);
+        const surface = await openEditor(page, 1);
         const middle = centre(SQUARE);
         await expect.poll(() => paintedAt(surface, middle)).toBeGreaterThan(0);
         expect(await paintedAt(surface, CORNER)).toBe(0);
@@ -332,7 +341,7 @@ test.describe('polygon editor', () => {
         page,
     }) => {
         await openSearch(page, seeded());
-        const surface = await openEditor(page);
+        const surface = await openEditor(page, 1);
         const middle = centre(SQUARE);
         const unselected = await surface.boundingBox();
         await clickAt(page, surface, middle);
@@ -365,7 +374,7 @@ test.describe('polygon editor', () => {
             { x: 230, y: 30 },
         ];
         await openSearch(page, seeded(nearTop));
-        const surface = await openEditor(page);
+        const surface = await openEditor(page, 1);
         const middle = centre(nearTop);
         await clickAt(page, surface, middle);
         await expect(dialog(page).getByText('0°')).toBeVisible();
@@ -382,7 +391,7 @@ test.describe('polygon editor', () => {
 
     test('FR-018, FR-019: dragging moves the top polygon and stops at the edge of the picture', async ({ page }) => {
         await openSearch(page, seeded());
-        const surface = await openEditor(page);
+        const surface = await openEditor(page, 1);
         const from = await onScreen(surface, centre(SQUARE));
         const far = await onScreen(surface, { x: 900, y: 150 });
         await page.mouse.move(from.x, from.y);
