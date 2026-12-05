@@ -897,6 +897,17 @@ user's action is the newer change (spec Edge Cases, FR-011). The tier 1
 cross-tab `sync` effects wait for the same gate, so another tab's write
 never moves a polygon under the pointer either. The gate pauses only this
 tab's display: what it holds back is stored at once (T490, «Effects»).
+**As built (T501, QA re-test 2026-12-05 BUG 2).** A removal is not held:
+another tab removing the history document — the account's copy removed at
+sign-out or deletion, or hidden at a session's end, or a clear — reaches an
+open suggestion panel at once (FR-017, FR-021, SC-010); before, the panel
+kept listing, matching and offering the account's phrases until it closed,
+and a phrase picked from it was saved as a new phrase without an account.
+`BrowserStorage.changes` now says whether another tab wrote the key or
+removed it (`StorageChange`: `written` \| `removed`, a whole-storage clear
+being a removal); the history's cross-tab `sync` waits for the panel only
+on a write, and for the FR-017 gate on both. A removal in the store itself
+(`hydrated`, which also ends a T490 hold) was already immediate.
 
 ### Combining — `data/combine.ts` (pure) — FR-005, FR-006, FR-007
 

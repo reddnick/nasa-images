@@ -135,6 +135,22 @@ describe('history effects', () => {
         });
     });
 
+    it('sync QA 2026-12-05 BUG 2 (FR-017, FR-021, SC-010): a copy removed by another tab leaves the open suggestion panel at once', () => {
+        scheduler.run(({ hot, expectObservable }) => {
+            const storage = {
+                load: vi.fn(() => []),
+                save: vi.fn(),
+                changes: () => hot('--r', { r: 'removed' }),
+            } as unknown as HistoryStorage;
+            // The panel stays open: an ordinary change would wait for it (sync FR-010); a removal does not.
+            const open$ = hot('o', { o: true }).pipe(shareReplay(1));
+            open$.subscribe();
+            expectObservable(historyEffects.sync(storage, open$, OPEN)).toBe('--h', {
+                h: historyActions.hydrated({ entries: [] }),
+            });
+        });
+    });
+
     it('sync FR-009: phrases applied from the account are written to storage; the panel is not', () => {
         store.overrideSelector(selectAllEntries, [entry('moon')]);
         store.overrideSelector(selectStoredEntries, [entry('moon')]);

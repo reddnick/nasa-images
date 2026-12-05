@@ -80,6 +80,17 @@ describe('BrowserStorage', () => {
         subscription.unsubscribe();
     });
 
+    it('sync QA 2026-12-05 BUG 2: tells a removal of the key, or a clear of the whole storage, from a write', () => {
+        const storage = configure(window);
+        const kinds: string[] = [];
+        const subscription = storage.changes('k').subscribe(kind => kinds.push(kind));
+        window.dispatchEvent(new StorageEvent('storage', { key: 'k', newValue: 'v', storageArea: localStorage }));
+        window.dispatchEvent(new StorageEvent('storage', { key: 'k', newValue: null, storageArea: localStorage }));
+        window.dispatchEvent(new StorageEvent('storage', { key: null, storageArea: localStorage }));
+        expect(kinds).toEqual(['written', 'removed', 'removed']);
+        subscription.unsubscribe();
+    });
+
     it('FR-025 (review): a session-storage change under the same key is not a change of the saved history', () => {
         const storage = configure(window);
         const changed = vi.fn();

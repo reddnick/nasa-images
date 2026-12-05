@@ -273,6 +273,32 @@ test.describe('sync of history between devices', () => {
         await expect(indicator(page)).toHaveCount(0);
     });
 
+    test("QA 2026-12-05 BUG 2, FR-021, SC-010: signing out in one page empties another page's open suggestion list at once", async ({
+        page,
+        account,
+        syncServer,
+    }) => {
+        signedIn(account);
+        syncServer.seedPhrase(EMAIL, 'secret one');
+        syncServer.seedPhrase(EMAIL, 'secret two');
+        await openSearch(page);
+        await expect(indicator(page)).toHaveAccessibleName(UP_TO_DATE);
+        await expect.poll(() => storedPhrases(page)).toEqual(['secret one', 'secret two']);
+        // The other page's user has the suggestions open, and leaves them open.
+        const other = await page.context().newPage();
+        await openSearch(other);
+        await field(other).click();
+        await expect(suggestions(other)).toHaveCount(2);
+
+        await signOutFromMenu(page);
+        await expect(accountButton(other)).toHaveAccessibleName('Account: not signed in');
+        await expect(suggestions(other)).toHaveCount(0);
+        await expect(field(other)).toBeFocused();
+        await field(other).press('s');
+        await expect(suggestions(other)).toHaveCount(0);
+        await other.close();
+    });
+
     test('FR-017 (changed 2026-12-04): an expired session hides the copy and keeps the waiting changes; signing in again brings it back and sends them', async ({
         page,
         account,

@@ -945,6 +945,7 @@ function otherAccountLetGo(storage: SyncStorage, other: string): Observable<void
             return meta?.owner !== other && meta?.hidden?.owner !== other;
         }),
         take(1),
+        map((): void => undefined),
     );
 }
 

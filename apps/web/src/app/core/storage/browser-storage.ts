@@ -4,6 +4,9 @@ import { filter, fromEvent, map, NEVER, Observable } from 'rxjs';
 
 import { AppLogger } from '../logging/app-logger';
 
+/** What another tab did to a key: wrote it, or removed it (alone, or with a clear of the whole storage). */
+export type StorageChange = 'written' | 'removed';
+
 /**
  * `localStorage` behind one small door (query history FR-021/FR-022, the
  * polygon editor FR-016/FR-017). Every call is guarded: a private window,
@@ -106,13 +109,15 @@ export class BrowserStorage {
     /**
      * FR-025 (query history, added 2026-12-03): another tab or window of the same profile changed
      * `key`, or cleared the whole storage. The browser sends `storage` only to the *other* documents,
-     * so a tab never hears its own writes. No window: there are no other tabs.
+     * so a tab never hears its own writes. No window: there are no other tabs. Each change says
+     * whether the key was written or removed (a clear removes it too): a removal may not wait where
+     * a write does (sync QA 2026-12-05 BUG 2).
      */
-    changes(key: string): Observable<void> {
+    changes(key: string): Observable<StorageChange> {
         if (!this.view) return NEVER;
         return fromEvent<StorageEvent>(this.view, 'storage').pipe(
             filter(event => event.storageArea === this.storage && (event.key === key || event.key === null)),
-            map((): void => undefined),
+            map((event): StorageChange => (event.key === null || event.newValue === null ? 'removed' : 'written')),
         );
     }
 

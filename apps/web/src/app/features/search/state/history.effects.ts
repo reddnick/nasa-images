@@ -12,6 +12,7 @@ import {
     map,
     merge,
     Observable,
+    of,
     startWith,
     switchMap,
     tap,
@@ -50,7 +51,10 @@ const hydrate = createEffect(
  * FR-025 (added 2026-12-03): another tab changed the saved history — this
  * one re-hydrates from storage, so moving between tabs never brings removed
  * phrases back or drops new ones. The re-hydration is not written back
- * (persist ignores `hydrated`), so two tabs never ping-pong.
+ * (persist ignores `hydrated`), so two tabs never ping-pong. A history
+ * removed there — an account's copy that left or was hidden at sign-out or
+ * session end — is taken away at once, even from an open suggestion panel
+ * (sync FR-017, FR-021, SC-010; QA 2026-12-05 BUG 2).
  */
 const sync = createEffect(
     (
@@ -59,9 +63,18 @@ const sync = createEffect(
         gate: DeviceCopyGate = inject(DeviceCopyGate),
     ) => {
         // Sync FR-010: the suggestions under the user's eyes never change while they choose; the latest
-        // copy is read once the panel closes — and, sync FR-017, once a copy may be shown at all.
+        // copy is read once the panel closes — and, sync FR-017, once a copy may be shown at all. A
+        // removal does not wait for the panel: the phrases it lists may no longer be this device's.
         return storage.changes().pipe(
-            switchMap(() => gate.whenOpen().pipe(switchMap(() => suggestionsOpen$.pipe(first(open => !open))))),
+            switchMap(change =>
+                gate
+                    .whenOpen()
+                    .pipe(
+                        switchMap(() =>
+                            change === 'removed' ? of(undefined) : suggestionsOpen$.pipe(first(open => !open)),
+                        ),
+                    ),
+            ),
             map(() => historyActions.hydrated({ entries: storage.load() })),
         );
     },

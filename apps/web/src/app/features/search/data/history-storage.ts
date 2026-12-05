@@ -4,7 +4,7 @@ import { Observable } from 'rxjs';
 import { HISTORY_CONFIG } from '../../../core/config/history-config.token';
 import { SEARCH_CONFIG } from '../../../core/config/search-config.token';
 import { AppLogger } from '../../../core/logging/app-logger';
-import { BrowserStorage } from '../../../core/storage/browser-storage';
+import { BrowserStorage, StorageChange } from '../../../core/storage/browser-storage';
 
 import { keepMostRecentlyUsed } from './history-cap';
 import { RememberedQuery } from './history.models';
@@ -85,7 +85,7 @@ export class HistoryStorage {
     }
 
     /** FR-025: the saved history was changed by another tab of the same profile. */
-    changes(): Observable<void> {
+    changes(): Observable<StorageChange> {
         return this.storage.changes(this.config.storageKey);
     }
 

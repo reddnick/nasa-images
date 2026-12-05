@@ -3,7 +3,7 @@ import { Observable } from 'rxjs';
 
 import { SYNC_CONFIG } from '../../../core/config/sync-config.token';
 import { AppLogger } from '../../../core/logging/app-logger';
-import { BrowserStorage } from '../../../core/storage/browser-storage';
+import { BrowserStorage, StorageChange } from '../../../core/storage/browser-storage';
 
 import { OutboxEntry, StagedCombine, SyncMeta } from './sync.models';
 import { outboxEntrySchema, syncMetaSchema } from './sync.schemas';
@@ -124,7 +124,7 @@ export class SyncStorage {
     }
 
     /** FR-019: another tab of this profile wrote the meta (the leader's status, a sign-out). */
-    metaChanges(): Observable<void> {
+    metaChanges(): Observable<StorageChange> {
         return this.storage.changes(this.config.storageKey);
     }
 

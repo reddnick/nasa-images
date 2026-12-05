@@ -3,7 +3,7 @@ import { NEVER, Subject } from 'rxjs';
 
 import { ANNOTATIONS_CONFIG, DEFAULT_ANNOTATIONS_CONFIG } from '../../../core/config/annotations-config.token';
 import { AppLogger } from '../../../core/logging/app-logger';
-import { BrowserStorage } from '../../../core/storage/browser-storage';
+import { BrowserStorage, StorageChange } from '../../../core/storage/browser-storage';
 
 import { AnnotatedImage, Polygon } from './annotation.models';
 import { AnnotationsStorage } from './annotations-storage';
@@ -34,11 +34,11 @@ describe('AnnotationsStorage', () => {
     let stored: Map<string, string>;
     let storage: AnnotationsStorage;
     let logger: { warn: ReturnType<typeof vi.fn>; error: ReturnType<typeof vi.fn> };
-    let changes$: Subject<void>;
+    let changes$: Subject<StorageChange>;
 
     beforeEach(() => {
         stored = new Map();
-        changes$ = new Subject<void>();
+        changes$ = new Subject<StorageChange>();
         logger = { warn: vi.fn(), error: vi.fn() };
         const browserStorage: Pick<BrowserStorage, 'get' | 'set' | 'remove' | 'changes'> = {
             get: key => stored.get(key) ?? null,
@@ -185,7 +185,7 @@ describe('AnnotationsStorage', () => {
     it("FR-016: another tab's change to the saved annotations is reported", () => {
         const changed = vi.fn();
         storage.changes().subscribe(changed);
-        changes$.next();
+        changes$.next('written');
         expect(changed).toHaveBeenCalledTimes(1);
     });
 
