@@ -28,3 +28,9 @@ export const IMAGE_TYPE_BY_EXTENSION = {
     gif: 'image/gif',
 } as const;
 export type ImageAssetType = (typeof IMAGE_TYPE_BY_EXTENSION)[keyof typeof IMAGE_TYPE_BY_EXTENSION];
+
+/** FR-011: image saves are counted per source IP over this sliding window. */
+export const IMAGE_ASSETS_WINDOW_MS = 60_000;
+
+/** Injection token of the image saves one IP may make per window — `IMAGE_ASSETS_PER_MINUTE` (env). */
+export const IMAGE_ASSETS_LIMIT = Symbol('IMAGE_ASSETS_LIMIT');
