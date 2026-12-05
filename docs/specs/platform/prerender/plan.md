@@ -324,7 +324,10 @@ change the page at takeover, and the fix for each:
   session is known (T823).
 - The prebuilt header shows the account menu's `@placeholder` button in
   `checking`: disabled, "Checking sign-in", with a 16 px spinner
-  (FR-014). No email, no sign-in offer.
+  (FR-014). No email, no sign-in offer. The spinner is an inline SVG with
+  `role="progressbar"` (T827): Material's spinner host is focusable
+  (`tabindex="-1"`), which axe reports as a focusable element nested in the
+  button (`nested-interactive`, serious, SC-004).
 - Personal state keeps today's start-up order. The session check still
   starts on `ROOT_EFFECTS_INIT` in the browser, so the email appears no
   later than without prerender (FR-016, SC-007). The sync indicator

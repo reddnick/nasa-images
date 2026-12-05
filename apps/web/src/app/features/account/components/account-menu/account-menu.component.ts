@@ -1,5 +1,4 @@
 import { Component, computed, input, output, signal } from '@angular/core';
-import { MatProgressSpinner } from '@angular/material/progress-spinner';
 
 import { AccountHeader } from '../../state/account.selectors';
 
@@ -13,7 +12,7 @@ import { AccountMenuPanelComponent } from './account-menu-panel.component';
  */
 @Component({
     selector: 'app-account-menu',
-    imports: [MatProgressSpinner, AccountMenuPanelComponent],
+    imports: [AccountMenuPanelComponent],
     templateUrl: './account-menu.component.html',
 })
 export class AccountMenuComponent {

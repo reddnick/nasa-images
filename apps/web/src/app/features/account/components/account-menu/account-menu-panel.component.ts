@@ -1,6 +1,5 @@
 import { afterNextRender, Component, input, output, viewChild } from '@angular/core';
 import { MatMenu, MatMenuItem, MatMenuTrigger } from '@angular/material/menu';
-import { MatProgressSpinner } from '@angular/material/progress-spinner';
 import { RouterLink } from '@angular/router';
 
 import { AccountHeader } from '../../state/account.selectors';
@@ -14,7 +13,7 @@ import { AccountHeader } from '../../state/account.selectors';
  */
 @Component({
     selector: 'app-account-menu-panel',
-    imports: [MatMenu, MatMenuItem, MatMenuTrigger, MatProgressSpinner, RouterLink],
+    imports: [MatMenu, MatMenuItem, MatMenuTrigger, RouterLink],
     templateUrl: './account-menu-panel.component.html',
 })
 export class AccountMenuPanelComponent {
