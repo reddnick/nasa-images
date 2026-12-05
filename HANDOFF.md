@@ -11,9 +11,9 @@ changelog; git already has one. When a section passes ~300 lines, move it to
 
 ## Now
 
-- `main`: tier 1 (`search/typeahead-results`, `search/query-history`, `annotations/polygon-editor`), `auth/accounts` and `sync/user-data` are Implemented and merged, with perf items 2, 3, 5 and 6 (item 7 dropped: "Keep the router"). Next: merge `perf/lcp-waterfall` (items 1 and 4, idle dialog prefetch), then `platform/pwa` and `platform/prerender` (plans Approved on their branches) start from main.
+- `main`: tier 1 (`search/typeahead-results`, `search/query-history`, `annotations/polygon-editor`), `auth/accounts` and `sync/user-data` are Implemented and merged, with perf items 1–6 (item 7 dropped: "Keep the router") and the idle dialog prefetch. Next: `platform/pwa` and `platform/prerender` start from main (plans Approved on `docs/platform-pwa-plan` and `docs/prerender-spec`).
 - `sync/user-data`: Implemented and merged into `main` 2026-12-05 after QA re-test 3 (one Low, fixed in `75cc2fa`) and a final `/review` of `903a431..` (six findings fixed, T442).
-- `perf/lcp-waterfall` (from `feat/sync-user-data` 21699fa, not merged): perf items 1 and 4 built and measured (`pnpm --filter web perf:first-page`) — LCP 4956 → 2804 ms, usable 4950 → 2796 ms on the audit's mobile profile; still over the prerender spec's 1.8 s LCP, so the prerender decision (item 8) is next.
+- `perf/lcp-waterfall` (merged into `main` 2026-12-05): perf items 1 and 4 built and measured (`pnpm --filter web perf:first-page`) — LCP 4956 → 2804 ms, usable 4950 → 2796 ms on the audit's mobile profile; still over the prerender spec's 1.8 s LCP, so the prerender decision (item 8) is next.
 - `platform/pwa`: spec Approved (installation out of scope); its plan waits for tier 2, by the owner's decision.
 - Journal size: this file is past 64 KB; move «Decisions» to `handoff/decisions.md` once `sync` is merged.
 
