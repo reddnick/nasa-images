@@ -18,3 +18,4 @@ Create one with `/new-adr <kebab-title>`.
 | [ADR-0008](0008-scrypt-from-node-crypto-for-passwords.md)              | scrypt from node:crypto for passwords                  | Accepted               | 2026-12-03 |
 | [ADR-0009](0009-per-item-sync-with-server-rebased-change-times.md)     | Per-item sync with server-rebased change times         | Accepted               | 2026-12-04 |
 | [ADR-0010](0010-angular-service-worker-over-own-worker-and-workbox.md) | Angular service worker over our own worker and Workbox | Proposed               | 2026-12-05 |
+| [ADR-0011](0011-saved-content-in-indexeddb-through-own-wrapper.md)     | Saved content in IndexedDB through our own wrapper     | Proposed               | 2026-12-05 |
