@@ -108,7 +108,7 @@ marked _(Qn)_.
   - empty field + a history → suggestions over the page;
   - no `NG05xx` console error.
 
-  Done in 1a9540a (prebuilt e2e 8/8 on chromium and mobile, 24/24 with `--repeat-each=3`; the NG05xx check runs in every case; the suggestion panel is checked by its overlay pane, since the CDK now places it beside the field as a popover). Plus a client-navigation case added with the fix COMMIT: from `/privacy` the header link leads to a focused field, three times, with no console error (prebuilt suite 128/128 with `--repeat-each=2`).
+  Done in 1a9540a (prebuilt e2e 8/8 on chromium and mobile, 24/24 with `--repeat-each=3`; the NG05xx check runs in every case; the suggestion panel is checked by its overlay pane, since the CDK now places it beside the field as a popover). Plus a client-navigation case added with the fix 6a5a1f5: from `/privacy` the header link leads to a focused field, three times, with no console error (prebuilt suite 128/128 with `--repeat-each=2`).
 
 - [x] T823 Account area, with the account mock signed in and signed out — FR-009, FR-014, FR-015, FR-016, US3 · `apps/web/e2e/prebuilt/account-area.prebuilt-spec.ts`:
   - "Checking sign-in", then the email, never "Sign in";
@@ -139,7 +139,7 @@ marked _(Qn)_.
 
   Done in 56454e1 (prebuilt e2e 4/4 on chromium and mobile; the signed-in context also sends a session cookie and holds a history).
 
-- [ ] T829 Regression: existing unit, node:test and e2e suites green with server rendering in `ng serve`, with only the Q4 address changes — FR-020 · `apps/web/e2e/*.e2e-spec.ts` (no edits beyond T805)
+- [x] T829 Regression: existing unit, node:test and e2e suites green with server rendering in `ng serve`, with only the Q4 address changes — FR-020 · `apps/web/e2e/*.e2e-spec.ts` (no edits beyond T805) — 6a5a1f5 (web unit 1274/1274 in 108 files, node:test 51/51, e2e 240/240 on chromium and mobile through `ng serve`, which now renders on the server; no e2e edits beyond T805. The run logs two `console.error`s that fail nothing: event replay refusing a `preventDefault` from Material's autocomplete keydown, and one Vite dev-server chunk fetch — `HANDOFF.md` Known issues)
 
 ## Measurement
 
