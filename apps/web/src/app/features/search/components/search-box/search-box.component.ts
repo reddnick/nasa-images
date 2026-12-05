@@ -1,6 +1,8 @@
 import { LiveAnnouncer } from '@angular/cdk/a11y';
+import { DOCUMENT } from '@angular/common';
 import {
     afterNextRender,
+    afterRenderEffect,
     Component,
     computed,
     effect,
@@ -69,14 +71,26 @@ export class SearchBoxComponent {
     protected readonly atLimit = computed(() => this.value().length >= this.maxLength());
     protected readonly focused = signal(false);
 
+    private readonly document = inject(DOCUMENT);
     private readonly announcer = inject(LiveAnnouncer);
     private readonly logger = inject(AppLogger);
     private readonly field = viewChild.required<ElementRef<HTMLInputElement>>('field');
     private readonly trigger = viewChild.required(MatAutocompleteTrigger);
     private announcedCount = 0;
+    /** Until the first render, the native field is the user's (platform/prerender FR-010). */
+    private isTakenOver = false;
 
     constructor() {
-        afterNextRender(() => this.focus());
+        afterNextRender(() => this.takeOver());
+        // The model reaches the native field only when they differ, and never before the first render:
+        // a `[value]` binding would write the model's '' over what was typed before takeover (FR-010).
+        afterRenderEffect({
+            write: () => {
+                const value = this.value();
+                const field = this.field().nativeElement;
+                if (this.isTakenOver && field.value !== value) field.value = value;
+            },
+        });
         // FR-018: the count is announced when it changes while the field is in use — not per keystroke.
         effect(() => {
             const count = this.suggestions().length;
@@ -88,6 +102,25 @@ export class SearchBoxComponent {
                     .catch((error: unknown) => this.logger.warn('Announcement failed', { count, error }));
             });
         });
+    }
+
+    /**
+     * The first render — on a prebuilt page, the moment the app takes over the field (platform/prerender).
+     * Text typed before then is adopted as if typed now (FR-010), and the caret stays where it is because
+     * the field is not rewritten; a phrase the store kept (FR-021) fills an empty field. Focus moves only
+     * when nothing has it (FR-011). A field that already had focus never sends a focus event, so the
+     * component marks it focused and, when it is empty, opens the suggestions (query history US2-7).
+     */
+    private takeOver(): void {
+        const field = this.field().nativeElement;
+        if (field.value !== '') this.value.set(field.value);
+        else if (this.value() !== '') field.value = this.value();
+        this.isTakenOver = true;
+        const active = this.document.activeElement;
+        if (active === null || active === this.document.body) this.focus();
+        if (this.document.activeElement !== field) return;
+        this.focused.set(true);
+        if (field.value === '') this.trigger().openPanel();
     }
 
     /** The page calls this when Escape leaves the result list (FR-024). */

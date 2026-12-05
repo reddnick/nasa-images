@@ -281,11 +281,14 @@ change the page at takeover, and the fix for each:
 
 - **Focus (FR-011).**
   - The prebuilt input carries `autofocus`, so it is focused at first paint
-    before any script runs. A line-level lint exception for
+    before any script runs. A lint exception for
     `@angular-eslint/template/no-autofocus` names typeahead User Story 1.
+    It is an `eslint-disable` / `eslint-enable` pair around the one
+    `<input>`: the rule reports the attribute's own line, inside the tag,
+    where no comment can go (T811).
   - `SearchBoxComponent`'s `afterNextRender(() => this.focus())` becomes:
     focus only when `document.activeElement` is `<body>` or `null`.
-  - If the field already has focus at takeover, the component sets
+  - If the field has focus at takeover (its own, or just given), the component sets
     `focused` to `true` (no `focusin` will come), so query-history's
     count announcements keep working. If the field is also empty, it opens
     the autocomplete panel, which today opens on that `focusin` (query

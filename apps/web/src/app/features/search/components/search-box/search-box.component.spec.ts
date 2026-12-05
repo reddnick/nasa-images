@@ -271,3 +271,102 @@ describe('SearchBoxComponent with suggestions (query history)', () => {
         expect(field.value).toBe('mo');
     });
 });
+
+/**
+ * platform/prerender: the app takes over a prebuilt field that the user may already have typed into or
+ * moved focus away from. Hydration keeps that DOM node; here the renderer's new `<input>` stands in for
+ * it, already holding the typed text — the component must adopt it, never overwrite it.
+ */
+describe('SearchBoxComponent at takeover (platform/prerender)', () => {
+    let fixture: ComponentFixture<SearchBoxComponent>;
+    let field: HTMLInputElement;
+    let changes: string[];
+    const cleanups: (() => void)[] = [];
+
+    afterEach(() => {
+        cleanups.splice(0).forEach(cleanup => cleanup());
+        vi.restoreAllMocks();
+    });
+
+    /** Every `<input>` the renderer creates holds `typed`, with the caret or selection given. */
+    function typedBeforeTakeover(typed: string, selection: readonly [number, number]): void {
+        const create = document.createElement.bind(document);
+        vi.spyOn(document, 'createElement').mockImplementation((tag: string, options?: ElementCreationOptions) => {
+            const element = create(tag, options);
+            if (element instanceof HTMLInputElement) {
+                element.value = typed;
+                element.setSelectionRange(selection[0], selection[1]);
+            }
+            return element;
+        });
+    }
+
+    /** Focus events never reach the field's listeners — as with a field focused before the app ran. */
+    function focusEventsAlreadyHappened(): void {
+        const swallow = (event: Event): void => event.stopImmediatePropagation();
+        document.addEventListener('focusin', swallow, true);
+        document.addEventListener('focus', swallow, true);
+        cleanups.push(() => {
+            document.removeEventListener('focusin', swallow, true);
+            document.removeEventListener('focus', swallow, true);
+        });
+    }
+
+    async function render(suggestions: readonly Suggestion[] = []): Promise<void> {
+        await TestBed.configureTestingModule({
+            imports: [SearchBoxComponent],
+            providers: [{ provide: LiveAnnouncer, useValue: { announce: () => Promise.resolve() } }],
+        }).compileComponents();
+        fixture = TestBed.createComponent(SearchBoxComponent);
+        changes = [];
+        fixture.componentInstance.value.subscribe((value: string) => changes.push(value));
+        fixture.componentRef.setInput('suggestions', suggestions);
+        await fixture.whenStable();
+        await new Promise(resolve => setTimeout(resolve, 0));
+        await fixture.whenStable();
+        const input = (fixture.nativeElement as HTMLElement).querySelector('input');
+        if (!input) throw new Error('no input rendered');
+        field = input;
+    }
+
+    it('FR-010: adopts text typed before takeover, with its selection — the field is never rewritten', async () => {
+        typedBeforeTakeover('moon', [1, 3]);
+        await render();
+        expect(field.value).toBe('moon');
+        expect([field.selectionStart, field.selectionEnd]).toEqual([1, 3]);
+        expect(fixture.componentInstance.value()).toBe('moon');
+        expect(changes).toEqual(['moon']);
+    });
+
+    it('FR-010: an empty field at takeover stays empty and reports nothing', async () => {
+        await render();
+        expect(field.value).toBe('');
+        expect(changes).toEqual([]);
+    });
+
+    it('FR-011: leaves focus where the user moved it before takeover', async () => {
+        const elsewhere = document.body.appendChild(document.createElement('button'));
+        cleanups.push(() => elsewhere.remove());
+        elsewhere.focus();
+        await render();
+        expect(document.activeElement).toBe(elsewhere);
+    });
+
+    it('FR-011: focuses the field when nothing has focus', async () => {
+        await render();
+        expect(document.activeElement).toBe(field);
+    });
+
+    it('query-history US2-7: a field focused and empty at takeover opens the suggestions without a focus event', async () => {
+        focusEventsAlreadyHappened();
+        await render(SUGGESTIONS);
+        expect(document.activeElement).toBe(field);
+        expect(field.getAttribute('aria-expanded')).toBe('true');
+        expect(document.querySelectorAll('mat-option')).toHaveLength(2);
+    });
+
+    it('FR-011: the prebuilt field carries autofocus, so it has focus before any script runs', async () => {
+        await render();
+        expect(field.hasAttribute('autofocus')).toBe(true);
+    });
+});

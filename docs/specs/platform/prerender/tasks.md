@@ -65,13 +65,15 @@ marked _(Qn)_.
 
 ## Web
 
-- [x] T810 Takeover mark + unit tests: "FR-013: marks `<html data-app-ready>` after the first page is drawn" and "…never after a failed first navigation" — FR-012, FR-013 · `apps/web/src/app/core/lifecycle/takeover.ts` (+ spec), `apps/web/src/app/app.config.ts` — COMMIT (web unit 2/2, red first; the first `NavigationEnd` or `NavigationError` decides, so a failed first navigation never marks)
-- [ ] T811 Search box at takeover — FR-010, FR-011, FR-015 · `apps/web/src/app/features/search/components/search-box/search-box.component.{ts,html}` (+ spec). Tests first:
+- [x] T810 Takeover mark + unit tests: "FR-013: marks `<html data-app-ready>` after the first page is drawn" and "…never after a failed first navigation" — FR-012, FR-013 · `apps/web/src/app/core/lifecycle/takeover.ts` (+ spec), `apps/web/src/app/app.config.ts` — 71b93cf (web unit 2/2, red first; the first `NavigationEnd` or `NavigationError` decides, so a failed first navigation never marks)
+- [x] T811 Search box at takeover — FR-010, FR-011, FR-015 · `apps/web/src/app/features/search/components/search-box/search-box.component.{ts,html}` (+ spec). Tests first:
   - adopts text typed before takeover with its selection; no `[value]` write on the first render;
   - leaves focus where the user moved it, and focuses the field when nothing has focus;
   - seeds `focused` and opens the suggestions when the field is focused and empty at takeover.
 
   Then `autofocus` with a line-level lint exception, and the code.
+
+  Done in COMMIT (web unit: search box 25/25, the six takeover cases red first except the two that hold today; search feature 262/262). The lint exception is a disable/enable pair around the `<input>` (plan updated). The tests stand the renderer's new `<input>` in for the hydrated node.
 
 - [ ] T812 Search page — FR-010, FR-013, FR-017, FR-008 _(Q5)_ · `apps/web/src/app/features/search/pages/search/search.page.{ts,html}` (+ spec). Tests first:
   - a phrase typed before takeover is searched once (one `inputChanged`, one search after the pause);
