@@ -14,7 +14,7 @@ changelog; git already has one. When a section passes ~300 lines, move it to
 - `main`: tier 1 (`search/typeahead-results`, `search/query-history`, `annotations/polygon-editor`), `auth/accounts` and `sync/user-data` are Implemented and merged, with perf items 1–6 (item 7 dropped: "Keep the router") and the idle dialog prefetch. Next: `platform/pwa` and `platform/prerender` start from main (plans Approved on `docs/platform-pwa-plan` and `docs/prerender-spec`).
 - `sync/user-data`: Implemented and merged into `main` 2026-12-05 after QA re-test 3 (one Low, fixed in `75cc2fa`) and a final `/review` of `903a431..` (six findings fixed, T442).
 - `perf/lcp-waterfall` (merged into `main` 2026-12-05): perf items 1 and 4 built and measured (`pnpm --filter web perf:first-page`) — LCP 4956 → 2804 ms, usable 4950 → 2796 ms on the audit's mobile profile; still over the prerender spec's 1.8 s LCP, so the prerender decision (item 8) is next.
-- `platform/pwa`: spec Approved (installation out of scope); its plan waits for tier 2, by the owner's decision.
+- `platform/pwa`: spec Approved (installation out of scope; FR-011, FR-013, FR-014 and the image-proxy line changed 2026-12-05 by the plan answers); plan Approved 2026-12-05, tasks Open (T600–T700) on `docs/platform-pwa-plan` — implementation starts once `feat/sync-user-data` is on main.
 
 ## Decisions
 

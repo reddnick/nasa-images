@@ -1,0 +1,784 @@
+---
+spec: ./spec.md
+tasks: ./tasks.md
+status: Approved
+owner: '@reddnick'
+created: 2026-12-05
+updated: 2026-12-05
+related-adrs: [ADR-0002, ADR-0003, ADR-0010, ADR-0011, ADR-0012]
+---
+
+# Plan: PWA
+
+> **Purpose:** the technical mapping of [./spec.md](./spec.md) onto the
+> code — **HOW**. Every section cites the FRs it satisfies. Updated in the
+> same commit when the code diverges from it.
+
+## Decisions (owner, 2026-12-05)
+
+The four questions this plan raised are answered; the owner chose the
+recommended option each time (`HANDOFF.md` → Decisions, 2026-12-05). The
+sections below follow these answers.
+
+- **Q1 — Service worker: the Angular service worker.** Owner: "Angular SW
+  (Recommended)". `@angular/service-worker` 22.3.2, first-party, no build
+  step of our own. Its two built-in behaviours are now in the spec: a new
+  tab opened next to an old one starts on the newest downloaded version
+  (`assignVersion` in `ngsw-worker.js`), and the worker's own check on
+  each navigation is attempted offline, where it fails on the device. →
+  FR-013 and FR-014 _(changed 2026-12-05)_; «Platform › Updates». Not
+  chosen: our own worker, Workbox. ADR: T600.
+- **Q2 — NASA images: a same-origin image proxy in the API, used only to
+  save.** Owner: "A proxy in the API for saving (Recommended)". On
+  2026-12-05 only 8 of 26 asset URLs (thumb, small and medium of 12 "moon"
+  results) answered with `Access-Control-Allow-Origin`. CloudFront caches
+  the answer without `Vary: Origin`, so the header depends on whichever
+  request filled the edge cache. An opaque image hides its size, and
+  browsers count it as about 7 MB of quota. Showing images online is
+  unchanged. → spec Out of Scope and Assumptions _(changed 2026-12-05)_;
+  «API contract». Not chosen: saving only what arrives with CORS, storing
+  opaque responses, no image saving. ADR: T602.
+- **Q3 — Thumbnails: only those shown on screen are saved.** Owner: "Only the
+  shown ones (Recommended)". → FR-011 _(changed 2026-12-05)_; «Search ›
+  Thumbnails».
+- **Q4 — Saved content: IndexedDB through our own small wrapper**
+  (`core/offline/offline-db.ts`), with `fake-indexeddb` as a dev
+  dependency for unit tests. Owner: "IndexedDB, own wrapper
+  (Recommended)". IndexedDB's quota is separate from the `localStorage`
+  where the user's own data lives (FR-027). Not chosen: `idb`, or Cache
+  Storage with a `localStorage` index. ADR: T601.
+
+## Summary
+
+The PWA is a set of web-only changes plus one API route used only to save images (Q2);
+nothing in the tier 1 or tier 2 behaviour changes while the device is
+online (FR-010).
+
+- **The app on the device** (FR-001–FR-004, FR-020): the Angular service
+  worker (Q1) prefetches every built file, including every lazy
+  chunk, and serves navigations from `index.html`. It caches no data and
+  no API response (no `dataGroups`). It registers only after the search
+  page is usable and no search is in flight. There is no web app manifest,
+  so no browser offers installation (spec Out of Scope).
+- **Saved content** (FR-007, FR-008, FR-011, FR-017, FR-026–FR-028): a new
+  domain-free `core/offline/` holds the Offline Store in IndexedDB
+  (Q4), with byte accounting, least-recently-used eviction and
+  images with polygons last. Search saves the first batches and their
+  thumbnails once shown on screen (Q3) and prunes them to the 20 most recently used
+  history phrases. Annotations saves the viewer's image (through the proxy
+  route of Q2) and marks images with polygons.
+- **Offline behaviour** (FR-005, FR-006, FR-009, FR-012, FR-019, FR-022):
+  search reads saved results while the device reports itself offline, with
+  a new `offline` state and a `needs-connection` tail. Rows and the viewer
+  show saved images through object URLs. A plain `<img [src]>` is needed
+  for those, because `NgOptimizedImage` throws NG02952 on `blob:` URLs. The
+  retry interceptor never retries while offline. A new `features/platform`
+  domain shows the offline indicator when sync does not already show it.
+- **Updates** (FR-013–FR-016, FR-018): `features/platform` wraps `SwUpdate`.
+  It checks on open and hourly while online, shows the "New version —
+  Reload" notice and records a dismissal per version. Tabs coordinate over
+  a `BroadcastChannel` and wait for the busy gate (gesture, suggestions
+  open, account form pending, sync inbox waiting) before they reload. A tab
+  that sees a newer build freezes its `localStorage` writes. The build id
+  is shown in the footer.
+- **Accounts offline** (FR-022–FR-025, FR-030): sign-out while the device
+  is offline is completed locally, and a pending server sign-out is
+  persisted and sent before any other account request. Every sign-out or
+  account removal empties the Offline Store. Nothing ever runs in the
+  background: there is no Background Sync and no push.
+- **Never** (FR-029): `navigator.storage.persist()` is banned by an ESLint
+  rule.
+
+| FR             | Section                                                                                             |
+| -------------- | --------------------------------------------------------------------------------------------------- |
+| FR-001, FR-002 | Web › Service worker                                                                                |
+| FR-003         | Web › Service worker › Registration                                                                 |
+| FR-004         | Web › Service worker (no data groups); Edge cases                                                   |
+| FR-005         | Web › Search (history unchanged); Verification                                                      |
+| FR-006         | Web › Annotations; Verification                                                                     |
+| FR-007, FR-008 | Data model › Offline Store; Web › Search › Saved results                                            |
+| FR-009, FR-010 | Web › Search › Offline search                                                                       |
+| FR-011         | Web › Search › Thumbnails; Web › Annotations; API contract                                          |
+| FR-012         | Web › Search › Thumbnails; Web › Annotations; Web › Core › Retry                                    |
+| FR-013–FR-016  | Web › Platform › Updates                                                                            |
+| FR-017         | Data model › Offline Store (versioning); Edge cases                                                 |
+| FR-018         | Data model › Build id; Web › Platform › Components                                                  |
+| FR-019         | Web › Platform › Connection                                                                         |
+| FR-020         | Web › Service worker (feature detection, no manifest); Verification (browser matrix)                |
+| FR-022         | Web › Account; Web › Sync                                                                           |
+| FR-023         | Web › Service worker (no data groups); Data model (only NASA content stored); Verification (SC-010) |
+| FR-024         | Data model › Device keys; Web › Account                                                             |
+| FR-025         | Web › Platform › Clearing                                                                           |
+| FR-026–FR-028  | Data model › Offline Store; Web › Core › Offline Store                                              |
+| FR-029         | Web › Core › Lint rule                                                                              |
+| FR-030         | Web › Service worker (no background sync); Verification                                             |
+
+## Data model
+
+### Offline Store — IndexedDB `nasa-search-offline`, version 1 (Q4)
+
+There are two object stores: metadata kept apart from bodies, so a budget
+scan never reads a blob.
+
+**`entries`** (key path `key`; index `byLastUsed` on `lastUsedAt`):
+
+| Field         | Type                                  | Constraints                                                                           | FR             |
+| ------------- | ------------------------------------- | ------------------------------------------------------------------------------------- | -------------- |
+| `key`         | `string`                              | `results:<normalised phrase>` · `thumbnail:<asset url>` · `image:<result id>`         | FR-007, FR-011 |
+| `kind`        | `'results' \| 'thumbnail' \| 'image'` | —                                                                                     | FR-028         |
+| `bytes`       | `number`                              | `Blob.size`, or the UTF-8 length of the results JSON                                  | FR-026         |
+| `savedAt`     | `number` (epoch ms)                   | results: the batch's fetch time (the response's `Date` header, else the receive time) | FR-007, FR-008 |
+| `lastUsedAt`  | `number`                              | set on save, on offline read and on online display of the same item                   | FR-026, FR-028 |
+| `hasPolygons` | `boolean`                             | images only; kept in step with the annotations store                                  | FR-028         |
+| `thumbnails`  | `readonly string[]`                   | results only: the thumbnail URLs of its rows (what keeps a thumbnail alive)           | FR-011         |
+| `url`         | `string`                              | images and thumbnails: the asset URL it came from                                     | FR-011         |
+
+**`payloads`** (out-of-line key = the entry's `key`): a `Blob` for images
+and thumbnails. For results it is a JSON string `{ phrase, total, results }`
+in the `SearchBatch` shape (first batch only, `batchSize` 50), validated
+with Zod on every read (`savedResultsSchema` in
+`features/search/data/saved-results.schemas.ts`). An unreadable payload is
+removed, never shown (FR-017).
+
+**Budget** (FR-026–FR-028): every `put` runs in one `readwrite`
+transaction over both stores. It sums `bytes` over `entries` (at most about
+1 100 rows of metadata). While the sum plus the new item is above
+`limitBytes`, it removes entries in this order: first `results`,
+`thumbnail` and `image` entries with `hasPolygons === false`, by
+`lastUsedAt` ascending; then images with polygons, by `lastUsedAt`. Each
+removed `results` entry also removes the thumbnails no other `results`
+entry still lists. An item larger than the limit on its own is not saved.
+A `QuotaExceededError`, or any IndexedDB failure, aborts the transaction:
+the item is simply not saved, and the failure is logged once per session
+(FR-027).
+
+**Versioning** (FR-017, FR-016): the database version changes with the
+stored shape. `onupgradeneeded` deletes the stores a version cannot read
+(saved content is rebuilt; user data does not live here). Every
+connection closes itself on `versionchange`, so an old tab never blocks a
+new version's upgrade. The old tab's store then answers "not saved" until
+the tab switches.
+
+**What never enters it** (FR-023, FR-027): anything from `/api` (account,
+session, sync), history, polygons, the outbox. It holds NASA search
+batches and NASA images only.
+
+### Device keys (`localStorage` through `BrowserStorage`)
+
+| Key                                       | Value                                       | FR     |
+| ----------------------------------------- | ------------------------------------------- | ------ |
+| `nasa-search.app.newest-build`            | `{ id, builtAt }` of the newest build run   | FR-016 |
+| `nasa-search.app.dismissed-version`       | the ngsw version hash whose notice was shut | FR-014 |
+| `nasa-search.account.pending-sign-out.v1` | `{ at }` — a server sign-out still owed     | FR-024 |
+
+The existing keys (`nasa-search.history.v1`, `nasa-search.annotations.v1`,
+`nasa-search.sync.v1` and its outbox) are untouched (FR-017, FR-027).
+
+### Build id (FR-018, FR-016)
+
+`APP_BUILD` = `{ id: '<git short sha>', builtAt: '<ISO time>' }`. It is
+injected at build time by `apps/web/scripts/build.mjs`, which runs
+`ng build --define`. The `typeof APP_BUILD === 'undefined'` fallback
+(`{ id: 'dev', builtAt: '1970-01-01T00:00:00Z' }`) covers `ng serve` and
+`ng test`. Exposed as the `APP_VERSION` token
+(`core/config/app-version.token.ts`). Builds are ordered by `builtAt`.
+
+## API contract
+
+One new route, used only to save images (Q2). The existing
+`DELETE /api/v1/sessions/current` serves FR-024 unchanged. `/api`
+already answers `Cache-Control: no-store` (auth/accounts plan,
+`app.setup`), which backs FR-023.
+
+### Module `image-assets` (`apps/api/src/modules/image-assets/`)
+
+Controller → Service → `NasaAssetSource`. There is no repository and no
+entity: nothing is stored. The source is the boundary that does the
+upstream `fetch`, and unit tests replace it with a fake.
+
+- **Allow-list (not an open proxy).** `image-assets.constants.ts`:
+  `NASA_ASSET_ORIGINS = ['https://images-assets.nasa.gov'] as const` is a
+  product rule, so it is a constant, not env. The client never sends a
+  host or a URL: the service builds
+  `new URL('/image/' + encodeURIComponent(nasaId) + '/' + encodeURIComponent(fileName), origin)`
+  and re-checks the result before fetching. Its `origin` must be in the
+  list, and its `pathname` must equal the expected
+  `/image/<nasaId>/<fileName>`, which defeats `%2F` and `..` tricks.
+  Upstream redirects are refused (`redirect: 'error'`), so a redirect
+  cannot leave the list.
+- **Upstream request.** `GET` with no cookies, no client headers forwarded
+  and `Accept: image/*`, under
+  `AbortSignal.timeout(IMAGE_ASSETS_TIMEOUT_MS)`.
+- **Size limit.** A `Content-Length` above `IMAGE_ASSETS_MAX_BYTES` is
+  refused before the body is read. Without a length, the body is read
+  chunk by chunk and aborted the moment it passes the limit. The image is
+  buffered, never more than the limit, before the response starts, so a
+  failure can still answer with an error envelope.
+- **Type check.** The upstream `Content-Type` must be `image/jpeg`,
+  `image/png` or `image/gif`. It is checked against the file extension's
+  family (`.jpg`/`.jpeg` → `image/jpeg`).
+- **Throttling.** The general per-IP throttle (`API_REQUESTS_PER_MINUTE`,
+  auth/accounts FR-011) applies first. On top of it, an own per-IP limit,
+  `ImageAssetLimiter` (the shape of `SyncPushLimiter`), allows
+  `IMAGE_ASSETS_PER_MINUTE` saves per IP and answers `429
+image-assets.too-many-requests` with `Retry-After`. The web saves at
+  most one image per viewer open and one per thumbnail shown, and only
+  while online.
+- **Response envelope.** The controller returns a Nest `StreamableFile`.
+  `ResponseInterceptor` gains one rule: a `StreamableFile` passes through
+  unwrapped, while every JSON route keeps the `{ data }` envelope. Errors
+  keep the error envelope through `GlobalExceptionFilter`.
+- **Logging.** Each failure is logged with the NASA id, the upstream
+  status and the elapsed time. Headers and bodies are never logged.
+- **Swagger** (`image-assets.openapi.ts`): `@ApiTags('image-assets')`,
+  `@ApiProduces('image/jpeg', 'image/png', 'image/gif')`,
+  `@ApiOkResponse` with `{ type: 'string', format: 'binary' }`, the shared
+  `@ApiValidationFailed`, and every error below with its code.
+
+### `GET /api/v1/image-assets/:nasaId/:fileName` — FR-011, FR-006
+
+**Auth:** none — public content. Throttled as above.
+
+**Params** (`imageAssetParamsSchema` in `image-assets.schemas.ts`, type
+`ImageAssetParamsInput`):
+
+| Field      | Type     | Required | Validation                                                                                     |
+| ---------- | -------- | -------- | ---------------------------------------------------------------------------------------------- |
+| `nasaId`   | `string` | yes      | 1–200 chars after decoding, no `/`, `\`, `..` or control characters (NASA ids may have spaces) |
+| `fileName` | `string` | yes      | ≤ 250 chars, `^[^/\\]+~(thumb\|small\|medium\|large\|orig)\.(jpe?g\|png\|gif)$`i               |
+
+**Response `200`:** the image bytes. This is the one binary route, so
+there is no JSON envelope. Headers:
+
+- `Content-Type`: the upstream one, from the allowed three.
+- `Content-Length`.
+- `Cache-Control: public, max-age=86400, immutable`, because NASA asset
+  URLs do not change content.
+- `Cross-Origin-Resource-Policy: same-origin`.
+- `X-Content-Type-Options: nosniff`.
+
+**Errors** (`ImageAssetsErrorCode` in `image-assets.errors.ts`, JSON
+error envelope):
+
+| Status | Code                             | When                                                           |
+| ------ | -------------------------------- | -------------------------------------------------------------- |
+| 422    | `validation.failed`              | params fail the schema (`details` per field)                   |
+| 404    | `image-assets.not-found`         | upstream 403 or 404 (S3 answers 403 for a missing key)         |
+| 413    | `image-assets.too-large`         | upstream size over `IMAGE_ASSETS_MAX_BYTES`                    |
+| 429    | `image-assets.too-many-requests` | over `IMAGE_ASSETS_PER_MINUTE` for this IP (`Retry-After`)     |
+| 429    | `http.too-many-requests`         | over the general throttle                                      |
+| 502    | `image-assets.upstream-failed`   | upstream 5xx, a redirect, a type not allowed, or a broken body |
+| 504    | `image-assets.upstream-timeout`  | no complete answer within `IMAGE_ASSETS_TIMEOUT_MS`            |
+
+The web treats every error the same way: the image is simply not saved
+(FR-027). Logging happens only on the server.
+
+## Web
+
+No new route: every page stays under the lazy parent of `app.routes.ts`,
+which gains `...platform.PLATFORM_PROVIDERS` after `SYNC_PROVIDERS`.
+
+### Service worker — FR-001, FR-002, FR-004, FR-020, FR-023, FR-030 (Q1)
+
+- `pnpm --filter web add @angular/service-worker@22.3.2`. The
+  `angular.json` production configuration gets
+  `"serviceWorker": "ngsw-config.json"`. Development and `ng test` have no
+  worker (`enabled: !isDevMode()`).
+- `apps/web/ngsw-config.json`: one asset group `app`, with `installMode`
+  and `updateMode` `prefetch`, `/index.html`, `/favicon.ico`, `/*.css`,
+  `/*.js` and `/media/**`. Every lazy chunk is included, so each screen is
+  on the device after one complete visit (FR-002). `navigationUrls`:
+  `/**` minus `/api/**`, files with an extension, and `__` paths.
+  `navigationRequestStrategy: 'performance'` means a navigation never
+  waits for the network (FR-001, SC-001). There are **no `dataGroups`**:
+  the worker passes NASA and `/api` requests straight to the network and
+  stores none of them (FR-004, FR-010, FR-023).
+- There is no `manifest.webmanifest` and no install prompt handling (spec
+  Out of Scope). Without a manifest, browsers offer no install.
+- `SwUpdate.isEnabled === false` (a browser without service workers, or a
+  private mode that blocks them): nothing about updates or offline start
+  is shown, and online behaviour is unchanged (Edge Cases; FR-020).
+- No Background Sync, Periodic Sync or push registration anywhere
+  (FR-030). The ngsw push support stays unused.
+
+#### Registration — FR-003
+
+`app.config.ts`: `provideServiceWorker('ngsw-worker.js')`, followed by
+`{ provide: SwRegistrationOptions, useFactory }` (the documented
+override). That gives `enabled: !isDevMode()` and a `registrationStrategy`
+returning `inject(SwRegistrationGate).opened$`.
+`core/pwa/sw-registration-gate.ts` is a one-shot gate that the platform
+effect `openRegistrationGate` opens only once all three of these hold:
+the search page has rendered, the window `load` has fired, and no first
+batch is `loading`. The effect then waits one `requestIdleCallback`
+(timeout 5 s). The prefetch of the whole app therefore never competes with
+the first search (SC-002).
+
+### Core
+
+- **Offline Store** (`core/offline/`, FR-026–FR-028, FR-017; Q4):
+  - `offline-db.ts` — `OfflineDb`: opens the database through
+    `inject(DOCUMENT).defaultView.indexedDB`, runs upgrades, closes on
+    `versionchange` and wraps requests in promises. Without IndexedDB, or
+    when it refuses to open, every call resolves to "nothing saved"
+    (logged once).
+  - `offline-store.ts` — `OfflineStore`: `put(entry, payload)` (budget
+    above), `read(key)` (touches `lastUsedAt`), `remove(keys)`,
+    `keepResults(phrases)` (FR-008: removes `results:*` not listed or
+    older than `resultsMaxAgeMs`, then orphan thumbnails),
+    `setPolygons(resultIds)` (FR-028), `clear()` (FR-025). No method
+    throws: failures resolve to `false` / `null`.
+  - `offline-images.ts` — `OfflineImages`: `save(kind, key, assetUrl)`
+    maps the asset URL `https://images-assets.nasa.gov/image/<id>/<file>`
+    to `<imageProxyBase>/<id>/<file>` (any other URL is not saved),
+    downloads it same-origin (Q2) and `put`s the blob; any error answer
+    means "not saved" (FR-027).
+    `source(key)` returns an object URL for the session, created once and
+    revoked when the entry goes or on `clear()`.
+  - `offline.models.ts` — `OfflineEntry`, `OfflineKind`.
+- **Config** — `core/config/offline-config.token.ts`, `OFFLINE_CONFIG`:
+  `limitBytes` 50 MB, `resultsKept` 20, `resultsMaxAgeMs` 7 days,
+  `imageProxyBase` `/api/v1/image-assets`. Tests shrink the limit (User
+  Story 6, Independent Test).
+- **Connection** — `core/lifecycle/online.token.ts` gains
+  `NETWORK_ONLINE_NOW: () => boolean` (`navigator.onLine`; no window means
+  online), for the checks that need the value now.
+- **Retry** (FR-012, FR-009) — `retry.interceptor.ts` rethrows at once,
+  without waiting, when `NETWORK_ONLINE_NOW()` is `false`.
+- **Freeze** (FR-016) — `BrowserStorage.freeze()`: from then on `set`,
+  `trySet` and `remove` keep values in memory only and return `false`. It
+  is called only by the platform effect that sees a newer build.
+- **Lint rule** (FR-029) — `eslint.config.mjs`: `no-restricted-syntax` on
+  `CallExpression[callee.property.name='persist']`, with the message
+  "FR-029: never ask the browser to persist storage". It also gets the
+  `features/platform` zone in `import-x/no-restricted-paths`, which may
+  import `account`, `search`, `annotations` and `sync` through their
+  `index.ts` only.
+
+### Search — FR-005, FR-007–FR-012
+
+#### Saved results — FR-007, FR-008
+
+- `data/saved-results.ts` — `SavedResults` (domain wrapper over
+  `OfflineStore`): `save(batch, fetchedAt)`, `read(phrase)` (`null` when
+  missing, unreadable or older than 7 days; an expired entry is removed),
+  `keepOnly(phrases)`.
+- `NasaImagesApi.search` returns `fetchedAt` from the response `Date`
+  header. A batch served from the 5-minute memory cache carries its
+  original time, because the cached `HttpResponse` keeps its headers.
+- Effects (`search.effects.ts`):
+  - `saveFirstBatch` — `batchLoaded` with `page === 1` and not from
+    storage → `SavedResults.save`. Fire and forget; failures are logged
+    once (FR-027).
+  - `pruneSavedResults` — `selectStoredEntries` (history) changes,
+    `debounceTime(500)` → the 20 phrases with the newest `lastUsedAt` →
+    `keepOnly`. This also runs once at start, so 7-day expiry applies
+    without a search (FR-008).
+
+#### Offline search — FR-009, FR-010
+
+- `loadFirstPage` branches on `NETWORK_ONLINE_NOW()` when
+  `searchRequested` arrives. **Online:** exactly as today, the network plus
+  the memory cache (FR-010); saved results are never read. **Offline:**
+  `SavedResults.read(phrase)` → `savedBatchLoaded({ batch, savedAt })` or
+  `savedBatchMissing({ phrase })`. No request is made and nothing is
+  retried.
+- State (`search.reducer.ts`):
+
+```ts
+export type Tail =
+    | { readonly kind: 'idle' }
+    | { readonly kind: 'loading' }
+    | { readonly kind: 'error'; readonly error: AppError }
+    | { readonly kind: 'end' }
+    | { readonly kind: 'capped'; readonly shown: number }
+    | { readonly kind: 'needs-connection' }; // offline, past the saved first batch
+
+export interface ReadySearchState {
+    // …as today, plus:
+    /** FR-009: when the shown batch came from saved content; null for a network batch. */
+    readonly savedAt: number | null;
+    /** Saved thumbnails shown offline: asset URL → object URL of this session. */
+    readonly savedThumbnails: Readonly<Record<string, string>>;
+}
+
+export type SearchState =
+    | …as today
+    | { readonly status: 'offline'; readonly phrase: string }; // FR-009: no saved results
+```
+
+- `loadMore` with `savedAt !== null` while offline sets the tail to
+  `needs-connection` ("More results need a connection") instead of
+  `loading`. A new `connectionReturned` action (effect on
+  `NETWORK_ONLINE`) turns a `needs-connection` tail back to `idle`, so
+  scrolling resumes (spec Edge Cases). Nothing is reloaded (User Story 2,
+  scenario 6).
+- History: `savedBatchLoaded` counts as a completed search with matches
+  (the `remember` effect also listens to it, FR-005). `savedBatchMissing`
+  is never remembered (FR-009).
+- UI (`search.page.html`): `offline` renders through `app-async-state`'s
+  empty slot with "“<phrase>” needs a connection — it has not been saved
+  for offline use". A ready list with `savedAt` shows "Saved <relative
+  time>" above the rows (FR-009). The `needs-connection` tail is a new
+  case in `list-tail`.
+
+#### Thumbnails — FR-011, FR-012 (Q3)
+
+- `result-row` gains inputs `savedSrc: string | null` and
+  `offline: boolean`, and an output `shown` (from `(load)`). It has three
+  branches: `savedSrc` → `<img [src]>` (blob — NG02952 rules out `ngSrc`),
+  `offline` without one → the existing placeholder with the label "Needs
+  a connection", otherwise the existing `ngSrc` image.
+- `thumbnailShown({ url })` → effect `saveThumbnail`: online, the URL is
+  among a saved first batch's `thumbnails`, not yet saved →
+  `OfflineImages.save('thumbnail', …)`. A row never shown on screen is
+  never downloaded for saving (FR-011, changed 2026-12-05), and offline
+  it shows the "Needs a connection" placeholder.
+- `savedBatchLoaded` → effect `resolveSavedThumbnails` →
+  `savedThumbnailsResolved({ sources })` fills `savedThumbnails`.
+
+### Annotations — FR-006, FR-011, FR-012, FR-028
+
+- `polygon-editor-dialog`: the picture's source is a union selected from
+  the store, `{ kind: 'network'; url } | { kind: 'saved'; src } | { kind:
+'unavailable' }`. `saved` renders `<img [src]>`, `network` renders
+  `ngSrc` as today, and `unavailable` renders the existing error with "This
+  image is not available offline" and "Try again" (User Story 2, scenario
+  5). Polygons render over every kind, because they use the image's own
+  pixels (polygon-editor FR-023).
+- Effects (`annotations.effects.ts`):
+  - `resolveViewerImage` — the viewer opens while offline →
+    `OfflineImages.source('image:<id>')` → `viewerImageResolved`. "Try
+    again" while offline re-resolves without a request. Online, it uses
+    the network as today.
+  - `saveViewerImage` — `imageLoaded({ resultId, url })` (dispatched from
+    the existing `(load)`) while online → `OfflineImages.save('image', …)`,
+    with `hasPolygons` taken from the store.
+  - `markPolygons` — `selectStoredAnnotations` changes →
+    `OfflineStore.setPolygons(ids with ≥ 1 polygon)` (FR-028).
+- The editor itself is unchanged: it already works from the device
+  (FR-006).
+
+### Account — FR-022, FR-024
+
+- `data/pending-sign-out.ts` — `PendingSignOut` over `BrowserStorage`
+  (`mark()`, `isOwed()`, `settle()`).
+- `signOut` effect: after `SignOutChecks.confirm()` agrees (sync's warning
+  about waiting changes), if `NETWORK_ONLINE_NOW()` is `false` it does
+  `PendingSignOut.mark()` → `signedOut()` with no request (FR-024). Online,
+  it behaves as today, and a failure keeps the device signed in
+  (auth/accounts FR-010).
+- New effect `settlePendingSignOut` — at start and on every return of the
+  connection, if a sign-out is owed: `AccountApi.signOut()`. `204` or `401`
+  settles it; anything else keeps it for the next connection. `checkSession`,
+  `signIn` and `signUp` wait (`concat`) for it to settle first, so it is
+  the first account request from the device (FR-024, spec Edge Cases).
+- Offline sign-in and sign-up (FR-022): with `NETWORK_ONLINE_NOW() ===
+false`, a submit fails at once with `ACCOUNT_MESSAGES.needsConnection`
+  ("Signing in needs a connection." / "Creating an account needs a
+  connection.") and makes no request.
+- An offline start while signed in: `checkSession` fails at the connection
+  → `session: unavailable`, as today. Sync keeps the account's copy and
+  shows "Waiting — offline" (sync decision 2026-12-04, "Yes, show it").
+  The account menu never shows "signed out" for `unavailable` — this is
+  verified, not changed.
+- `index.ts` also exports `selectIsSubmitting` (any of sign-in, sign-up,
+  password change or deletion `pending`) for FR-015.
+
+### Sync — FR-015, FR-019, FR-022
+
+No behaviour change. `index.ts` also exports `selectInboxWaiting` (remote
+records held until the user is idle) and `selectIsIndicatorShown` (sync
+shows a state). FR-030 is already met: the outbox is sent only from an
+open tab.
+
+### Platform (`features/platform/`, new domain, NgRx — ADR-0002)
+
+#### Connection — FR-019
+
+`connectionChanged({ online })` comes from `NETWORK_ONLINE`.
+`offline-indicator` shows "Offline" in the header when the device is
+offline and `selectIsIndicatorShown` (sync) is `false`. Signed in, sync's
+"Waiting — offline" is the only indicator. Both change on the browser's
+`online` / `offline` events (within 1 s).
+
+#### Updates — FR-013, FR-014, FR-015, FR-016
+
+```ts
+export type UpdateState =
+  | { readonly status: 'current' }
+  | { readonly status: 'available'; readonly version: string } // notice shown
+  | { readonly status: 'dismissed'; readonly version: string }
+  | { readonly status: 'switching'; readonly reason: 'reload' | 'other-tab' | 'unrecoverable' };
+
+export interface PlatformState {
+  readonly isSupported: boolean; // SwUpdate.isEnabled
+  readonly online: boolean;
+  readonly update: UpdateState;
+}
+```
+
+- `data/app-updates.ts` — `AppUpdates`, the only class that touches
+  `SwUpdate`: `ready$` (`VERSION_READY` → `latestVersion.hash`), `failed$`
+  (`VERSION_INSTALLATION_FAILED`, logged), `unrecoverable$`, `check()`.
+- `data/tab-channel.ts` — `TabChannel` on `BroadcastChannel('nasa-search.app')`,
+  with the `nasa-search.app.newest-build` storage key as a fallback when
+  no channel exists: `announce(build)`, `requestSwitch()`, `newerBuild$`
+  and `switchRequested$`.
+- `data/platform-storage.ts` — the dismissed version (read, write,
+  `changes()` for other tabs).
+- Effects:
+  - `checkForUpdates` (FR-013) — once the gate is open: `check()` at
+    start, then `interval(60 min)`, both only while `online`. An error is
+    logged; a half-downloaded update leaves the old version running (spec
+    Edge Cases). The worker also checks by itself on each navigation; that
+    check cannot be switched off, and offline it fails on the device
+    without sending anything (FR-013, changed 2026-12-05).
+  - `versionReady` (FR-014) — `ready$` → `versionReady({ version })`,
+    unless it equals the dismissed version (→ `dismissed`, no notice). The
+    worker always reports the newest ready version, so an intermediate
+    version is never applied (spec Edge Cases).
+  - `dismiss` (FR-014) — `noticeDismissed` writes the dismissed version.
+    Other tabs hear it through `changes()` → `noticeDismissedElsewhere`
+    and hide their notice.
+  - `switchWhenIdle` (FR-014, FR-015, FR-016) — `reloadClicked` →
+    `TabChannel.requestSwitch()`. On `reloadClicked`,
+    `switchRequested$`, `newerBuild$` or `unrecoverable$`, the state goes
+    to `switching`, the effect waits until `selectUpdateBlocked` is
+    `false`, then calls `PAGE_RELOAD`. A navigation hands the tab to the
+    newest version (ngsw `assignVersion`).
+  - `announceBuild` / `freezeOnNewerBuild` (FR-016) — at start,
+    `announce(APP_VERSION)`. A newer `builtAt` heard from another tab →
+    `BrowserStorage.freeze()` at once, then `switching('other-tab')`.
+    This is also how old tabs follow a new tab that the worker started
+    on the new version (FR-014, changed 2026-12-05).
+  - `openRegistrationGate` (FR-003) — see Registration.
+- `selectUpdateBlocked` (FR-015) = `selectGestureActive` (annotations) ∨
+  `selectSuggestionsOpen` (search) ∨ `selectIsSubmitting` (account) ∨
+  `selectInboxWaiting` (sync), each read through its domain's `index.ts`.
+  Every selector tolerates its feature state being absent.
+
+#### Clearing — FR-025
+
+`clearSavedContent`: `accountActions.signedOut` (online or offline),
+`accountActions.accountDeleted` and `accountActions.sessionLost({ reason:
+'account-deleted' })` → `OfflineStore.clear()` and revoke every object URL.
+The same actions already make sync remove the account's copy.
+
+#### Components (`features/platform/components/`)
+
+| Component           | Where                               | FR     |
+| ------------------- | ----------------------------------- | ------ |
+| `offline-indicator` | header, `@defer (on idle)`          | FR-019 |
+| `update-notice`     | below the header, `@defer (when …)` | FR-014 |
+| `app-version`       | footer line "Version <id> · <date>" | FR-018 |
+
+`update-notice` is a non-modal `role="status"` bar with **Reload** and a
+dismiss button (`aria-label="Dismiss"`). While `switching`, it shows
+"Updating when you finish…", never a dialog. Mobile-first, it does not
+cause horizontal scroll at 360 px.
+
+### UI states
+
+| View          | loading                    | error                                | empty / offline                          | data                          |
+| ------------- | -------------------------- | ------------------------------------ | ---------------------------------------- | ----------------------------- |
+| Search list   | as today (offline: a read) | as today (online only)               | `empty` as today; **`offline`** (FR-009) | network, or saved + "Saved …" |
+| List tail     | as today                   | as today                             | **`needs-connection`**                   | —                             |
+| Viewer image  | as today                   | as today; **`unavailable`** offline  | —                                        | network or saved              |
+| Thumbnail     | lazy                       | placeholder                          | **placeholder "Needs a connection"**     | network or saved              |
+| Update notice | —                          | install failure: none shown (logged) | `current` / `dismissed`: nothing         | `available`, `switching`      |
+
+## File structure
+
+```
+apps/web/
+├── ngsw-config.json                                   # new — FR-001, FR-002, FR-004
+├── angular.json                                       # production: serviceWorker
+├── package.json                                       # @angular/service-worker, fake-indexeddb (dev), build → scripts/build.mjs, test:e2e:pwa
+├── scripts/build.mjs                                  # new — ng build --define APP_BUILD (FR-018)
+├── eslint.config.mjs                                  # platform zone; FR-029 rule
+├── playwright.pwa.config.ts                           # new — two production builds, chromium + firefox (+ webkit if it runs workers)
+├── e2e/pwa/serve-builds.mjs                           # new — node:http static server, switch build A → B
+├── e2e/pwa/*.pwa-spec.ts                              # new — see Verification
+└── src/
+    ├── test-setup.ts                                  # fake-indexeddb/auto
+    └── app/
+        ├── app.config.ts                              # provideServiceWorker + SwRegistrationOptions
+        ├── app.routes.ts                              # + PLATFORM_PROVIDERS
+        ├── app.component.{ts,html}                    # indicator, notice, version footer
+        ├── core/
+        │   ├── config/{offline-config,app-version}.token.ts
+        │   ├── lifecycle/online.token.ts              # + NETWORK_ONLINE_NOW
+        │   ├── http/retry.interceptor.ts              # no retry offline
+        │   ├── storage/browser-storage.ts             # + freeze()
+        │   ├── pwa/sw-registration-gate.ts
+        │   └── offline/{offline-db,offline-store,offline-images,offline.models}.ts
+        ├── features/
+        │   ├── search/
+        │   │   ├── data/{saved-results,saved-results.schemas}.ts
+        │   │   ├── data/nasa-images.api.ts            # fetchedAt
+        │   │   ├── state/search.{actions,reducer,selectors,effects}.ts
+        │   │   ├── state/history.effects.ts           # remember savedBatchLoaded
+        │   │   ├── pages/search/search.page.{ts,html}
+        │   │   └── components/{result-row,list-tail}/…
+        │   ├── annotations/
+        │   │   ├── state/annotations.{actions,reducer,selectors,effects}.ts
+        │   │   └── components/polygon-editor-dialog/…
+        │   ├── account/
+        │   │   ├── data/{pending-sign-out,account-messages}.ts
+        │   │   ├── state/account.{effects,selectors}.ts
+        │   │   └── index.ts                           # + selectIsSubmitting
+        │   ├── sync/index.ts                          # + selectInboxWaiting, selectIsIndicatorShown
+        │   └── platform/                              # new domain
+        │       ├── data/{app-updates,tab-channel,platform-storage}.ts
+        │       ├── state/platform.{actions,reducer,selectors,effects}.ts
+        │       ├── components/{offline-indicator,update-notice,app-version}/…
+        │       └── index.ts                           # PLATFORM_PROVIDERS, components
+apps/api/                                              # Q2 — saving only
+├── src/modules/image-assets/
+│   ├── image-assets.{module,controller,service,schemas,errors,constants,openapi}.ts
+│   ├── nasa-asset-source.ts                           # the upstream fetch, faked in unit tests
+│   ├── image-asset-limiter.ts                         # per-IP saves per minute
+│   └── index.ts
+├── src/app.module.ts                                  # + ImageAssetsModule
+├── src/common/interceptors/response.interceptor.ts    # StreamableFile passes unwrapped
+├── src/config/{env.schema,app.config}.ts              # IMAGE_ASSETS_* (below)
+└── test/image-assets.e2e-spec.ts
+```
+
+Every new or changed `.ts` file with logic has its `.spec.ts` beside it.
+
+## Configuration
+
+| Variable / setting        | App | Description                                      | Required | Default                                |
+| ------------------------- | --- | ------------------------------------------------ | -------- | -------------------------------------- |
+| `OFFLINE_CONFIG`          | web | limit, phrases kept, max age, proxy base (token) | —        | 50 MB, 20, 7 d, `/api/v1/image-assets` |
+| `APP_BUILD` (`--define`)  | web | build id and time, set by `scripts/build.mjs`    | no       | `dev`                                  |
+| `IMAGE_ASSETS_TIMEOUT_MS` | api | upstream timeout for one image                   | no       | `15000`                                |
+| `IMAGE_ASSETS_MAX_BYTES`  | api | largest image passed through (1 KB–50 MB)        | no       | `20971520` (20 MB)                     |
+| `IMAGE_ASSETS_PER_MINUTE` | api | image saves one IP may make per minute           | no       | `120`                                  |
+
+## Edge cases & security
+
+- **First visit did not finish** — the gate never opened, or the prefetch
+  was cut off: ngsw has no complete version, so the browser's offline page
+  shows (spec Edge Cases, FR-003).
+- **Captive portal / a request that never ends** — navigations are served
+  from the device (`performance`), and searches keep the existing timeout
+  and retry rules.
+- **The browser says online but nothing answers** — the network path runs
+  and fails as today. Saved results are used only when the device reports
+  itself offline (FR-010). This is the reading of the Key Entity
+  "Connection State".
+- **Aborting a search** — with the worker in control, `withFetch`'s abort
+  still reaches the worker's `fetch` through the request's signal. This is
+  checked in the PWA e2e (search FR-005).
+- **Two versions published before acceptance** — the worker reports only
+  the newest ready hash, and the dismissal is keyed by hash, so a newer
+  version shows the notice again.
+- **Update download fails** — `VERSION_INSTALLATION_FAILED` is logged and
+  the old version keeps running. The next check tries again.
+- **Broken cached version** (`unrecoverable`) — switch when idle, with the
+  same gate as Reload.
+- **A stale tab** (FR-016) — it freezes `localStorage` writes the moment it
+  hears of a newer build. Its IndexedDB connection closes on
+  `versionchange`. Its sync leader lock is released by the reload.
+- **IndexedDB unavailable or refusing** (private mode, quota) — the store
+  answers "not saved", and the app runs as if nothing were offered for
+  offline use, with no error shown (FR-027).
+- **Shared computer** — every sign-out clears the store (FR-025). Object
+  URLs are revoked. Saved content never includes `/api` responses
+  (FR-023).
+- **Image proxy (Q2)** — not an open proxy: the client sends only a NASA
+  id and a file name, the origin comes from the allow-list constant, and
+  the built URL is re-checked; no redirects, no cookies or client headers
+  forwarded, three image types, size cap, timeout, general throttle plus
+  its own per-IP limit. The logs carry the NASA id and status, never
+  headers. Saving works only where the API runs; without it nothing is
+  saved and nothing breaks (FR-027).
+- **Q1 behaviours now in the spec** — a new tab opened next to an old one
+  starts on the newest version, and the old tabs follow it once idle
+  (FR-014, FR-016); the worker's own check on navigation is attempted
+  offline and fails on the device, while the app's own checks are skipped
+  offline (FR-013). Both are covered in the PWA e2e.
+- **Interplay with other branches** — `perf/lcp-waterfall` (not merged
+  here) changes how the viewer dialog is opened (`LazyDialog`). The
+  annotations tasks rebase onto it if it lands first. Prerendering
+  `/search` (perf item 8, undecided) would add a prerendered
+  `search/index.html` that `ngsw-config.json` must list. Both are
+  re-checked at T690.
+
+## Verification
+
+- **Unit** (Vitest, test names carry the FR):
+  - `offline-store.spec.ts` (`fake-indexeddb`): FR-026 budget
+    and an item over the limit, FR-028 order (polygons last, least recently
+    used first), FR-011 orphan thumbnails, FR-008 `keepResults` (20, 7
+    days), FR-027 quota refusal is silent, FR-017 upgrade drops stores,
+    FR-025 `clear`.
+  - `offline-images.spec.ts`: proxy URL, object URL reuse and revocation.
+  - `saved-results.spec.ts`: round trip, Zod rejection, expiry.
+  - `search.reducer` / `.effects` / `.selectors`: FR-009 hit, miss and no
+    retry, FR-010 online never reads, tail `needs-connection` and
+    reconnect, FR-007 save on page 1 only, FR-008 prune.
+  - `result-row` and `polygon-editor-dialog`: three image branches each
+    (FR-011, FR-012).
+  - `retry.interceptor`: FR-012, no retry offline.
+  - `account.effects`: FR-024 offline sign-out and the pending
+    settlement order; FR-022 offline sign-in message.
+  - `platform` reducer, selectors and effects (marbles): FR-013 schedule
+    and offline skip, FR-014 notice, dismissal and other tabs, FR-015 gate,
+    FR-016 switch and freeze, FR-025 clear, FR-003 gate.
+  - `browser-storage` `freeze`.
+- **API unit**: `image-assets.service.spec.ts` with a fake
+  `NasaAssetSource` — allow-list and re-check of the built URL, every
+  error code, size cut-off with and without `Content-Length`, type check;
+  `image-asset-limiter.spec.ts`; `image-assets.schemas.spec.ts`;
+  `response.interceptor.spec.ts` (`StreamableFile` passes through); env
+  schema for the three variables.
+- **API e2e** (`test/image-assets.e2e-spec.ts`, supertest, upstream
+  replaced at `NasaAssetSource`): 200 with type, length and headers; 422
+  with `details`; 404; 413; 429 (own limit, `Retry-After`); 502 on a
+  redirect, a 5xx and a non-image type; 504; the error envelope shape;
+  Swagger lists the route.
+- **PWA e2e** (`pnpm --filter web test:e2e:pwa`, production builds A and B
+  served by `serve-builds.mjs`; outside `pnpm verify` because of the two
+  builds, and run in T685):
+  - SC-001 / FR-001 / FR-004: a repeat visit makes zero requests for app
+    files.
+  - FR-002: go offline, then open `/account/sign-in` and `/privacy`.
+  - SC-003: offline start within 2 s, 20 attempts with restarts (Chromium
+    and Firefox).
+  - User Story 2 scenarios 1–6 and SC-004 / SC-005 (a saved image with its
+    polygons).
+  - User Story 3 scenarios 1, 2, 3 and 6 with build B (two pages).
+  - User Story 5 and SC-009 (the existing sync mocks).
+  - SC-010: after sign-in, sync and sign-out, Cache Storage and IndexedDB
+    hold no `/api` URL and the store is empty.
+  - User Story 6 with a 1 MB limit.
+  - FR-030: after the page closes, the mocks see no request.
+  - First step (T680): confirm that Playwright's `context.route`
+    intercepts requests made by the worker. If it does not, the static
+    server mocks `/api` itself.
+- **Measurements** (`pnpm --filter web perf`): SC-001 (1 s, throttled
+  mobile), SC-002 (score ≥ 90, time to typing within +5 %, compared with
+  `main`), SC-003 timing.
+- **Manual / QA**: the FR-020 matrix — Chrome, Edge, Firefox and Safari on
+  desktop, and Chrome Android and Safari iOS — for offline start and the
+  update notice; WebKit in Playwright may not run workers. Then
+  `/qa docs/specs/platform/pwa/spec.md`.
+
+## Related
+
+- Spec: [./spec.md](./spec.md) · Tasks: [./tasks.md](./tasks.md)
+- ADRs: [ADR-0002](../../../adr/0002-ngrx-store-over-signal-store.md) (NgRx),
+  [ADR-0003](../../../adr/0003-nasa-images-over-other-public-apis.md) (no
+  CORS on assets — the root of Q2),
+  [ADR-0010](../../../adr/0010-angular-service-worker-over-own-worker-and-workbox.md)
+  (service worker, Q1),
+  [ADR-0011](../../../adr/0011-saved-content-in-indexeddb-through-own-wrapper.md)
+  (saved content, Q4),
+  [ADR-0012](../../../adr/0012-same-origin-image-proxy-for-saving-nasa-assets.md)
+  (image proxy for saving, Q2).
+- Wraps: `search/typeahead-results`, `search/query-history`,
+  `annotations/polygon-editor`, `auth/accounts`, `sync/user-data`.

@@ -1,0 +1,130 @@
+---
+spec: ./spec.md
+plan: ./plan.md
+status: Open
+owner: '@reddnick'
+created: 2026-12-05
+updated: 2026-12-05
+branch: null
+---
+
+# Tasks: PWA
+
+> **Purpose:** the checklist — what is left, what is done, where it landed.
+> Not the WHAT (spec) and not the HOW (plan): a task names an FR or a plan
+> section and the files it touches, nothing more.
+>
+> **Ticking:** `[x]` only with evidence after it — a commit hash for code,
+> test counts for tests. Example:
+> `- [x] T610 Offline Store budget + tests — FR-026 · apps/web/src/app/core/offline/offline-store.ts — a1b2c3d (web 12/12)`
+
+This is an extra after tier 2. The owner, 2026-12-03, on extras: "service
+workers capacitor etc". The spec was approved 2026-12-04 with installation
+removed. On 2026-12-05 the owner said "PWA plan now", so this plan is
+written before sync is merged. For the user: a repeat visit starts at
+once, and the app opens and stays useful offline — history, saved
+results, saved images and the editor — with a safe update path. Nothing
+changes while online.
+
+Order: core → search → annotations → account and sync seams → platform
+→ API → PWA e2e → docs → verification. Each test task comes with or
+before the code it covers. The owner answered the plan's four questions
+on 2026-12-05 (plan «Decisions»); the ADRs that record them (T600–T602)
+were written the same day (owner: "ADR for PWA (T600–T602)").
+
+## Decisions
+
+- [x] T600 ADR: Angular service worker over our own worker and Workbox — plan «Decisions» Q1 · `docs/adr/0010-angular-service-worker-over-own-worker-and-workbox.md` — 1599c15 (Proposed)
+- [x] T601 ADR: saved content in IndexedDB through our own wrapper — plan «Decisions» Q4 · `docs/adr/0011-saved-content-in-indexeddb-through-own-wrapper.md` — 0689450 (Proposed)
+- [x] T602 ADR: same-origin image proxy for saving NASA assets — plan «Decisions» Q2 · `docs/adr/0012-same-origin-image-proxy-for-saving-nasa-assets.md` — 6c514e7 (Proposed)
+
+## Core
+
+- [ ] T605 Dependencies: `@angular/service-worker@22.3.2`, `fake-indexeddb` (dev) — plan «Service worker», «Core» · `apps/web/package.json`, `src/test-setup.ts`
+- [ ] T606 `OFFLINE_CONFIG`, `APP_VERSION` tokens + tests — FR-018, FR-026, FR-008 · `core/config/{offline-config,app-version}.token.ts`
+- [ ] T607 `NETWORK_ONLINE_NOW` + tests — plan «Core › Connection» · `core/lifecycle/online.token.ts`
+- [ ] T608 Retry interceptor: no retry offline, tests first — FR-012, FR-009 · `core/http/retry.interceptor.ts`
+- [ ] T609 `BrowserStorage.freeze()`, tests first — FR-016 · `core/storage/browser-storage.ts`
+- [ ] T610 `OfflineDb` (open, upgrade, `versionchange`, unavailable) + tests — FR-017, FR-027 · `core/offline/offline-db.ts`
+- [ ] T611 `OfflineStore` budget, eviction order, orphan thumbnails, `keepResults`, `setPolygons`, `clear` — tests first — FR-008, FR-011, FR-025–FR-028 · `core/offline/offline-store.ts`
+- [ ] T612 `OfflineImages`: asset URL → proxy path, download, object URLs, revocation + tests — FR-011, FR-027 · `core/offline/offline-images.ts`
+- [ ] T613 ESLint: `features/platform` zone; FR-029 `persist()` ban with a failing fixture — FR-029 · `apps/web/eslint.config.mjs`
+
+## Search
+
+- [ ] T620 `SavedResults` + Zod schema + tests (round trip, unreadable, 7 days) — FR-007, FR-008 · `features/search/data/saved-results{,.schemas}.ts`
+- [ ] T621 `NasaImagesApi.search` returns `fetchedAt` (`Date` header) + api spec — FR-007 · `features/search/data/nasa-images.api.ts`
+- [ ] T622 Reducer and selectors: `offline` state, `savedAt`, `savedThumbnails`, `needs-connection` tail — tests first — FR-009 · `features/search/state/search.{actions,reducer,selectors}.ts`
+- [ ] T623 Effects: offline branch of `loadFirstPage`, `saveFirstBatch`, `pruneSavedResults`, `connectionReturned` — marble tests first — FR-007–FR-010 · `features/search/state/search.effects.ts`
+- [ ] T624 History remembers `savedBatchLoaded`, never `savedBatchMissing` + tests — FR-005, FR-009 · `features/search/state/history.effects.ts`
+- [ ] T625 Thumbnails: `result-row` three branches + `shown`; `saveThumbnail`, `resolveSavedThumbnails` — tests first; a row never shown is never downloaded — FR-011, FR-012 · `features/search/components/result-row/`, `search.effects.ts`
+- [ ] T626 Page and tail UI: offline state, "Saved …" line, "More results need a connection" + page spec — FR-009 · `features/search/pages/search/`, `components/list-tail/`
+
+## Annotations
+
+- [ ] T630 Viewer image source union in state + selectors + tests — FR-006, FR-012 · `features/annotations/state/annotations.{actions,reducer,selectors}.ts`
+- [ ] T631 Effects `resolveViewerImage`, `saveViewerImage`, `markPolygons` — marble tests first — FR-006, FR-011, FR-028 · `features/annotations/state/annotations.effects.ts`
+- [ ] T632 Dialog renders `network` / `saved` / `unavailable`; offline "Try again" makes no request — component spec — FR-006, FR-012, User Story 2 scenario 5 · `features/annotations/components/polygon-editor-dialog/`
+
+## Account and sync seams
+
+- [ ] T640 `PendingSignOut` + tests — FR-024 · `features/account/data/pending-sign-out.ts`
+- [ ] T641 Offline sign-out, `settlePendingSignOut`, session check, sign-in and sign-up wait for it — marble tests first — FR-024 · `features/account/state/account.effects.ts`
+- [ ] T642 Offline sign-in and sign-up say they need a connection, no request — tests first — FR-022 · `account.effects.ts`, `data/account-messages.ts`
+- [ ] T643 `selectIsSubmitting` (account), `selectInboxWaiting` and `selectIsIndicatorShown` (sync) exported + selector tests — FR-015, FR-019 · `features/account/index.ts`, `features/sync/index.ts`
+
+## Platform
+
+- [ ] T650 Domain scaffold: actions, reducer (`UpdateState`), selectors incl. `selectUpdateBlocked` — tests first — FR-014, FR-015, FR-019 · `features/platform/state/`
+- [ ] T651 `AppUpdates` over `SwUpdate` + tests with a fake `SwUpdate` — FR-013, FR-014 · `features/platform/data/app-updates.ts`
+- [ ] T652 `TabChannel` (`BroadcastChannel` + storage fallback) and `PlatformStorage` + tests — FR-014, FR-016 · `features/platform/data/`
+- [ ] T653 Effects: `checkForUpdates`, `versionReady`, `dismiss`, `switchWhenIdle`, `announceBuild`, `freezeOnNewerBuild` — marble tests first — FR-013–FR-016 · `features/platform/state/platform.effects.ts`
+- [ ] T654 Effect `clearSavedContent` on sign-out and account removal + tests — FR-025 · `platform.effects.ts`
+- [ ] T655 `SwRegistrationGate` + `openRegistrationGate` + tests — FR-003 · `core/pwa/sw-registration-gate.ts`, `platform.effects.ts`
+- [ ] T656 Components `offline-indicator`, `update-notice`, `app-version` + specs (roles, 360 px) — FR-014, FR-018, FR-019 · `features/platform/components/`
+- [ ] T657 Wiring: `PLATFORM_PROVIDERS` in the lazy parent; shell `@defer` blocks and footer — plan «Web» · `app.routes.ts`, `app.component.{ts,html}`, `features/platform/index.ts`
+- [ ] T658 Service worker: `ngsw-config.json`, `angular.json` production `serviceWorker`, `provideServiceWorker` + `SwRegistrationOptions` factory, no manifest — FR-001, FR-002, FR-004, FR-020, FR-023, FR-030 · `apps/web/ngsw-config.json`, `angular.json`, `app.config.ts`
+- [ ] T659 `scripts/build.mjs` defines `APP_BUILD`; `build` script uses it — FR-018 · `apps/web/scripts/build.mjs`, `apps/web/package.json`
+
+## API — image proxy for saving (plan «API contract»)
+
+- [ ] T670 Env `IMAGE_ASSETS_TIMEOUT_MS`, `IMAGE_ASSETS_MAX_BYTES`, `IMAGE_ASSETS_PER_MINUTE` + `AppConfig` getters + env schema tests — plan «Configuration» · `apps/api/src/config/{env.schema,app.config}.ts`
+- [ ] T671 `imageAssetParamsSchema` + tests (pattern, `/`, `\`, `..`, control characters, lengths) — plan «API contract» · `apps/api/src/modules/image-assets/image-assets.schemas.ts`
+- [ ] T672 `ImageAssetsErrorCode`, `NASA_ASSET_ORIGINS` allow-list — plan «API contract» · `image-assets.{errors,constants}.ts`
+- [ ] T673 `NasaAssetSource` (upstream fetch: no redirect, no cookies, timeout, size cut-off with and without `Content-Length`) + tests against a local HTTP server — FR-011 · `nasa-asset-source.ts`
+- [ ] T674 Service: build and re-check the URL against the allow-list, type check, error mapping — unit tests first with a fake source — FR-011 · `image-assets.service.ts`
+- [ ] T675 `ImageAssetLimiter` (per-IP per minute, `Retry-After`) + tests — plan «API contract › Throttling» · `image-asset-limiter.ts`
+- [ ] T676 `ResponseInterceptor` passes `StreamableFile` unwrapped — test first — plan «API contract › Response envelope» · `apps/api/src/common/interceptors/response.interceptor.ts`
+- [ ] T677 Controller, module, Swagger, `AppModule` registration — plan «API contract» · `image-assets.{controller,module,openapi}.ts`, `index.ts`, `src/app.module.ts`
+- [ ] T678 e2e: 200 + headers, 422 `details`, 404, 413, 429 + `Retry-After`, 502 (redirect, 5xx, non-image), 504, envelope, Swagger lists the route — FR-011 · `apps/api/test/image-assets.e2e-spec.ts`
+
+## PWA e2e
+
+- [ ] T680 Spike: two production builds, `serve-builds.mjs`, `playwright.pwa.config.ts`; confirm `context.route` sees worker requests (else the server mocks `/api`) — plan «Verification» · `apps/web/e2e/pwa/`, `apps/web/playwright.pwa.config.ts`, `package.json` `test:e2e:pwa`
+- [ ] T681 Repeat visit and every screen offline — SC-001, FR-001, FR-002, FR-004 · `e2e/pwa/app-on-device.pwa-spec.ts`
+- [ ] T682 Offline: history, saved results, missing phrase, tail, saved image + polygons, an unseen row's placeholder, reconnect — User Story 2, FR-005–FR-012, FR-019, SC-003–SC-005 · `e2e/pwa/offline.pwa-spec.ts`
+- [ ] T683 Updates with build B: notice, Reload in two tabs, busy gesture, dismissal, next start, a new tab next to an old one, the worker's own check offline — User Story 3, FR-013–FR-016, SC-006 · `e2e/pwa/updates.pwa-spec.ts`
+- [ ] T684 Signed in offline, offline sign-out and pending settlement, SC-010 store scan, storage limit (1 MB), no request after close — User Stories 5 and 6, FR-022–FR-028, FR-030, SC-007, SC-009, SC-010 · `e2e/pwa/accounts-and-limits.pwa-spec.ts`
+- [ ] T685 Run the PWA suite (Chromium, Firefox; WebKit if it runs workers) — counts here
+
+## Docs
+
+- [ ] T690 Plan matches the code (names, routes); `perf/lcp-waterfall` and prerender re-checked — plan «Edge cases»
+- [ ] T691 Spec matches the code; FR numbers unchanged (the FR-011, FR-013, FR-014 and Out of Scope changes of 2026-12-05 are already in) — spec
+- [ ] T692 `HANDOFF.md`: deviations and known issues found while building
+- [ ] T693 `docs/specs/README.md` row and statuses
+
+## Verification
+
+- [ ] T695 Targeted tests of the touched files — `offline|saved|platform|search|annotations|account` (N/N)
+- [ ] T696 `pnpm verify` once at the end — web N/N, api unit N/N, api e2e N/N, web e2e N/N
+- [ ] T697 Measurements: SC-001, SC-002 (vs `main`), SC-003 — `pnpm --filter web perf`, numbers in README
+- [ ] T698 Manual matrix FR-020: Chrome, Edge, Firefox, Safari — desktop and mobile — offline start and update notice
+- [ ] T699 `/review` — findings fixed or answered
+- [ ] T700 `/qa docs/specs/platform/pwa/spec.md` — report path, BUGs fixed and re-tested
+
+## Open
+
+- The plan is Approved (owner, 2026-12-05: "Approved, implementation after the sync merge"); implementation starts once sync is on main.
+- When implementation starts is the owner's call; the account and sync
+  seams (T640–T643) build on `feat/sync-user-data`.

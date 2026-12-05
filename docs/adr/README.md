@@ -17,3 +17,6 @@ Create one with `/new-adr <kebab-title>`.
 | [ADR-0007](0007-opaque-session-cookie-over-jwt.md)                     | Opaque session cookie over JWT                         | Accepted               | 2026-12-03 |
 | [ADR-0008](0008-scrypt-from-node-crypto-for-passwords.md)              | scrypt from node:crypto for passwords                  | Accepted               | 2026-12-03 |
 | [ADR-0009](0009-per-item-sync-with-server-rebased-change-times.md)     | Per-item sync with server-rebased change times         | Accepted               | 2026-12-04 |
+| [ADR-0010](0010-angular-service-worker-over-own-worker-and-workbox.md) | Angular service worker over our own worker and Workbox | Accepted               | 2026-12-05 |
+| [ADR-0011](0011-saved-content-in-indexeddb-through-own-wrapper.md)     | Saved content in IndexedDB through our own wrapper     | Accepted               | 2026-12-05 |
+| [ADR-0012](0012-same-origin-image-proxy-for-saving-nasa-assets.md)     | Same-origin image proxy for saving NASA assets         | Accepted               | 2026-12-05 |

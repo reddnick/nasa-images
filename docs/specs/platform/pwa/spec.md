@@ -4,9 +4,9 @@ domain: platform
 status: Approved
 owner: '@reddnick'
 created: 2026-12-04
-updated: 2026-12-04
+updated: 2026-12-05
 plan: ./plan.md
-related-adrs: []
+related-adrs: [ADR-0010, ADR-0012]
 supersedes: null
 ---
 
@@ -356,9 +356,11 @@ polygon is still there.
   offline. Online, a search MUST behave exactly as `search/typeahead-results`
   specifies, including its 5-minute in-memory rule, and MUST never show
   saved results — not first, not as a fallback.
-- **FR-011**: The larger image of every result opened in the viewer, and
-  the thumbnails of the rows of saved results, MUST be saved for offline
-  use within the limits of FR-026; no other image MUST be saved. A
+- **FR-011** _(changed 2026-12-05)_: The larger image of every result
+  opened in the viewer, and the thumbnail of every row of saved results
+  once that row has been shown on screen, MUST be saved for offline use
+  within the limits of FR-026; no other image MUST be saved, and the
+  thumbnail of a row never shown MUST NOT be downloaded for saving. A
   thumbnail MUST be removed when no saved results include its row any
   more.
 - **FR-012**: Offline, an image or thumbnail that is not saved MUST show
@@ -368,14 +370,20 @@ polygon is still there.
 
 **Updates**
 
-- **FR-013**: The app MUST check for a new version when it is opened and
-  then once an hour while it stays open, without slowing any screen; no
-  check MUST be made while the device is offline.
-- **FR-014**: When a new version is available, the app MUST show a
-  dismissible "New version — Reload" notice. The new version MUST be
-  applied only when the user clicks "Reload" (never on its own while the
-  app is open), and, if an action of FR-015 is in progress, only once it
-  ends. A dismissed notice MUST NOT appear again for the same version; that
+- **FR-013** _(changed 2026-12-05)_: The app MUST check for a new version
+  when it is opened and then once an hour while it stays open, without
+  slowing any screen. While the device is offline the app MUST NOT start
+  a check of its own; a check that the opening of the app makes by
+  itself may still be attempted, and then it fails on the device without
+  sending anything.
+- **FR-014** _(changed 2026-12-05)_: When a new version is available, the
+  app MUST show a dismissible "New version — Reload" notice. The new
+  version MUST be applied only when the user clicks "Reload" (never on
+  its own while the app is open), and, if an action of FR-015 is in
+  progress, only once it ends. The one exception: a new tab opened while
+  another tab of the app is open starts on the newest version already on
+  the device, without a click, and the other tabs then switch to it as
+  FR-016 says. A dismissed notice MUST NOT appear again for the same version; that
   version MUST then be applied the next time the app is started — that
   is, opened while no tab of it is open — with no notice.
 - **FR-015**: A new version MUST NOT be applied while a polygon is being
@@ -543,7 +551,10 @@ polygon is still there.
   stored with cross-origin (CORS) access; stored as opaque responses,
   browsers count each one at a heavily inflated size against the site's
   quota, which would exhaust the space browsers grant long before the
-  50 MB of FR-026 and make that limit impossible to measure.
+  50 MB of FR-026 and make that limit impossible to measure. _(Added
+  2026-12-05.)_ The library's image server grants that access only for
+  some requests, so images are saved through the app's own server (Out
+  of Scope, changed 2026-12-05).
 
 ## Out of Scope
 
@@ -567,8 +578,12 @@ polygon is still there.
 - Saving the viewer's draft polygon across a reload or an update
   (`annotations/polygon-editor` keeps the draft out of storage).
 - A page listing what is saved offline or a control to clear it by hand.
-- Changing how the image library is reached (an image proxy is a separate
-  extra).
+- Changing how the image library is reached for **showing** images (an
+  image proxy for display is a separate extra) _(changed 2026-12-05)_.
+  To **save** an image for offline use (FR-011), the app fetches it
+  through its own server, because the library does not reliably let the
+  app keep its images (owner, 2026-12-05: "A proxy in the API for saving");
+  how images are shown online does not change.
 - Background sending of waiting changes after the app is closed — they
   are sent at the next opening (owner, 2026-12-04, Q12).
 - Using saved results while online, e.g. showing them first and
@@ -582,6 +597,13 @@ All thirteen answered by the owner on 2026-12-04, quoted from their
 selections; later the same day the owner removed installation and changed
 Q9, which superseded Q1, Q3 and the install part of Q2. Everything is
 recorded in `HANDOFF.md` → Decisions. None is open.
+
+The plan's four questions, answered by the owner on 2026-12-05, changed
+FR-011 (only thumbnails shown on screen are saved), FR-013 and FR-014
+(what the chosen way of keeping the app on the device does by itself)
+and the Out of Scope line about reaching the image library (images are
+saved through the app's own server); each is marked "changed
+2026-12-05" and recorded in `HANDOFF.md` → Decisions.
 
 - [x] **Q1** — _Superseded 2026-12-04 by the removal of installation._ Was:
       how installation is offered, "Own button + menu" (our own
@@ -656,8 +678,10 @@ numbering they were asked in:
 
 ## Related
 
-- Plan: [./plan.md](./plan.md) (not started)
-- ADRs: none yet
+- Plan: [./plan.md](./plan.md) (Draft, 2026-12-05) · Tasks: [./tasks.md](./tasks.md) (Open)
+- ADRs: [ADR-0010](../../../adr/0010-angular-service-worker-over-own-worker-and-workbox.md)
+  (FR-013, FR-014), [ADR-0012](../../../adr/0012-same-origin-image-proxy-for-saving-nasa-assets.md)
+  (Out of Scope, image proxy for saving)
 - Wraps: [`search/typeahead-results`](../../search/typeahead-results/spec.md)
   (FR-014, FR-016, FR-017, FR-021, SC-003, SC-007),
   [`search/query-history`](../../search/query-history/spec.md) (FR-021,
