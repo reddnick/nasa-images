@@ -10,10 +10,12 @@ import { Clock } from '../../src/common/clock/clock.js';
 import { AppConfig } from '../../src/config/app.config.js';
 import type { Env } from '../../src/config/env.schema.js';
 import { PASSWORD_HASH_COST } from '../../src/modules/auth/index.js';
+import { IMAGE_ASSETS_LIMIT, NasaAssetSource } from '../../src/modules/image-assets/index.js';
 import { SYNC_DATA_VERSIONS, SYNC_PUSH_LIMIT, type SyncDataVersions } from '../../src/modules/sync/index.js';
 
 import { TEST_HASH_COST } from './auth-kit.js';
 import { FakeClock } from './fake-clock.js';
+import { UnreachableNasaAssetSource } from './fake-nasa-asset-source.js';
 
 export interface TestApp {
     readonly app: NestExpressApplication;
@@ -50,6 +52,10 @@ export interface TestAppOptions {
     readonly syncPushesPerMinute?: number;
     /** The general throttle's rate (the e2e env raises it so suites never meet it). */
     readonly requestsPerMinute?: number;
+    /** Stands in for the NASA asset host; without it, a source that fails the test if asked is wired. */
+    readonly nasaAssetSource?: NasaAssetSource;
+    /** Image saves one source IP may make per minute (`IMAGE_ASSETS_PER_MINUTE`). */
+    readonly imageAssetsPerMinute?: number;
 }
 
 /**
@@ -75,6 +81,13 @@ export async function createTestApp(options: TestAppOptions = {}): Promise<TestA
     }
     if (options.syncPushesPerMinute !== undefined) {
         builder = builder.overrideProvider(SYNC_PUSH_LIMIT).useValue(options.syncPushesPerMinute);
+    }
+    // No e2e suite ever reaches the real NASA host.
+    builder = builder
+        .overrideProvider(NasaAssetSource)
+        .useValue(options.nasaAssetSource ?? new UnreachableNasaAssetSource());
+    if (options.imageAssetsPerMinute !== undefined) {
+        builder = builder.overrideProvider(IMAGE_ASSETS_LIMIT).useValue(options.imageAssetsPerMinute);
     }
     const moduleRef = await builder.compile();
     const app = moduleRef.createNestApplication<NestExpressApplication>({ ...APP_OPTIONS, logger: ['error', 'warn'] });
