@@ -217,8 +217,10 @@ forbids. With Q4:
   `privacy` as today. The redirect goes. `scripts/preload-first-page.mts`
   keeps its entry list in step (T806).
 - The header link stays `routerLink="/"`, and `DEFAULT_RETURN_URL` stays
-  `/search`. `e2e/app.e2e-spec.ts` and `e2e/account-area.e2e-spec.ts`
-  (which expect `/` → `/search`) change with Q4.
+  `/search`. `e2e/app.e2e-spec.ts` expected `/` → `/search` and changes
+  with Q4 (T805). `e2e/account-area.e2e-spec.ts` only expects `/search`
+  after an account is deleted, which goes to `DEFAULT_RETURN_URL`, so it
+  stays as it is.
 
 ### Start-up code on the server — FR-005, FR-014
 
@@ -419,7 +421,7 @@ apps/web/
 │   ├── prebuilt-pages.mts (+ .spec.mts)      # new: pure checks of the delivered HTML
 │   └── check-prebuilt-pages.mts              # new: runs them on dist/web/browser, fails the build
 ├── e2e/
-│   ├── app.e2e-spec.ts, account-area.e2e-spec.ts  # `/` keeps its address (Q4)
+│   ├── app.e2e-spec.ts                       # `/` keeps its address (Q4)
 │   ├── perf/serve-dist.mts                   # per-path prebuilt files, index.csr.html fallback
 │   ├── perf/first-page.perf-spec.ts          # usable = html[data-app-ready]; prerender vs csr build
 │   ├── perf/takeover.perf-spec.ts            # new: SC-006, SC-007 on the throttled profile

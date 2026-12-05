@@ -26,8 +26,8 @@ export const routes: Routes = [
                         ...sync.SYNC_PROVIDERS,
                     ],
                     children: [
-                        { path: '', pathMatch: 'full', redirectTo: 'search' },
-                        { path: 'search', children: search.SEARCH_ROUTES },
+                        // `/` and `/search`: the same search page (platform/prerender FR-003, Q4).
+                        { path: '', children: search.SEARCH_ROUTES },
                         // auth/accounts: the forms and the account page; the privacy policy has its own
                         // short path (FR-023).
                         {
