@@ -93,7 +93,7 @@ were written the same day (owner: "ADR for PWA (T600–T602)").
 - [x] T672 `ImageAssetsErrorCode`, `NASA_ASSET_ORIGINS` allow-list — plan «API contract» · `image-assets.{errors,constants}.ts` — 3e82640
 - [x] T673 `NasaAssetSource` (upstream fetch: no redirect, no cookies, timeout, size cut-off with and without `Content-Length`) + tests against a local HTTP server — FR-011 · `nasa-asset-source.ts` — 18b9d91 (nasa-asset-source 14/14)
 - [x] T674 Service: build and re-check the URL against the allow-list, type check, error mapping — unit tests first with a fake source — FR-011 · `image-assets.service.ts` — 4285886 (service 26/26)
-- [ ] T675 `ImageAssetLimiter` (per-IP per minute, `Retry-After`) + tests — plan «API contract › Throttling» · `image-asset-limiter.ts`
+- [x] T675 `ImageAssetLimiter` (per-IP per minute, `Retry-After`) + tests — plan «API contract › Throttling» · `image-asset-limiter.ts` — d5ae572 (limiter 5/5)
 - [ ] T676 `ResponseInterceptor` passes `StreamableFile` unwrapped — test first — plan «API contract › Response envelope» · `apps/api/src/common/interceptors/response.interceptor.ts`
 - [ ] T677 Controller, module, Swagger, `AppModule` registration — plan «API contract» · `image-assets.{controller,module,openapi}.ts`, `index.ts`, `src/app.module.ts`
 - [ ] T678 e2e: 200 + headers, 422 `details`, 404, 413, 429 + `Retry-After`, 502 (redirect, 5xx, non-image), 504, envelope, Swagger lists the route — FR-011 · `apps/api/test/image-assets.e2e-spec.ts`
