@@ -165,13 +165,13 @@ marked _(Qn)_.
 
 - [ ] T833 Sizes: initial bundle (raw and transfer) against the 600 / 700 kB budget, and HTML of each prebuilt page, before and after; Lighthouse mobile on `/` ≥ 90 — FR-012, SC-004 · `README.md` performance table
 
-  Sizes measured (COMMIT; before = `main` 61bdaa0 built in this worktree): initial bundle 433.8 → **446.8 kB raw**, 114.8 → **120.2 kB transfer** (within 600 / 700); `/` and `/search` 95.5 kB raw / 12.8 kB brotli, `/privacy` 31.0 / 7.4, `index.csr.html` 19.0 / 3.8 (before: one `index.html`, 17.2 / 3.0). **Open: Lighthouse mobile on `/`** — the run (`pnpm dlx lighthouse` against `serve-dist`'s self-signed HTTPS with `--ignore-certificate-errors`) was refused by the session's permission check; the owner runs it or allows it.
+  Sizes measured (51fdfa7; before = `main` 61bdaa0 built in this worktree): initial bundle 433.8 → **446.8 kB raw**, 114.8 → **120.2 kB transfer** (within 600 / 700); `/` and `/search` 95.5 kB raw / 12.8 kB brotli, `/privacy` 31.0 / 7.4, `index.csr.html` 19.0 / 3.8 (before: one `index.html`, 17.2 / 3.0). **Open: Lighthouse mobile on `/`** — the run (`pnpm dlx lighthouse` against `serve-dist`'s self-signed HTTPS with `--ignore-certificate-errors`) was refused by the session's permission check; the owner runs it or allows it.
 
 - [x] T834 If T831 misses a target: try critical CSS inline off, the preload set and `@defer (hydrate on …)` triggers (Q2, not chosen), one at a time, measured; the owner decides before any spec change — SC-001–SC-003 · `apps/web/angular.json` — bb6e3f5. T831 met every target; T832's SC-007 email time missed by 15–30 ms, so one knob from this list, the preload set, was tried and measured: the prebuilt pages' preloads moved to the top of `<head>`, `main` first (`scripts/first-page-preloads.mts` → `withHeadModulePreloads`, node:test 22/22, the four new cases red first). Email, alternating loads: 2 718 vs csr 2 732 ms and 2 737 vs 2 751 ms — met; first page unchanged (LCP 736 ms, usable 2 821 ms); prebuilt e2e 128/128 with `--repeat-each=2`. Critical CSS and `hydrate` triggers untouched; no spec change.
 
 ## Docs
 
-- [ ] T850 `apps/web/CLAUDE.md`: the server files, `playwright.prebuilt.config.ts`, `test:e2e:prebuilt`, and the rule "start-up code renders on the server without HTTP, storage or a window"; README stack and performance — plan «File structure» · `apps/web/CLAUDE.md`, `README.md`
+- [x] T850 `apps/web/CLAUDE.md`: the server files, `playwright.prebuilt.config.ts`, `test:e2e:prebuilt`, and the rule "start-up code renders on the server without HTTP, storage or a window"; README stack and performance — plan «File structure» · `apps/web/CLAUDE.md`, `README.md` — COMMIT (a «Prebuilt pages» section with the rules; README stack row, commands, and the performance tables from T831–T833)
 - [ ] T851 Spec and plan match the code (routes, file names, the T801 API names, the T806 preload outcome); plan → `Implemented`, spec → `Implemented`, `docs/specs/README.md` row
 - [ ] T852 `HANDOFF.md`: deviations, known issues (the PWA hand-off below), Done with the T831 numbers
 

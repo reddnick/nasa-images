@@ -24,6 +24,8 @@ pnpm verify                   # format + lint + typecheck + unit + e2e + build �
 pnpm --filter web test        # unit tests (Vitest, jsdom)
 pnpm --filter web test:e2e    # browser tests (Playwright, NASA mocked, desktop + Pixel 7)
 pnpm --filter web perf        # measurements: scroll frames, time to first results (production build)
+pnpm --filter web test:e2e:prebuilt  # after a build: the prebuilt pages in the browser (in `pnpm verify`)
+pnpm --filter web perf:first-page    # after a build: the first page on a throttled phone
 ```
 
 No API key, no backend and no licence key are needed: the web app talks to
@@ -32,14 +34,15 @@ and every dependency is MIT.
 
 ## Stack
 
-| Part        | Choice                                                                                                                              | Why                                                                                  |
-| ----------- | ----------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------ |
-| Framework   | Angular 22 — standalone, zoneless, signals, OnPush                                                                                  | the assignment                                                                       |
-| State       | NgRx Store, Effects, Entity ([ADR-0002](docs/adr/0002-ngrx-store-over-signal-store.md))                                             | the assignment asks for actions, effects, reducers, selectors and the entity adapter |
-| UI          | Angular Material 3 themed after Aura + Tailwind 4 ([ADR-0005](docs/adr/0005-angular-material-over-primeng-after-licence-change.md)) | MIT; the owner liked Aura's look; CDK for virtual scroll and accessibility helpers   |
-| Data source | NASA Image and Video Library ([ADR-0003](docs/adr/0003-nasa-images-over-other-public-apis.md))                                      | no key, CORS, totals and page-based batches, image dimensions                        |
-| Validation  | Zod (`zod/mini`) at the API boundary                                                                                                | one malformed item never fails a batch; the classic build is 20× larger              |
-| Tests       | Vitest + Angular TestBed, Playwright, axe                                                                                           | every FR has a test that names it                                                    |
+| Part        | Choice                                                                                                                               | Why                                                                                  |
+| ----------- | ------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------ |
+| Framework   | Angular 22 — standalone, zoneless, signals, OnPush                                                                                   | the assignment                                                                       |
+| State       | NgRx Store, Effects, Entity ([ADR-0002](docs/adr/0002-ngrx-store-over-signal-store.md))                                              | the assignment asks for actions, effects, reducers, selectors and the entity adapter |
+| UI          | Angular Material 3 themed after Aura + Tailwind 4 ([ADR-0005](docs/adr/0005-angular-material-over-primeng-after-licence-change.md))  | MIT; the owner liked Aura's look; CDK for virtual scroll and accessibility helpers   |
+| Data source | NASA Image and Video Library ([ADR-0003](docs/adr/0003-nasa-images-over-other-public-apis.md))                                       | no key, CORS, totals and page-based batches, image dimensions                        |
+| Validation  | Zod (`zod/mini`) at the API boundary                                                                                                 | one malformed item never fails a batch; the classic build is 20× larger              |
+| Rendering   | Build-time prerender of `/`, `/search`, `/privacy` with hydration ([ADR-0013](docs/adr/0013-build-time-prerender-with-hydration.md)) | the first page paints after one round trip on a slow phone; no server at run time    |
+| Tests       | Vitest + Angular TestBed, Playwright, axe                                                                                            | every FR has a test that names it                                                    |
 
 ## What is built
 
