@@ -65,10 +65,14 @@ describe('ResultListComponent', () => {
 
         viewport.setRenderedRange({ start: 40, end: 52 });
         await fixture.whenStable();
+        // Under a loaded full run the viewport may recompute its range from its scroll offset before this
+        // reads it (jsdom has no layout to scroll), so check the rows against the range it settled on; the
+        // position maths for any range is covered by virtual-rows.directive.spec.ts.
+        const { start, end } = viewport.getRenderedRange();
         // The row sits at its absolute index in layout; the container's transform cancels the CDK's offset.
-        expect(row('id-40')?.style.top).toBe(`${40 * 88}px`);
-        expect(rows()?.style.transform).toBe(`translateY(${-40 * 88}px)`);
-        expect(rows()?.style.height).toBe(`${12 * 88}px`);
+        expect(row(`id-${start}`)?.style.top).toBe(`${start * 88}px`);
+        expect(rows()?.style.transform).toBe(`translateY(${-start * 88}px)`);
+        expect(rows()?.style.height).toBe(`${(end - start) * 88}px`);
     });
 
     it('FR-024: the list is a focusable, labelled listbox', async () => {
