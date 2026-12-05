@@ -178,7 +178,7 @@ marked _(Qn)_.
 ## Verification
 
 - [x] T860 Targeted tests of the touched files — search box, search page, privacy page, takeover, server guards, `scripts/*.spec.mts`, `test:e2e:prebuilt` (N/N) — run with each task above; together in T861
-- [x] T861 `pnpm verify` once at the end — web 1274/1274, scripts 55/55, e2e 240/240, prebuilt e2e 64/64, build with the page checks green — 567ef36 (also api 211/211 + e2e 116/116, contracts 50/50, live 2/2; format, lint, typecheck green; 4 min 37 s, one run, no retry)
+- [x] T861 `pnpm verify` once at the end — web 1274/1274, scripts 55/55, e2e 240/240, prebuilt e2e 64/64, build with the page checks green — run on 8664f99 plus the journal of 567ef36 (also api 211/211 + e2e 116/116, contracts 50/50, live 2/2; format, lint, typecheck green; 4 min 37 s, one run, no retry)
 - [ ] T862 `/review` — findings fixed or answered
 - [ ] T863 `/qa docs/specs/platform/prerender/spec.md` — report path, BUGs fixed and re-tested
 
