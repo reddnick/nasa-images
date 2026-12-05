@@ -44,6 +44,8 @@ const NOTICE_BY_REASON: Readonly<Partial<Record<SignedOutReason, string>>> = {
     'session-expired': ACCOUNT_MESSAGES.sessionExpired,
     'account-deleted': ACCOUNT_MESSAGES.accountDeleted,
     'signed-out-elsewhere': ACCOUNT_MESSAGES.signedOutElsewhere,
+    // FR-010 (changed 2026-12-05): the deleting tab's own words.
+    'deleted-elsewhere': ACCOUNT_MESSAGES.deletedHere,
 };
 
 /** Why this device was signed out without asking (FR-008, FR-010, sync FR-017/FR-024), or `null`. */

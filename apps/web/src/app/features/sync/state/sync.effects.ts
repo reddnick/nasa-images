@@ -420,8 +420,14 @@ const push = createEffect(
                                     refused: refusedChanges.length,
                                     fields,
                                 });
+                                // ADR-0009: as before every batch, older changes of an item a newer one replaces go unsent.
+                                const { batch: more, stale: replaced } = nextBatch(
+                                    storage.loadOutbox(),
+                                    owner,
+                                    config.pushBatchSize,
+                                );
+                                storage.removeEntries(replaced.map(entry => entry.change.id));
                                 const outbox = outboxCount(storage.loadOutbox(), owner);
-                                const more = nextBatch(storage.loadOutbox(), owner, config.pushBatchSize).batch;
                                 return concat(
                                     of(syncActions.changesRefused({ count: refusedChanges.length, outbox })),
                                     more.length > 0 ? pushRest(owner) : of(syncActions.pullRequested()),
@@ -1161,8 +1167,11 @@ const reconcile = createEffect(
                 switch (session.reason) {
                     case 'account-deleted':
                         return removedCopy(copy, gate, 'account-deleted');
+                    // Accounts FR-016 (owner 2026-12-05: "Text about the deletion, data as is"): a deletion in another
+                    // tab is a sign-out elsewhere here, as it always was — the deleting tab alone decides about the copy.
                     case 'signed-out':
                     case 'signed-out-elsewhere':
+                    case 'deleted-elsewhere':
                         return isOwnersSession ? removedCopy(copy, gate, 'signed-out') : hide();
                     case 'deleted-here':
                         if (!isOwnersSession) return hide();
@@ -1400,6 +1409,7 @@ const notify = createEffect(
         isVisible: () => boolean = inject(PAGE_VISIBLE),
         ids: ChangeIds = inject(ChangeIds),
         clock: SyncClock = inject(SyncClock),
+        logger: AppLogger = inject(AppLogger),
     ) => {
         const maxPolygons = annotationsConfig.maxPolygonsPerImage;
         const setQuotaNotice = (shown: boolean): boolean => {
@@ -1455,7 +1465,17 @@ const notify = createEffect(
                 ofType(syncActions.changesRefused),
                 map(({ count }): SyncNotice => ({ id: ids.next(), at: clock.now(), kind: 'refused', count })),
             ),
-        ).pipe(tap(notice => storage.saveNotice(notice)));
+        ).pipe(
+            tap(notice => {
+                // Review 2026-12-05: a refused write stays in this page's memory — said here, if it comes to the front.
+                if (!storage.saveNotice(notice)) {
+                    logger.warn('A sync notice could not be stored for the page in front; only this page can say it', {
+                        kind: notice.kind,
+                        ...(notice.kind === 'refused' ? { count: notice.count } : { images: notice.titles.length }),
+                    });
+                }
+            }),
+        );
         const pushed$ = merge(left$, storage.noticeChanges(), pageReturn$).pipe(
             filter(() => isVisible()),
             mergeMap(() => from(storage.takeNotices())),

@@ -54,6 +54,7 @@ describe('account selectors', () => {
         ['session-expired', ACCOUNT_MESSAGES.sessionExpired],
         ['account-deleted', ACCOUNT_MESSAGES.accountDeleted],
         ['signed-out-elsewhere', ACCOUNT_MESSAGES.signedOutElsewhere],
+        ['deleted-elsewhere', ACCOUNT_MESSAGES.deletedHere],
         ['none', null],
         ['signed-out', null],
         ['deleted-here', null],

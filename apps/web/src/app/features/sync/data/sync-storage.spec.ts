@@ -235,6 +235,8 @@ describe('SyncStorage', () => {
             storage.saveNotice(REFUSED);
             expect(storage.takeNotices()).toEqual([REFUSED]);
             expect(localStorage.getItem(`${META_KEY}.notice.x`)).toBeNull();
+            // Review 2026-12-05: dropped, never silently.
+            expect(warn).toHaveBeenCalledWith('Unreadable sync notices were dropped', { dropped: 1 });
         });
 
         it('FR-019: hears another tab leave a notice', () => {
@@ -279,6 +281,8 @@ describe('SyncStorage', () => {
             localStorage.setItem(`${META_KEY}.combined-notice`, '{"phrasesAdded":-1}');
             expect(storage.takeCombinedNotice()).toBeNull();
             expect(localStorage.getItem(`${META_KEY}.combined-notice`)).toBeNull();
+            // Review 2026-12-05: dropped, never silently.
+            expect(warn).toHaveBeenCalledWith('Unreadable sync notices were dropped', { dropped: 1 });
         });
 
         it('FR-019: hears another tab leave a notice, not a change of the meta', () => {

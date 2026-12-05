@@ -327,7 +327,10 @@ up with the same email creates a new, empty account.
   tab that found it out does: "You were signed out in another tab." only
   after a sign-out in another tab; a session that expired or was ended from
   another device reads "Your session ended. Sign in again." in every tab
-  (changed 2026-12-05).
+  (changed 2026-12-05); an account deleted in another tab reads "Your
+  account is deleted. This device is signed out." in every tab, while what
+  happens to the device's synced data is decided by the deleting tab alone
+  (FR-016, changed 2026-12-05).
 - **FR-011** _(changed 2026-12-04)_: Failed attempts MUST be limited:
   after each failed password check for an email (sign-in, password
   change, deletion), the next check for that email MUST wait twice as

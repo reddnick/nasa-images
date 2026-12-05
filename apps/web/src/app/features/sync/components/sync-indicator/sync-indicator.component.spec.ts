@@ -1,5 +1,7 @@
+import { DOCUMENT } from '@angular/common';
+import { Component } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
-import { provideRouter } from '@angular/router';
+import { provideRouter, Router } from '@angular/router';
 import { MockStore, provideMockStore } from '@ngrx/store/testing';
 
 import { PAGE_RELOAD } from '../../../../core/lifecycle/page-reload.token';
@@ -9,6 +11,13 @@ import { initialSyncState, SYNC_FEATURE_KEY, SyncState } from '../../state/sync.
 import { SyncIndicatorComponent } from './sync-indicator.component';
 
 const T0 = Date.UTC(2026, 11, 4, 9, 30);
+
+@Component({ template: '' })
+class SignInStubPage {}
+
+/** Lets the app's first navigation end when the test says (it may end after the user opened the panel). */
+const firstNavigation: { finish: (() => void) | null } = { finish: null };
+const finishFirstNavigation = (): void => firstNavigation.finish?.();
 
 describe('SyncIndicatorComponent', () => {
     let store: MockStore;
@@ -20,7 +29,17 @@ describe('SyncIndicatorComponent', () => {
         await TestBed.configureTestingModule({
             imports: [SyncIndicatorComponent],
             providers: [
-                provideRouter([]),
+                provideRouter([
+                    { path: 'account/sign-in', component: SignInStubPage },
+                    {
+                        path: 'search',
+                        component: SignInStubPage,
+                        canActivate: [
+                            (): Promise<boolean> =>
+                                new Promise(resolve => (firstNavigation.finish = (): void => resolve(true))),
+                        ],
+                    },
+                ]),
                 { provide: PAGE_RELOAD, useValue: reload },
                 provideMockStore({
                     initialState:
@@ -65,7 +84,7 @@ describe('SyncIndicatorComponent', () => {
         const panel = await open(host);
         expect(button(host)?.getAttribute('aria-expanded')).toBe('true');
         expect(panel?.textContent).toMatch(/last synced/i);
-        host.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
+        host.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
         await fixture.whenStable();
         expect(host.querySelector('[role="region"]')).toBeNull();
     });
@@ -95,6 +114,83 @@ describe('SyncIndicatorComponent', () => {
         const action = [...(panel?.querySelectorAll('button') ?? [])].find(b => b.textContent?.trim() === 'Reload');
         action?.click();
         expect(reload).toHaveBeenCalledTimes(1);
+    });
+
+    describe('QA 2026-12-05 re-test 3 BUG (Low): the panel closes like a disclosure popup', () => {
+        const PAUSED: SyncPhase = { status: 'failed', reason: 'session-expired', retryAt: null };
+
+        /** A control of the page outside the indicator, where focus and clicks can land. */
+        function outside(): HTMLButtonElement {
+            const doc = TestBed.inject(DOCUMENT);
+            const control = doc.createElement('button');
+            control.textContent = 'Elsewhere';
+            doc.body.append(control);
+            return control;
+        }
+
+        it('FR-020: its own "Sign in again" link closes it, and the sign-in page opens unobstructed', async () => {
+            const host = await render(PAUSED);
+            const link = (await open(host))?.querySelector('a');
+            link?.click();
+            await fixture.whenStable();
+            expect(host.querySelector('[role="region"]')).toBeNull();
+            expect(button(host)?.getAttribute('aria-expanded')).toBe('false');
+        });
+
+        it("QA 2026-12-05 panel race: the app's first navigation, under way when the panel opens, does not close it; a later one does", async () => {
+            const host = await render(PAUSED);
+            const router = TestBed.inject(Router);
+            firstNavigation.finish = null;
+            const first = router.navigateByUrl('/search');
+            await vi.waitFor(() => expect(firstNavigation.finish).not.toBeNull());
+            // The user opens the panel while that navigation is still resolving (a lazy route, a guard).
+            button(host)?.click();
+            fixture.detectChanges();
+            expect(host.querySelector('[role="region"]')).not.toBeNull();
+            finishFirstNavigation();
+            await first;
+            await fixture.whenStable();
+            expect(host.querySelector('[role="region"]')).not.toBeNull();
+            expect(button(host)?.getAttribute('aria-expanded')).toBe('true');
+
+            await router.navigateByUrl('/account/sign-in');
+            await fixture.whenStable();
+            expect(host.querySelector('[role="region"]')).toBeNull();
+        });
+
+        it('FR-020: any navigation closes it', async () => {
+            const host = await render(PAUSED);
+            await open(host);
+            await TestBed.inject(Router).navigateByUrl('/account/sign-in');
+            await fixture.whenStable();
+            expect(host.querySelector('[role="region"]')).toBeNull();
+        });
+
+        it('keyboard: Escape closes it wherever focus is, and focus returns to the Sync button', async () => {
+            const host = await render(PAUSED);
+            await open(host);
+            const elsewhere = outside();
+            elsewhere.focus();
+            elsewhere.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+            await fixture.whenStable();
+            expect(host.querySelector('[role="region"]')).toBeNull();
+            expect(TestBed.inject(DOCUMENT).activeElement).toBe(button(host));
+            elsewhere.remove();
+        });
+
+        it('a click outside closes it; a click inside keeps it open', async () => {
+            const host = await render(PAUSED);
+            const panel = await open(host);
+            panel?.querySelector('p')?.click();
+            await fixture.whenStable();
+            expect(host.querySelector('[role="region"]')).not.toBeNull();
+            const elsewhere = outside();
+            elsewhere.click();
+            await fixture.whenStable();
+            expect(host.querySelector('[role="region"]')).toBeNull();
+            expect(button(host)?.getAttribute('aria-expanded')).toBe('false');
+            elsewhere.remove();
+        });
     });
 
     it('FR-016: an account out of reach needs no action', async () => {

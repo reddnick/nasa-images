@@ -506,6 +506,21 @@ describe('sync effects', () => {
             expect((await h.state()).phase).toEqual({ status: 'sending' });
         });
 
+        it('review 2026-12-05, ADR-0009: after a refusal, a change made pointless meanwhile by a newer one of its item leaves the queue too', () => {
+            setUp();
+            storage.putEntry(phrasePut(1, 'venus', T0 - 10));
+            storage.putEntry(phrasePut(2, 'mimas', T0 - 5));
+            own(h);
+            h.api.answerPush = () => {
+                // While the push is out, mimas changes again; that change waits for the quota (held).
+                storage.putEntry({ ...phrasePut(3, 'mimas', T0 + 5), held: true });
+                return throwError(() => refusedBy('changes.0.madeAt'));
+            };
+            h.run(() => syncEffects.push());
+            expect(storage.loadOutbox().map(entry => entry.change.id)).toEqual([uuid(3)]);
+            expect(h.emitted).toContainEqual(syncActions.changesRefused({ count: 1, outbox: { pending: 1, held: 1 } }));
+        });
+
         it('QA 2026-12-05 re-test 2 BUG 2, FR-015 (owner 2026-12-05: «Stopped — reload»): a refusal that names no change of the batch drops nothing; sync stops with a request to reload', async () => {
             setUp({ pushBatchSize: 2 });
             ['a1', 'a2', 'a3'].forEach((phrase, index) => storage.putEntry(phrasePut(index + 1, phrase, T0 + index)));
@@ -1093,6 +1108,23 @@ describe('sync effects', () => {
                 expect(storedHistory()).toBeNull();
                 expect((await h.state()).owner).toBeNull();
             });
+
+            it.each(['signed-out-elsewhere', 'deleted-elsewhere'] as const)(
+                'FR-021, accounts FR-016 (owner 2026-12-05: "Text about the deletion, data as is"): the session absent here as %s is handled as a sign-out elsewhere — the copy goes as on sign-out',
+                reason => {
+                    setUpWithDialogs();
+                    storage.saveMeta(META);
+                    storage.putEntry(phrasePut(1, 'moon'));
+                    h.run(() => syncEffects.reconcile());
+                    h.dispatch(syncActions.started({ meta: META, outbox: { pending: 1, held: 0 } }), signedIn());
+                    h.dispatch(
+                        accountActions.sessionChangedElsewhere({ ended: null }),
+                        accountActions.sessionAbsent({ reason }),
+                    );
+                    expect(h.emitted.at(-1)).toEqual(syncActions.deviceCopyRemoved({ reason: 'signed-out' }));
+                    expect(storage.loadOutbox()).toEqual([]);
+                },
+            );
 
             it('accounts FR-016: deleted here by password leaves no data; by email the copy stays without an account', async () => {
                 setUpWithDialogs();
@@ -1715,6 +1747,22 @@ describe('sync effects', () => {
                     await Promise.resolve();
                     expect(notices).toEqual([REFUSED, TRIMMED]);
                     expect(storage.takeNotices()).toEqual([]);
+                });
+
+                it('review 2026-12-05: a notice the browser refuses to store for the other pages is logged with what it was', () => {
+                    setUpWithDialogs();
+                    isVisible = false;
+                    vi.spyOn(storage, 'saveNotice').mockReturnValue(false);
+                    h.watch(() => syncEffects.notify());
+                    h.dispatch(refused(), trimmed());
+                    expect(h.logger.warn).toHaveBeenCalledWith(
+                        'A sync notice could not be stored for the page in front; only this page can say it',
+                        { kind: 'refused', count: 2 },
+                    );
+                    expect(h.logger.warn).toHaveBeenCalledWith(
+                        'A sync notice could not be stored for the page in front; only this page can say it',
+                        { kind: 'trimmed', images: 1 },
+                    );
                 });
 
                 it('FR-015, FR-020: a leading page in front says its own notices at once, and only once', () => {

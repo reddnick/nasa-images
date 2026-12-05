@@ -16,6 +16,11 @@ export type SignedOutReason =
     | 'signed-out'
     /** Another tab of this profile (FR-010). */
     | 'signed-out-elsewhere'
+    /**
+     * The account was deleted in another tab of this profile (FR-010, FR-016, changed 2026-12-05): said in
+     * the deleting tab's words; what happens to the synced copy is that tab's decision alone.
+     */
+    | 'deleted-elsewhere'
     /** FR-008; sync FR-017: keep the data, ask to sign in again. */
     | 'session-expired'
     /** Deleted from another device; sync FR-024. */
@@ -100,9 +105,9 @@ export const accountFeature = createFeature({
                 : signedIn(account),
         ),
         on(accountActions.sessionAbsent, (state, { reason }): AccountState => {
-            // "Signed out in another tab" is news only to a tab that was signed in.
-            const effective =
-                reason === 'signed-out-elsewhere' && state.session.status !== 'signed-in' ? 'none' : reason;
+            // "Signed out" or "deleted" in another tab is news only to a tab that was signed in.
+            const isFromOtherTab = reason === 'signed-out-elsewhere' || reason === 'deleted-elsewhere';
+            const effective = isFromOtherTab && state.session.status !== 'signed-in' ? 'none' : reason;
             return state.session.status === 'signed-out' && effective === 'none' ? state : signedOut(effective);
         }),
         // A failed re-check keeps what is known (the reportRefreshFailure effect says so and it is logged);

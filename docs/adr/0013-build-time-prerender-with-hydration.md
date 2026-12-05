@@ -1,7 +1,7 @@
 ---
 id: ADR-0013
 title: Build-time prerender with hydration
-status: Proposed
+status: Accepted
 date: 2026-12-05
 deciders: ['@reddnick']
 ---

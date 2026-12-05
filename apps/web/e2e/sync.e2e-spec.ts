@@ -547,6 +547,57 @@ test.describe('sync of history between devices', () => {
         });
     }
 
+    test.describe('QA 2026-12-05 re-test 3 BUG (Low): the sync panel closes like a disclosure popup, at 360 px', () => {
+        test.beforeEach(async ({ page, account }) => {
+            signedIn(account);
+            await page.setViewportSize({ width: 360, height: 740 });
+            await openSearch(page);
+            await expect(indicator(page)).toHaveAccessibleName(UP_TO_DATE);
+            // The search page focuses its field once it has rendered (HANDOFF known issue): settled first.
+            await expect(field(page)).toBeFocused();
+        });
+
+        test('FR-020, keyboard only: its own "Sign in again" closes it and leaves the sign-in form visible and usable', async ({
+            page,
+            account,
+        }) => {
+            account.loseSession('auth.session-expired');
+            await search(page, 'moon');
+            await expect(indicator(page)).toHaveAccessibleName('Sync: Sync paused — sign in again');
+
+            await indicator(page).focus();
+            await page.keyboard.press('Enter');
+            const panel = page.getByRole('region', { name: 'Sync' });
+            await expect(panel.getByRole('link', { name: 'Sign in again' })).toBeVisible();
+            await page.keyboard.press('Tab');
+            await expect(panel.getByRole('link', { name: 'Sign in again' })).toBeFocused();
+            await page.keyboard.press('Enter');
+
+            await expect(page).toHaveURL(/\/account\/sign-in/);
+            await expect(panel).toHaveCount(0);
+            await expect(indicator(page)).toHaveAttribute('aria-expanded', 'false');
+            // A click lands on the field only when nothing covers it.
+            await page.getByLabel('Email').click({ timeout: 2_000 });
+            await page.keyboard.type(EMAIL);
+            await expect(page.getByLabel('Email')).toHaveValue(EMAIL);
+        });
+
+        test('Escape closes it and gives focus back to the Sync button; a tap outside closes it', async ({ page }) => {
+            const panel = page.getByRole('region', { name: 'Sync' });
+            await indicator(page).click();
+            await expect(panel).toBeVisible();
+            await page.keyboard.press('Escape');
+            await expect(panel).toHaveCount(0);
+            await expect(indicator(page)).toBeFocused();
+
+            await indicator(page).click();
+            await expect(panel).toBeVisible();
+            await page.getByRole('main').click({ position: { x: 20, y: 400 } });
+            await expect(panel).toHaveCount(0);
+            await expect(indicator(page)).toHaveAttribute('aria-expanded', 'false');
+        });
+    });
+
     test('FR-024, User Story 6: an account deleted elsewhere — the device says why and removes its data', async ({
         page,
         account,

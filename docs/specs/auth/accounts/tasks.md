@@ -133,6 +133,12 @@ after the FR it proves.
 
 - [x] T346 The other tabs say what the tab that found the session's end says: "Your session ended. Sign in again." for an expired or ended session, "This account no longer exists." for a deleted one; "You were signed out in another tab." only after a sign-out there — FR-010 (changed 2026-12-05) · `features/account/state/account.effects.ts`, `features/account/state/account.actions.ts`, `features/account/data/account-messages.ts`, `e2e/account.e2e-spec.ts` — d5e343c (web account + sync unit 565/565; the two re-check tests, the broadcast test and the message test failed on the old effects; e2e "FR-010 (changed 2026-12-05)" 2/2 desktop + Pixel 7, red on the old effects: the other tab said "You were signed out in another tab."; account-area e2e 14/14 with the new text)
 
+## Owner's answer on the deletion wording across tabs (2026-12-05)
+
+"Text about the deletion, data as is" — a deletion in another tab read "You were signed out in another tab." (open point after T346). Built on `fix/account-deleted-wording`.
+
+- [x] T347 After a deletion in another tab, every other tab says what the deleting tab says, "Your account is deleted. This device is signed out."; what happens to the device's synced data stays the deleting tab's decision (sync handles the new reason as a sign-out elsewhere, as before) — FR-010, FR-016 (changed 2026-12-05) · `features/account/state/account.effects.ts`, `features/account/state/account.reducer.ts`, `features/account/state/account.selectors.ts`, `features/sync/state/sync.effects.ts`, `e2e/account.e2e-spec.ts` — 738e8e7 (web account + sync unit 572/572; the broadcast ×2, re-check, reducer and selector tests failed on the old behaviour; e2e "FR-010, FR-016 (owner 2026-12-05 …)" 2/2 desktop + Pixel 7, red without the broadcast: the other tab never said it; the sync reconcile test shows `deleted-elsewhere` handled as `signed-out-elsewhere`)
+
 ## Open
 
 The API half's two questions were answered by the owner on 2026-12-04: deletion

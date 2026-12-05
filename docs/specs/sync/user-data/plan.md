@@ -1,7 +1,7 @@
 ---
 spec: ./spec.md
 tasks: ./tasks.md
-status: Approved
+status: Implemented
 owner: '@reddnick'
 created: 2026-12-04
 updated: 2026-12-05
@@ -831,18 +831,18 @@ whole batch on a guess: the changes stay queued and the push fails as
 
 ### Session reconcile (`reconcile`) — FR-005, FR-017, FR-018, FR-021, FR-024
 
-| Session (auth web half)                            | `owner`                 | Then                                                                                                                   |
-| -------------------------------------------------- | ----------------------- | ---------------------------------------------------------------------------------------------------------------------- |
-| `checking`, `unavailable`                          | any                     | nothing; with an owner the state is `waiting: offline` or `failed: unavailable`                                        |
-| `signed-in` (id)                                   | `id`                    | resume: push, then pull (FR-017 — waiting changes are sent after signing in again)                                     |
-| `signed-in` (id)                                   | `null`, device empty    | adopt: `owner = id`, `cursor = 0`, full pull                                                                           |
-| `signed-in` (id)                                   | `null`, device has data | `combineStarted` (FR-005)                                                                                              |
-| `signed-in` (id)                                   | another id              | `otherAccount` dialog (FR-018)                                                                                         |
-| `signed-out`: `signed-out`, `signed-out-elsewhere` | `sessionAccountId`      | `deviceCopyRemoved`: outbox, meta and both tier 1 keys removed, both stores `hydrated` empty (FR-021, SC-010)          |
-| `signed-out`: `deleted-here`, way `password`       | that account            | as sign-out (accounts FR-016)                                                                                          |
-| `signed-out`: `deleted-here`, way `email`          | that account            | outbox and meta removed, the copy stays as data without an account (accounts FR-016)                                   |
-| `signed-out`: `account-deleted`                    | any                     | outbox discarded, copy removed, notice "This account no longer exists; its data was removed from this device" (FR-024) |
-| `signed-out`: `session-expired`, `none`            | set                     | hide the copy, keep the outbox; `failed: session-expired` with "Sign in again" (FR-017, changed 2026-12-04)            |
+| Session (auth web half)                                                                                                                    | `owner`                 | Then                                                                                                                   |
+| ------------------------------------------------------------------------------------------------------------------------------------------ | ----------------------- | ---------------------------------------------------------------------------------------------------------------------- |
+| `checking`, `unavailable`                                                                                                                  | any                     | nothing; with an owner the state is `waiting: offline` or `failed: unavailable`                                        |
+| `signed-in` (id)                                                                                                                           | `id`                    | resume: push, then pull (FR-017 — waiting changes are sent after signing in again)                                     |
+| `signed-in` (id)                                                                                                                           | `null`, device empty    | adopt: `owner = id`, `cursor = 0`, full pull                                                                           |
+| `signed-in` (id)                                                                                                                           | `null`, device has data | `combineStarted` (FR-005)                                                                                              |
+| `signed-in` (id)                                                                                                                           | another id              | `otherAccount` dialog (FR-018)                                                                                         |
+| `signed-out`: `signed-out`, `signed-out-elsewhere`, `deleted-elsewhere` (changed 2026-12-05: a deletion in another tab, treated as before) | `sessionAccountId`      | `deviceCopyRemoved`: outbox, meta and both tier 1 keys removed, both stores `hydrated` empty (FR-021, SC-010)          |
+| `signed-out`: `deleted-here`, way `password`                                                                                               | that account            | as sign-out (accounts FR-016)                                                                                          |
+| `signed-out`: `deleted-here`, way `email`                                                                                                  | that account            | outbox and meta removed, the copy stays as data without an account (accounts FR-016)                                   |
+| `signed-out`: `account-deleted`                                                                                                            | any                     | outbox discarded, copy removed, notice "This account no longer exists; its data was removed from this device" (FR-024) |
+| `signed-out`: `session-expired`, `none`                                                                                                    | set                     | hide the copy, keep the outbox; `failed: session-expired` with "Sign in again" (FR-017, changed 2026-12-04)            |
 
 **As built (T423).** `reconcile` waits for `started`, then reads the
 session stream (a re-check of the same account is no news). The account
@@ -1099,8 +1099,13 @@ The indicator is a `<button>` that opens a small panel with the state in
 words, the last success time and the action; its label is announced
 politely on change (FR-020, SC-008). Text only — no colour-only state. As built (T424): **Sign in again** links
 to `/account/sign-in?returnUrl=<this page>`; **Reload** calls the new
-`PAGE_RELOAD` token (`core/lifecycle/page-reload.token.ts`); Escape closes
-the panel. Below Tailwind's `sm` the panel spans the screen under the
+`PAGE_RELOAD` token (`core/lifecycle/page-reload.token.ts`). The panel
+closes as a disclosure popup does (QA re-test 3 2026-12-05): on any
+navigation begun while it is open, its own **Sign in again** included (a
+`linkedSignal` reset by `NavigationStart`: the app's first navigation can
+end after the user opened the panel, and must not close it — 2026-12-05); on Escape wherever focus is, focus then back on the Sync
+button; and on a click outside the indicator (`document:` host listeners).
+Below Tailwind's `sm` the panel spans the screen under the
 header (`fixed inset-x-4 top-15`), from `sm` up it hangs from the button's
 right edge (`w-72`): on a narrow screen the button sits left of the account,
 and a panel aligned to it ran 67 px past the left edge (QA re-test 2

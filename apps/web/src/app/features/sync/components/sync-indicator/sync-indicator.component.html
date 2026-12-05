@@ -2,6 +2,7 @@
 @if (state.isVisible) {
     <div class="relative">
         <button
+            #trigger
             type="button"
             class="flex max-w-40 min-w-0 items-center gap-2 rounded-md px-2 py-2 text-sm text-on-surface-variant hover:bg-surface-container focus-visible:outline-2 focus-visible:outline-primary sm:max-w-64"
             [attr.aria-expanded]="isOpen()"
@@ -75,6 +76,7 @@
                             class="mt-2 inline-block font-medium text-primary underline"
                             routerLink="/account/sign-in"
                             [queryParams]="{ returnUrl: returnUrl() }"
+                            (click)="isOpen.set(false)"
                             >{{ state.actionLabel }}</a
                         >
                     }
