@@ -337,7 +337,9 @@ and confirm its data can no longer be retrieved by any device.
   devices' changes until one of those moments.
 - **FR-010**: An incoming change MUST NOT interrupt an action in progress
   — typing with suggestions open, a draft polygon, a move or a rotation;
-  it MUST be applied when that action ends.
+  it MUST be applied when that action ends. The pause applies only to what the tab where the
+  action is in progress shows; other tabs of the same browser MUST show the
+  incoming changes as usual (changed 2026-12-04).
 - **FR-011**: When the same item — one Remembered Phrase, or one Polygon —
   was changed on two devices before they synced, the later change MUST
   win whole and every device MUST end up with that version. Different
