@@ -1,5 +1,6 @@
-import { diffSnapshots } from './diff';
+import { diffSnapshots, toPhraseRecord } from './diff';
 import { TrackedImage, TrackedPhrase, TrackedPolygon, TrackedSnapshot } from './sync.models';
+import { phraseRecordSchema } from './sync.schemas';
 
 const T0 = 1_764_850_000_000;
 
@@ -207,5 +208,21 @@ describe('diffSnapshots', () => {
         const images = [{ ...image('PIA1'), url: 'https://images.example/PIA1.jpg' }];
         const [change] = diffSnapshots(snapshot({ images }), snapshot({ images, polygons: [extra] }));
         expect(change).toEqual({ op: 'polygon.put', polygon: polygon('p1'), image: image('PIA1') });
+    });
+});
+
+describe('toPhraseRecord', () => {
+    it('sync FR-026 (owner 2026-12-04): a phrase used here after its first use on a device whose clock ran ahead goes out first used no later than last used', () => {
+        // The first use came with a pulled record, on another device's clock; this device's clock is behind it.
+        const entry = phrase('moon', { firstUsedAt: T0 + 60_000, lastUsedAt: T0, useCount: 2 });
+
+        const record = toPhraseRecord(entry);
+
+        expect(record).toMatchObject({ firstUsedAt: T0, lastUsedAt: T0 });
+        expect(phraseRecordSchema.safeParse(record).success).toBe(true);
+        expect(toPhraseRecord(phrase('mars', { firstUsedAt: T0, lastUsedAt: T0 + 1 }))).toMatchObject({
+            firstUsedAt: T0,
+            lastUsedAt: T0 + 1,
+        });
     });
 });

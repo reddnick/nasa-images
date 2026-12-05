@@ -87,10 +87,15 @@ function diffAnnotations(
 }
 
 /** The wire record only — `words` and anything else a store keeps stay on the device (FR-026). */
+/**
+ * FR-026 (owner 2026-12-04): a phrase goes out first used no later than last used. Its first use may come
+ * with a pulled record, on the clock of a device that ran ahead of this one; the account refuses the
+ * reverse, so the first use is brought back to the last.
+ */
 export function toPhraseRecord(entry: TrackedPhrase): PhraseRecord {
     return {
         phrase: entry.phrase,
-        firstUsedAt: entry.firstUsedAt,
+        firstUsedAt: Math.min(entry.firstUsedAt, entry.lastUsedAt),
         lastUsedAt: entry.lastUsedAt,
         useCount: entry.useCount,
         openCount: entry.openCount,

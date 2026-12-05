@@ -9,8 +9,10 @@ import {
 } from './annotations.schemas.js';
 import { rememberedQueryDtoSchema } from './history.schemas.js';
 import {
+    MAX_ENTITY_ID_LENGTH,
     MAX_POLYGON_VERTICES,
     MIN_POLYGON_VERTICES,
+    POLYGON_PALETTE_SIZE,
     PULL_DEFAULT_LIMIT,
     PULL_MAX_LIMIT,
     PUSH_MAX_CHANGES,
@@ -49,19 +51,99 @@ export const phraseTextSchema = z
         z.refine(isNormalisedPhrase, { message: 'The phrase must be normalised: trimmed, single spaces, lower-case' }),
     );
 
-export const phraseRecordSchema = z.strictObject({ ...rememberedQueryDtoSchema.shape, phrase: phraseTextSchema });
+/*
+ * Bounds by the tier 1 rules (QA 2026-12-04 SPEC-GAP, owner 2026-12-04): on the wire only — the server
+ * refuses a change outside them (422 with the field's path) and a device refuses a pull page holding one
+ * (unreadable). The tier 1 storage shapes stay as they were, so nothing a device saved is dropped on load;
+ * everything a device makes under the tier 1 rules is inside these bounds.
+ */
 
-export const imageRecordSchema = z.strictObject({ ...persistedImageSchema.shape });
+/** An image or polygon id: 1–200 characters. */
+export const wireIdSchema = entityIdSchema.check(z.maxLength(MAX_ENTITY_ID_LENGTH));
+
+/** A count of the history: a whole number ≥ 0. */
+const countSchema = z.int().check(z.nonnegative());
+
+/**
+ * How far above π a stored rotation may be: the editor's `normaliseAngle` maps a hair above −π to a hair
+ * above π after floating point, and that rotation is the device's own valid data.
+ */
+const ROTATION_TOLERANCE = 1e-9;
+
+export const phraseRecordSchema = z
+    .strictObject({
+        ...rememberedQueryDtoSchema.shape,
+        phrase: phraseTextSchema,
+        useCount: z.int().check(z.gte(1)),
+        openCount: countSchema,
+        lastMatchCount: countSchema,
+    })
+    .check(
+        z.refine(record => record.firstUsedAt <= record.lastUsedAt, {
+            message: 'A phrase is first used no later than it was last used',
+            path: ['firstUsedAt'],
+        }),
+    );
+
+/** A frame side: a positive whole number of pixels. */
+const frameSideSchema = z.int().check(z.gte(1));
+
+export const imageRecordSchema = z.strictObject({
+    ...persistedImageSchema.shape,
+    id: wireIdSchema,
+    frameWidth: frameSideSchema,
+    frameHeight: frameSideSchema,
+});
 
 export const polygonRecordSchema = z.strictObject({
     ...persistedPolygonSchema.shape,
+    id: wireIdSchema,
+    imageId: wireIdSchema,
     vertices: z.readonly(
         z
             .array(z.strictObject({ ...vertexSchema.shape }))
             .check(z.minLength(MIN_POLYGON_VERTICES), z.maxLength(MAX_POLYGON_VERTICES)),
     ),
+    rotation: z.number().check(z.gt(-Math.PI), z.lte(Math.PI + ROTATION_TOLERANCE)),
+    colorIndex: z.int().check(z.nonnegative(), z.lt(POLYGON_PALETTE_SIZE)),
     changedAt: z.number(),
 });
+
+interface Frame {
+    readonly frameWidth: number;
+    readonly frameHeight: number;
+}
+
+/**
+ * Where a polygon's vertices may be: the frame grown by its diagonal on each side. Vertices are stored
+ * unrotated around a centre the editor keeps inside the frame (polygon-editor FR-019, FR-020), and a vertex
+ * of an in-frame polygon is never further than the diagonal from it — so any rotation fits, and a vertex a
+ * rotation pushed outside (polygon-editor Edge Cases) is still accepted. An issue per coordinate outside.
+ */
+function verticesOutside(
+    vertices: readonly { readonly x: number; readonly y: number }[],
+    frame: Frame,
+    path: readonly PropertyKey[],
+): z.core.$ZodRawIssue[] {
+    const margin = Math.hypot(frame.frameWidth, frame.frameHeight);
+    const issues: z.core.$ZodRawIssue[] = [];
+    vertices.forEach((vertex, index) => {
+        const sides = [
+            ['x', vertex.x, frame.frameWidth],
+            ['y', vertex.y, frame.frameHeight],
+        ] as const;
+        for (const [axis, value, side] of sides) {
+            if (value >= -margin && value <= side + margin) continue;
+            issues.push({
+                code: 'custom',
+                message: "A vertex must lie within the image's frame grown by its diagonal",
+                path: [...path, 'vertices', index, axis],
+                input: value,
+            });
+        }
+    });
+    return issues;
+}
 
 /** Every change: a random id (receipts, FR-015), the device's clock when made, the cursor its author had pulled. */
 const changeBase = { id: z.uuid(), madeAt: epochMsSchema, baseCursor: cursorSchema };
@@ -83,14 +165,17 @@ export const changeSchema = z.discriminatedUnion('op', [
                 message: "The image must be the polygon's image",
                 path: ['image', 'id'],
             }),
+            z.superRefine((change, ctx) => {
+                ctx.issues.push(...verticesOutside(change.polygon.vertices, change.image, ['polygon']));
+            }),
         ),
     z.strictObject({
         op: z.literal('polygon.remove'),
         ...changeBase,
-        polygonId: entityIdSchema,
-        imageId: entityIdSchema,
+        polygonId: wireIdSchema,
+        imageId: wireIdSchema,
     }),
-    z.strictObject({ op: z.literal('image.clear'), ...changeBase, imageId: entityIdSchema }),
+    z.strictObject({ op: z.literal('image.clear'), ...changeBase, imageId: wireIdSchema }),
 ]);
 
 export const pushChangesSchema = z
@@ -158,21 +243,21 @@ export const syncRecordSchema = z.discriminatedUnion('kind', [
         }),
         z.strictObject({ seq: seqSchema, kind: z.literal('phrase'), key: phraseTextSchema, removed: z.literal(true) }),
     ]),
-    z.strictObject({ seq: seqSchema, kind: z.literal('image'), key: entityIdSchema, image: imageRecordSchema }),
+    z.strictObject({ seq: seqSchema, kind: z.literal('image'), key: wireIdSchema, image: imageRecordSchema }),
     z.discriminatedUnion('removed', [
         z.strictObject({
             seq: seqSchema,
             kind: z.literal('polygon'),
-            key: entityIdSchema,
+            key: wireIdSchema,
             removed: z.literal(false),
             polygon: polygonRecordSchema,
         }),
         z.strictObject({
             seq: seqSchema,
             kind: z.literal('polygon'),
-            key: entityIdSchema,
+            key: wireIdSchema,
             removed: z.literal(true),
-            imageId: entityIdSchema,
+            imageId: wireIdSchema,
         }),
     ]),
 ]);
@@ -200,21 +285,37 @@ export const changeResultSchema = z.discriminatedUnion('outcome', [
 export const pushResultSchema = z.strictObject({
     results: z.array(changeResultSchema),
     /** Images that kept only their most recently changed polygons («Open questions» 2). */
-    trimmed: z.array(z.strictObject({ imageId: entityIdSchema, title: z.optional(imageTitleSchema) })),
+    trimmed: z.array(z.strictObject({ imageId: wireIdSchema, title: z.optional(imageTitleSchema) })),
     quota: syncQuotaSchema,
     serverTime: epochMsSchema,
     dataVersion: dataVersionSchema,
 });
 
-/** `data` of a `GET /sync/changes` answer. */
-export const pullResultSchema = z.strictObject({
-    records: z.array(syncRecordSchema),
-    cursor: cursorSchema,
-    hasMore: z.boolean(),
-    quota: syncQuotaSchema,
-    serverTime: epochMsSchema,
-    dataVersion: dataVersionSchema,
-});
+/**
+ * `data` of a `GET /sync/changes` answer. A polygon whose image is on the same page is checked against that
+ * image's frame too; one whose image came earlier was checked by the server with the push that brought it.
+ */
+export const pullResultSchema = z
+    .strictObject({
+        records: z.array(syncRecordSchema),
+        cursor: cursorSchema,
+        hasMore: z.boolean(),
+        quota: syncQuotaSchema,
+        serverTime: epochMsSchema,
+        dataVersion: dataVersionSchema,
+    })
+    .check(
+        z.superRefine((page, ctx) => {
+            const frames = new Map<string, Frame>();
+            for (const record of page.records) if (record.kind === 'image') frames.set(record.key, record.image);
+            page.records.forEach((record, index) => {
+                if (record.kind !== 'polygon' || record.removed) return;
+                const frame = frames.get(record.polygon.imageId);
+                if (frame)
+                    ctx.issues.push(...verticesOutside(record.polygon.vertices, frame, ['records', index, 'polygon']));
+            });
+        }),
+    );
 
 export type PhraseRecord = z.infer<typeof phraseRecordSchema>;
 export type ImageRecord = z.infer<typeof imageRecordSchema>;

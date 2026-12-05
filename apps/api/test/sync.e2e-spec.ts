@@ -176,6 +176,87 @@ describe('Sync (e2e)', () => {
             );
         });
 
+        it('QA 2026-12-04 SPEC-GAP, FR-026 (owner 2026-12-04): values outside the tier 1 rules are a 422 naming each field', async () => {
+            const account = await signedIn();
+            const image = imageRecord('PIA1', { frameWidth: 853, frameHeight: 480 });
+            const changes = [
+                phrasePut({ madeAt: now() }, phraseRecord('mars', { firstUsedAt: 3_000, lastUsedAt: 2_000 })),
+                polygonPut(
+                    { madeAt: now() },
+                    {
+                        ...polygonRecord(randomUUID(), 'PIA1'),
+                        vertices: [
+                            { x: 5000, y: 10 },
+                            { x: 100, y: 10 },
+                            { x: 10, y: 100 },
+                        ],
+                        rotation: 720,
+                        colorIndex: 99_999,
+                    },
+                    image,
+                ),
+                imagePut({ madeAt: now() }, imageRecord('a'.repeat(201), { frameWidth: 1.5 })),
+                phrasePut({ madeAt: now() }, phraseRecord('venus', { useCount: 1.5 })),
+            ];
+
+            const res = await push(account.cookie, pushOf(now(), changes));
+
+            expect(res.status).toBe(422);
+            expect(res.body.error.code).toBe('validation.failed');
+            expect(issuePaths(res).sort()).toEqual(
+                [
+                    'changes.0.phrase.firstUsedAt',
+                    'changes.1.polygon.rotation',
+                    'changes.1.polygon.colorIndex',
+                    'changes.1.polygon.vertices.0.x',
+                    'changes.2.image.id',
+                    'changes.2.image.frameWidth',
+                    'changes.3.phrase.useCount',
+                ].sort(),
+            );
+            expect((await pull(account.cookie, { since: 0, dataVersion: 1 })).body.data.records).toEqual([]);
+        });
+
+        it('QA 2026-12-04 SPEC-GAP, FR-026: values at the edges of the tier 1 rules are applied', async () => {
+            const account = await signedIn();
+            const image = imageRecord('a'.repeat(200), { frameWidth: 1, frameHeight: 1 });
+            const margin = Math.SQRT2;
+            const changes = [
+                phrasePut(
+                    { madeAt: now() },
+                    phraseRecord('mars', {
+                        useCount: 1,
+                        openCount: 0,
+                        lastMatchCount: 0,
+                        firstUsedAt: 2_000,
+                        lastUsedAt: 2_000,
+                    }),
+                ),
+                polygonPut(
+                    { madeAt: now() },
+                    {
+                        ...polygonRecord(randomUUID(), image.id),
+                        vertices: [
+                            { x: -margin, y: -margin },
+                            { x: 1 + margin, y: 0 },
+                            { x: 0, y: 1 + margin },
+                        ],
+                        rotation: Math.PI,
+                        colorIndex: 5,
+                    },
+                    image,
+                ),
+            ];
+
+            const res = await push(account.cookie, pushOf(now(), changes));
+
+            expect(res.status).toBe(200);
+            expect(pushResultSchema.parse(res.body.data).results.map(result => result.outcome)).toEqual([
+                'applied',
+                'applied',
+            ]);
+        });
+
         it('FR-004, SC-007: a body cannot name an account — an unknown field is a 422', async () => {
             const account = await signedIn();
 

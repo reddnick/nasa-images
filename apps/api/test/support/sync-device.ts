@@ -66,7 +66,8 @@ export class SyncDevice {
         const known = this.phrases.get(phrase);
         const record: PhraseRecord = {
             phrase,
-            firstUsedAt: known?.firstUsedAt ?? this.now(),
+            // As the web device does (toPhraseRecord): a first use from a device whose clock ran ahead is brought back.
+            firstUsedAt: Math.min(known?.firstUsedAt ?? this.now(), this.now()),
             lastUsedAt: this.now(),
             useCount: (known?.useCount ?? 0) + 1,
             openCount: known?.openCount ?? 0,
@@ -86,7 +87,10 @@ export class SyncDevice {
         this.queue('history', { op: 'history.clear', ...this.made() });
     }
 
-    /** Closes a new polygon on an image; returns its id. `stamp` marks this version (as `colorIndex`). */
+    /**
+     * Closes a new polygon on an image; returns its id. `stamp` marks this version (as `order`: a whole number
+     * with no upper bound, where `colorIndex` is a palette index since the bounds of 2026-12-04).
+     */
     drawPolygon(imageId: string, stamp: number): string {
         const image = this.images.get(imageId) ?? { id: imageId, frameWidth: 800, frameHeight: 600 };
         this.images.set(imageId, image);
@@ -99,8 +103,8 @@ export class SyncDevice {
                 { x: 10, y: 200 },
             ],
             rotation: 0,
-            colorIndex: stamp,
-            order: [...this.polygons.values()].filter(p => p.imageId === imageId).length,
+            colorIndex: 0,
+            order: stamp,
             createdAt: this.now(),
             changedAt: this.now(),
         };
@@ -112,13 +116,13 @@ export class SyncDevice {
         const polygon = this.polygons.get(polygonId);
         if (!polygon) throw new Error(`no polygon ${polygonId} on this device`);
         const vertices = polygon.vertices.map(v => ({ x: v.x + dx, y: v.y + dx }));
-        this.putPolygon({ ...polygon, vertices, colorIndex: stamp, changedAt: this.now() });
+        this.putPolygon({ ...polygon, vertices, order: stamp, changedAt: this.now() });
     }
 
     rotatePolygon(polygonId: string, degrees: number, stamp: number): void {
         const polygon = this.polygons.get(polygonId);
         if (!polygon) throw new Error(`no polygon ${polygonId} on this device`);
-        this.putPolygon({ ...polygon, rotation: degrees, colorIndex: stamp, changedAt: this.now() });
+        this.putPolygon({ ...polygon, rotation: radians(degrees), order: stamp, changedAt: this.now() });
     }
 
     deletePolygon(polygonId: string): void {
@@ -236,4 +240,12 @@ function keyOf(record: SyncRecord): string {
         case 'polygon':
             return `polygon:${record.key}`;
     }
+}
+
+/** A rotation as the editor stores it: radians in (−π, π] (FR-026, owner 2026-12-04). */
+export function radians(degrees: number): number {
+    const turn = 2 * Math.PI;
+    const angle = (degrees * Math.PI) / 180;
+    const wrapped = angle - turn * Math.floor((angle + Math.PI) / turn);
+    return wrapped <= -Math.PI ? wrapped + turn : wrapped;
 }

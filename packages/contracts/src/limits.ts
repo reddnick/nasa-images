@@ -8,6 +8,15 @@ export const MIN_POLYGON_VERTICES = 3;
 /** A polygon holds at most this many vertices (polygon-editor FR-011). */
 export const MAX_POLYGON_VERTICES = 50;
 
+/** The polygon colours the editor cycles through; a polygon's `colorIndex` is below it (polygon-editor FR-010). */
+export const POLYGON_PALETTE_SIZE = 6;
+
+/**
+ * An image or polygon id on the wire is at most this long (sync FR-026, owner 2026-12-04): polygon ids are
+ * UUIDs, image ids NASA ids, both far shorter.
+ */
+export const MAX_ENTITY_ID_LENGTH = 200;
+
 /** An annotated image's title, cut to this length when it is taken from the search result (sync FR-007). */
 export const MAX_IMAGE_TITLE_LENGTH = 500;
 

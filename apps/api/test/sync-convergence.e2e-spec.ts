@@ -1,5 +1,5 @@
 import { clientOf, newEmail, sessionCookie } from './support/http.js';
-import { SyncDevice } from './support/sync-device.js';
+import { radians, SyncDevice } from './support/sync-device.js';
 import { createTestApp, type TestApp } from './support/test-app.js';
 
 const SECOND = 1000;
@@ -65,8 +65,8 @@ describe('Sync convergence (e2e)', () => {
                 for (const device of laterFirst ? [b, a, b] : [a, b, a]) await device.sync();
 
                 expect(a.polygons.get(id)).toMatchObject({
-                    rotation: 30,
-                    colorIndex: 3,
+                    rotation: radians(30),
+                    order: 3,
                     vertices: [{ x: 10, y: 10 }, {}, {}],
                 });
                 expect(a.data()).toEqual(b.data());
@@ -85,8 +85,8 @@ describe('Sync convergence (e2e)', () => {
             t.clock.advance(MINUTE);
             for (const device of [a, b, a]) await device.sync();
 
-            expect(a.polygons.get(first)).toMatchObject({ colorIndex: 3 });
-            expect(a.polygons.get(second)).toMatchObject({ rotation: 90, colorIndex: 4 });
+            expect(a.polygons.get(first)).toMatchObject({ order: 3 });
+            expect(a.polygons.get(second)).toMatchObject({ rotation: radians(90), order: 4 });
             expect(a.data()).toEqual(b.data());
         });
 
@@ -122,7 +122,7 @@ describe('Sync convergence (e2e)', () => {
 
                 for (const device of [b, a, b]) await device.sync();
 
-                expect(a.polygons.get(id)).toMatchObject({ rotation: 30, colorIndex: 3 });
+                expect(a.polygons.get(id)).toMatchObject({ rotation: radians(30), order: 3 });
                 expect(a.data()).toEqual(b.data());
             },
         );
@@ -241,9 +241,9 @@ describe('Sync convergence (e2e)', () => {
                 expect(
                     Object.fromEntries(Object.entries(account.phrases).map(([key, p]) => [key, p.lastMatchCount])),
                 ).toEqual(expected(phraseEvents, () => historyClears));
-                expect(
-                    Object.fromEntries(Object.entries(account.polygons).map(([key, p]) => [key, p.colorIndex])),
-                ).toEqual(expected(polygonEvents, key => imageClears.get(polygonImage.get(key) ?? '') ?? []));
+                expect(Object.fromEntries(Object.entries(account.polygons).map(([key, p]) => [key, p.order]))).toEqual(
+                    expected(polygonEvents, key => imageClears.get(polygonImage.get(key) ?? '') ?? []),
+                );
                 expect(devices.map(device => device.pending)).toEqual([0, 0, 0]);
                 // The run is not trivial: removals happened and some changes lost a conflict.
                 expect(removals).toBeGreaterThan(20);

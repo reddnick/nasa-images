@@ -2,8 +2,10 @@ import { describe, expect, it } from 'vitest';
 
 import {
     changeSchema,
+    MAX_ENTITY_ID_LENGTH,
     MAX_IMAGE_TITLE_LENGTH,
     MAX_POLYGON_VERTICES,
+    POLYGON_PALETTE_SIZE,
     phraseRecordSchema,
     PULL_DEFAULT_LIMIT,
     PULL_MAX_LIMIT,
@@ -162,6 +164,124 @@ describe('sync wire schemas', () => {
             expect(result.error?.issues[0]?.path).toEqual(['image', 'id']);
             expect(changeSchema.safeParse(change({ op: 'polygon.put', image: image() })).success).toBe(false);
             expect(changeSchema.safeParse(change({ op: 'polygon.put', polygon: polygon() })).success).toBe(false);
+        });
+    });
+
+    describe('bounds by the tier 1 rules (QA 2026-12-04 SPEC-GAP, owner 2026-12-04)', () => {
+        const paths = (body: Record<string, unknown>): string[] =>
+            changeSchema.safeParse(change(body)).error?.issues.map(issue => issue.path.join('.')) ?? [];
+        const isPhrase = (overrides: Record<string, unknown>): boolean =>
+            phraseRecordSchema.safeParse(phrase(overrides)).success;
+        const isPolygon = (overrides: Record<string, unknown>, frame: Record<string, unknown> = {}): boolean =>
+            changeSchema.safeParse(change({ op: 'polygon.put', polygon: polygon(overrides), image: image(frame) }))
+                .success;
+
+        it('FR-026: phrase counts are whole numbers ≥ 0 (a use ≥ 1)', () => {
+            expect(isPhrase({ useCount: 1, openCount: 0, lastMatchCount: 0 })).toBe(true);
+            expect(isPhrase({ useCount: Number.MAX_SAFE_INTEGER, lastMatchCount: Number.MAX_SAFE_INTEGER })).toBe(true);
+            expect(isPhrase({ useCount: 1.5 })).toBe(false);
+            expect(isPhrase({ openCount: 0.5 })).toBe(false);
+            expect(isPhrase({ lastMatchCount: 2.5 })).toBe(false);
+            expect(isPhrase({ useCount: 1e300 })).toBe(false);
+            expect(isPhrase({ lastMatchCount: -1 })).toBe(false);
+        });
+
+        it('FR-026: a phrase is first used no later than it was last used', () => {
+            expect(isPhrase({ firstUsedAt: NOW, lastUsedAt: NOW })).toBe(true);
+            expect(paths({ op: 'phrase.put', phrase: phrase({ firstUsedAt: NOW + 1, lastUsedAt: NOW }) })).toEqual([
+                'phrase.firstUsedAt',
+            ]);
+        });
+
+        it('FR-026: a rotation is finite and normalised to (−π, π]', () => {
+            expect(isPolygon({ rotation: Math.PI })).toBe(true);
+            expect(isPolygon({ rotation: -Math.PI + 1e-9 })).toBe(true);
+            // How the editor's normaliseAngle may land a hair above π after floating point.
+            expect(isPolygon({ rotation: Math.PI + 1e-12 })).toBe(true);
+            expect(isPolygon({ rotation: -Math.PI })).toBe(false);
+            expect(isPolygon({ rotation: Math.PI + 1e-6 })).toBe(false);
+            expect(isPolygon({ rotation: 720 })).toBe(false);
+            expect(isPolygon({ rotation: -1e308 })).toBe(false);
+        });
+
+        it('FR-026: a colour is a whole palette index', () => {
+            expect(isPolygon({ colorIndex: 0 })).toBe(true);
+            expect(isPolygon({ colorIndex: POLYGON_PALETTE_SIZE - 1 })).toBe(true);
+            expect(isPolygon({ colorIndex: POLYGON_PALETTE_SIZE })).toBe(false);
+            expect(isPolygon({ colorIndex: 1.5 })).toBe(false);
+            expect(isPolygon({ colorIndex: 99_999 })).toBe(false);
+        });
+
+        it('FR-026: image and polygon ids are 1–200 characters, wherever they appear', () => {
+            const id = 'a'.repeat(MAX_ENTITY_ID_LENGTH);
+            const long = 'a'.repeat(MAX_ENTITY_ID_LENGTH + 1);
+            expect(isPolygon({ id, imageId: id }, { id })).toBe(true);
+            expect(paths({ op: 'polygon.put', polygon: polygon({ id: long }), image: image() })).toEqual([
+                'polygon.id',
+            ]);
+            expect(paths({ op: 'image.put', image: image({ id: long }) })).toEqual(['image.id']);
+            expect(paths({ op: 'polygon.remove', polygonId: long, imageId: long })).toEqual(['polygonId', 'imageId']);
+            expect(paths({ op: 'image.clear', imageId: '' })).toEqual(['imageId']);
+        });
+
+        it('FR-026: a frame is a positive whole number of pixels', () => {
+            const put = (overrides: Record<string, unknown>): string[] =>
+                paths({ op: 'image.put', image: image(overrides) });
+            expect(put({ frameWidth: 1, frameHeight: 1 })).toEqual([]);
+            expect(put({ frameWidth: 0 })).toEqual(['image.frameWidth']);
+            expect(put({ frameHeight: 1.5 })).toEqual(['image.frameHeight']);
+        });
+
+        it('FR-026: vertices are finite and within the frame grown by its diagonal on each side — any rotation of an in-frame polygon fits', () => {
+            // image(): 1024 × 768, diagonal 1280.
+            const at = (x: number, y: number): Record<string, unknown> => ({
+                vertices: [
+                    { x, y },
+                    { x: 10, y: 0 },
+                    { x: 10, y: 10 },
+                ],
+            });
+            expect(isPolygon(at(-1280, -1280))).toBe(true);
+            expect(isPolygon(at(1024 + 1280, 768 + 1280))).toBe(true);
+            expect(paths({ op: 'polygon.put', polygon: polygon(at(-1280.5, 0)), image: image() })).toEqual([
+                'polygon.vertices.0.x',
+            ]);
+            expect(paths({ op: 'polygon.put', polygon: polygon(at(0, 768 + 1280.5)), image: image() })).toEqual([
+                'polygon.vertices.0.y',
+            ]);
+            expect(isPolygon(at(1e300, 0))).toBe(false);
+            expect(isPolygon(at(4900, 0), { frameWidth: 1000, frameHeight: 1000 })).toBe(false);
+        });
+
+        it('FR-026: a device reading a pull refuses a polygon outside its image, when the page carries both', () => {
+            const records = (x: number): Record<string, unknown>[] => [
+                { seq: 1, kind: 'image', key: 'PIA12235', image: image() },
+                {
+                    seq: 2,
+                    kind: 'polygon',
+                    key: '7f3a',
+                    removed: false,
+                    polygon: polygon({
+                        vertices: [
+                            { x, y: 0 },
+                            { x: 10, y: 0 },
+                            { x: 10, y: 10 },
+                        ],
+                    }),
+                },
+            ];
+            const pull = (x: number): boolean =>
+                pullResultSchema.safeParse({
+                    records: records(x),
+                    cursor: 2,
+                    hasMore: false,
+                    quota: { annotatedImages: 1, limit: 500 },
+                    serverTime: NOW,
+                    dataVersion: 1,
+                }).success;
+            expect(pull(2304)).toBe(true);
+            expect(pull(2305)).toBe(false);
+            expect(pull(1e300)).toBe(false);
         });
     });
 

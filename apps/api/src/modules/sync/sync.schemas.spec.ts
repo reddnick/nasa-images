@@ -40,12 +40,12 @@ describe('sync request schemas', () => {
         expect(pullQuerySchema).toBe(contracts.pullQuerySchema);
     });
 
-    it('FR-026: an image id is accepted at any length a device can hold — no limit only on the wire', () => {
-        const longId = 'x'.repeat(1000);
+    it('FR-026 (owner 2026-12-04, replaces T401\'s "any length"): an image id is 1–200 characters', () => {
+        const parse = (imageId: string): boolean =>
+            pushChangesSchema.safeParse({ dataVersion: 1, sentAt: 1000, changes: [polygonPut(imageId)] }).success;
 
-        const parsed = pushChangesSchema.safeParse({ dataVersion: 1, sentAt: 1000, changes: [polygonPut(longId)] });
-
-        expect(parsed.success).toBe(true);
+        expect(parse('x'.repeat(200))).toBe(true);
+        expect(parse('x'.repeat(201))).toBe(false);
     });
 
     it('FR-026: a pull query arrives as strings and leaves as numbers, with the default page size', () => {

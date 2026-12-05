@@ -112,8 +112,8 @@ Its SPEC-CONFLICT and two SPEC-GAPs went to the owner; the answers are T480–T4
 
 The spec text and the Decisions row are the orchestrator's; these tasks change the plan, code and tests.
 
-- [ ] T480 FR-015 vs FR-016 ("10 s only after the device's network is back"): the 10 s count from the device's own connection returning (`online` event); an account back while the device stayed online is found by the FR-016 back-off — already so in the code; test named after it, plan row — FR-015, FR-016 · `features/sync/state/sync.effects.spec.ts`
-- [ ] T481 Bounds of synced items by the tier 1 rules ("Yes, from the tier 1 rules"), on the server and on the device reading pulls; 422 with field paths — FR-026 · `packages/contracts`, `apps/api/test/`, `features/sync/data/`
+- [x] T480 FR-015 vs FR-016 ("10 s only after the device's network is back"): the 10 s count from the device's own connection returning (`online` event); an account back while the device stayed online is found by the FR-016 back-off — already so in the code; test named after it, plan row — FR-015, FR-016 · `features/sync/state/sync.effects.spec.ts` — 6cba2e1 (web sync effects 76/76; no code change)
+- [x] T481 Bounds of synced items by the tier 1 rules ("Yes, from the tier 1 rules"), on the server and on the device reading pulls; 422 with field paths — FR-026 · `packages/contracts`, `apps/api/test/`, `features/sync/data/` — this commit (contracts 44/44; api unit 210/210, api e2e 108/108 incl. the 422 paths and the edges; web sync + annotations geometry + config 347/347; convergence 16/16 on seeds 20261204, 1, 2, 3, 7, 42, 99, 1204)
 - [ ] T482 First sign-in combine keeps a device polygon's colour and puts the device's polygons above the account's in their own order ("Keep the colour; the order — after the account") — FR-006 · `features/sync/data/combine.ts`
 
 ## Verification

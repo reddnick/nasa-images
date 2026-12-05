@@ -322,3 +322,43 @@ describe('normaliseAngle', () => {
         }
     });
 });
+
+describe('sync bounds (owner 2026-12-04): what the editor stores stays within what the account accepts', () => {
+    it('sync FR-026: a normalised rotation is in (−π, π], at most a hair above π', () => {
+        for (let step = -4000; step <= 4000; step += 1) {
+            const angle = normaliseAngle(step * 0.0123 + (step % 7) * Math.PI);
+            expect(angle).toBeGreaterThan(-Math.PI);
+            expect(angle).toBeLessThanOrEqual(Math.PI + 1e-9);
+        }
+        expect(normaliseAngle(-Math.PI)).toBe(Math.PI);
+    });
+
+    it('sync FR-026: rotated any way and moved as far as the editor lets it, every stored vertex stays within the frame grown by its diagonal', () => {
+        const frame = { width: 400, height: 300 };
+        const diagonal = Math.hypot(frame.width, frame.height);
+        // A thin sliver from corner to corner: the most a vertex can be from the centre.
+        const drawn: Vertex[] = [
+            { x: 0, y: 0 },
+            { x: 400, y: 300 },
+            { x: 399, y: 300 },
+        ];
+        for (let degrees = 0; degrees < 360; degrees += 5) {
+            const rotation = normaliseAngle(toRadians(degrees));
+            for (const wanted of [
+                { x: -1e6, y: -1e6 },
+                { x: 1e6, y: 1e6 },
+                { x: -1e6, y: 1e6 },
+                { x: 1e6, y: -1e6 },
+            ]) {
+                const world = bbox(worldVertices({ vertices: drawn, rotation }));
+                const stored = translate(drawn, clampDelta(world, wanted, frame));
+                for (const vertex of stored) {
+                    expect(vertex.x).toBeGreaterThanOrEqual(-diagonal);
+                    expect(vertex.x).toBeLessThanOrEqual(frame.width + diagonal);
+                    expect(vertex.y).toBeGreaterThanOrEqual(-diagonal);
+                    expect(vertex.y).toBeLessThanOrEqual(frame.height + diagonal);
+                }
+            }
+        }
+    });
+});
