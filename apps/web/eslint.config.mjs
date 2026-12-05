@@ -129,6 +129,11 @@ export default defineConfig(
         extends: [...ngrx.configs.allTypeChecked],
     },
     {
+        // Build scripts' tests run on node:test, whose describe/it return promises the runner awaits itself.
+        files: ['scripts/**/*.spec.mts'],
+        rules: { '@typescript-eslint/no-floating-promises': 'off' },
+    },
+    {
         files: ['**/*.spec.ts'],
         rules: {
             '@typescript-eslint/no-unsafe-assignment': 'off',

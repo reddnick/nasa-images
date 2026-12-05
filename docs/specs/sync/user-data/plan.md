@@ -505,7 +505,13 @@ each Zod module whole in the first chunk that imports it; those two now use
 hand checks (`core/validation/checked.ts`), Zod lives only in lazy chunks,
 and the initial bundle is 444.98 kB raw (118.01 kB transfer). The indicator selects its own
 view (`selectIndicatorView`, which reads a root state without sync as
-off), because the shell must not import sync's selectors.
+off), because the shell must not import sync's selectors. As built (perf
+item 1, 2026-12-05): the three domains stay out of the initial bundle, but
+the built `index.html` preloads their chunks and the search page's
+(`<link rel="modulepreload">`, added by `apps/web/scripts/preload-first-page.mts`,
+the last step of `pnpm build`, from the metafile of `ng build --stats-json`),
+so `/` → `/search` fetches them alongside `main` instead of in four rounds
+of `import()` after it; the account and privacy pages stay lazy.
 
 ### State (`features/sync/state/`, key `sync`)
 

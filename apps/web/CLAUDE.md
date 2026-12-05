@@ -11,6 +11,7 @@ proxy.conf.mjs                 # dev server: /api → API_PROXY_TARGET (default 
 playwright.config.ts           # e2e, NASA and account API mocked (e2e/fixtures/test.ts)
 playwright.live.config.ts      # one journey against the real API (:3100) — pnpm test:e2e:live
 playwright.first-page.config.ts  # first page on the audit's mobile profile, built output on :4400 — pnpm perf:first-page
+scripts/                       # build steps run by `pnpm build` (preload-first-page.mts), node:test specs in `pnpm test`
 src/
 ├── main.ts
 ├── styles/                    # styles.css: Tailwind + tailwindcss-primeui + @theme tokens (ADR-0004)
