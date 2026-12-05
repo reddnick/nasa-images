@@ -14,105 +14,59 @@ related-adrs: [ADR-0002, ADR-0003]
 > code — **HOW**. Every section cites the FRs it satisfies. Updated in the
 > same commit when the code diverges from it.
 
-## Open questions for the owner
+## Decisions (owner, 2026-12-05)
 
-Four choices this plan cannot make alone. The sections below follow the
-**recommended** option of each and mark the places that change with
-`[OWNER: Qn]`. Once the owner answers, the answer goes to `HANDOFF.md` →
-Decisions and Q1, Q2 and Q4 each get an ADR (tasks T600–T602).
+The four questions this plan raised are answered; the owner chose the
+recommended option each time (`HANDOFF.md` → Decisions, 2026-12-05). The
+sections below follow these answers.
 
-- **Q1 — Service worker.** Which code serves the app from the device and
-  runs the update flow (FR-001, FR-002, FR-013–FR-016).
-  - **A (recommended): the Angular service worker** (`@angular/service-worker`
-    22.3.2, not installed yet). First-party, no build step of our own:
-    `ng build` writes `ngsw.json` with content hashes, and the worker keeps
-    the old version's files for tabs still running it. It has no setting
-    for two gaps: (1) the worker gives every **new** tab the newest
-    downloaded version (`assignVersion` in `ngsw-worker.js` 22.3.2), so a
-    second tab opened while an old one is open starts on the new version
-    without a click, and the old tab then switches when its action ends
-    (FR-016). In that one case opening a tab acts as "Reload", against the
-    letter of FR-014. (2) On each navigation the worker checks for a new
-    version itself; offline that check fails on the device, and nothing
-    leaves it (FR-013 asks for no check at all).
-  - **B: our own worker**, written in TypeScript and bundled by a short
-    script after `ng build`, with its own list of files to cache. The
-    browser's own worker lifecycle meets FR-014 exactly: a new version
-    waits until every tab is closed or "Reload" is clicked, and new tabs
-    stay on the running version. Its fetch handler could also serve saved
-    images to `<img>` directly. Cost: we own the file list, version
-    clean-up and their tests.
-  - **C: Workbox** (`injectManifest`): like B, but the library does the
-    caching and routing. Three new packages and a step after the build,
-    and the library's upkeep has slowed since 2024.
-- **Q2 — NASA images cannot reliably be stored.** The spec's Assumptions
-  require storing images with CORS access. Measured on 2026-12-05: 8 of 26
-  asset URLs (thumb, small and medium of 12 "moon" results) answered with
-  `Access-Control-Allow-Origin`, and the rest did not. CloudFront caches
+- **Q1 — Service worker: the Angular service worker.** Owner: "Angular SW
+  (Recommended)". `@angular/service-worker` 22.3.2, first-party, no build
+  step of our own. Its two built-in behaviours are now in the spec: a new
+  tab opened next to an old one starts on the newest downloaded version
+  (`assignVersion` in `ngsw-worker.js`), and the worker's own check on
+  each navigation is attempted offline, where it fails on the device. →
+  FR-013 and FR-014 _(changed 2026-12-05)_; «Platform › Updates». Not
+  chosen: our own worker, Workbox. ADR: T600.
+- **Q2 — NASA images: a same-origin image proxy in the API, used only to
+  save.** Owner: "A proxy in the API for saving (Recommended)". On
+  2026-12-05 only 8 of 26 asset URLs (thumb, small and medium of 12 "moon"
+  results) answered with `Access-Control-Allow-Origin`. CloudFront caches
   the answer without `Vary: Origin`, so the header depends on whichever
-  request filled the edge cache, and a query string does not change the
-  cache key. `HANDOFF.md` → Environment traps already records "no CORS on
-  assets" (ADR-0003). Without CORS, an image is opaque: its size is hidden,
-  and browsers count each one as about 7 MB of quota.
-  - **A (recommended): a same-origin image proxy in the API**, used **only
-    to save** an image (`GET /api/v1/image-assets/:nasaId/:fileName`,
-    allow-listed to `images-assets.nasa.gov`). Online display stays as it
-    is. FR-006, FR-011, FR-026 and SC-004/SC-005 hold in full. This
-    reverses the spec's Out of Scope line "Changing how the image library
-    is reached (an image proxy is a separate extra)" **for saving only**,
-    so the spec must change. A saved image is downloaded twice (once to
-    show it, once to save it). Saving works only where the API runs.
-  - **B: save only what arrives with CORS.** Anything else is handled as
-    "the browser refused to save" (FR-027). Offline, about two thirds of
-    images then show "needs a connection". FR-006, FR-011, SC-004 and
-    SC-005 must be relaxed to "where the library allows it".
-  - **C: store opaque responses**, served by our own worker (needs Q1 B or
-    C). The spec's own Assumption rules this out: sizes cannot be measured,
-    so FR-026 cannot be enforced, and the padding fills the quota after
-    about 7 images.
-  - **D: no image saving** — only results and history work offline. FR-006,
-    FR-011, FR-012 and FR-028 are dropped from the spec.
-- **Q3 — Thumbnails of rows never shown.** FR-011 saves "the thumbnails of
-  the rows of saved results" (50 per phrase), while Out of Scope excludes
-  "downloading content the user has not seen". The virtual list shows only
-  the rows on screen.
-  - **A (recommended): save a thumbnail only once it has been on screen.**
-    Offline, rows never scrolled to show the "needs a connection"
-    placeholder (FR-012).
-  - **B: save all 50 thumbnails** when the first batch is saved (up to
-    1 000 downloads for 20 phrases, about 30 MB of the 50 MB).
-- **Q4 — Where saved content lives.**
-  - **A (recommended): IndexedDB through our own small wrapper**
-    (`core/offline/offline-db.ts`, about 150 lines), with `fake-indexeddb`
-    as a dev dependency for unit tests. There is no runtime dependency, and
-    IndexedDB's quota is separate from `localStorage`, where history,
-    polygons and the outbox live (FR-027).
-  - **B: IndexedDB through `idb`** (about 1 kB of runtime code, promise
-    API), plus `fake-indexeddb` for tests.
-  - **C: Cache Storage for the bodies and a `localStorage` index.** No new
-    package, but two stores have to be kept consistent across tabs, and the
-    index competes with the user's own data for the 5 MB `localStorage`
-    quota (against FR-027).
+  request filled the edge cache. An opaque image hides its size, and
+  browsers count it as about 7 MB of quota. Showing images online is
+  unchanged. → spec Out of Scope and Assumptions _(changed 2026-12-05)_;
+  «API contract». Not chosen: saving only what arrives with CORS, storing
+  opaque responses, no image saving. ADR: T602.
+- **Q3 — Thumbnails: only those shown on screen are saved.** Owner: "Only the
+  shown ones (Recommended)". → FR-011 _(changed 2026-12-05)_; «Search ›
+  Thumbnails».
+- **Q4 — Saved content: IndexedDB through our own small wrapper**
+  (`core/offline/offline-db.ts`), with `fake-indexeddb` as a dev
+  dependency for unit tests. Owner: "IndexedDB, own wrapper
+  (Recommended)". IndexedDB's quota is separate from the `localStorage`
+  where the user's own data lives (FR-027). Not chosen: `idb`, or Cache
+  Storage with a `localStorage` index. ADR: T601.
 
 ## Summary
 
-The PWA is a set of web-only changes plus one API route `[OWNER: Q2]`;
+The PWA is a set of web-only changes plus one API route used only to save images (Q2);
 nothing in the tier 1 or tier 2 behaviour changes while the device is
 online (FR-010).
 
 - **The app on the device** (FR-001–FR-004, FR-020): the Angular service
-  worker `[OWNER: Q1]` prefetches every built file, including every lazy
+  worker (Q1) prefetches every built file, including every lazy
   chunk, and serves navigations from `index.html`. It caches no data and
   no API response (no `dataGroups`). It registers only after the search
   page is usable and no search is in flight. There is no web app manifest,
   so no browser offers installation (spec Out of Scope).
 - **Saved content** (FR-007, FR-008, FR-011, FR-017, FR-026–FR-028): a new
   domain-free `core/offline/` holds the Offline Store in IndexedDB
-  `[OWNER: Q4]`, with byte accounting, least-recently-used eviction and
+  (Q4), with byte accounting, least-recently-used eviction and
   images with polygons last. Search saves the first batches and their
-  thumbnails `[OWNER: Q3]` and prunes them to the 20 most recently used
+  thumbnails once shown on screen (Q3) and prunes them to the 20 most recently used
   history phrases. Annotations saves the viewer's image (through the proxy
-  `[OWNER: Q2]`) and marks images with polygons.
+  route of Q2) and marks images with polygons.
 - **Offline behaviour** (FR-005, FR-006, FR-009, FR-012, FR-019, FR-022):
   search reads saved results while the device reports itself offline, with
   a new `offline` state and a `needs-connection` tail. Rows and the viewer
@@ -144,7 +98,7 @@ online (FR-010).
 | FR-006         | Web › Annotations; Verification                                                                     |
 | FR-007, FR-008 | Data model › Offline Store; Web › Search › Saved results                                            |
 | FR-009, FR-010 | Web › Search › Offline search                                                                       |
-| FR-011         | Web › Search › Thumbnails; Web › Annotations; API contract `[OWNER: Q2]`                            |
+| FR-011         | Web › Search › Thumbnails; Web › Annotations; API contract                                          |
 | FR-012         | Web › Search › Thumbnails; Web › Annotations; Web › Core › Retry                                    |
 | FR-013–FR-016  | Web › Platform › Updates                                                                            |
 | FR-017         | Data model › Offline Store (versioning); Edge cases                                                 |
@@ -161,7 +115,7 @@ online (FR-010).
 
 ## Data model
 
-### Offline Store — IndexedDB `nasa-search-offline`, version 1 `[OWNER: Q4]`
+### Offline Store — IndexedDB `nasa-search-offline`, version 1 (Q4)
 
 There are two object stores: metadata kept apart from bodies, so a budget
 scan never reads a blob.
@@ -231,49 +185,100 @@ injected at build time by `apps/web/scripts/build.mjs`, which runs
 
 ## API contract
 
-`[OWNER: Q2]` — **only with option A.** It adds no other route. The existing
-`DELETE /api/v1/sessions/current` serves FR-024 unchanged, and `/api`
-already answers `Cache-Control: no-store` (auth/accounts plan, `app.setup`),
-which backs FR-023.
+One new route, used only to save images (Q2). The existing
+`DELETE /api/v1/sessions/current` serves FR-024 unchanged. `/api`
+already answers `Cache-Control: no-store` (auth/accounts plan,
+`app.setup`), which backs FR-023.
+
+### Module `image-assets` (`apps/api/src/modules/image-assets/`)
+
+Controller → Service → `NasaAssetSource`. There is no repository and no
+entity: nothing is stored. The source is the boundary that does the
+upstream `fetch`, and unit tests replace it with a fake.
+
+- **Allow-list (not an open proxy).** `image-assets.constants.ts`:
+  `NASA_ASSET_ORIGINS = ['https://images-assets.nasa.gov'] as const` is a
+  product rule, so it is a constant, not env. The client never sends a
+  host or a URL: the service builds
+  `new URL('/image/' + encodeURIComponent(nasaId) + '/' + encodeURIComponent(fileName), origin)`
+  and re-checks the result before fetching. Its `origin` must be in the
+  list, and its `pathname` must equal the expected
+  `/image/<nasaId>/<fileName>`, which defeats `%2F` and `..` tricks.
+  Upstream redirects are refused (`redirect: 'error'`), so a redirect
+  cannot leave the list.
+- **Upstream request.** `GET` with no cookies, no client headers forwarded
+  and `Accept: image/*`, under
+  `AbortSignal.timeout(IMAGE_ASSETS_TIMEOUT_MS)`.
+- **Size limit.** A `Content-Length` above `IMAGE_ASSETS_MAX_BYTES` is
+  refused before the body is read. Without a length, the body is read
+  chunk by chunk and aborted the moment it passes the limit. The image is
+  buffered, never more than the limit, before the response starts, so a
+  failure can still answer with an error envelope.
+- **Type check.** The upstream `Content-Type` must be `image/jpeg`,
+  `image/png` or `image/gif`. It is checked against the file extension's
+  family (`.jpg`/`.jpeg` → `image/jpeg`).
+- **Throttling.** The general per-IP throttle (`API_REQUESTS_PER_MINUTE`,
+  auth/accounts FR-011) applies first. On top of it, an own per-IP limit,
+  `ImageAssetLimiter` (the shape of `SyncPushLimiter`), allows
+  `IMAGE_ASSETS_PER_MINUTE` saves per IP and answers `429
+image-assets.too-many-requests` with `Retry-After`. The web saves at
+  most one image per viewer open and one per thumbnail shown, and only
+  while online.
+- **Response envelope.** The controller returns a Nest `StreamableFile`.
+  `ResponseInterceptor` gains one rule: a `StreamableFile` passes through
+  unwrapped, while every JSON route keeps the `{ data }` envelope. Errors
+  keep the error envelope through `GlobalExceptionFilter`.
+- **Logging.** Each failure is logged with the NASA id, the upstream
+  status and the elapsed time. Headers and bodies are never logged.
+- **Swagger** (`image-assets.openapi.ts`): `@ApiTags('image-assets')`,
+  `@ApiProduces('image/jpeg', 'image/png', 'image/gif')`,
+  `@ApiOkResponse` with `{ type: 'string', format: 'binary' }`, the shared
+  `@ApiValidationFailed`, and every error below with its code.
 
 ### `GET /api/v1/image-assets/:nasaId/:fileName` — FR-011, FR-006
 
-**Auth:** none — public content. The global throttler applies.
+**Auth:** none — public content. Throttled as above.
 
-**Params** (`imageAssetParamsSchema` in `modules/image-assets/image-assets.schemas.ts`):
+**Params** (`imageAssetParamsSchema` in `image-assets.schemas.ts`, type
+`ImageAssetParamsInput`):
 
-| Field      | Type     | Required | Validation                                                                     |
-| ---------- | -------- | -------- | ------------------------------------------------------------------------------ |
-| `nasaId`   | `string` | yes      | 1–200 chars, no `/`, no `..`                                                   |
-| `fileName` | `string` | yes      | `^[^/]+~(thumb\|small\|medium\|large\|orig)\.(jpe?g\|png\|gif)$`i, ≤ 250 chars |
+| Field      | Type     | Required | Validation                                                                                     |
+| ---------- | -------- | -------- | ---------------------------------------------------------------------------------------------- |
+| `nasaId`   | `string` | yes      | 1–200 chars after decoding, no `/`, `\`, `..` or control characters (NASA ids may have spaces) |
+| `fileName` | `string` | yes      | ≤ 250 chars, `^[^/\\]+~(thumb\|small\|medium\|large\|orig)\.(jpe?g\|png\|gif)$`i               |
 
-The service fetches exactly
-`https://images-assets.nasa.gov/image/<nasaId>/<fileName>` (both
-URI-encoded), with `redirect: 'error'`, no cookies and
-`AbortSignal.timeout(IMAGE_PROXY_TIMEOUT_MS)`. It streams the body through
-and stops at `IMAGE_PROXY_MAX_BYTES`.
+**Response `200`:** the image bytes. This is the one binary route, so
+there is no JSON envelope. Headers:
 
-**Response `200`:** the image bytes, not the JSON envelope — the one binary
-route. Headers: the upstream `Content-Type` (must be `image/*`),
-`Content-Length`, `Cache-Control: public, max-age=86400`,
-`Cross-Origin-Resource-Policy: same-origin`.
+- `Content-Type`: the upstream one, from the allowed three.
+- `Content-Length`.
+- `Cache-Control: public, max-age=86400, immutable`, because NASA asset
+  URLs do not change content.
+- `Cross-Origin-Resource-Policy: same-origin`.
+- `X-Content-Type-Options: nosniff`.
 
-**Errors** (JSON envelope):
+**Errors** (`ImageAssetsErrorCode` in `image-assets.errors.ts`, JSON
+error envelope):
 
-| Status | Code                    | When                                                   |
-| ------ | ----------------------- | ------------------------------------------------------ |
-| 422    | `validation.failed`     | params fail the schema                                 |
-| 404    | `image-asset.not-found` | upstream 403 or 404 (S3 answers 403 for a missing key) |
-| 413    | `image-asset.too-large` | upstream body over `IMAGE_PROXY_MAX_BYTES`             |
-| 502    | `image-asset.upstream`  | upstream 5xx, a non-image type, or a redirect          |
-| 504    | `image-asset.timeout`   | no complete answer within the timeout                  |
+| Status | Code                             | When                                                           |
+| ------ | -------------------------------- | -------------------------------------------------------------- |
+| 422    | `validation.failed`              | params fail the schema (`details` per field)                   |
+| 404    | `image-assets.not-found`         | upstream 403 or 404 (S3 answers 403 for a missing key)         |
+| 413    | `image-assets.too-large`         | upstream size over `IMAGE_ASSETS_MAX_BYTES`                    |
+| 429    | `image-assets.too-many-requests` | over `IMAGE_ASSETS_PER_MINUTE` for this IP (`Retry-After`)     |
+| 429    | `http.too-many-requests`         | over the general throttle                                      |
+| 502    | `image-assets.upstream-failed`   | upstream 5xx, a redirect, a type not allowed, or a broken body |
+| 504    | `image-assets.upstream-timeout`  | no complete answer within `IMAGE_ASSETS_TIMEOUT_MS`            |
+
+The web treats every error the same way: the image is simply not saved
+(FR-027). Logging happens only on the server.
 
 ## Web
 
 No new route: every page stays under the lazy parent of `app.routes.ts`,
 which gains `...platform.PLATFORM_PROVIDERS` after `SYNC_PROVIDERS`.
 
-### Service worker — FR-001, FR-002, FR-004, FR-020, FR-023, FR-030 `[OWNER: Q1]`
+### Service worker — FR-001, FR-002, FR-004, FR-020, FR-023, FR-030 (Q1)
 
 - `pnpm --filter web add @angular/service-worker@22.3.2`. The
   `angular.json` production configuration gets
@@ -311,7 +316,7 @@ the first search (SC-002).
 
 ### Core
 
-- **Offline Store** (`core/offline/`, FR-026–FR-028, FR-017) `[OWNER: Q4]`:
+- **Offline Store** (`core/offline/`, FR-026–FR-028, FR-017; Q4):
   - `offline-db.ts` — `OfflineDb`: opens the database through
     `inject(DOCUMENT).defaultView.indexedDB`, runs upgrades, closes on
     `versionchange` and wraps requests in promises. Without IndexedDB, or
@@ -324,7 +329,10 @@ the first search (SC-002).
     `setPolygons(resultIds)` (FR-028), `clear()` (FR-025). No method
     throws: failures resolve to `false` / `null`.
   - `offline-images.ts` — `OfflineImages`: `save(kind, key, assetUrl)`
-    downloads through the proxy `[OWNER: Q2]` and `put`s the blob.
+    maps the asset URL `https://images-assets.nasa.gov/image/<id>/<file>`
+    to `<imageProxyBase>/<id>/<file>` (any other URL is not saved),
+    downloads it same-origin (Q2) and `put`s the blob; any error answer
+    means "not saved" (FR-027).
     `source(key)` returns an object URL for the session, created once and
     revoked when the entry goes or on `clear()`.
   - `offline.models.ts` — `OfflineEntry`, `OfflineKind`.
@@ -414,7 +422,7 @@ export type SearchState =
   time>" above the rows (FR-009). The `needs-connection` tail is a new
   case in `list-tail`.
 
-#### Thumbnails — FR-011, FR-012 `[OWNER: Q3]`
+#### Thumbnails — FR-011, FR-012 (Q3)
 
 - `result-row` gains inputs `savedSrc: string | null` and
   `offline: boolean`, and an output `shown` (from `(load)`). It has three
@@ -423,8 +431,9 @@ export type SearchState =
   a connection", otherwise the existing `ngSrc` image.
 - `thumbnailShown({ url })` → effect `saveThumbnail`: online, the URL is
   among a saved first batch's `thumbnails`, not yet saved →
-  `OfflineImages.save('thumbnail', …)`. With **Q3 B** the effect instead
-  saves every row's thumbnail right after `saveFirstBatch`.
+  `OfflineImages.save('thumbnail', …)`. A row never shown on screen is
+  never downloaded for saving (FR-011, changed 2026-12-05), and offline
+  it shows the "Needs a connection" placeholder.
 - `savedBatchLoaded` → effect `resolveSavedThumbnails` →
   `savedThumbnailsResolved({ sources })` fills `savedThumbnails`.
 
@@ -522,7 +531,9 @@ export interface PlatformState {
   - `checkForUpdates` (FR-013) — once the gate is open: `check()` at
     start, then `interval(60 min)`, both only while `online`. An error is
     logged; a half-downloaded update leaves the old version running (spec
-    Edge Cases).
+    Edge Cases). The worker also checks by itself on each navigation; that
+    check cannot be switched off, and offline it fails on the device
+    without sending anything (FR-013, changed 2026-12-05).
   - `versionReady` (FR-014) — `ready$` → `versionReady({ version })`,
     unless it equals the dismissed version (→ `dismissed`, no notice). The
     worker always reports the newest ready version, so an intermediate
@@ -539,8 +550,8 @@ export interface PlatformState {
   - `announceBuild` / `freezeOnNewerBuild` (FR-016) — at start,
     `announce(APP_VERSION)`. A newer `builtAt` heard from another tab →
     `BrowserStorage.freeze()` at once, then `switching('other-tab')`.
-    `[OWNER: Q1]` — with A, this is also how old tabs follow a new tab
-    opened on the new version.
+    This is also how old tabs follow a new tab that the worker started
+    on the new version (FR-014, changed 2026-12-05).
   - `openRegistrationGate` (FR-003) — see Registration.
 - `selectUpdateBlocked` (FR-015) = `selectGestureActive` (annotations) ∨
   `selectSuggestionsOpen` (search) ∨ `selectIsSubmitting` (account) ∨
@@ -583,14 +594,14 @@ cause horizontal scroll at 360 px.
 apps/web/
 ├── ngsw-config.json                                   # new — FR-001, FR-002, FR-004
 ├── angular.json                                       # production: serviceWorker
-├── package.json                                       # @angular/service-worker, fake-indexeddb [Q4], build → scripts/build.mjs, test:e2e:pwa
+├── package.json                                       # @angular/service-worker, fake-indexeddb (dev), build → scripts/build.mjs, test:e2e:pwa
 ├── scripts/build.mjs                                  # new — ng build --define APP_BUILD (FR-018)
 ├── eslint.config.mjs                                  # platform zone; FR-029 rule
 ├── playwright.pwa.config.ts                           # new — two production builds, chromium + firefox (+ webkit if it runs workers)
 ├── e2e/pwa/serve-builds.mjs                           # new — node:http static server, switch build A → B
 ├── e2e/pwa/*.pwa-spec.ts                              # new — see Verification
 └── src/
-    ├── test-setup.ts                                  # fake-indexeddb/auto [Q4]
+    ├── test-setup.ts                                  # fake-indexeddb/auto
     └── app/
         ├── app.config.ts                              # provideServiceWorker + SwRegistrationOptions
         ├── app.routes.ts                              # + PLATFORM_PROVIDERS
@@ -623,9 +634,15 @@ apps/web/
         │       ├── state/platform.{actions,reducer,selectors,effects}.ts
         │       ├── components/{offline-indicator,update-notice,app-version}/…
         │       └── index.ts                           # PLATFORM_PROVIDERS, components
-apps/api/                                              # [OWNER: Q2] A only
-├── src/modules/image-assets/{image-assets.module,controller,service,schemas,errors,openapi}.ts
-├── src/config/env.schema.ts                           # IMAGE_PROXY_TIMEOUT_MS, IMAGE_PROXY_MAX_BYTES
+apps/api/                                              # Q2 — saving only
+├── src/modules/image-assets/
+│   ├── image-assets.{module,controller,service,schemas,errors,constants,openapi}.ts
+│   ├── nasa-asset-source.ts                           # the upstream fetch, faked in unit tests
+│   ├── image-asset-limiter.ts                         # per-IP saves per minute
+│   └── index.ts
+├── src/app.module.ts                                  # + ImageAssetsModule
+├── src/common/interceptors/response.interceptor.ts    # StreamableFile passes unwrapped
+├── src/config/{env.schema,app.config}.ts              # IMAGE_ASSETS_* (below)
 └── test/image-assets.e2e-spec.ts
 ```
 
@@ -633,12 +650,13 @@ Every new or changed `.ts` file with logic has its `.spec.ts` beside it.
 
 ## Configuration
 
-| Variable / setting       | App | Description                                      | Required | Default                                |
-| ------------------------ | --- | ------------------------------------------------ | -------- | -------------------------------------- |
-| `OFFLINE_CONFIG`         | web | limit, phrases kept, max age, proxy base (token) | —        | 50 MB, 20, 7 d, `/api/v1/image-assets` |
-| `APP_BUILD` (`--define`) | web | build id and time, set by `scripts/build.mjs`    | no       | `dev`                                  |
-| `IMAGE_PROXY_TIMEOUT_MS` | api | upstream timeout `[OWNER: Q2]` A                 | no       | `15000`                                |
-| `IMAGE_PROXY_MAX_BYTES`  | api | largest image passed through `[OWNER: Q2]` A     | no       | `20971520` (20 MB)                     |
+| Variable / setting        | App | Description                                      | Required | Default                                |
+| ------------------------- | --- | ------------------------------------------------ | -------- | -------------------------------------- |
+| `OFFLINE_CONFIG`          | web | limit, phrases kept, max age, proxy base (token) | —        | 50 MB, 20, 7 d, `/api/v1/image-assets` |
+| `APP_BUILD` (`--define`)  | web | build id and time, set by `scripts/build.mjs`    | no       | `dev`                                  |
+| `IMAGE_ASSETS_TIMEOUT_MS` | api | upstream timeout for one image                   | no       | `15000`                                |
+| `IMAGE_ASSETS_MAX_BYTES`  | api | largest image passed through (1 KB–50 MB)        | no       | `20971520` (20 MB)                     |
+| `IMAGE_ASSETS_PER_MINUTE` | api | image saves one IP may make per minute           | no       | `120`                                  |
 
 ## Edge cases & security
 
@@ -671,10 +689,18 @@ Every new or changed `.ts` file with logic has its `.spec.ts` beside it.
 - **Shared computer** — every sign-out clears the store (FR-025). Object
   URLs are revoked. Saved content never includes `/api` responses
   (FR-023).
-- **Proxy (Q2 A)** — fixed host, strict path pattern, no redirects, no
-  cookies forwarded, `image/*` only, size cap, timeout. The logs carry the
-  NASA id and status, never headers. The route is rate-limited by the
-  global throttler.
+- **Image proxy (Q2)** — not an open proxy: the client sends only a NASA
+  id and a file name, the origin comes from the allow-list constant, and
+  the built URL is re-checked; no redirects, no cookies or client headers
+  forwarded, three image types, size cap, timeout, general throttle plus
+  its own per-IP limit. The logs carry the NASA id and status, never
+  headers. Saving works only where the API runs; without it nothing is
+  saved and nothing breaks (FR-027).
+- **Q1 behaviours now in the spec** — a new tab opened next to an old one
+  starts on the newest version, and the old tabs follow it once idle
+  (FR-014, FR-016); the worker's own check on navigation is attempted
+  offline and fails on the device, while the app's own checks are skipped
+  offline (FR-013). Both are covered in the PWA e2e.
 - **Interplay with other branches** — `perf/lcp-waterfall` (not merged
   here) changes how the viewer dialog is opened (`LazyDialog`). The
   annotations tasks rebase onto it if it lands first. Prerendering
@@ -685,7 +711,7 @@ Every new or changed `.ts` file with logic has its `.spec.ts` beside it.
 ## Verification
 
 - **Unit** (Vitest, test names carry the FR):
-  - `offline-store.spec.ts` (fake IndexedDB `[OWNER: Q4]`): FR-026 budget
+  - `offline-store.spec.ts` (`fake-indexeddb`): FR-026 budget
     and an item over the limit, FR-028 order (polygons last, least recently
     used first), FR-011 orphan thumbnails, FR-008 `keepResults` (20, 7
     days), FR-027 quota refusal is silent, FR-017 upgrade drops stores,
@@ -704,8 +730,17 @@ Every new or changed `.ts` file with logic has its `.spec.ts` beside it.
     and offline skip, FR-014 notice, dismissal and other tabs, FR-015 gate,
     FR-016 switch and freeze, FR-025 clear, FR-003 gate.
   - `browser-storage` `freeze`.
-- **API e2e** (`[OWNER: Q2]` A, upstream mocked): 200 with type and
-  length, 422, 404, 413, 502 on a redirect or non-image, 504.
+- **API unit**: `image-assets.service.spec.ts` with a fake
+  `NasaAssetSource` — allow-list and re-check of the built URL, every
+  error code, size cut-off with and without `Content-Length`, type check;
+  `image-asset-limiter.spec.ts`; `image-assets.schemas.spec.ts`;
+  `response.interceptor.spec.ts` (`StreamableFile` passes through); env
+  schema for the three variables.
+- **API e2e** (`test/image-assets.e2e-spec.ts`, supertest, upstream
+  replaced at `NasaAssetSource`): 200 with type, length and headers; 422
+  with `details`; 404; 413; 429 (own limit, `Retry-After`); 502 on a
+  redirect, a 5xx and a non-image type; 504; the error envelope shape;
+  Swagger lists the route.
 - **PWA e2e** (`pnpm --filter web test:e2e:pwa`, production builds A and B
   served by `serve-builds.mjs`; outside `pnpm verify` because of the two
   builds, and run in T685):
@@ -738,7 +773,8 @@ Every new or changed `.ts` file with logic has its `.spec.ts` beside it.
 - Spec: [./spec.md](./spec.md) · Tasks: [./tasks.md](./tasks.md)
 - ADRs: [ADR-0002](../../../adr/0002-ngrx-store-over-signal-store.md) (NgRx),
   [ADR-0003](../../../adr/0003-nasa-images-over-other-public-apis.md) (no
-  CORS on assets — the root of Q2); to come after the owner's answers:
-  service worker (Q1), saved-content storage (Q4), image proxy (Q2 A).
+  CORS on assets — the root of Q2); to be written (T600–T602): service
+  worker (Q1), saved content in IndexedDB (Q4), image proxy for saving
+  (Q2).
 - Wraps: `search/typeahead-results`, `search/query-history`,
   `annotations/polygon-editor`, `auth/accounts`, `sync/user-data`.
