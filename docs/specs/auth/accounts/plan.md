@@ -440,8 +440,10 @@ edited after an error.
 to the effect — the page may not call the api. The reducer never copies it,
 and `provideStoreDevtools` gets an `actionSanitizer` that replaces
 `password`, `currentPassword` and `newPassword` with `'[redacted]'` in every
-action, so the devtools extension never receives one (it may connect even
-with `logOnly` in production). `AppLogger` never logs actions.
+action, so the devtools extension never receives one. The devtools exist in
+dev builds only (`core/store/devtools.providers.ts`, an `ngDevMode` guard,
+2026-12-04): a production build carries no devtools code for the extension
+to connect to. `AppLogger` never logs actions.
 
 `state/account.selectors.ts`: `selectSession`, `selectAccount`,
 `selectIsSignedIn`, `selectAccountHeader` (`checking` | `signed-out` |
@@ -657,7 +659,7 @@ apps/web/
 └── src/
     ├── environments/environment.ts             # + accountApiBaseUrl: '/api/v1'
     └── app/
-        ├── app.config.ts                       # + ACCOUNT_PROVIDERS, session interceptor, devtools sanitizer
+        ├── app.config.ts                       # + ACCOUNT_PROVIDERS, session interceptor, devtools (dev builds, sanitized)
         ├── app.routes.ts                       # + account, privacy
         ├── app.component.{ts,html}             # header: <app-account-menu> fed by selectAccountHeader
         ├── core/

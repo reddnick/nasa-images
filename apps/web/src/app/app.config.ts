@@ -1,15 +1,14 @@
 import { provideHttpClient, withFetch, withInterceptors } from '@angular/common/http';
-import { ApplicationConfig, isDevMode, provideBrowserGlobalErrorListeners } from '@angular/core';
+import { ApplicationConfig, provideBrowserGlobalErrorListeners } from '@angular/core';
 import { provideRouter } from '@angular/router';
 import { provideStore } from '@ngrx/store';
-import { provideStoreDevtools } from '@ngrx/store-devtools';
 
 import { routes } from './app.routes';
 import { cacheInterceptor } from './core/http/cache.interceptor';
 import { errorInterceptor } from './core/http/error.interceptor';
 import { retryInterceptor } from './core/http/retry.interceptor';
 import { sessionInterceptor } from './core/http/session.interceptor';
-import { redactSecrets } from './core/store/devtools-sanitizer';
+import { provideDevtools } from './core/store/devtools.providers';
 import { ACCOUNT_PROVIDERS } from './features/account';
 
 export const appConfig: ApplicationConfig = {
@@ -37,13 +36,8 @@ export const appConfig: ApplicationConfig = {
                 },
             },
         ),
-        // FR-018 (auth/accounts): no password ever reaches the devtools extension, even with logOnly.
         ACCOUNT_PROVIDERS,
-        provideStoreDevtools({
-            maxAge: 50,
-            logOnly: !isDevMode(),
-            connectInZone: false,
-            actionSanitizer: redactSecrets,
-        }),
+        // Dev builds only, with passwords redacted (auth/accounts FR-018); a production build has no devtools code.
+        provideDevtools(),
     ],
 };
