@@ -10,7 +10,7 @@ Every feature lives in `specs/<domain>/<feature>/` with `spec.md`,
 | annotations | [polygon-editor](annotations/polygon-editor/spec.md)  | Implemented | [Implemented](annotations/polygon-editor/plan.md) | [Done](annotations/polygon-editor/tasks.md) | 2026-12-04 |
 | auth        | [accounts](auth/accounts/spec.md)                     | Implemented | [Implemented](auth/accounts/plan.md)              | [Done](auth/accounts/tasks.md)              | 2026-12-04 |
 | sync        | [user-data](sync/user-data/spec.md)                   | Approved    | [Approved](sync/user-data/plan.md)                | [In progress](sync/user-data/tasks.md)      | 2026-12-05 |
-| platform    | [pwa](platform/pwa/spec.md)                           | Approved    | —                                                 | —                                           | 2026-12-04 |
+| platform    | [pwa](platform/pwa/spec.md)                           | Approved    | [Draft](platform/pwa/plan.md)                     | [Open](platform/pwa/tasks.md)               | 2026-12-05 |
 
 <!-- Row example:
 | recipe | [list](recipe/list/spec.md) | Approved | Draft | Open | 2026-12-03 |

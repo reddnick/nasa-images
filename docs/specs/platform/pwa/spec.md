@@ -4,7 +4,7 @@ domain: platform
 status: Approved
 owner: '@reddnick'
 created: 2026-12-04
-updated: 2026-12-04
+updated: 2026-12-05
 plan: ./plan.md
 related-adrs: []
 supersedes: null
@@ -656,7 +656,7 @@ numbering they were asked in:
 
 ## Related
 
-- Plan: [./plan.md](./plan.md) (not started)
+- Plan: [./plan.md](./plan.md) (Draft, 2026-12-05) · Tasks: [./tasks.md](./tasks.md) (Open)
 - ADRs: none yet
 - Wraps: [`search/typeahead-results`](../../search/typeahead-results/spec.md)
   (FR-014, FR-016, FR-017, FR-021, SC-003, SC-007),
