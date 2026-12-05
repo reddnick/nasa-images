@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import {
     changeSchema,
+    MAX_CLOCK_AHEAD_MS,
     MAX_ENTITY_ID_LENGTH,
     MAX_IMAGE_TITLE_LENGTH,
     MAX_POLYGON_VERTICES,
@@ -17,6 +18,7 @@ import {
     pushResultSchema,
     readPullRecords,
     syncRecordSchema,
+    timesAhead,
 } from './index.js';
 
 const NOW = 1_764_850_000_000;
@@ -284,6 +286,58 @@ describe('sync wire schemas', () => {
             expect(pull(2304)).toBe(true);
             expect(pull(2305)).toBe(false);
             expect(pull(1e300)).toBe(false);
+        });
+    });
+
+    describe('times (QA re-test 2026-12-05 SPEC-GAP, owner 2026-12-05)', () => {
+        const paths = (body: Record<string, unknown>): string[] =>
+            changeSchema.safeParse(change(body)).error?.issues.map(issue => issue.path.join('.')) ?? [];
+        const polygonPut = (overrides: Record<string, unknown>): Record<string, unknown> => ({
+            op: 'polygon.put',
+            polygon: polygon(overrides),
+            image: image(),
+        });
+
+        it('FR-026: every synced time is a whole number of milliseconds from 0', () => {
+            expect(paths({ op: 'phrase.put', phrase: phrase({ firstUsedAt: 0, lastUsedAt: 0 }) })).toEqual([]);
+            expect(paths(polygonPut({ createdAt: 0, changedAt: 0 }))).toEqual([]);
+            expect(paths({ op: 'phrase.put', phrase: phrase({ firstUsedAt: -5 }) })).toEqual(['phrase.firstUsedAt']);
+            expect(paths({ op: 'phrase.put', phrase: phrase({ lastUsedAt: NOW + 0.5 }) })).toEqual([
+                'phrase.lastUsedAt',
+            ]);
+            expect(paths(polygonPut({ createdAt: -1 }))).toEqual(['polygon.createdAt']);
+            expect(paths(polygonPut({ changedAt: NOW + 0.5 }))).toEqual(['polygon.changedAt']);
+            expect(paths({ op: 'history.clear', madeAt: -1 })).toEqual(['madeAt']);
+            const clear = [change({ op: 'history.clear' })];
+            expect(pushChangesSchema.safeParse(push(clear, { sentAt: 1.5 })).success).toBe(false);
+        });
+
+        it('FR-026: a polygon is created no later than it last changed', () => {
+            expect(paths(polygonPut({ createdAt: NOW, changedAt: NOW }))).toEqual([]);
+            expect(paths(polygonPut({ createdAt: NOW + 1, changedAt: NOW }))).toEqual(['polygon.createdAt']);
+        });
+
+        it("FR-026: a time more than a day ahead of the server's clock is named by its path; a day ahead is not", () => {
+            const latest = NOW + MAX_CLOCK_AHEAD_MS;
+            expect(MAX_CLOCK_AHEAD_MS).toBe(24 * 60 * 60 * 1000);
+            const ahead = pushChangesSchema.parse(
+                push(
+                    [
+                        change({ op: 'phrase.put', phrase: phrase({ firstUsedAt: latest, lastUsedAt: latest + 1 }) }),
+                        change({ ...polygonPut({ createdAt: latest + 1, changedAt: latest + 1 }), madeAt: latest + 1 }),
+                        change({ op: 'history.clear', madeAt: latest }),
+                    ],
+                    { sentAt: latest + 1 },
+                ),
+            );
+            expect(timesAhead(ahead, NOW)).toEqual([
+                ['sentAt'],
+                ['changes', 0, 'phrase', 'lastUsedAt'],
+                ['changes', 1, 'madeAt'],
+                ['changes', 1, 'polygon', 'createdAt'],
+                ['changes', 1, 'polygon', 'changedAt'],
+            ]);
+            expect(timesAhead(pushChangesSchema.parse(push(EVERY_OP.map(change))), NOW)).toEqual([]);
         });
     });
 

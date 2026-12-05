@@ -137,6 +137,7 @@ An hourly sweep deletes receipts older than 90 days (ADR-0009); an
 | `PULL_DEFAULT_LIMIT` / `MAX` | `500` / `1000`               | —                        |
 | `RECEIPT_TTL_MS`             | 90 days                      | FR-015                   |
 | `RECEIPT_SWEEP_INTERVAL_MS`  | 1 hour                       | FR-015                   |
+| `MAX_CLOCK_AHEAD_MS`         | 1 day (contracts)            | FR-026 (T503)            |
 
 The wire limits — `MIN_POLYGON_VERTICES` / `MAX_POLYGON_VERTICES`,
 `MAX_IMAGE_TITLE_LENGTH`, `PUSH_MAX_CHANGES`, `PULL_DEFAULT_LIMIT` /
@@ -260,6 +261,35 @@ record outside them in a pull page is skipped by the device (T494).
 | ids (`id`, `imageId`, `key`, `polygonId`)  | 1–200 characters (`MAX_ENTITY_ID_LENGTH`, `wireIdSchema`) — replaces T401's "no maximum"                                                                                                                                                                                                                                                                                                         |
 | `frameWidth`, `frameHeight`                | whole numbers ≥ 1                                                                                                                                                                                                                                                                                                                                                                                |
 | `vertices`                                 | finite, within the frame grown by its diagonal on each side (x ∈ [−d, w + d], y ∈ [−d, h + d], d = √(w² + h²)): vertices are stored unrotated around a centre the editor keeps in the frame, and no vertex of an in-frame polygon is further than d from it, so every rotation fits. Checked with the image a `polygon.put` carries, and on a pull page against an image record on the same page |
+
+**Times (T503, owner 2026-12-05 on the QA re-test SPEC-GAP: "Bound the times
+and clarify the text").** Every synced time — `firstUsedAt`, `lastUsedAt`,
+`createdAt`, `changedAt`, `madeAt`, `sentAt`, and `serverTime` in answers —
+is a whole number of milliseconds ≥ 0 (`epochMsSchema`), and a polygon's
+`createdAt ≤ changedAt` (path `createdAt`). None may be later than the
+server's clock plus `MAX_CLOCK_AHEAD_MS` (one day of clock skew,
+`limits.ts`): only the server knows its clock, so the API checks that after
+the shape (`timesAhead` in `packages/contracts`, called by
+`SyncService.push` before the push counts against the rate limit) and
+answers the same `422 validation.failed` with the path of each time. A
+device whose clock runs ahead by up to a day is never refused; one further
+ahead is, until its clock is right. What each side does so its own data
+always passes:
+
+- **Device.** `toPolygonRecord` sends `createdAt` no later than `changedAt`
+  — a polygon pulled from a device whose clock ran ahead, then moved here,
+  was "changed before it was created" on this clock (the convergence suite
+  found it, with five-hour skews); `toPhraseRecord` already does the same
+  for `firstUsedAt`. Tier 1 times come from `Date.now()`, so they are whole
+  and ≥ 0; the tier 1 storage shapes stay unchanged.
+- **Server.** `rebase` never returns below 0 (a device running ahead may
+  hold a time older than its lead), and a stored polygon's `createdAt` is
+  at most its effective `changedAt` (a change made, on its device's clock,
+  before the polygon it carries was created). Every record the server
+  writes reads back on every device.
+- **Records stored before T503** with a time outside these rules (QA
+  stored `firstUsedAt: -5` as `-4`, and `createdAt` after `changedAt`) are
+  skipped and noted by a device's pull (T494) and stay in the account.
 
 ### Error codes (`SyncErrorCode` in `sync.errors.ts`, plus the shared ones)
 

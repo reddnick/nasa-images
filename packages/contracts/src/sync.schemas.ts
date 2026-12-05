@@ -9,6 +9,7 @@ import {
 } from './annotations.schemas.js';
 import { rememberedQueryDtoSchema } from './history.schemas.js';
 import {
+    MAX_CLOCK_AHEAD_MS,
     MAX_ENTITY_ID_LENGTH,
     MAX_POLYGON_VERTICES,
     MIN_POLYGON_VERTICES,
@@ -26,7 +27,11 @@ import {
  * it cannot read would write the item back without it (FR-026).
  */
 
-/** Epoch milliseconds on some clock: the device's in a change, the server's in an answer. */
+/**
+ * Epoch milliseconds on some clock: the device's in a change, the server's in an answer. Every synced
+ * time is one — a whole number from 0 (owner 2026-12-05, QA re-test SPEC-GAP); how far ahead of the
+ * server's clock it may be is the server's check (`timesAhead`), since only it knows its clock.
+ */
 const epochMsSchema = z.int().check(z.nonnegative());
 
 /** A position in the account's change order; 0 = nothing seen yet. */
@@ -74,6 +79,8 @@ export const phraseRecordSchema = z
     .strictObject({
         ...rememberedQueryDtoSchema.shape,
         phrase: phraseTextSchema,
+        firstUsedAt: epochMsSchema,
+        lastUsedAt: epochMsSchema,
         useCount: z.int().check(z.gte(1)),
         openCount: countSchema,
         lastMatchCount: countSchema,
@@ -95,19 +102,27 @@ export const imageRecordSchema = z.strictObject({
     frameHeight: frameSideSchema,
 });
 
-export const polygonRecordSchema = z.strictObject({
-    ...persistedPolygonSchema.shape,
-    id: wireIdSchema,
-    imageId: wireIdSchema,
-    vertices: z.readonly(
-        z
-            .array(z.strictObject({ ...vertexSchema.shape }))
-            .check(z.minLength(MIN_POLYGON_VERTICES), z.maxLength(MAX_POLYGON_VERTICES)),
-    ),
-    rotation: z.number().check(z.gt(-Math.PI), z.lte(Math.PI + ROTATION_TOLERANCE)),
-    colorIndex: z.int().check(z.nonnegative(), z.lt(POLYGON_PALETTE_SIZE)),
-    changedAt: z.number(),
-});
+export const polygonRecordSchema = z
+    .strictObject({
+        ...persistedPolygonSchema.shape,
+        id: wireIdSchema,
+        imageId: wireIdSchema,
+        vertices: z.readonly(
+            z
+                .array(z.strictObject({ ...vertexSchema.shape }))
+                .check(z.minLength(MIN_POLYGON_VERTICES), z.maxLength(MAX_POLYGON_VERTICES)),
+        ),
+        rotation: z.number().check(z.gt(-Math.PI), z.lte(Math.PI + ROTATION_TOLERANCE)),
+        colorIndex: z.int().check(z.nonnegative(), z.lt(POLYGON_PALETTE_SIZE)),
+        createdAt: epochMsSchema,
+        changedAt: epochMsSchema,
+    })
+    .check(
+        z.refine(record => record.createdAt <= record.changedAt, {
+            message: 'A polygon is created no later than it last changed',
+            path: ['createdAt'],
+        }),
+    );
 
 interface Frame {
     readonly frameWidth: number;
@@ -200,6 +215,37 @@ export const pushChangesSchema = z
             });
         }),
     );
+
+/** A place in a push, as a validation issue names it: `['changes', 0, 'madeAt']`. */
+export type PushPath = readonly (string | number)[];
+
+/** Every time a push carries — `sentAt`, each change's `madeAt` and its item's times — with its path. */
+function pushTimes(push: PushChanges): { readonly path: PushPath; readonly at: number }[] {
+    const times: { path: PushPath; at: number }[] = [{ path: ['sentAt'], at: push.sentAt }];
+    push.changes.forEach((change, index) => {
+        times.push({ path: ['changes', index, 'madeAt'], at: change.madeAt });
+        if (change.op === 'phrase.put') {
+            times.push({ path: ['changes', index, 'phrase', 'firstUsedAt'], at: change.phrase.firstUsedAt });
+            times.push({ path: ['changes', index, 'phrase', 'lastUsedAt'], at: change.phrase.lastUsedAt });
+        }
+        if (change.op === 'polygon.put') {
+            times.push({ path: ['changes', index, 'polygon', 'createdAt'], at: change.polygon.createdAt });
+            times.push({ path: ['changes', index, 'polygon', 'changedAt'], at: change.polygon.changedAt });
+        }
+    });
+    return times;
+}
+
+/**
+ * FR-026 (owner 2026-12-05): the times of a push later than the server's clock `now` plus a day of clock
+ * skew (`MAX_CLOCK_AHEAD_MS`), by path, in the order the push carries them. Empty when every time fits.
+ */
+export function timesAhead(push: PushChanges, now: number): PushPath[] {
+    const latest = now + MAX_CLOCK_AHEAD_MS;
+    return pushTimes(push)
+        .filter(time => time.at > latest)
+        .map(time => time.path);
+}
 
 /**
  * A query-string integer: digits only — no sign, no fraction, no hex, no blank (all of which `Number()` accepts).

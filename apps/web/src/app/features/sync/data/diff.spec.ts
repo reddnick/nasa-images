@@ -1,6 +1,6 @@
-import { diffSnapshots, toPhraseRecord } from './diff';
+import { diffSnapshots, toPhraseRecord, toPolygonRecord } from './diff';
 import { TrackedImage, TrackedPhrase, TrackedPolygon, TrackedSnapshot } from './sync.models';
-import { phraseRecordSchema } from './sync.schemas';
+import { phraseRecordSchema, polygonRecordSchema } from './sync.schemas';
 
 const T0 = 1_764_850_000_000;
 
@@ -223,6 +223,21 @@ describe('toPhraseRecord', () => {
         expect(toPhraseRecord(phrase('mars', { firstUsedAt: T0, lastUsedAt: T0 + 1 }))).toMatchObject({
             firstUsedAt: T0,
             lastUsedAt: T0 + 1,
+        });
+    });
+});
+
+describe('toPolygonRecord', () => {
+    it('sync FR-026 (owner 2026-12-05): a polygon moved after the device clock went back goes out created no later than it last changed', () => {
+        const moved = polygon('p1', 'PIA1', { createdAt: T0 + 60_000, changedAt: T0 });
+
+        const record = toPolygonRecord(moved);
+
+        expect(record).toMatchObject({ createdAt: T0, changedAt: T0 });
+        expect(polygonRecordSchema.safeParse(record).success).toBe(true);
+        expect(toPolygonRecord(polygon('p2', 'PIA1', { createdAt: T0, changedAt: T0 + 1 }))).toMatchObject({
+            createdAt: T0,
+            changedAt: T0 + 1,
         });
     });
 });

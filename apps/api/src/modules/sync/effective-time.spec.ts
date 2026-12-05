@@ -42,6 +42,14 @@ describe('effective time (ADR-0009)', () => {
         expect(rebase(clock, NOW + 3 * HOUR)).toBe(NOW);
     });
 
+    it('FR-026 (owner 2026-12-05): a time older than the device’s lead is rebased to 0, never below — every synced time is ≥ 0', () => {
+        const clock = pushClockOf(NOW, NOW + HOUR); // device an hour fast
+
+        expect(rebase(clock, 0)).toBe(0);
+        expect(rebase(clock, HOUR - 1)).toBe(0);
+        expect(rebase(clock, HOUR + 1)).toBe(1);
+    });
+
     it('ADR-0009 (review of the API half): never after the push arrived — a floor that would pass the arrival yields to it', () => {
         const clock = pushClockOf(NOW, NOW);
         const sameMillisecond = { at: NOW, seq: 3 };

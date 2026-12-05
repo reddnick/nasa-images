@@ -112,8 +112,13 @@ export function toImageRecord(image: TrackedImage): ImageRecord {
     };
 }
 
-/** FR-006: a polygon saved before sync changed last when it was created. */
+/**
+ * FR-006: a polygon saved before sync changed last when it was created. FR-026 (owner 2026-12-05): it goes
+ * out created no later than it last changed — a move made after the device's clock went back would
+ * otherwise read as changed before it was created, which the account refuses.
+ */
 export function toPolygonRecord(polygon: TrackedPolygon): PolygonRecord {
+    const changedAt = polygon.changedAt ?? polygon.createdAt;
     return {
         id: polygon.id,
         imageId: polygon.imageId,
@@ -121,7 +126,7 @@ export function toPolygonRecord(polygon: TrackedPolygon): PolygonRecord {
         rotation: polygon.rotation,
         colorIndex: polygon.colorIndex,
         order: polygon.order,
-        createdAt: polygon.createdAt,
-        changedAt: polygon.changedAt ?? polygon.createdAt,
+        createdAt: Math.min(polygon.createdAt, changedAt),
+        changedAt,
     };
 }
