@@ -108,12 +108,15 @@ marked _(Qn)_.
   - empty field + a history → suggestions over the page;
   - no `NG05xx` console error.
 
-  Done in COMMIT (prebuilt e2e 8/8 on chromium and mobile, 24/24 with `--repeat-each=3`; the NG05xx check runs in every case; the suggestion panel is checked by its overlay pane, since the CDK now places it beside the field as a popover).
+  Done in 1a9540a (prebuilt e2e 8/8 on chromium and mobile, 24/24 with `--repeat-each=3`; the NG05xx check runs in every case; the suggestion panel is checked by its overlay pane, since the CDK now places it beside the field as a popover).
 
-- [ ] T823 Account area, with the account mock signed in and signed out — FR-009, FR-014, FR-015, FR-016, US3 · `apps/web/e2e/prebuilt/account-area.prebuilt-spec.ts`:
+- [x] T823 Account area, with the account mock signed in and signed out — FR-009, FR-014, FR-015, FR-016, US3 · `apps/web/e2e/prebuilt/account-area.prebuilt-spec.ts`:
   - "Checking sign-in", then the email, never "Sign in";
   - the sync indicator appears only after checking;
   - nothing outside the right-hand group moves.
+
+  Done in COMMIT (prebuilt e2e 8/8 on chromium and mobile; a MutationObserver from the first parse records every header state).
+
 - [ ] T824 Without scripts and first-paint styles — FR-006, FR-007, FR-017, SC-008 · `apps/web/e2e/prebuilt/no-scripts.prebuilt-spec.ts`:
   - JavaScript disabled: the privacy policy is readable with working links, and the search page shows the scripts message (Chromium, Firefox, WebKit);
   - dark colour scheme with scripts blocked: dark background and text at first paint;
