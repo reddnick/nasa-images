@@ -92,6 +92,15 @@ export interface CombineSummary {
 }
 
 /**
+ * What a push did that the user is told (FR-015, «Open questions» 2), waiting under a key of its own for
+ * the page the user sees (owner 2026-12-05: "Yes, to the visible tab"): changes the account refused, or
+ * images whose oldest polygons the account dropped. `at` orders them; `id` keys them.
+ */
+export type SyncNotice =
+    | { readonly id: string; readonly at: number; readonly kind: 'refused'; readonly count: number }
+    | { readonly id: string; readonly at: number; readonly kind: 'trimmed'; readonly titles: readonly string[] };
+
+/**
  * A combine in progress (FR-005): the combined copy and its changes, written
  * in one `setItem` before anything else, so a reload half-way repeats the
  * copy and never the summing. Times are on the server's clock.

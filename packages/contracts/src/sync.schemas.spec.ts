@@ -317,27 +317,36 @@ describe('sync wire schemas', () => {
             expect(paths(polygonPut({ createdAt: NOW + 1, changedAt: NOW }))).toEqual(['polygon.createdAt']);
         });
 
-        it("FR-026: a time more than a day ahead of the server's clock is named by its path; a day ahead is not", () => {
-            const latest = NOW + MAX_CLOCK_AHEAD_MS;
+        it("QA 2026-12-05 re-test 2 BUG 2, FR-014, FR-026: only a change made more than a day ahead once rebased onto the server's clock is named; a device clock off by days is not", () => {
             expect(MAX_CLOCK_AHEAD_MS).toBe(24 * 60 * 60 * 1000);
-            const ahead = pushChangesSchema.parse(
-                push(
-                    [
-                        change({ op: 'phrase.put', phrase: phrase({ firstUsedAt: latest, lastUsedAt: latest + 1 }) }),
-                        change({ ...polygonPut({ createdAt: latest + 1, changedAt: latest + 1 }), madeAt: latest + 1 }),
-                        change({ op: 'history.clear', madeAt: latest }),
-                    ],
-                    { sentAt: latest + 1 },
-                ),
+            const DAY = MAX_CLOCK_AHEAD_MS;
+            // A device two days fast: its times and its send are both ahead, so rebased they are now.
+            const fast = NOW + 2 * DAY;
+            const fastPush = push(
+                [
+                    change({ op: 'phrase.put', phrase: phrase({ firstUsedAt: fast, lastUsedAt: fast }), madeAt: fast }),
+                    change({ ...polygonPut({ createdAt: fast, changedAt: fast }), madeAt: fast }),
+                ],
+                { sentAt: fast },
             );
-            expect(timesAhead(ahead, NOW)).toEqual([
-                ['sentAt'],
-                ['changes', 0, 'phrase', 'lastUsedAt'],
-                ['changes', 1, 'madeAt'],
-                ['changes', 1, 'polygon', 'createdAt'],
-                ['changes', 1, 'polygon', 'changedAt'],
-            ]);
-            expect(timesAhead(pushChangesSchema.parse(push(EVERY_OP.map(change))), NOW)).toEqual([]);
+            expect(timesAhead(pushChangesSchema.parse(fastPush))).toEqual([]);
+            // A device three days slow re-sending a phrase pulled from the account: its times are the account's.
+            const slow = NOW - 3 * DAY;
+            const slowPush = push(
+                [change({ op: 'phrase.put', phrase: phrase({ firstUsedAt: NOW, lastUsedAt: NOW }), madeAt: slow })],
+                { sentAt: slow },
+            );
+            expect(timesAhead(pushChangesSchema.parse(slowPush))).toEqual([]);
+            // A clock set back after the change was made: made more than a day after the push was sent.
+            const setBack = push(
+                [
+                    change({ op: 'history.clear', madeAt: NOW + DAY }),
+                    change({ op: 'history.clear', madeAt: NOW + DAY + 1 }),
+                ],
+                { sentAt: NOW },
+            );
+            expect(timesAhead(pushChangesSchema.parse(setBack))).toEqual([['changes', 1, 'madeAt']]);
+            expect(timesAhead(pushChangesSchema.parse(push(EVERY_OP.map(change))))).toEqual([]);
         });
     });
 

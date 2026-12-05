@@ -4,7 +4,7 @@ domain: auth
 status: Implemented
 owner: '@reddnick'
 created: 2026-12-03
-updated: 2026-12-04
+updated: 2026-12-05
 plan: ./plan.md
 related-adrs: [ADR-0006, ADR-0007, ADR-0008]
 supersedes: null
@@ -323,7 +323,14 @@ up with the same email creates a new, empty account.
   and sign-up.
 - **FR-010**: Signing out MUST end this device's session at once, for
   every tab of the browser profile; an ended or expired session MUST be
-  refused on every later use.
+  refused on every later use. The other tabs MUST say what happened as the
+  tab that found it out does: "You were signed out in another tab." only
+  after a sign-out in another tab; a session that expired or was ended from
+  another device reads "Your session ended. Sign in again." in every tab
+  (changed 2026-12-05); an account deleted in another tab reads "Your
+  account is deleted. This device is signed out." in every tab, while what
+  happens to the device's synced data is decided by the deleting tab alone
+  (FR-016, changed 2026-12-05).
 - **FR-011** _(changed 2026-12-04)_: Failed attempts MUST be limited:
   after each failed password check for an email (sign-in, password
   change, deletion), the next check for that email MUST wait twice as

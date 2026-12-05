@@ -30,7 +30,7 @@ import {
 /**
  * Epoch milliseconds on some clock: the device's in a change, the server's in an answer. Every synced
  * time is one — a whole number from 0 (owner 2026-12-05, QA re-test SPEC-GAP); how far ahead of the
- * server's clock it may be is the server's check (`timesAhead`), since only it knows its clock.
+ * server's clock a change may be, once rebased onto it, is `timesAhead` (owner 2026-12-05, QA re-test 2).
  */
 const epochMsSchema = z.int().check(z.nonnegative());
 
@@ -219,32 +219,21 @@ export const pushChangesSchema = z
 /** A place in a push, as a validation issue names it: `['changes', 0, 'madeAt']`. */
 export type PushPath = readonly (string | number)[];
 
-/** Every time a push carries — `sentAt`, each change's `madeAt` and its item's times — with its path. */
-function pushTimes(push: PushChanges): { readonly path: PushPath; readonly at: number }[] {
-    const times: { path: PushPath; at: number }[] = [{ path: ['sentAt'], at: push.sentAt }];
-    push.changes.forEach((change, index) => {
-        times.push({ path: ['changes', index, 'madeAt'], at: change.madeAt });
-        if (change.op === 'phrase.put') {
-            times.push({ path: ['changes', index, 'phrase', 'firstUsedAt'], at: change.phrase.firstUsedAt });
-            times.push({ path: ['changes', index, 'phrase', 'lastUsedAt'], at: change.phrase.lastUsedAt });
-        }
-        if (change.op === 'polygon.put') {
-            times.push({ path: ['changes', index, 'polygon', 'createdAt'], at: change.polygon.createdAt });
-            times.push({ path: ['changes', index, 'polygon', 'changedAt'], at: change.polygon.changedAt });
-        }
-    });
-    return times;
-}
-
 /**
- * FR-026 (owner 2026-12-05): the times of a push later than the server's clock `now` plus a day of clock
- * skew (`MAX_CLOCK_AHEAD_MS`), by path, in the order the push carries them. Empty when every time fits.
+ * FR-014, FR-026 (owner 2026-12-05, QA re-test 2: "Limit after rebasing + queue"): the changes of a push made
+ * more than a day (`MAX_CLOCK_AHEAD_MS`) ahead of the server's clock once rebased onto it (ADR-0009), by the
+ * path of their `madeAt`. Rebasing adds `receivedAt − sentAt` to a device time, so a change is that far ahead
+ * exactly when it was made more than a day after the push was sent, on the same device clock — its clock was
+ * set back meanwhile. A device's clock may be off by any amount; `sentAt` is the measure of it, so it has no
+ * bound of its own. The item's own times (`lastUsedAt`, `createdAt`, …) are not checked: they may be the
+ * account's, pulled or combined, which rebasing cannot place — the server keeps them within the push's arrival.
  */
-export function timesAhead(push: PushChanges, now: number): PushPath[] {
-    const latest = now + MAX_CLOCK_AHEAD_MS;
-    return pushTimes(push)
-        .filter(time => time.at > latest)
-        .map(time => time.path);
+export function timesAhead(push: PushChanges): PushPath[] {
+    const paths: PushPath[] = [];
+    push.changes.forEach((change, index) => {
+        if (change.madeAt - push.sentAt > MAX_CLOCK_AHEAD_MS) paths.push(['changes', index, 'madeAt']);
+    });
+    return paths;
 }
 
 /**

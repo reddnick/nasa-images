@@ -81,6 +81,19 @@ describe('account reducer', () => {
             ).toEqual({ status: 'signed-out', reason: 'none' });
         });
 
+        it('FR-010 (owner 2026-12-05: "Text about the deletion, data as is"): a deletion in another tab is news to a tab that was signed in, and only to it', () => {
+            expect(
+                reduce(
+                    withSession(SESSIONS['signed-in']),
+                    accountActions.sessionAbsent({ reason: 'deleted-elsewhere' }),
+                ).session,
+            ).toEqual({ status: 'signed-out', reason: 'deleted-elsewhere' });
+            const signedOutState = withSession(SESSIONS['signed-out']);
+            expect(reduce(signedOutState, accountActions.sessionAbsent({ reason: 'deleted-elsewhere' }))).toBe(
+                signedOutState,
+            );
+        });
+
         it('a later plain "absent" keeps the reason the device was signed out for', () => {
             const state = withSession({ status: 'signed-out', reason: 'session-expired' });
             expect(reduce(state, accountActions.sessionAbsent({ reason: 'none' }))).toBe(state);
@@ -112,7 +125,7 @@ describe('account reducer', () => {
             session => {
                 const state = withSession(session);
                 expect(reduce(state, accountActions.sessionCheckRequested())).toBe(state);
-                expect(reduce(state, accountActions.sessionChangedElsewhere())).toBe(state);
+                expect(reduce(state, accountActions.sessionChangedElsewhere({ ended: null }))).toBe(state);
             },
         );
 

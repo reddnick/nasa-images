@@ -243,6 +243,16 @@ describe('syncReducer', () => {
             expect(state.inbox).toEqual([MARS]);
         });
 
+        it('QA 2026-12-05 re-test 2 BUG 2, FR-015: changes the account refused leave the counts; the push goes on, so it is sending', () => {
+            const state = reduce(
+                SYNCED,
+                syncActions.changesQueued({ outbox: { pending: 2, held: 0 } }),
+                syncActions.pushStarted(),
+                syncActions.changesRefused({ count: 1, outbox: { pending: 1, held: 0 } }),
+            );
+            expect(state).toMatchObject({ pending: 1, held: 0, lastSuccessAt: T0, phase: { status: 'sending' } });
+        });
+
         it('FR-015: a push that reached nothing waits for the connection', () => {
             const state = reduce(SYNCED, syncActions.pushFailed({ error: { kind: 'offline' }, retryAt: T0 + 5000 }));
             expect(state.phase).toEqual({ status: 'waiting', reason: 'offline' });
@@ -310,6 +320,46 @@ describe('syncReducer', () => {
             );
             expect(pulled).toMatchObject({ phase: throttled, lastSuccessAt: T0 + 2 });
             expect(reduce(pulled, syncActions.pushStarted()).phase).toEqual({ status: 'sending' });
+        });
+
+        it('QA 2026-12-05 re-test 2 BUG 2, FR-020: after a push stopped until the user acts, a pull keeps that failure — never "Sending…" with nothing sent', () => {
+            const stopped = { status: 'failed', reason: 'rejected', retryAt: null } as const;
+            const failed = reduce(
+                SYNCED,
+                syncActions.changesQueued({ outbox: { pending: 1, held: 0 } }),
+                syncActions.pushStarted(),
+                syncActions.pushFailed({ error: { kind: 'failed', reason: 'rejected' }, retryAt: null }),
+                syncActions.pullStarted(),
+            );
+            expect(failed.phase).toEqual(stopped);
+            const pulled = reduce(
+                failed,
+                syncActions.pageReceived({ records: [], cursor: 40, hasMore: false, quota: QUOTA, at: T0 + 2 }),
+            );
+            expect(pulled).toMatchObject({ phase: stopped, lastSuccessAt: T0 + 2 });
+        });
+
+        it('QA 2026-12-05 re-test 2 BUG 2, FR-020: reloaded with a stopped push stored, the pull at start keeps saying so', () => {
+            const stopped = { status: 'failed', reason: 'rejected', retryAt: null } as const;
+            const reloaded = reduce(
+                initialSyncState,
+                syncActions.started({ meta: { ...META, status: stopped }, outbox: { pending: 1, held: 0 } }),
+                syncActions.pullStarted(),
+                syncActions.pageReceived({ records: [], cursor: 40, hasMore: false, quota: QUOTA, at: T0 + 2 }),
+            );
+            expect(reloaded.phase).toEqual(stopped);
+        });
+
+        it('review 2026-12-05, FR-020: a pull sent back to 0 (cursor ahead) after a push stopped keeps the push\'s failure, not "Sending…"', () => {
+            const stopped = { status: 'failed', reason: 'rejected', retryAt: null } as const;
+            const state = reduce(
+                SYNCED,
+                syncActions.changesQueued({ outbox: { pending: 1, held: 0 } }),
+                syncActions.pushStarted(),
+                syncActions.pushFailed({ error: { kind: 'failed', reason: 'rejected' }, retryAt: null }),
+                syncActions.pullFailed({ error: { kind: 'cursor-ahead' }, retryAt: null }),
+            );
+            expect(state).toMatchObject({ cursor: 0, inbox: [], inboxCursor: null, phase: stopped });
         });
 
         it('FR-010: applying the inbox moves the cursor and empties it', () => {

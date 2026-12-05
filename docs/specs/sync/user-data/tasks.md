@@ -1,7 +1,7 @@
 ---
 spec: ./spec.md
 plan: ./plan.md
-status: In progress
+status: Done
 owner: '@reddnick'
 created: 2026-12-04
 updated: 2026-12-05
@@ -149,12 +149,27 @@ The three BUGs of the re-test; its SPEC-GAP went to the owner.
 
 - [x] T503 Every synced time is a whole number of ms ≥ 0 and at most one day ahead of the server's clock; a polygon is created no later than it last changed; violations are a 422 naming each field; a device a day ahead is applied; what the server stores and what a device sends always pass — FR-026 · `packages/contracts/src/sync.schemas.ts`, `packages/contracts/src/limits.ts`, `apps/api/src/modules/sync/sync.service.ts`, `apps/api/src/modules/sync/effective-time.ts`, `apps/api/src/modules/sync/sync.errors.ts`, `apps/api/test/sync.e2e-spec.ts`, `apps/api/test/support/sync-device.ts`, `features/sync/data/diff.ts` — 97e59f1 (contracts 50/50, the three new tests failed first; api unit 211/211, the new `rebase` test failed first; api sync e2e 28/28, the two new clock tests failed first; web sync + search + annotations unit 774/774, the new `toPolygonRecord` test written before the fix; convergence 16/16 on seeds 20261204, 1, 2, 3, 7, 42, 99, 1205 — it failed on 10 of 16 before the simulated device sent a polygon pulled from a faster clock created no later than changed, as the web device now does)
 
+## Owner's answers to QA re-test 2 (2026-12-05, `.qa/reports/2026-12-05-1507-sync-user-data-retest-2.md`)
+
+BUG 2 and SPEC-CONFLICT FR-014 / FR-026: "Limit after rebasing + queue". SPEC-CONFLICT on unreadable account data: "A log is enough, fix the edge case". The spec text and the Decisions rows are the orchestrator's.
+
+- [x] T504 The one-day limit is checked on a change's time after the server rebases it onto its clock, not on the raw device times: a device whose clock is wrong by any amount syncs; only a change made more than a day after the push was sent (on the same device clock) is refused — FR-014, FR-026 · `packages/contracts/src/sync.schemas.ts`, `apps/api/src/modules/sync/sync.service.ts`, `apps/api/src/modules/sync/sync.errors.ts`, `apps/api/test/sync.e2e-spec.ts`, `apps/api/test/sync-convergence.e2e-spec.ts` — 9cc0717 (contracts 50/50, the rewritten `timesAhead` test failed first; api sync e2e 115/115, three tests failed first — a device two days fast refused, a change made more than a day after its send accepted, and the new convergence case with clocks two days fast and three days slow; the slow device re-sending a pulled phrase passed before and after, a guard on the choice to leave item times unrefused)
+- [x] T505 A push the account refuses (422) takes the refused changes off the queue with a notice and sends the rest; the state never reads "Sending…" while nothing is sent — FR-015, FR-020 · `features/sync/state/sync.effects.ts`, `features/sync/state/sync.reducer.ts`, `features/sync/data/sync-messages.ts`, `features/sync/data/outbox.ts`, `features/sync/state/sync.actions.ts`, `e2e/sync.e2e-spec.ts`, `e2e/fixtures/sync-api.ts` — fe9a70a (web sync unit 299/299 — the three reducer tests, two push tests and the notice test failed first; e2e "QA 2026-12-05 re-test 2 BUG 2" 2/2 desktop + Pixel 7, red on the old effects and reducer with the mock refusing: no notice, the change kept)
+- [x] T506 The spec's edge case on unreadable account data agrees with FR-026: skipped, logged, sync goes on — Edge Cases, FR-026 · `docs/specs/sync/user-data/spec.md` — 47ad712 (docs only; `.qa/specs/sync/user-data/spec.md` refreshed from it)
+
+## Owner's answers to the T505 open points (2026-12-05)
+
+"Yes, to the visible tab" (the refused-change and trim notices); "«Stopped — reload»" (a 422 that names no change).
+
+- [x] T507 A 422 that names no change of the batch drops nothing: the changes stay queued and the state is "Sync stopped — reload the page", as before T505 — FR-015 (changed 2026-12-05) · `features/sync/data/outbox.ts`, `features/sync/state/sync.effects.ts` — 0c5a30f (web sync unit 299/299; the rewritten outbox and push tests failed first — the push test on the old rule saw the batch dropped and the next one sent)
+- [x] T508 The refused-change notice and the trim notice ("Kept the 20 most recently changed polygons on: …") are said once, in the tab the user sees, carried there under keys of their own (never in the meta) — FR-015, FR-020 (changed 2026-12-05), «Open questions» 2 · `features/sync/data/sync-storage.ts`, `features/sync/data/sync.schemas.ts`, `features/sync/state/sync.effects.ts`, `e2e/sync.e2e-spec.ts` — 3751105 (web sync unit 306/306 — the two notify tests for a background leader and a page in front failed first, the four storage tests with them; e2e "owner 2026-12-05 (\"Yes, to the visible tab\")" 2/2 desktop + Pixel 7, red on the old notify: no notice on the page in front; the trim notice has no browser journey — the mocked account never trims)
+
 ## Verification
 
 - [x] T440 Targeted tests of the touched files — `sync`, `history`, `annotations`, `account` (N/N) — sync 233/233, search (history) 243/243, annotations 221/221, account 251/251
 - [x] T441 `pnpm verify` once at the end — web N/N, api unit N/N, api e2e N/N — green at 8a46383: web unit 1081/1081, web e2e 196/196 (desktop + Pixel 7), live 2/2, api unit 204/204, api e2e 83/83, contracts 36/36; initial bundle 487.38 kB raw (128.78 kB transfer)
-- [ ] T442 `/review` — findings fixed or answered
-- [ ] T443 `/qa docs/specs/sync/user-data/spec.md` — report path, BUGs fixed and re-tested
+- [x] T442 `/review` — findings fixed or answered — the final review covered 903a431..HEAD with typescript-reviewer, silent-failure-hunter and security-reviewer; security clean; one TypeScript MEDIUM (no e2e for the visible-tab notice) answered as already covered by `e2e/sync.e2e-spec.ts:495`; the six findings fixed (owner: fix all before the merge): a cursor-ahead pull keeps a failed push in view 43b7413, a notice the browser refuses to store and unreadable notices are logged 8a741da, replaced changes leave the queue after a refusal 5ac8561, the cross-tab key's comment 3b7f412, a push refused as a day ahead does not count against the rate limit (test) ed4fd23 — web unit 1229/1229, api e2e 116/116; each new test red first (the rate-limit test against the limiter moved first)
+- [x] T443 `/qa docs/specs/sync/user-data/spec.md` — report path, BUGs fixed and re-tested — `.qa/reports/2026-12-04-2033-sync-user-data.md`, re-tests `2026-12-05-1330`, `-1507` (re-test 2), `-1700` (re-test 3: 1 Low, fixed in `75cc2fa`; FR-020 visible-tab check left to a manual two-window check, HANDOFF Known issues)
 
 ## Open
 

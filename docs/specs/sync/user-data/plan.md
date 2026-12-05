@@ -1,7 +1,7 @@
 ---
 spec: ./spec.md
 tasks: ./tasks.md
-status: Approved
+status: Implemented
 owner: '@reddnick'
 created: 2026-12-04
 updated: 2026-12-05
@@ -137,7 +137,7 @@ An hourly sweep deletes receipts older than 90 days (ADR-0009); an
 | `PULL_DEFAULT_LIMIT` / `MAX` | `500` / `1000`               | —                        |
 | `RECEIPT_TTL_MS`             | 90 days                      | FR-015                   |
 | `RECEIPT_SWEEP_INTERVAL_MS`  | 1 hour                       | FR-015                   |
-| `MAX_CLOCK_AHEAD_MS`         | 1 day (contracts)            | FR-026 (T503)            |
+| `MAX_CLOCK_AHEAD_MS`         | 1 day (contracts)            | FR-026 (T503, T504)      |
 
 The wire limits — `MIN_POLYGON_VERTICES` / `MAX_POLYGON_VERTICES`,
 `MAX_IMAGE_TITLE_LENGTH`, `PUSH_MAX_CHANGES`, `PULL_DEFAULT_LIMIT` /
@@ -154,13 +154,14 @@ limit bounds them.
 
 ### Device storage (web, `localStorage` through `BrowserStorage`)
 
-| Key                                   | Holds                                                                                                                                                    | Written by                                            | FR                             |
-| ------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------- | ------------------------------ |
-| `nasa-search.history.v1`              | unchanged tier 1 shape — the device copy, anonymous or the owner's                                                                                       | history `persist`                                     | FR-003                         |
-| `nasa-search.annotations.v1`          | tier 1 shape + optional `title` (image) and `changedAt` (polygon), see below                                                                             | annotations                                           | FR-003, FR-006                 |
-| `nasa-search.sync.v1`                 | `SyncMeta`: `{ version: 1, owner: accountId \| null, cursor, phase: 'ready' \| 'combining', staged?, status, lastSuccessAt, quotaNoticeShown, hidden? }` | sync                                                  | FR-007, FR-017, FR-018, FR-020 |
-| `nasa-search.sync.v1.outbox.<id>`     | one `OutboxEntry` per queued change: `{ accountId, itemKey, held: boolean, change: WireChange }`                                                         | the tab that made it                                  | FR-015, FR-019                 |
-| `nasa-search.sync.v1.combined-notice` | `CombineSummary` — what a finished combine added, until a page in front says it                                                                          | `finishCombine` writes, the page that says it removes | FR-007                         |
+| Key                                   | Holds                                                                                                                                                                              | Written by                                                                         | FR                             |
+| ------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------- | ------------------------------ |
+| `nasa-search.history.v1`              | unchanged tier 1 shape — the device copy, anonymous or the owner's                                                                                                                 | history `persist`                                                                  | FR-003                         |
+| `nasa-search.annotations.v1`          | tier 1 shape + optional `title` (image) and `changedAt` (polygon), see below                                                                                                       | annotations                                                                        | FR-003, FR-006                 |
+| `nasa-search.sync.v1`                 | `SyncMeta`: `{ version: 1, owner: accountId \| null, cursor, phase: 'ready' \| 'combining', staged?, status, lastSuccessAt, quotaNoticeShown, hidden? }`                           | sync                                                                               | FR-007, FR-017, FR-018, FR-020 |
+| `nasa-search.sync.v1.outbox.<id>`     | one `OutboxEntry` per queued change: `{ accountId, itemKey, held: boolean, change: WireChange }`                                                                                   | the tab that made it                                                               | FR-015, FR-019                 |
+| `nasa-search.sync.v1.combined-notice` | `CombineSummary` — what a finished combine added, until a page in front says it                                                                                                    | `finishCombine` writes, the page that says it removes                              | FR-007                         |
+| `nasa-search.sync.v1.notice.<id>`     | one `SyncNotice` per thing a push did that the user is told — `{ id, at, kind: 'refused', count }` or `{ id, at, kind: 'trimmed', titles }` — until a page in front says it (T508) | the leader's `notify` writes, the page that says it removes; removed with the meta | FR-015, FR-020                 |
 
 Everything read back is validated (`syncMetaSchema`, `outboxEntrySchema`
 in `features/sync/data/sync.schemas.ts`): an unreadable outbox entry is
@@ -264,18 +265,38 @@ record outside them in a pull page is skipped by the device (T494).
 | `vertices`                                 | finite, within the frame grown by its diagonal on each side (x ∈ [−d, w + d], y ∈ [−d, h + d], d = √(w² + h²)): vertices are stored unrotated around a centre the editor keeps in the frame, and no vertex of an in-frame polygon is further than d from it, so every rotation fits. Checked with the image a `polygon.put` carries, and on a pull page against an image record on the same page |
 
 **Times (T503, owner 2026-12-05 on the QA re-test SPEC-GAP: "Bound the times
-and clarify the text").** Every synced time — `firstUsedAt`, `lastUsedAt`,
-`createdAt`, `changedAt`, `madeAt`, `sentAt`, and `serverTime` in answers —
-is a whole number of milliseconds ≥ 0 (`epochMsSchema`), and a polygon's
-`createdAt ≤ changedAt` (path `createdAt`). None may be later than the
-server's clock plus `MAX_CLOCK_AHEAD_MS` (one day of clock skew,
-`limits.ts`): only the server knows its clock, so the API checks that after
-the shape (`timesAhead` in `packages/contracts`, called by
-`SyncService.push` before the push counts against the rate limit) and
-answers the same `422 validation.failed` with the path of each time. A
-device whose clock runs ahead by up to a day is never refused; one further
-ahead is, until its clock is right. What each side does so its own data
-always passes:
+and clarify the text"; the limit changed by T504, owner 2026-12-05 on QA re-test 2
+BUG 2 and SPEC-CONFLICT FR-014 / FR-026: "Limit after rebasing + queue").**
+Every synced time — `firstUsedAt`, `lastUsedAt`, `createdAt`, `changedAt`,
+`madeAt`, `sentAt`, and `serverTime` in answers — is a whole number of
+milliseconds ≥ 0 (`epochMsSchema`), and a polygon's `createdAt ≤ changedAt`
+(path `createdAt`). Those are the only rules on the raw device times. The
+one-day limit (`MAX_CLOCK_AHEAD_MS`, `limits.ts`) is on a change's time
+**after** the server rebases it onto its own clock (ADR-0009): `madeAt +
+(receivedAt − sentAt)` may be at most `receivedAt + MAX_CLOCK_AHEAD_MS`, which
+is `madeAt − sentAt ≤ MAX_CLOCK_AHEAD_MS` — a change made more than a day after
+its push was sent on the same device clock, i.e. a clock set back by more than
+a day between making and sending it. `timesAhead` (`packages/contracts`,
+called by `SyncService.push` before the push counts against the rate limit)
+names each such `changes.<i>.madeAt`, answered `422 validation.failed`; the
+device then drops those changes (§ Effects, T505). What each time gets:
+
+- **`sentAt`** — shape only. It is the measure of the device's offset, so
+  rebased it is `receivedAt` by definition: any device clock, however far
+  off, syncs (FR-014).
+- **`madeAt`** — shape, plus the rebased limit above. Within it, the
+  effective time is capped at `receivedAt` as before.
+- **The item's own times** (`firstUsedAt`, `lastUsedAt`, `createdAt`) —
+  shape only, then rebased and kept within `[0, receivedAt]` (`rebase`).
+  They are not refused for their lead: they may be the account's own
+  times, pulled or combined into the device copy, which the device's
+  offset cannot place — a device three days slow re-sending a phrase whose
+  `lastUsedAt` it pulled would otherwise be refused. `changedAt` is
+  replaced by the effective time.
+
+Before T504 the limit was on the raw times, against the server's clock, so a
+device more than a day fast could not push at all (QA re-test 2 BUG 2). What
+each side does so its own data always passes:
 
 - **Device.** `toPolygonRecord` sends `createdAt` no later than `changedAt`
   — a polygon pulled from a device whose clock ran ahead, then moved here,
@@ -572,7 +593,7 @@ type SyncFailure =
   | 'session-expired' // act: sign in again (FR-017)
   | 'reload-required' // act: reload (FR-026: newer data, or the server refused this version)
   | 'unreadable' // act: reload; the account holds data this version cannot read
-  | 'rejected' // act: reload; the server refused a batch (422)
+  | 'rejected' // act: reload; the server refused a batch as such (413, another 4xx) — a 422 drops changes instead (T505)
   | 'unavailable'; // no action: retrying (FR-016)
 ```
 
@@ -620,6 +641,18 @@ or succeeds, a reconnection or the copy leaving cancels it — before, the
 pull's success cancelled the push's retry, which then waited for some
 other trigger.
 
+**As built (T505, owner 2026-12-05 on QA re-test 2 BUG 2: "Limit after
+rebasing + queue").** T502's rule now covers every push failure, not only
+a throttle: while the phase is `failed` (any reason) and changes are still to
+send (`pending > held`), a pull neither shows "Sending…" when it starts nor
+settles the state when it ends (`isPushHeldUp`); only a push that starts
+again moves it. QA saw "Sending…" for 20 s and more after a reload: the push
+was refused (`failed: rejected`), then the pull at start settled the state
+on `pending > held` → "sending" with nothing in flight and nothing to send
+it. A refused change no longer leaves the push stopped at all (§ Effects,
+`changesRefused`), so this is what remains for a push answer this version
+cannot read and for `413`.
+
 `selectSyncView` derives what the indicator renders (`SyncView`: status,
 `isVisible`, `isBusy`, label, detail, action `sign-in` \| `reload` \|
 none with its label, pending count, last success; words in
@@ -636,6 +669,7 @@ shapes.
 `combineFailed({ error })`, `changesQueued({ outbox })`,
 `outboxChanged({ outbox })`, `pushStarted`, `pushSucceeded({ results,
 trimmed, quota, at, outbox })`, `pushFailed({ error, retryAt })`,
+`changesRefused({ count, outbox })` (T505),
 `pullRequested`, `pullStarted`, `pageReceived({ records, cursor,
 hasMore, quota, at })`, `inboxStored({ cursor })` (T490), `inboxApplied({
 cursor })`, `pullFailed({ error,
@@ -662,20 +696,20 @@ stays the way a whole copy is replaced (combine, sign-out, another tab).
 
 ### Effects (`sync.effects.ts`, functional)
 
-| Effect         | On                                                                                                                                                                    | Does                                                                                                                                                                                                                                                                                                                                                                                                                                               | FR                                     |
-| -------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------- |
-| `start`        | effects start (deferred one-shot)                                                                                                                                     | reads `SyncMeta` and the outbox count; a `phase: 'combining'` meta re-copies `staged` → `started`                                                                                                                                                                                                                                                                                                                                                  | FR-005, FR-015                         |
-| `reconcile`    | `selectSession` (distinct), `started`                                                                                                                                 | applies the table in «Session reconcile»                                                                                                                                                                                                                                                                                                                                                                                                           | FR-017, FR-018, FR-021, FR-024         |
-| `track`        | every action, with `concatLatestFrom` of the two persistable snapshots                                                                                                | when `owner` is set: `diffSnapshots(previous, next)` → outbox entries (`madeAt = clock()`, `baseCursor = cursor`); `cleared` → one `history.clear`, `imageCleared` → one `image.clear`; untracked actions (`hydrated`, `remoteApplied`, `remoteHeld`) only move the baseline; without an owner nothing is recorded (FR-001)                                                                                                                        | FR-001, FR-008, FR-013                 |
-| `push`         | `changesQueued` debounced `pushDelayMs` (1 s), `started`, `connectivityChanged(true)`, page return, quota freed, retry timer — leader tab only                        | batches of ≤ 100, newest entry per item only (older ones of the same item are deleted unsent — the later state wins whole, ADR-0009); `sentAt = clock()` at send; results applied as remote records unless a newer entry for that item waits; acknowledged entries deleted; `over-quota` entries marked `held`; then `pullRequested`                                                                                                               | FR-008, FR-009, FR-015, FR-016, FR-027 |
-| `pull`         | `started`, page return (`visibilitychange` → visible), `connectivityChanged(true)`, after each push, retry timer — leader tab only; a follower asks the leader (T470) | pages until `hasMore` is false; every page validated (FR-026); records go to `inbox`; `exhaustMap` with one re-run if asked again while running                                                                                                                                                                                                                                                                                                    | FR-009, FR-026                         |
-| `applyInbox`   | `inbox` non-empty — on a page, a push answer, a queued change, the gesture or the panel toggling                                                                      | user not busy: `applyRemote(inbox, pendingItemKeys)` → `historyActions.remoteApplied` + `annotationsActions.remoteApplied` → `inboxApplied({ cursor })`, cursor saved; user busy (`selectUserBusy`): the same result as `remoteHeld` (stored, not shown) → `inboxStored({ cursor })`, cursor saved, the inbox kept until the action ends (FR-010, changed 2026-12-04, T490); items with a waiting local change are skipped — the push decides them | FR-009, FR-010, FR-011, FR-019         |
-| `retry`        | `pushFailed`, `pullFailed` with a retryable error                                                                                                                     | `backoff(attempt)`: 5 s, 10 s, 20 s … at most 5 min; reset on success; an `online` event retries at once — FR-015's 10 s count from the device's own connection returning, an account back while the device stayed online is found by the back-off (owner 2026-12-04, T480)                                                                                                                                                                        | FR-015, FR-016                         |
-| `combine`      | `combineStarted`                                                                                                                                                      | full pull (from 0) kept in memory → `combine(local, account, offset)` → `staged` written in one `setItem` → tier 1 keys + outbox entries written → `hydrated` (both) → `owner` set, `phase: 'ready'` → `combineFinished({ summary })` → push                                                                                                                                                                                                       | FR-005, FR-006, FR-007                 |
-| `notify`       | `combineFinished` (or the combine notice key, T500), first `held` > 0, `pushSucceeded` with `trimmed`, `deviceCopyRemoved({ reason: 'account-deleted' })`             | one `MatSnackBar` message each, polite live region: "Added 12 phrases and 3 images to your account" + "Kept the 20 most recently changed polygons on: Gale crater, …" (FR-007); "An image did not fit in your account (500 images); its polygons wait on this device" — once until the quota frees (FR-027); the FR-024 notice                                                                                                                     | FR-007, FR-024, FR-027                 |
-| `status`       | `online`/`offline` events, every sync action                                                                                                                          | `connectivityChanged`; the leader writes `status` and `lastSuccessAt` into `SyncMeta`; other tabs follow through `metaChangedElsewhere` (storage event) — the same state in every tab within 1 s                                                                                                                                                                                                                                                   | FR-019, FR-020                         |
-| `signOutCheck` | registered with `SignOutChecks` when effects start                                                                                                                    | `pending > 0` → dialog "N changes have not reached your account yet. Signing out now loses them." with **Wait for them** (default, `cdkFocusInitial`) and **Sign out anyway**; Wait resolves `false` and pushes at once                                                                                                                                                                                                                            | FR-022                                 |
-| `otherAccount` | `reconcile` meeting another account's copy                                                                                                                            | dialog "This device holds another account's data; its N unsent changes will be lost." — **Continue** → `deviceCopyRemoved`, then adopt (full pull); **Cancel** (default) → `accountActions.signOutRequested` for the new session, the old copy stays                                                                                                                                                                                               | FR-018                                 |
+| Effect         | On                                                                                                                                                                                                                           | Does                                                                                                                                                                                                                                                                                                                                                                                                                                               | FR                                     |
+| -------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------- |
+| `start`        | effects start (deferred one-shot)                                                                                                                                                                                            | reads `SyncMeta` and the outbox count; a `phase: 'combining'` meta re-copies `staged` → `started`                                                                                                                                                                                                                                                                                                                                                  | FR-005, FR-015                         |
+| `reconcile`    | `selectSession` (distinct), `started`                                                                                                                                                                                        | applies the table in «Session reconcile»                                                                                                                                                                                                                                                                                                                                                                                                           | FR-017, FR-018, FR-021, FR-024         |
+| `track`        | every action, with `concatLatestFrom` of the two persistable snapshots                                                                                                                                                       | when `owner` is set: `diffSnapshots(previous, next)` → outbox entries (`madeAt = clock()`, `baseCursor = cursor`); `cleared` → one `history.clear`, `imageCleared` → one `image.clear`; untracked actions (`hydrated`, `remoteApplied`, `remoteHeld`) only move the baseline; without an owner nothing is recorded (FR-001)                                                                                                                        | FR-001, FR-008, FR-013                 |
+| `push`         | `changesQueued` debounced `pushDelayMs` (1 s), `started`, `connectivityChanged(true)`, page return, quota freed, retry timer — leader tab only                                                                               | batches of ≤ 100, newest entry per item only (older ones of the same item are deleted unsent — the later state wins whole, ADR-0009); `sentAt = clock()` at send; results applied as remote records unless a newer entry for that item waits; acknowledged entries deleted; `over-quota` entries marked `held`; a `422` deletes the changes it names → `changesRefused` and the rest goes on (T505); then `pullRequested`                          | FR-008, FR-009, FR-015, FR-016, FR-027 |
+| `pull`         | `started`, page return (`visibilitychange` → visible), `connectivityChanged(true)`, after each push, retry timer — leader tab only; a follower asks the leader (T470)                                                        | pages until `hasMore` is false; every page validated (FR-026); records go to `inbox`; `exhaustMap` with one re-run if asked again while running                                                                                                                                                                                                                                                                                                    | FR-009, FR-026                         |
+| `applyInbox`   | `inbox` non-empty — on a page, a push answer, a queued change, the gesture or the panel toggling                                                                                                                             | user not busy: `applyRemote(inbox, pendingItemKeys)` → `historyActions.remoteApplied` + `annotationsActions.remoteApplied` → `inboxApplied({ cursor })`, cursor saved; user busy (`selectUserBusy`): the same result as `remoteHeld` (stored, not shown) → `inboxStored({ cursor })`, cursor saved, the inbox kept until the action ends (FR-010, changed 2026-12-04, T490); items with a waiting local change are skipped — the push decides them | FR-009, FR-010, FR-011, FR-019         |
+| `retry`        | `pushFailed`, `pullFailed` with a retryable error                                                                                                                                                                            | `backoff(attempt)`: 5 s, 10 s, 20 s … at most 5 min; reset on success; an `online` event retries at once — FR-015's 10 s count from the device's own connection returning, an account back while the device stayed online is found by the back-off (owner 2026-12-04, T480)                                                                                                                                                                        | FR-015, FR-016                         |
+| `combine`      | `combineStarted`                                                                                                                                                                                                             | full pull (from 0) kept in memory → `combine(local, account, offset)` → `staged` written in one `setItem` → tier 1 keys + outbox entries written → `hydrated` (both) → `owner` set, `phase: 'ready'` → `combineFinished({ summary })` → push                                                                                                                                                                                                       | FR-005, FR-006, FR-007                 |
+| `notify`       | `combineFinished` (or the combine notice key, T500), first `held` > 0, `pushSucceeded` with `trimmed`, `changesRefused` (T505) — these two said where the user is (T508), `deviceCopyRemoved({ reason: 'account-deleted' })` | one `MatSnackBar` message each, polite live region: "Added 12 phrases and 3 images to your account" + "Kept the 20 most recently changed polygons on: Gale crater, …" (FR-007); "An image did not fit in your account (500 images); its polygons wait on this device" — once until the quota frees (FR-027); "Your account refused N changes; they stay only on this device" (FR-015, T505); the FR-024 notice                                     | FR-007, FR-015, FR-024, FR-027         |
+| `status`       | `online`/`offline` events, every sync action                                                                                                                                                                                 | `connectivityChanged`; the leader writes `status` and `lastSuccessAt` into `SyncMeta`; other tabs follow through `metaChangedElsewhere` (storage event) — the same state in every tab within 1 s                                                                                                                                                                                                                                                   | FR-019, FR-020                         |
+| `signOutCheck` | registered with `SignOutChecks` when effects start                                                                                                                                                                           | `pending > 0` → dialog "N changes have not reached your account yet. Signing out now loses them." with **Wait for them** (default, `cdkFocusInitial`) and **Sign out anyway**; Wait resolves `false` and pushes at once                                                                                                                                                                                                                            | FR-022                                 |
+| `otherAccount` | `reconcile` meeting another account's copy                                                                                                                                                                                   | dialog "This device holds another account's data; its N unsent changes will be lost." — **Continue** → `deviceCopyRemoved`, then adopt (full pull); **Cancel** (default) → `accountActions.signOutRequested` for the new session, the old copy stays                                                                                                                                                                                               | FR-018                                 |
 
 **As built (T422).** A tab pushes and pulls only while its copy belongs
 to the account signed in on it (`selectCanSync`: `owner` = the session's
@@ -775,20 +809,40 @@ The FR-017 hide keeps the stored view (`selectShownCopy`), held records
 included. A follower's display waits through its own cross-tab `sync`
 effects, as before.
 
+**As built (T505, FR-015 changed 2026-12-05, owner on QA re-test 2 BUG 2:
+"Limit after rebasing + queue").** A push the account refuses as invalid
+(`422`: `validation.failed`, `sync.polygon-image-changed`) no longer stops
+sync with `failed: rejected` and the change kept: sent again it is refused
+again, so it blocked every change after it, and "reload" did not help. The
+`push` effect reads the refused changes from the error's `fieldIssues`
+(`changes.<i>.…`, the batch's order — `refusedEntries`, `data/outbox.ts`),
+removes them from
+the outbox, logs the count and the fields (never a payload), dispatches
+`changesRefused({ count, outbox })` and goes on: the rest of the batch and
+the next batches, then the pull. The device copy keeps its data. `notify`
+says `SYNC_NOTICES.refused(count)` — "Your account refused 1 change; it
+stays only on this device." / "Your account refused N changes; they stay
+only on this device." — in the tab the user sees, once (T508). Other failures (`413`, a `4xx` without our envelope, an unreadable
+answer) keep `failed`, now shown as such until the push starts again (§
+State, T505). **T507 (owner 2026-12-05: "«Stopped — reload»").** A
+`422` that names no change of the batch drops nothing — T505 dropped the
+whole batch on a guess: the changes stay queued and the push fails as
+`rejected` ("Sync stopped — reload the page"), as before T505.
+
 ### Session reconcile (`reconcile`) — FR-005, FR-017, FR-018, FR-021, FR-024
 
-| Session (auth web half)                            | `owner`                 | Then                                                                                                                   |
-| -------------------------------------------------- | ----------------------- | ---------------------------------------------------------------------------------------------------------------------- |
-| `checking`, `unavailable`                          | any                     | nothing; with an owner the state is `waiting: offline` or `failed: unavailable`                                        |
-| `signed-in` (id)                                   | `id`                    | resume: push, then pull (FR-017 — waiting changes are sent after signing in again)                                     |
-| `signed-in` (id)                                   | `null`, device empty    | adopt: `owner = id`, `cursor = 0`, full pull                                                                           |
-| `signed-in` (id)                                   | `null`, device has data | `combineStarted` (FR-005)                                                                                              |
-| `signed-in` (id)                                   | another id              | `otherAccount` dialog (FR-018)                                                                                         |
-| `signed-out`: `signed-out`, `signed-out-elsewhere` | `sessionAccountId`      | `deviceCopyRemoved`: outbox, meta and both tier 1 keys removed, both stores `hydrated` empty (FR-021, SC-010)          |
-| `signed-out`: `deleted-here`, way `password`       | that account            | as sign-out (accounts FR-016)                                                                                          |
-| `signed-out`: `deleted-here`, way `email`          | that account            | outbox and meta removed, the copy stays as data without an account (accounts FR-016)                                   |
-| `signed-out`: `account-deleted`                    | any                     | outbox discarded, copy removed, notice "This account no longer exists; its data was removed from this device" (FR-024) |
-| `signed-out`: `session-expired`, `none`            | set                     | hide the copy, keep the outbox; `failed: session-expired` with "Sign in again" (FR-017, changed 2026-12-04)            |
+| Session (auth web half)                                                                                                                    | `owner`                 | Then                                                                                                                   |
+| ------------------------------------------------------------------------------------------------------------------------------------------ | ----------------------- | ---------------------------------------------------------------------------------------------------------------------- |
+| `checking`, `unavailable`                                                                                                                  | any                     | nothing; with an owner the state is `waiting: offline` or `failed: unavailable`                                        |
+| `signed-in` (id)                                                                                                                           | `id`                    | resume: push, then pull (FR-017 — waiting changes are sent after signing in again)                                     |
+| `signed-in` (id)                                                                                                                           | `null`, device empty    | adopt: `owner = id`, `cursor = 0`, full pull                                                                           |
+| `signed-in` (id)                                                                                                                           | `null`, device has data | `combineStarted` (FR-005)                                                                                              |
+| `signed-in` (id)                                                                                                                           | another id              | `otherAccount` dialog (FR-018)                                                                                         |
+| `signed-out`: `signed-out`, `signed-out-elsewhere`, `deleted-elsewhere` (changed 2026-12-05: a deletion in another tab, treated as before) | `sessionAccountId`      | `deviceCopyRemoved`: outbox, meta and both tier 1 keys removed, both stores `hydrated` empty (FR-021, SC-010)          |
+| `signed-out`: `deleted-here`, way `password`                                                                                               | that account            | as sign-out (accounts FR-016)                                                                                          |
+| `signed-out`: `deleted-here`, way `email`                                                                                                  | that account            | outbox and meta removed, the copy stays as data without an account (accounts FR-016)                                   |
+| `signed-out`: `account-deleted`                                                                                                            | any                     | outbox discarded, copy removed, notice "This account no longer exists; its data was removed from this device" (FR-024) |
+| `signed-out`: `session-expired`, `none`                                                                                                    | set                     | hide the copy, keep the outbox; `failed: session-expired` with "Sign in again" (FR-017, changed 2026-12-04)            |
 
 **As built (T423).** `reconcile` waits for `started`, then reads the
 session stream (a re-check of the same account is no news). The account
@@ -861,7 +915,14 @@ Now:
 - **Asked once.** The question is asked by the tab where the account
   signed in (or signed up, or the app opened and checked the session);
   a tab that heard of the session from another tab
-  (`accountActions.sessionChangedElsewhere` before it) does not ask. It
+  (`accountActions.sessionChangedElsewhere` before it) does not ask. The
+  latest of these origin actions decides, and `reconcile` reads the session
+  after each action rather than as the store changes (the store changes
+  before the effects see the action): a sign-in on a tab that had heard of
+  the previous session from another tab — the leader met the ended session
+  and told it — is that tab's own, and it asks (QA re-test 2 2026-12-05
+  BUG 1: judged by the earlier origin, no tab asked and the leader never
+  combined). It
   waits until the stored meta no longer names the other account — the
   answer given there — and then follows without writing anything: it
   re-reads the device copy from storage (`hydrated`), and adopts or
@@ -884,7 +945,15 @@ Now:
   verify 2026-12-05) and said by a tab the user sees — the tab that combined when in
   front, else the first tab in front that hears of it or comes back —
   which takes it from storage before saying it, as the quota notice
-  (T472) is.
+  (T472) is. **T508 (owner 2026-12-05: "Yes, to the visible tab").** What a
+  push did — changes refused (T505) and images trimmed («Open questions» 2) — goes the same way: the leader's `notify` writes one `SyncNotice`
+  per event under `<meta key>.notice.<id>` (`SyncStorage.saveNotice`; `at`
+  from `SyncClock`, so they keep their order), and a tab in front — the
+  leader itself, or the first that hears a notice key change or comes back
+  — takes them all (`takeNotices`, oldest first, each removed as read) and
+  says them. Before, both were said by the leader only, unseen when it was
+  in the background. `removeMeta` removes them: the trim names the
+  account's images (FR-021).
 
 **As built (T461, web review 2026-12-04).** Every write of sync's that the
 browser can refuse says so: `SyncStorage.putEntry` and `saveMeta` return
@@ -1030,8 +1099,16 @@ The indicator is a `<button>` that opens a small panel with the state in
 words, the last success time and the action; its label is announced
 politely on change (FR-020, SC-008). Text only — no colour-only state. As built (T424): **Sign in again** links
 to `/account/sign-in?returnUrl=<this page>`; **Reload** calls the new
-`PAGE_RELOAD` token (`core/lifecycle/page-reload.token.ts`); Escape closes
-the panel. The dialogs are `components/sync-dialogs.ts` (T423).
+`PAGE_RELOAD` token (`core/lifecycle/page-reload.token.ts`). The panel
+closes as a disclosure popup does (QA re-test 3 2026-12-05): on any
+navigation, its own **Sign in again** included (a `linkedSignal` reset by
+`NavigationEnd`); on Escape wherever focus is, focus then back on the Sync
+button; and on a click outside the indicator (`document:` host listeners).
+Below Tailwind's `sm` the panel spans the screen under the
+header (`fixed inset-x-4 top-15`), from `sm` up it hangs from the button's
+right edge (`w-72`): on a narrow screen the button sits left of the account,
+and a panel aligned to it ran 67 px past the left edge (QA re-test 2
+2026-12-05 BUG 3). The dialogs are `components/sync-dialogs.ts` (T423).
 
 ## File structure
 
@@ -1117,7 +1194,7 @@ apps/web/
         │   ├── apply-remote.ts (+ .spec.ts)     # applyRemote → RemoteApplication
         │   ├── combine.ts (+ .spec.ts)
         │   ├── backoff.ts (+ .spec.ts)          # backoff(attempt, config): 5 s, 10 s, 20 s … 5 min; SyncAttempts
-        │   ├── outbox.ts (+ .spec.ts)           # outboxCount, nextBatch, pendingItemKeys, toOutboxEntries (T422)
+        │   ├── outbox.ts (+ .spec.ts)           # outboxCount, nextBatch, pendingItemKeys, toOutboxEntries (T422), refusedEntries (T505)
         │   ├── sync-clock.ts (+ .spec.ts)       # SyncClock (never the same ms twice), ChangeIds (always a UUID)
         │   ├── device-copy.ts (+ .spec.ts)      # SyncDeviceCopy: finishCombine, remove, release (T423); hide, unhide, finishHide (T460)
         │   └── sync-leader.ts (+ .spec.ts)      # SyncLeader.isLeader$ — Web Locks, fallback: every tab
@@ -1166,6 +1243,12 @@ The API's JSON body limit becomes 512 kB for every route (a constant in
   outbox (a later change of the same polygon replaces it, as any newer
   entry does), and the `quota` of every pull or push response releases
   the held entries as soon as the count is below 500.
+- **A change the account refuses (FR-015, FR-026, T505).** A `422` on a
+  push takes the changes it names off the outbox with the "refused"
+  notice; the rest is sent. One that names none drops nothing and stops
+  sync with "reload" (T507). The typical case
+  is a clock set back by more than a day while changes waited (§ Wire
+  schemas, T504).
 - **Unreadable account data (FR-026, Edge Cases).** A page whose own
   fields fail, or `dataVersion` above the client's → nothing of that page
   is applied, the cursor does not move, the device keeps its copy,
@@ -1223,30 +1306,30 @@ sync.client-outdated` → the same. Tier 1 data written by an older app
 
 ## Verification
 
-| FR / SC                | Unit                                                                                                                                                                                                  | e2e                                                                                                                                                                            |
-| ---------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| FR-001, SC-006         | `sync.effects.spec` — `track` records nothing without an owner                                                                                                                                        | web: signed-out run of the tier 1 journeys, zero requests to `/api/v1/sync` (route counter)                                                                                    |
-| FR-002, FR-003         | —                                                                                                                                                                                                     | api: push and pull of every kind; live: two contexts (User Story 1)                                                                                                            |
-| FR-004, SC-007         | `sync.repository.spec` — every query scoped                                                                                                                                                           | api: account B never reads or changes A's records (same polygon id, same phrase); 401 ×3 per route                                                                             |
-| FR-005–FR-007, SC-002  | `combine.spec` — sums, earliest/latest, 100 cap, union, same id once, 20 cap by `changedAt`, order, summary with titles; `sync.effects.spec` — staged combine survives a reload without summing twice | web: User Story 3 scenarios 1–4 against the mock                                                                                                                               |
-| FR-008                 | `diff.spec` — every tier 1 action → its change; `hydrated`/`remoteApplied` → none; marble: sent within 1 s                                                                                            | —                                                                                                                                                                              |
-| FR-009, SC-001         | marbles: pull on start, return, online, after push                                                                                                                                                    | web: second page shows a change within 5 s of returning to the foreground                                                                                                      |
-| FR-010                 | `sync.effects.spec` — inbox held while busy, applied after; gesture end order; tier 1 `sync` effects gated                                                                                            | web: a remote change during a drag lands after pointer-up                                                                                                                      |
-| FR-011, FR-012, FR-014 | `effective-time.spec`, `conflict.spec` — ADR-0009 «Who wins», markers, ties, skew                                                                                                                     | api: User Story 5 scenarios 1–4 with skewed `FakeClock`s                                                                                                                       |
-| SC-004                 | —                                                                                                                                                                                                     | api `sync-convergence.e2e-spec` — 200 seeded random changes, removals and conflicts on three devices skewed −60/0/+45 min; identical data, no resurrection without a newer use |
-| FR-013, SC-005         | existing `suggest.spec` benchmark and editor perf test re-run with sync active                                                                                                                        | web perf (`e2e/perf/sync.perf-spec.ts`): drag p95 and keystroke time signed in with the outbox filling, beside the signed-out baseline                                         |
-| FR-015, SC-003         | `sync-storage.spec` — entries survive a reload; `sync.effects.spec` — ack deletes, failure keeps                                                                                                      | web: offline, 20 changes, reload, online → 20 changes received once, within 10 s; api: repeated ids answered from receipts                                                     |
-| FR-016                 | `backoff.spec` — 5, 10, 20 … 300 s; marbles: reset on success; effects: 5, 10, 20, 40, 80, 160, 300 s with push and pull both failing (T471)                                                          | —                                                                                                                                                                              |
-| FR-017                 | `sync.effects.spec` — `session-expired` keeps outbox; same account → push                                                                                                                             | web: expire the session in the mock, sign in, changes arrive                                                                                                                   |
-| FR-018                 | `sync.effects.spec` — other account → dialog → remove / cancel                                                                                                                                        | web: sign in as B over A's copy                                                                                                                                                |
-| FR-019                 | `sync-leader.spec`; `sync.effects.spec` — follower pushes nothing                                                                                                                                     | web: two pages of one context, one request per change, same indicator                                                                                                          |
-| FR-020, SC-008         | `sync.reducer.spec`, `sync.selectors.spec` — every phase and its action; `sync-indicator.component.spec`                                                                                              | web: offline → "waiting" within 1 s, online → "up to date"                                                                                                                     |
-| FR-021, FR-022, SC-010 | `sync.effects.spec` — removal, warning default "Wait"                                                                                                                                                 | web: sign out with waiting changes, then without; storage empty                                                                                                                |
-| FR-023, SC-009         | —                                                                                                                                                                                                     | api: after `DELETE /accounts/me` every sync table holds no row of the account                                                                                                  |
-| FR-024                 | `sync.effects.spec` — `account-deleted` discards and removes, notice                                                                                                                                  | web: mock answers `account-deleted`                                                                                                                                            |
-| FR-025                 | `sync.service.spec` — the sweep touches receipts only                                                                                                                                                 | —                                                                                                                                                                              |
-| FR-026                 | contracts `sync.schemas.spec` — limits, `readPullRecords`; `sync.api.spec` — invalid record skipped, invalid page → `unreadable`; tier 1 storage specs — old data upgraded                            | api: 422 with `details`, 409 ×3                                                                                                                                                |
-| FR-027                 | `sync.service.spec` — 501st image held, released; `sync.effects.spec` — `held`, notice once                                                                                                           | api: 500 images then one more                                                                                                                                                  |
+| FR / SC                | Unit                                                                                                                                                                                                  | e2e                                                                                                                                                                                                                    |
+| ---------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| FR-001, SC-006         | `sync.effects.spec` — `track` records nothing without an owner                                                                                                                                        | web: signed-out run of the tier 1 journeys, zero requests to `/api/v1/sync` (route counter)                                                                                                                            |
+| FR-002, FR-003         | —                                                                                                                                                                                                     | api: push and pull of every kind; live: two contexts (User Story 1)                                                                                                                                                    |
+| FR-004, SC-007         | `sync.repository.spec` — every query scoped                                                                                                                                                           | api: account B never reads or changes A's records (same polygon id, same phrase); 401 ×3 per route                                                                                                                     |
+| FR-005–FR-007, SC-002  | `combine.spec` — sums, earliest/latest, 100 cap, union, same id once, 20 cap by `changedAt`, order, summary with titles; `sync.effects.spec` — staged combine survives a reload without summing twice | web: User Story 3 scenarios 1–4 against the mock                                                                                                                                                                       |
+| FR-008                 | `diff.spec` — every tier 1 action → its change; `hydrated`/`remoteApplied` → none; marble: sent within 1 s                                                                                            | —                                                                                                                                                                                                                      |
+| FR-009, SC-001         | marbles: pull on start, return, online, after push                                                                                                                                                    | web: second page shows a change within 5 s of returning to the foreground                                                                                                                                              |
+| FR-010                 | `sync.effects.spec` — inbox held while busy, applied after; gesture end order; tier 1 `sync` effects gated                                                                                            | web: a remote change during a drag lands after pointer-up                                                                                                                                                              |
+| FR-011, FR-012, FR-014 | `effective-time.spec`, `conflict.spec` — ADR-0009 «Who wins», markers, ties, skew                                                                                                                     | api: User Story 5 scenarios 1–4 with skewed `FakeClock`s                                                                                                                                                               |
+| SC-004                 | —                                                                                                                                                                                                     | api `sync-convergence.e2e-spec` — 200 seeded random changes, removals and conflicts on three devices skewed −60/0/+45 min; identical data, no resurrection without a newer use                                         |
+| FR-013, SC-005         | existing `suggest.spec` benchmark and editor perf test re-run with sync active                                                                                                                        | web perf (`e2e/perf/sync.perf-spec.ts`): drag p95 and keystroke time signed in with the outbox filling, beside the signed-out baseline                                                                                 |
+| FR-015, SC-003         | `sync-storage.spec` — entries survive a reload; `sync.effects.spec` — ack deletes, failure keeps, a 422 drops the changes it names (T505)                                                             | web: offline, 20 changes, reload, online → 20 changes received once, within 10 s; api: repeated ids answered from receipts; web: a change refused after a clock set back is told and dropped, later ones arrive (T505) |
+| FR-016                 | `backoff.spec` — 5, 10, 20 … 300 s; marbles: reset on success; effects: 5, 10, 20, 40, 80, 160, 300 s with push and pull both failing (T471)                                                          | —                                                                                                                                                                                                                      |
+| FR-017                 | `sync.effects.spec` — `session-expired` keeps outbox; same account → push                                                                                                                             | web: expire the session in the mock, sign in, changes arrive                                                                                                                                                           |
+| FR-018                 | `sync.effects.spec` — other account → dialog → remove / cancel                                                                                                                                        | web: sign in as B over A's copy                                                                                                                                                                                        |
+| FR-019                 | `sync-leader.spec`; `sync.effects.spec` — follower pushes nothing                                                                                                                                     | web: two pages of one context, one request per change, same indicator                                                                                                                                                  |
+| FR-020, SC-008         | `sync.reducer.spec`, `sync.selectors.spec` — every phase and its action, a pull never says sending after a failed push (T502, T505); `sync-indicator.component.spec`                                  | web: offline → "waiting" within 1 s, online → "up to date"                                                                                                                                                             |
+| FR-021, FR-022, SC-010 | `sync.effects.spec` — removal, warning default "Wait"                                                                                                                                                 | web: sign out with waiting changes, then without; storage empty                                                                                                                                                        |
+| FR-023, SC-009         | —                                                                                                                                                                                                     | api: after `DELETE /accounts/me` every sync table holds no row of the account                                                                                                                                          |
+| FR-024                 | `sync.effects.spec` — `account-deleted` discards and removes, notice                                                                                                                                  | web: mock answers `account-deleted`                                                                                                                                                                                    |
+| FR-025                 | `sync.service.spec` — the sweep touches receipts only                                                                                                                                                 | —                                                                                                                                                                                                                      |
+| FR-026                 | contracts `sync.schemas.spec` — limits, `readPullRecords`; `sync.api.spec` — invalid record skipped, invalid page → `unreadable`; tier 1 storage specs — old data upgraded                            | api: 422 with `details`, 409 ×3                                                                                                                                                                                        |
+| FR-027                 | `sync.service.spec` — 501st image held, released; `sync.effects.spec` — `held`, notice once                                                                                                           | api: 500 images then one more                                                                                                                                                                                          |
 
 QA: `/qa docs/specs/sync/user-data/spec.md` with both apps running.
 
