@@ -11,8 +11,8 @@ import { computed, Directive, input } from '@angular/core';
  * recycle was reported as a shift (CLS 34 over 500 rows). Each row is instead
  * placed once at its absolute index (`VirtualRowDirective`), and this
  * container cancels the wrapper's offset with the opposite transform, so a
- * row's layout never changes while it lives. Its height keeps the rows inside
- * the wrapper's paint containment.
+ * row's layout never changes while it lives. Its height is that of the
+ * rendered rows, so the wrapper is as tall as before.
  */
 @Directive({
     selector: '[appVirtualRows]',
