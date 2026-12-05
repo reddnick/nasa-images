@@ -263,15 +263,15 @@ there is no JSON envelope. Headers:
 **Errors** (`ImageAssetsErrorCode` in `image-assets.errors.ts`, JSON
 error envelope):
 
-| Status | Code                             | When                                                           |
-| ------ | -------------------------------- | -------------------------------------------------------------- |
-| 422    | `validation.failed`              | params fail the schema (`details` per field)                   |
-| 404    | `image-assets.not-found`         | upstream 403 or 404 (S3 answers 403 for a missing key)         |
-| 413    | `image-assets.too-large`         | upstream size over `IMAGE_ASSETS_MAX_BYTES`                    |
-| 429    | `image-assets.too-many-requests` | over `IMAGE_ASSETS_PER_MINUTE` for this IP (`Retry-After`)     |
-| 429    | `http.too-many-requests`         | over the general throttle                                      |
-| 502    | `image-assets.upstream-failed`   | upstream 5xx, a redirect, a type not allowed, or a broken body |
-| 504    | `image-assets.upstream-timeout`  | no complete answer within `IMAGE_ASSETS_TIMEOUT_MS`            |
+| Status | Code                             | When                                                                                                              |
+| ------ | -------------------------------- | ----------------------------------------------------------------------------------------------------------------- |
+| 422    | `validation.failed`              | params fail the schema (`details` per field)                                                                      |
+| 404    | `image-assets.not-found`         | upstream 403 or 404 (S3 answers 403 for a missing key); a built URL that fails the re-check (NASA is not asked)   |
+| 413    | `image-assets.too-large`         | upstream size over `IMAGE_ASSETS_MAX_BYTES`                                                                       |
+| 429    | `image-assets.too-many-requests` | over `IMAGE_ASSETS_PER_MINUTE` for this IP (`Retry-After`)                                                        |
+| 429    | `http.too-many-requests`         | over the general throttle                                                                                         |
+| 502    | `image-assets.upstream-failed`   | upstream 5xx or any other non-200, a redirect, a type not allowed or not the extension's, an empty or broken body |
+| 504    | `image-assets.upstream-timeout`  | no complete answer within `IMAGE_ASSETS_TIMEOUT_MS`                                                               |
 
 The web treats every error the same way: the image is simply not saved
 (FR-027). Logging happens only on the server.

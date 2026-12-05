@@ -19,3 +19,12 @@ export type NasaAssetOrigin = (typeof NASA_ASSET_ORIGINS)[number];
 
 /** Injection token of the `ImageAssetFetchLimits` — `IMAGE_ASSETS_TIMEOUT_MS` and `IMAGE_ASSETS_MAX_BYTES` (env). */
 export const IMAGE_ASSET_FETCH_LIMITS = Symbol('IMAGE_ASSET_FETCH_LIMITS');
+
+/** FR-011: the image types the proxy passes on, by the extension family of the file name. */
+export const IMAGE_TYPE_BY_EXTENSION = {
+    jpg: 'image/jpeg',
+    jpeg: 'image/jpeg',
+    png: 'image/png',
+    gif: 'image/gif',
+} as const;
+export type ImageAssetType = (typeof IMAGE_TYPE_BY_EXTENSION)[keyof typeof IMAGE_TYPE_BY_EXTENSION];
