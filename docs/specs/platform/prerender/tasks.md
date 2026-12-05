@@ -155,11 +155,14 @@ marked _(Qn)_.
   - **usable ≤ 3.0 s and ≤ 5 % over `csr`**;
   - **CLS ≤ 0.02 until usable, 0 from takeover**.
 
-  Done in COMMIT, median of 5, prerender against `csr` of the same commit: **LCP 736 ms** (csr 2 840 ms; 1 round and 12.8 kB before it, csr 2 rounds and 236 kB) — met; **usable 2 821 ms** (csr 2 832 ms, −0.4 %) — met; **CLS until usable 0** — met; **takeover 0** — met. The probe's takeover window (ready − 1 frame … + 1 s) also catches 0.0004 from the account button itself turning "Account unavailable" at +850 ms (the account API is unreachable on this profile); that is inside the account area (FR-009) and the same in the csr build, so the probe reports it apart. Recorded in `README.md` and `HANDOFF.md`.
+  Done in 53ea232, median of 5, prerender against `csr` of the same commit: **LCP 736 ms** (csr 2 840 ms; 1 round and 12.8 kB before it, csr 2 rounds and 236 kB) — met; **usable 2 821 ms** (csr 2 832 ms, −0.4 %) — met; **CLS until usable 0** — met; **takeover 0** — met. The probe's takeover window (ready − 1 frame … + 1 s) also catches 0.0004 from the account button itself turning "Account unavailable" at +850 ms (the account API is unreachable on this profile); that is inside the account area (FR-009) and the same in the csr build, so the probe reports it apart. Recorded in `README.md` and `HANDOFF.md`.
 
-- [ ] T832 On the throttled profile — SC-006, SC-007, FR-016 · `apps/web/e2e/perf/takeover.perf-spec.ts`:
+- [x] T832 On the throttled profile — SC-006, SC-007, FR-016 · `apps/web/e2e/perf/takeover.perf-spec.ts`:
   - 20 attempts typing "moon" as soon as the field shows: 20/20 keep it, one search each, 0 focus moves;
   - 20 signed-in loads: 0 show the sign-in offer, and the email appears no later than in the `csr` build.
+
+  Done in COMMIT (`pnpm --filter web perf:takeover`). SC-006: **20/20 kept "moon", 20/20 one search, 20/20 focus unmoved** (twice; every attempt typed before takeover) — met. SC-007: **0/20 sign-in offers** in every run — met. The email, with the preloads at the end of the body: median 2 713 / 2 712 ms against the csr build's 2 699 / 2 683 ms, 15–30 ms later (≈ 1 %) — missed, so T834. Loads are compared with `COMPARE_BASE_URL` (a second `serve-dist` on a copy of the csr build, loads alternating), because sequential runs drifted by up to 100 ms with the machine's load.
+
 - [ ] T833 Sizes: initial bundle (raw and transfer) against the 600 / 700 kB budget, and HTML of each prebuilt page, before and after; Lighthouse mobile on `/` ≥ 90 — FR-012, SC-004 · `README.md` performance table
 - [ ] T834 If T831 misses a target: try critical CSS inline off, the preload set and `@defer (hydrate on …)` triggers (Q2, not chosen), one at a time, measured; the owner decides before any spec change — SC-001–SC-003 · `apps/web/angular.json`
 

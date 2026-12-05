@@ -11,7 +11,8 @@
  * static host and no API.
  *
  * Run by Playwright's `webServer` (`playwright.first-page.config.ts`):
- * `node e2e/perf/serve-dist.mts [port]`. The certificate is self-signed for
+ * `node e2e/perf/serve-dist.mts [port] [folder]` (a second build to compare
+ * against, e.g. the `csr` one copied aside). The certificate is self-signed for
  * localhost, made with `openssl` into a temporary folder.
  */
 import { execFileSync } from 'node:child_process';
@@ -22,7 +23,7 @@ import { extname, join, resolve } from 'node:path';
 import { brotliCompressSync, constants as zlib } from 'node:zlib';
 
 const PORT = Number(process.argv[2] ?? 4400);
-const ROOT = resolve(import.meta.dirname, '../../dist/web/browser');
+const ROOT = resolve(process.argv[3] ?? resolve(import.meta.dirname, '../../dist/web/browser'));
 
 const TYPES: Record<string, string> = {
     '.html': 'text/html; charset=utf-8',
