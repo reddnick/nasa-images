@@ -15,6 +15,8 @@ export type AssetFetchResult =
     | { readonly kind: 'status'; readonly status: number }
     | { readonly kind: 'too-large' }
     | { readonly kind: 'timeout' }
+    /** The client went away first; the fetch was dropped. */
+    | { readonly kind: 'aborted' }
     /** A redirect, a network failure (`request`) or a body that broke off (`body`). */
     | { readonly kind: 'failed'; readonly stage: 'request' | 'body' };
 
@@ -24,15 +26,18 @@ export type AssetFetchResult =
  * replace it with a fake, so they never reach NASA.
  */
 export abstract class NasaAssetSource {
-    /** Fetches an already checked URL; never throws for an upstream failure. */
-    abstract fetch(url: URL): Promise<AssetFetchResult>;
+    /**
+     * Fetches an already checked URL; never throws for an upstream failure.
+     * `clientGone` aborts the fetch when the client disconnects.
+     */
+    abstract fetch(url: URL, clientGone?: AbortSignal): Promise<AssetFetchResult>;
 }
 
 /**
  * The real source: a plain `GET` with `Accept: image/*` and nothing of the
  * client's — no cookies, no headers — that refuses redirects, gives up
- * after `timeoutMs` (headers and body together) and never holds more than
- * `maxBytes` of a body.
+ * after `timeoutMs` (headers and body together) or as soon as the client
+ * goes away, and never holds more than `maxBytes` of a body.
  */
 @Injectable()
 export class FetchNasaAssetSource extends NasaAssetSource {
@@ -40,8 +45,14 @@ export class FetchNasaAssetSource extends NasaAssetSource {
         super();
     }
 
-    async fetch(url: URL): Promise<AssetFetchResult> {
-        const signal = AbortSignal.timeout(this.limits.timeoutMs);
+    async fetch(url: URL, clientGone?: AbortSignal): Promise<AssetFetchResult> {
+        const timeout = AbortSignal.timeout(this.limits.timeoutMs);
+        const signal = clientGone === undefined ? timeout : AbortSignal.any([timeout, clientGone]);
+        /** Why a fetch that threw stopped: the client, the clock, or the upstream itself. */
+        const stopped = (stage: 'request' | 'body'): AssetFetchResult => {
+            if (clientGone?.aborted === true) return { kind: 'aborted' };
+            return timeout.aborted ? { kind: 'timeout' } : { kind: 'failed', stage };
+        };
         let response: Response;
         try {
             response = await fetch(url, {
@@ -52,7 +63,7 @@ export class FetchNasaAssetSource extends NasaAssetSource {
                 signal,
             });
         } catch {
-            return signal.aborted ? { kind: 'timeout' } : { kind: 'failed', stage: 'request' };
+            return stopped('request');
         }
         if (response.status !== 200) {
             await discard(response);
@@ -68,7 +79,7 @@ export class FetchNasaAssetSource extends NasaAssetSource {
             if (bytes === undefined) return { kind: 'too-large' };
             return { kind: 'ok', contentType: response.headers.get('content-type'), bytes };
         } catch {
-            return signal.aborted ? { kind: 'timeout' } : { kind: 'failed', stage: 'body' };
+            return stopped('body');
         }
     }
 }

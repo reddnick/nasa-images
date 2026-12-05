@@ -39,9 +39,11 @@ export function ApiImageAsset(): MethodDecorator {
         ),
         ApiErrorResponse(
             HttpStatus.TOO_MANY_REQUESTS,
-            [ImageAssetsErrorCode.TooManyRequests],
-            'This source IP saved more than `IMAGE_ASSETS_PER_MINUTE` (120) images in a minute; `Retry-After` and ' +
-                '`details.retryAfterSeconds` say when to try again.',
+            [ImageAssetsErrorCode.TooManyRequests, ImageAssetsErrorCode.TooManyInFlight],
+            '`image-assets.too-many-requests`: this source IP saved more than `IMAGE_ASSETS_PER_MINUTE` (120) images ' +
+                'in a minute. `image-assets.too-many-in-flight`: this IP already has `IMAGE_ASSETS_MAX_IN_FLIGHT_PER_IP` ' +
+                '(4) images being fetched, or all sources together `IMAGE_ASSETS_MAX_IN_FLIGHT` (16); retry in 2 s. ' +
+                'Both carry `Retry-After` and `details.retryAfterSeconds`.',
         ),
         ApiErrorResponse(
             HttpStatus.BAD_GATEWAY,

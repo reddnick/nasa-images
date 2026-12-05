@@ -161,6 +161,101 @@ describe('Image assets per-IP limit (e2e)', () => {
     });
 });
 
+/** Waits until `condition` holds, polling — for requests the test keeps in flight. */
+async function until(condition: () => boolean, what: string): Promise<void> {
+    const deadline = Date.now() + 2000;
+    while (!condition()) {
+        if (Date.now() > deadline) throw new Error(`timed out waiting for ${what}`);
+        await new Promise(resolve => setTimeout(resolve, 5));
+    }
+}
+
+describe('Image assets in flight (e2e)', () => {
+    const GIF: AssetFetchResult = { kind: 'ok', contentType: 'image/gif', bytes: new Uint8Array([0x47, 0x49, 0x46]) };
+    let t: TestApp;
+    let nasa: FakeNasaAssetSource;
+
+    async function start(global: number, perIp: number): Promise<void> {
+        nasa = new FakeNasaAssetSource();
+        nasa.answer(GIF);
+        nasa.hold();
+        t = await createTestApp({ nasaAssetSource: nasa, imageAssetsInFlight: { global, perIp } });
+    }
+    afterEach(() => t.close());
+
+    function save(from: string): request.Test {
+        return request(t.app.getHttpServer()).get(`${ASSETS}/PIA1/PIA1~orig.gif`).set('X-Forwarded-For', from);
+    }
+
+    /** Sends a save and keeps it in flight; the promise settles when the fake lets it finish. */
+    function inFlight(from: string): Promise<request.Response> {
+        return save(from).then(res => res);
+    }
+
+    function expectInFlightRefusal(res: request.Response): void {
+        expect(res.status).toBe(429);
+        expect(res.headers['retry-after']).toBe('2');
+        expect(res.headers['cache-control']).toBe('no-store');
+        expect(res.body).toEqual({
+            error: {
+                code: 'image-assets.too-many-in-flight',
+                message: expect.any(String),
+                details: { retryAfterSeconds: 2 },
+            },
+        });
+    }
+
+    it('review 2026-12-05: an IP with IMAGE_ASSETS_MAX_IN_FLIGHT_PER_IP fetches open gets 429 on the next, and saves again once one ends', async () => {
+        await start(10, 2);
+        const source = newSource();
+        const first = inFlight(source);
+        const second = inFlight(source);
+        await until(() => nasa.held.length === 2, 'two fetches in flight');
+
+        expectInFlightRefusal(await save(source));
+        expect(nasa.urls).toHaveLength(2);
+
+        nasa.finishOne();
+        expect((await first).status).toBe(200);
+        nasa.answer(GIF);
+        await save(source).expect(200);
+        nasa.finishOne();
+        expect((await second).status).toBe(200);
+    });
+
+    it('review 2026-12-05: with IMAGE_ASSETS_MAX_IN_FLIGHT fetches open from all IPs, a new IP gets 429 too', async () => {
+        await start(2, 2);
+        const pending = [inFlight(newSource()), inFlight(newSource())];
+        await until(() => nasa.held.length === 2, 'two fetches in flight');
+
+        expectInFlightRefusal(await save(newSource()));
+
+        nasa.finishOne();
+        nasa.finishOne();
+        for (const res of await Promise.all(pending)) expect(res.status).toBe(200);
+    });
+
+    it('review 2026-12-05: a client that goes away frees its fetch and its slot at once', async () => {
+        await start(1, 1);
+        const source = newSource();
+        const dropped = save(source)
+            .timeout(100)
+            .then(
+                () => 'answered',
+                () => 'dropped',
+            );
+        await until(() => nasa.held.length === 1, 'a fetch in flight');
+        const [held] = nasa.held;
+
+        expect(await dropped).toBe('dropped');
+        await until(() => nasa.held.length === 0, 'the dropped fetch to end');
+        expect(held?.clientGone?.aborted).toBe(true);
+
+        nasa.answer(GIF);
+        await save(source).expect(200);
+    });
+});
+
 describe('Image assets in Swagger (e2e)', () => {
     let t: TestApp;
 

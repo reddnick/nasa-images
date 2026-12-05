@@ -10,7 +10,12 @@ import { Clock } from '../../src/common/clock/clock.js';
 import { AppConfig } from '../../src/config/app.config.js';
 import type { Env } from '../../src/config/env.schema.js';
 import { PASSWORD_HASH_COST } from '../../src/modules/auth/index.js';
-import { IMAGE_ASSETS_LIMIT, NasaAssetSource } from '../../src/modules/image-assets/index.js';
+import {
+    IMAGE_ASSET_IN_FLIGHT_LIMITS,
+    IMAGE_ASSETS_LIMIT,
+    type InFlightLimits,
+    NasaAssetSource,
+} from '../../src/modules/image-assets/index.js';
 import { SYNC_DATA_VERSIONS, SYNC_PUSH_LIMIT, type SyncDataVersions } from '../../src/modules/sync/index.js';
 
 import { TEST_HASH_COST } from './auth-kit.js';
@@ -56,6 +61,8 @@ export interface TestAppOptions {
     readonly nasaAssetSource?: NasaAssetSource;
     /** Image saves one source IP may make per minute (`IMAGE_ASSETS_PER_MINUTE`). */
     readonly imageAssetsPerMinute?: number;
+    /** Image fetches in flight at once, in all and per IP (`IMAGE_ASSETS_MAX_IN_FLIGHT`, `…_PER_IP`). */
+    readonly imageAssetsInFlight?: InFlightLimits;
 }
 
 /**
@@ -88,6 +95,9 @@ export async function createTestApp(options: TestAppOptions = {}): Promise<TestA
         .useValue(options.nasaAssetSource ?? new UnreachableNasaAssetSource());
     if (options.imageAssetsPerMinute !== undefined) {
         builder = builder.overrideProvider(IMAGE_ASSETS_LIMIT).useValue(options.imageAssetsPerMinute);
+    }
+    if (options.imageAssetsInFlight !== undefined) {
+        builder = builder.overrideProvider(IMAGE_ASSET_IN_FLIGHT_LIMITS).useValue(options.imageAssetsInFlight);
     }
     const moduleRef = await builder.compile();
     const app = moduleRef.createNestApplication<NestExpressApplication>({ ...APP_OPTIONS, logger: ['error', 'warn'] });

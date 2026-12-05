@@ -14,6 +14,8 @@ describe('env schema', () => {
             IMAGE_ASSETS_TIMEOUT_MS: 15_000,
             IMAGE_ASSETS_MAX_BYTES: 20_971_520,
             IMAGE_ASSETS_PER_MINUTE: 120,
+            IMAGE_ASSETS_MAX_IN_FLIGHT: 16,
+            IMAGE_ASSETS_MAX_IN_FLIGHT_PER_IP: 4,
         });
     });
 
@@ -31,6 +33,8 @@ describe('env schema', () => {
                 IMAGE_ASSETS_TIMEOUT_MS: '5000',
                 IMAGE_ASSETS_MAX_BYTES: '1048576',
                 IMAGE_ASSETS_PER_MINUTE: '30',
+                IMAGE_ASSETS_MAX_IN_FLIGHT: '8',
+                IMAGE_ASSETS_MAX_IN_FLIGHT_PER_IP: '2',
             }),
         ).toEqual({
             NODE_ENV: 'production',
@@ -44,6 +48,8 @@ describe('env schema', () => {
             IMAGE_ASSETS_TIMEOUT_MS: 5000,
             IMAGE_ASSETS_MAX_BYTES: 1_048_576,
             IMAGE_ASSETS_PER_MINUTE: 30,
+            IMAGE_ASSETS_MAX_IN_FLIGHT: 8,
+            IMAGE_ASSETS_MAX_IN_FLIGHT_PER_IP: 2,
         });
     });
 
@@ -139,5 +145,22 @@ describe('env schema', () => {
                 /IMAGE_ASSETS_PER_MINUTE/,
             );
         }
+    });
+
+    it('review 2026-12-05: the image proxy in-flight caps are whole numbers — global 1–256, per IP 1–32', () => {
+        for (const IMAGE_ASSETS_MAX_IN_FLIGHT of ['0', '257', '1.5', 'all', '']) {
+            expect(() => parseEnv({ IMAGE_ASSETS_MAX_IN_FLIGHT }), IMAGE_ASSETS_MAX_IN_FLIGHT).toThrow(
+                /IMAGE_ASSETS_MAX_IN_FLIGHT/,
+            );
+        }
+        for (const IMAGE_ASSETS_MAX_IN_FLIGHT_PER_IP of ['0', '33', '1.5', 'all', '']) {
+            expect(() => parseEnv({ IMAGE_ASSETS_MAX_IN_FLIGHT_PER_IP }), IMAGE_ASSETS_MAX_IN_FLIGHT_PER_IP).toThrow(
+                /IMAGE_ASSETS_MAX_IN_FLIGHT_PER_IP/,
+            );
+        }
+        expect(parseEnv({ IMAGE_ASSETS_MAX_IN_FLIGHT: '256', IMAGE_ASSETS_MAX_IN_FLIGHT_PER_IP: '32' })).toMatchObject({
+            IMAGE_ASSETS_MAX_IN_FLIGHT: 256,
+            IMAGE_ASSETS_MAX_IN_FLIGHT_PER_IP: 32,
+        });
     });
 });

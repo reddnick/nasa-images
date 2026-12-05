@@ -37,3 +37,9 @@ export const IMAGE_ASSETS_LIMIT = Symbol('IMAGE_ASSETS_LIMIT');
 
 /** FR-011: NASA asset URLs never change content, so a saved answer may be reused for a day as is. */
 export const IMAGE_ASSET_CACHE_CONTROL = 'public, max-age=86400, immutable';
+
+/** Injection token of the `InFlightLimits` — `IMAGE_ASSETS_MAX_IN_FLIGHT` and `…_PER_IP` (env). */
+export const IMAGE_ASSET_IN_FLIGHT_LIMITS = Symbol('IMAGE_ASSET_IN_FLIGHT_LIMITS');
+
+/** A save refused for fetches in flight is retried this soon: a fetch ends within seconds or its timeout. */
+export const IN_FLIGHT_RETRY_AFTER_SECONDS = 2;

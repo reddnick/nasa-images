@@ -2,11 +2,14 @@ import { HttpStatus } from '@nestjs/common';
 
 import { AppException } from '../../common/errors/app.exception.js';
 
+import { IN_FLIGHT_RETRY_AFTER_SECONDS } from './image-assets.constants.js';
+
 /** The image proxy's own stable reasons (platform/pwa plan «API contract»); 422 `validation.failed` is common. */
 export const ImageAssetsErrorCode = {
     NotFound: 'image-assets.not-found',
     TooLarge: 'image-assets.too-large',
     TooManyRequests: 'image-assets.too-many-requests',
+    TooManyInFlight: 'image-assets.too-many-in-flight',
     UpstreamFailed: 'image-assets.upstream-failed',
     UpstreamTimeout: 'image-assets.upstream-timeout',
 } as const;
@@ -33,6 +36,18 @@ export const ImageAssetsErrors = {
             { details: { retryAfterSeconds }, headers: { 'Retry-After': String(retryAfterSeconds) } },
         );
     },
+    // This source IP, or every source together, has the most image fetches in flight already — retry in a moment
+    // (review of feat/platform-pwa, 2026-12-05).
+    tooManyInFlight: (): AppException =>
+        new AppException(
+            HttpStatus.TOO_MANY_REQUESTS,
+            ImageAssetsErrorCode.TooManyInFlight,
+            `Too many images being saved at once. Try again in ${IN_FLIGHT_RETRY_AFTER_SECONDS} s.`,
+            {
+                details: { retryAfterSeconds: IN_FLIGHT_RETRY_AFTER_SECONDS },
+                headers: { 'Retry-After': String(IN_FLIGHT_RETRY_AFTER_SECONDS) },
+            },
+        ),
     // NASA answered 5xx, a redirect, a type that is not an allowed image, or a broken body.
     upstreamFailed: (): AppException =>
         new AppException(HttpStatus.BAD_GATEWAY, ImageAssetsErrorCode.UpstreamFailed, 'NASA did not send the image.'),

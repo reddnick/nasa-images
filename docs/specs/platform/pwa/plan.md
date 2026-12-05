@@ -227,6 +227,21 @@ and it answers a result union (`ok`, `status`, `too-large`, `timeout`,
 image-assets.too-many-requests` with `Retry-After`. The web saves at
   most one image per viewer open and one per thumbnail shown, and only
   while online.
+- **Fetches in flight** _(review of `feat/platform-pwa`, 2026-12-05)_.
+  The per-minute limit alone let one source run its whole minute's quota
+  at once — with the defaults about 120 × 20 MB buffered and 120 open
+  upstream sockets for up to 15 s each. `ImageAssetFetchSlots` caps the
+  fetches in flight at `IMAGE_ASSETS_MAX_IN_FLIGHT` for every source
+  together and `IMAGE_ASSETS_MAX_IN_FLIGHT_PER_IP` per source, so the
+  worst case is `IMAGE_ASSETS_MAX_IN_FLIGHT × IMAGE_ASSETS_MAX_BYTES`
+  (16 × 20 MB = 320 MB). A slot is taken before the minute limit (a
+  refusal spends none of the quota) and released in a `finally` on every
+  outcome. When the client disconnects (`close` on the response before it
+  is sent) the controller aborts the upstream fetch, so a dropped request
+  frees its slot at once rather than at the timeout. Over a cap: `429
+image-assets.too-many-in-flight` with `Retry-After: 2` — its own code,
+  because it clears in seconds, not within the minute. In process memory,
+  exact for one process.
 - **Response envelope.** The controller returns a Nest `StreamableFile`.
   `ResponseInterceptor` gains one rule: a `StreamableFile` passes through
   unwrapped, while every JSON route keeps the `{ data }` envelope. Errors
@@ -269,15 +284,16 @@ there is no JSON envelope. Headers:
 **Errors** (`ImageAssetsErrorCode` in `image-assets.errors.ts`, JSON
 error envelope):
 
-| Status | Code                             | When                                                                                                              |
-| ------ | -------------------------------- | ----------------------------------------------------------------------------------------------------------------- |
-| 422    | `validation.failed`              | params fail the schema (`details` per field)                                                                      |
-| 404    | `image-assets.not-found`         | upstream 403 or 404 (S3 answers 403 for a missing key); a built URL that fails the re-check (NASA is not asked)   |
-| 413    | `image-assets.too-large`         | upstream size over `IMAGE_ASSETS_MAX_BYTES`                                                                       |
-| 429    | `image-assets.too-many-requests` | over `IMAGE_ASSETS_PER_MINUTE` for this IP (`Retry-After`)                                                        |
-| 429    | `http.too-many-requests`         | over the general throttle                                                                                         |
-| 502    | `image-assets.upstream-failed`   | upstream 5xx or any other non-200, a redirect, a type not allowed or not the extension's, an empty or broken body |
-| 504    | `image-assets.upstream-timeout`  | no complete answer within `IMAGE_ASSETS_TIMEOUT_MS`                                                               |
+| Status | Code                              | When                                                                                                                     |
+| ------ | --------------------------------- | ------------------------------------------------------------------------------------------------------------------------ |
+| 422    | `validation.failed`               | params fail the schema (`details` per field)                                                                             |
+| 404    | `image-assets.not-found`          | upstream 403 or 404 (S3 answers 403 for a missing key); a built URL that fails the re-check (NASA is not asked)          |
+| 413    | `image-assets.too-large`          | upstream size over `IMAGE_ASSETS_MAX_BYTES`                                                                              |
+| 429    | `image-assets.too-many-requests`  | over `IMAGE_ASSETS_PER_MINUTE` for this IP (`Retry-After`)                                                               |
+| 429    | `image-assets.too-many-in-flight` | this IP has `IMAGE_ASSETS_MAX_IN_FLIGHT_PER_IP` fetches open, or all IPs `IMAGE_ASSETS_MAX_IN_FLIGHT` (`Retry-After: 2`) |
+| 429    | `http.too-many-requests`          | over the general throttle                                                                                                |
+| 502    | `image-assets.upstream-failed`    | upstream 5xx or any other non-200, a redirect, a type not allowed or not the extension's, an empty or broken body        |
+| 504    | `image-assets.upstream-timeout`   | no complete answer within `IMAGE_ASSETS_TIMEOUT_MS`                                                                      |
 
 The web treats every error the same way: the image is simply not saved
 (FR-027). Logging happens only on the server.
@@ -341,7 +357,10 @@ the first search (SC-002).
     maps the asset URL `https://images-assets.nasa.gov/image/<id>/<file>`
     to `<imageProxyBase>/<id>/<file>` (any other URL is not saved),
     downloads it same-origin (Q2) and `put`s the blob; any error answer
-    means "not saved" (FR-027).
+    means "not saved" (FR-027). It runs at most 2 downloads at once and
+    queues the rest, below the API's `IMAGE_ASSETS_MAX_IN_FLIGHT_PER_IP`
+    (4), so thumbnails shown together are not refused with
+    `image-assets.too-many-in-flight` _(review, 2026-12-05)_.
     `source(key)` returns an object URL for the session, created once and
     revoked when the entry goes or on `clear()`.
   - `offline.models.ts` — `OfflineEntry`, `OfflineKind`.
@@ -659,13 +678,15 @@ Every new or changed `.ts` file with logic has its `.spec.ts` beside it.
 
 ## Configuration
 
-| Variable / setting        | App | Description                                        | Required | Default                                |
-| ------------------------- | --- | -------------------------------------------------- | -------- | -------------------------------------- |
-| `OFFLINE_CONFIG`          | web | limit, phrases kept, max age, proxy base (token)   | —        | 50 MB, 20, 7 d, `/api/v1/image-assets` |
-| `APP_BUILD` (`--define`)  | web | build id and time, set by `scripts/build.mjs`      | no       | `dev`                                  |
-| `IMAGE_ASSETS_TIMEOUT_MS` | api | upstream timeout for one image (1–60 000 ms)       | no       | `15000`                                |
-| `IMAGE_ASSETS_MAX_BYTES`  | api | largest image passed through (1 KB–50 MB)          | no       | `20971520` (20 MB)                     |
-| `IMAGE_ASSETS_PER_MINUTE` | api | image saves one IP may make per minute (1–100 000) | no       | `120`                                  |
+| Variable / setting                  | App | Description                                                                                                                                                  | Required | Default                                |
+| ----------------------------------- | --- | ------------------------------------------------------------------------------------------------------------------------------------------------------------ | -------- | -------------------------------------- |
+| `OFFLINE_CONFIG`                    | web | limit, phrases kept, max age, proxy base (token)                                                                                                             | —        | 50 MB, 20, 7 d, `/api/v1/image-assets` |
+| `APP_BUILD` (`--define`)            | web | build id and time, set by `scripts/build.mjs`                                                                                                                | no       | `dev`                                  |
+| `IMAGE_ASSETS_TIMEOUT_MS`           | api | upstream timeout for one image (1–60 000 ms)                                                                                                                 | no       | `15000`                                |
+| `IMAGE_ASSETS_MAX_BYTES`            | api | largest image passed through (1 KB–50 MB)                                                                                                                    | no       | `20971520` (20 MB)                     |
+| `IMAGE_ASSETS_PER_MINUTE`           | api | image saves one IP may make per minute (1–100 000)                                                                                                           | no       | `120`                                  |
+| `IMAGE_ASSETS_MAX_IN_FLIGHT`        | api | image fetches in flight from all IPs (1–256): with the 20 MB cap, at most 320 MB buffered and 16 upstream sockets                                            | no       | `16`                                   |
+| `IMAGE_ASSETS_MAX_IN_FLIGHT_PER_IP` | api | image fetches in flight for one IP (1–32): one device saving thumbnails as they show, with room for a second tab; four IPs are needed to fill the global cap | no       | `4`                                    |
 
 ## Edge cases & security
 

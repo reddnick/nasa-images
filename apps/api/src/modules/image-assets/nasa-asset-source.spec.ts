@@ -173,4 +173,21 @@ describe('FetchNasaAssetSource', () => {
 
         await expect(source().fetch(url)).resolves.toEqual({ kind: 'failed', stage: 'request' });
     });
+
+    it('review 2026-12-05: stops at once when the client goes away, waiting for headers or reading the body', async () => {
+        server = await localServer((req, res) => {
+            if (req.url === '/body') {
+                res.writeHead(200, { 'Content-Type': 'image/jpeg', 'Content-Length': 100 });
+                res.write(Buffer.alloc(10));
+            }
+            // '/headers' never answers
+        });
+        for (const path of ['/headers', '/body']) {
+            const client = new AbortController();
+            const fetching = source(10_000).fetch(server.url(path), client.signal);
+            setTimeout(() => client.abort(), 50);
+
+            await expect(fetching, path).resolves.toEqual({ kind: 'aborted' });
+        }
+    });
 });

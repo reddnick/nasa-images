@@ -55,6 +55,16 @@ export class AppConfig {
     get imageAssetsPerMinute(): number {
         return this.config.get('IMAGE_ASSETS_PER_MINUTE', { infer: true });
     }
+
+    /** The image proxy: upstream fetches in flight at once, from every source together. */
+    get imageAssetsMaxInFlight(): number {
+        return this.config.get('IMAGE_ASSETS_MAX_IN_FLIGHT', { infer: true });
+    }
+
+    /** The image proxy: upstream fetches in flight at once for one source IP. */
+    get imageAssetsMaxInFlightPerIp(): number {
+        return this.config.get('IMAGE_ASSETS_MAX_IN_FLIGHT_PER_IP', { infer: true });
+    }
 }
 
 @Global()

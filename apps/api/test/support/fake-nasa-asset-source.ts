@@ -1,17 +1,50 @@
 import { type AssetFetchResult, NasaAssetSource } from '../../src/modules/image-assets/index.js';
 
-/** The NASA asset host, faked: answers what the test set and remembers each URL it was asked for. */
+interface HeldFetch {
+    readonly finish: (result: AssetFetchResult) => void;
+    readonly clientGone: AbortSignal | undefined;
+}
+
+/**
+ * The NASA asset host, faked: answers what the test set and remembers each
+ * URL it was asked for. After `hold()`, fetches wait until `finishOne()`, or
+ * end as `aborted` when their client goes away — as the real source does.
+ */
 export class FakeNasaAssetSource extends NasaAssetSource {
     readonly urls: URL[] = [];
+    readonly held: HeldFetch[] = [];
     private result: AssetFetchResult = { kind: 'status', status: 404 };
+    private isHolding = false;
 
     answer(result: AssetFetchResult): void {
         this.result = result;
+        this.isHolding = false;
     }
 
-    fetch(url: URL): Promise<AssetFetchResult> {
+    hold(): void {
+        this.isHolding = true;
+    }
+
+    /** Ends the oldest held fetch with the current answer. */
+    finishOne(): void {
+        this.held.shift()?.finish(this.result);
+    }
+
+    fetch(url: URL, clientGone?: AbortSignal): Promise<AssetFetchResult> {
         this.urls.push(url);
-        return Promise.resolve(this.result);
+        if (!this.isHolding) return Promise.resolve(this.result);
+        return new Promise(resolve => {
+            const entry: HeldFetch = {
+                finish: result => {
+                    const index = this.held.indexOf(entry);
+                    if (index >= 0) this.held.splice(index, 1);
+                    resolve(result);
+                },
+                clientGone,
+            };
+            clientGone?.addEventListener('abort', () => entry.finish({ kind: 'aborted' }), { once: true });
+            this.held.push(entry);
+        });
     }
 }
 

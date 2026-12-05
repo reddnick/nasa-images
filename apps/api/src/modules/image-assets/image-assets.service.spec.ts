@@ -3,6 +3,7 @@ import { HttpStatus, Logger } from '@nestjs/common';
 import { FakeClock } from '../../../test/support/fake-clock.js';
 import { AppException } from '../../common/errors/app.exception.js';
 
+import { ImageAssetFetchSlots } from './image-asset-fetch-slots.js';
 import { ImageAssetLimiter } from './image-asset-limiter.js';
 import { ImageAssetsErrorCode } from './image-assets.errors.js';
 import { ImageAssetsService } from './image-assets.service.js';
@@ -11,6 +12,8 @@ import { type AssetFetchResult, NasaAssetSource } from './nasa-asset-source.js';
 /** Answers every fetch with the result the test set, and remembers the URLs it was asked for. */
 class FakeNasaAssetSource extends NasaAssetSource {
     readonly urls: URL[] = [];
+    readonly signals: (AbortSignal | undefined)[] = [];
+    private failure: Error | undefined;
 
     constructor(private result: AssetFetchResult) {
         super();
@@ -18,11 +21,18 @@ class FakeNasaAssetSource extends NasaAssetSource {
 
     answer(result: AssetFetchResult): void {
         this.result = result;
+        this.failure = undefined;
     }
 
-    fetch(url: URL): Promise<AssetFetchResult> {
+    /** The next fetches throw — a bug, not an upstream answer. */
+    fail(error: Error): void {
+        this.failure = error;
+    }
+
+    fetch(url: URL, clientGone?: AbortSignal): Promise<AssetFetchResult> {
         this.urls.push(url);
-        return Promise.resolve(this.result);
+        this.signals.push(clientGone);
+        return this.failure === undefined ? Promise.resolve(this.result) : Promise.reject(this.failure);
     }
 }
 
@@ -47,7 +57,11 @@ describe('ImageAssetsService', () => {
 
     beforeEach(() => {
         source = new FakeNasaAssetSource(JPEG);
-        service = new ImageAssetsService(source, new ImageAssetLimiter(new FakeClock(), 1000));
+        service = new ImageAssetsService(
+            source,
+            new ImageAssetLimiter(new FakeClock(), 1000),
+            new ImageAssetFetchSlots({ global: 100, perIp: 100 }),
+        );
         vi.spyOn(Logger.prototype, 'warn').mockImplementation(() => undefined);
     });
     afterEach(() => vi.restoreAllMocks());
@@ -202,7 +216,11 @@ describe('ImageAssetsService', () => {
     describe('the per-IP limit', () => {
         it('FR-011: refuses a save over IMAGE_ASSETS_PER_MINUTE with 429 and Retry-After, and NASA is not asked', async () => {
             const clock = new FakeClock();
-            service = new ImageAssetsService(source, new ImageAssetLimiter(clock, 2));
+            service = new ImageAssetsService(
+                source,
+                new ImageAssetLimiter(clock, 2),
+                new ImageAssetFetchSlots({ global: 100, perIp: 100 }),
+            );
             await service.fetch({ nasaId: 'PIA1', fileName: 'PIA1~thumb.jpg' }, IP);
             clock.advance(15_000);
             await service.fetch({ nasaId: 'PIA2', fileName: 'PIA2~thumb.jpg' }, IP);
@@ -218,6 +236,87 @@ describe('ImageAssetsService', () => {
             await expect(
                 service.fetch({ nasaId: 'PIA3', fileName: 'PIA3~thumb.jpg' }, '10.0.0.2'),
             ).resolves.toMatchObject({ contentType: 'image/jpeg' });
+        });
+    });
+
+    describe('fetches in flight', () => {
+        const PARAMS = { nasaId: 'PIA1', fileName: 'PIA1~thumb.jpg' };
+        let slots: ImageAssetFetchSlots;
+        let limiter: ImageAssetLimiter;
+
+        beforeEach(() => {
+            slots = new ImageAssetFetchSlots({ global: 3, perIp: 1 });
+            limiter = new ImageAssetLimiter(new FakeClock(), 1000);
+            service = new ImageAssetsService(source, limiter, slots);
+        });
+
+        it('review 2026-12-05: over a cap, refuses with 429 image-assets.too-many-in-flight and Retry-After — NASA is not asked, the minute quota is not spent', async () => {
+            const taken = slots.acquire(IP);
+            const take = vi.spyOn(limiter, 'take');
+
+            await expect(service.fetch(PARAMS, IP)).rejects.toMatchObject({
+                code: ImageAssetsErrorCode.TooManyInFlight,
+                headers: { 'Retry-After': '2' },
+                details: { retryAfterSeconds: 2 },
+            });
+            expect(await refusal(service.fetch(PARAMS, IP))).toEqual({
+                status: HttpStatus.TOO_MANY_REQUESTS,
+                code: ImageAssetsErrorCode.TooManyInFlight,
+            });
+            expect(source.urls).toEqual([]);
+            expect(take).not.toHaveBeenCalled();
+            expect(taken.allowed).toBe(true);
+        });
+
+        it.each<[string, AssetFetchResult]>([
+            ['an image', JPEG],
+            ['an upstream error', { kind: 'status', status: 503 }],
+            ['a timeout', { kind: 'timeout' }],
+            ['an image over the limit', { kind: 'too-large' }],
+            ['a client that went away', { kind: 'aborted' }],
+        ])('review 2026-12-05: the slot is released after %s', async (_case, result) => {
+            source.answer(result);
+
+            await service.fetch(PARAMS, IP).catch(() => undefined);
+
+            expect(slots.inFlight()).toBe(0);
+        });
+
+        it('review 2026-12-05: the slot is released when the source throws, and the error is not swallowed', async () => {
+            source.fail(new TypeError('a bug'));
+
+            await expect(service.fetch(PARAMS, IP)).rejects.toThrow('a bug');
+            expect(slots.inFlight()).toBe(0);
+        });
+
+        it('review 2026-12-05: the slot is released when the minute limit refuses, and when the built URL fails its check', async () => {
+            vi.spyOn(limiter, 'take').mockReturnValueOnce({ allowed: false, retryAfterMs: 5000 });
+            await expect(service.fetch(PARAMS, IP)).rejects.toMatchObject({
+                code: ImageAssetsErrorCode.TooManyRequests,
+            });
+            expect(slots.inFlight()).toBe(0);
+
+            await expect(service.fetch({ nasaId: '..', fileName: 'x~thumb.jpg' }, IP)).rejects.toMatchObject({
+                code: ImageAssetsErrorCode.NotFound,
+            });
+            expect(slots.inFlight()).toBe(0);
+        });
+
+        it('review 2026-12-05: passes the client-gone signal to the source', async () => {
+            const client = new AbortController();
+
+            await service.fetch(PARAMS, IP, client.signal);
+
+            expect(source.signals).toEqual([client.signal]);
+        });
+
+        it('review 2026-12-05: a client that went away is logged as such', async () => {
+            const warn = vi.spyOn(Logger.prototype, 'warn').mockImplementation(() => undefined);
+            source.answer({ kind: 'aborted' });
+
+            await service.fetch(PARAMS, IP).catch(() => undefined);
+
+            expect(warn.mock.calls[0]?.[0]).toMatch(/^Image asset "PIA1" failed: client went away after \d+ ms$/);
         });
     });
 });

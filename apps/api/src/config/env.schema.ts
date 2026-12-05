@@ -47,6 +47,10 @@ export const envSchema = z
             .max(50 * 1024 * 1024)
             .default(20 * 1024 * 1024),
         IMAGE_ASSETS_PER_MINUTE: z.coerce.number().int().min(1).max(100_000).default(120),
+        // Review of feat/platform-pwa, 2026-12-05: image fetches in flight at once, in all and per source IP —
+        // each may hold up to IMAGE_ASSETS_MAX_BYTES in memory (pwa plan «Configuration»).
+        IMAGE_ASSETS_MAX_IN_FLIGHT: z.coerce.number().int().min(1).max(256).default(16),
+        IMAGE_ASSETS_MAX_IN_FLIGHT_PER_IP: z.coerce.number().int().min(1).max(32).default(4),
     })
     .superRefine((env, ctx) => {
         if (env.NODE_ENV !== 'production') return;

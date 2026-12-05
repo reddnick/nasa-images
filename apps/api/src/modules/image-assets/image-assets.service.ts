@@ -4,6 +4,7 @@ import { Injectable, Logger } from '@nestjs/common';
 
 import { AppException } from '../../common/errors/app.exception.js';
 
+import { ImageAssetFetchSlots } from './image-asset-fetch-slots.js';
 import { ImageAssetLimiter } from './image-asset-limiter.js';
 import { IMAGE_TYPE_BY_EXTENSION, type ImageAssetType, NASA_ASSET_ORIGINS } from './image-assets.constants.js';
 import { ImageAssetsErrors } from './image-assets.errors.js';
@@ -17,8 +18,9 @@ export interface ImageAsset {
 }
 
 /**
- * The image proxy's rules (platform/pwa plan «API contract», ADR-0012): a
- * source IP saves at most `IMAGE_ASSETS_PER_MINUTE` images a minute, the
+ * The image proxy's rules (platform/pwa plan «API contract», ADR-0012): at
+ * most `IMAGE_ASSETS_MAX_IN_FLIGHT` fetches run at once (`…_PER_IP` per
+ * source), a source IP saves at most `IMAGE_ASSETS_PER_MINUTE` images a minute, the
  * URL is built from the allow-listed origin and checked again before any
  * fetch, only the three image types of the file's extension family pass,
  * and every upstream outcome maps to one stable error code.
@@ -30,12 +32,27 @@ export class ImageAssetsService {
     constructor(
         private readonly source: NasaAssetSource,
         private readonly limiter: ImageAssetLimiter,
+        private readonly slots: ImageAssetFetchSlots,
     ) {}
 
-    /** The asset `params` name, fetched for the client at `sourceIp`. */
-    async fetch(params: ImageAssetParamsInput, sourceIp: string): Promise<ImageAsset> {
-        const gate = this.limiter.take(sourceIp);
-        if (!gate.allowed) throw ImageAssetsErrors.tooManyRequests(gate.retryAfterMs);
+    /** The asset `params` name, fetched for the client at `sourceIp`; `clientGone` drops it if the client leaves. */
+    async fetch(params: ImageAssetParamsInput, sourceIp: string, clientGone?: AbortSignal): Promise<ImageAsset> {
+        // In-flight first: a refusal here spends none of the minute's quota.
+        const slot = this.slots.acquire(sourceIp);
+        if (!slot.allowed) throw ImageAssetsErrors.tooManyInFlight();
+        try {
+            const gate = this.limiter.take(sourceIp);
+            if (!gate.allowed) throw ImageAssetsErrors.tooManyRequests(gate.retryAfterMs);
+            return await this.fetchChecked(params, clientGone);
+        } finally {
+            slot.release();
+        }
+    }
+
+    private async fetchChecked(
+        params: ImageAssetParamsInput,
+        clientGone: AbortSignal | undefined,
+    ): Promise<ImageAsset> {
         const url = assetUrl(params);
         if (url === undefined) {
             // Only names the schema refuses fold away; the source is never asked.
@@ -43,7 +60,7 @@ export class ImageAssetsService {
             throw ImageAssetsErrors.notFound();
         }
         const started = performance.now();
-        const result = await this.source.fetch(url);
+        const result = await this.source.fetch(url, clientGone);
         const asset = toAsset(result, params.fileName);
         if (asset instanceof AppException) {
             const elapsed = Math.round(performance.now() - started);
@@ -89,6 +106,8 @@ function toAsset(result: AssetFetchResult, fileName: string): ImageAsset | AppEx
         case 'timeout':
             return ImageAssetsErrors.upstreamTimeout();
         case 'failed':
+        case 'aborted':
+            // After `aborted` the client is gone, so nobody reads this answer.
             return ImageAssetsErrors.upstreamFailed();
     }
 }
@@ -117,5 +136,7 @@ function describe(result: AssetFetchResult): string {
             return 'upstream timeout';
         case 'failed':
             return `upstream ${result.stage} failure`;
+        case 'aborted':
+            return 'client went away';
     }
 }

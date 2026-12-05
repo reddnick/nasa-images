@@ -64,8 +64,16 @@ its Assumptions are "changed 2026-12-05".
   intact. A new NASA asset host means a code change and a review, by
   design.
 - 💸 Bandwidth and memory on the API: up to `IMAGE_ASSETS_MAX_BYTES` is
-  buffered per request before answering, which is bounded only by the two
-  throttles. The limits need tuning once the app is deployed (deployment
+  buffered per request before answering. _(Changed 2026-12-05, review of
+  `feat/platform-pwa`: the throttles alone bounded only the rate, so one
+  source could run its minute's quota at once.)_ The fetches in flight are
+  now capped — `IMAGE_ASSETS_MAX_IN_FLIGHT` (16) in all and
+  `IMAGE_ASSETS_MAX_IN_FLIGHT_PER_IP` (4) per source, answered `429
+image-assets.too-many-in-flight` — and a client that disconnects aborts
+  its fetch, so the worst case is 16 × 20 MB = 320 MB and 16 upstream
+  sockets. Four sources together can still hold every slot and delay
+  others' saves by seconds; saving is optional (FR-027), so that is
+  accepted. The limits need tuning once the app is deployed (deployment
   is postponed).
 - 💸 A new module to keep — unit and e2e tests, an upstream fake
   (`NasaAssetSource`) — for an extra beyond tier 1.
