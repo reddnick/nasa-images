@@ -1,7 +1,7 @@
 ---
 id: ADR-0012
 title: Same-origin image proxy for saving NASA assets
-status: Proposed
+status: Accepted
 date: 2026-12-05
 deciders: ['@reddnick']
 ---

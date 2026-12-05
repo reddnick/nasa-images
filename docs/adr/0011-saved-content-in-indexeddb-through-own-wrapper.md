@@ -1,7 +1,7 @@
 ---
 id: ADR-0011
 title: Saved content in IndexedDB through our own wrapper
-status: Proposed
+status: Accepted
 date: 2026-12-05
 deciders: ['@reddnick']
 ---

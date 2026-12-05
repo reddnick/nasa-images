@@ -1,7 +1,7 @@
 ---
 id: ADR-0010
 title: Angular service worker over our own worker and Workbox
-status: Proposed
+status: Accepted
 date: 2026-12-05
 deciders: ['@reddnick']
 ---
