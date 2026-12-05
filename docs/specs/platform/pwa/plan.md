@@ -5,7 +5,7 @@ status: Approved
 owner: '@reddnick'
 created: 2026-12-05
 updated: 2026-12-05
-related-adrs: [ADR-0002, ADR-0003]
+related-adrs: [ADR-0002, ADR-0003, ADR-0010]
 ---
 
 # Plan: PWA
@@ -773,8 +773,8 @@ Every new or changed `.ts` file with logic has its `.spec.ts` beside it.
 - Spec: [./spec.md](./spec.md) · Tasks: [./tasks.md](./tasks.md)
 - ADRs: [ADR-0002](../../../adr/0002-ngrx-store-over-signal-store.md) (NgRx),
   [ADR-0003](../../../adr/0003-nasa-images-over-other-public-apis.md) (no
-  CORS on assets — the root of Q2); to be written (T600–T602): service
-  worker (Q1), saved content in IndexedDB (Q4), image proxy for saving
-  (Q2).
+  CORS on assets — the root of Q2),
+  [ADR-0010](../../../adr/0010-angular-service-worker-over-own-worker-and-workbox.md)
+  (service worker, Q1).
 - Wraps: `search/typeahead-results`, `search/query-history`,
   `annotations/polygon-editor`, `auth/accounts`, `sync/user-data`.
