@@ -38,14 +38,17 @@ marked _(Qn)_.
 
 ## Build
 
-- [x] T801 Add `@angular/ssr@22.3.0` and `@angular/platform-server@22.3.2`, check `provideServerRendering`, `withRoutes`, `RenderMode` and `ServerRoute` against the installed types, and fix the plan if any name differs — plan «Build and server rendering» _(Q1)_ · `apps/web/package.json`, `pnpm-lock.yaml` — COMMIT (exact versions; `provideServerRendering`, `withRoutes`, `RenderMode`, `ServerRoute` in `@angular/ssr` and `provideClientHydration`, `withNoHttpTransferCache`, `BootstrapContext` in `@angular/platform-browser` as the plan names them — no plan change)
-- [ ] T802 Pure checks of the delivered HTML + node:test spec on fixture pages, written first (red) · `apps/web/scripts/prebuilt-pages.mts`, `.spec.mts`. The checks:
+- [x] T801 Add `@angular/ssr@22.3.0` and `@angular/platform-server@22.3.2`, check `provideServerRendering`, `withRoutes`, `RenderMode` and `ServerRoute` against the installed types, and fix the plan if any name differs — plan «Build and server rendering» _(Q1)_ · `apps/web/package.json`, `pnpm-lock.yaml` — d3f7d8c (exact versions; `provideServerRendering`, `withRoutes`, `RenderMode`, `ServerRoute` in `@angular/ssr` and `provideClientHydration`, `withNoHttpTransferCache`, `BootstrapContext` in `@angular/platform-browser` as the plan names them — no plan change)
+- [x] T802 Pure checks of the delivered HTML + node:test spec on fixture pages, written first (red) · `apps/web/scripts/prebuilt-pages.mts`, `.spec.mts`. The checks:
   - `/` and `/search` are the search page: header, an autofocused field with its label, the hint; no `http-equiv="refresh"` — FR-001, FR-003;
   - `/privacy` has the policy's headings — FR-002;
   - exactly three prebuilt files plus an `index.csr.html` whose `<app-root>` is empty — FR-004;
   - no email, no account or sync wording other than "Checking sign-in", no "Clear history", no transfer-cache entry — FR-005, FR-014;
   - no `@font-face` — FR-007;
   - the scripts message — FR-017.
+
+  Done in COMMIT (node:test 33/33; red first: the module did not exist). FR-007 is its own `checkFonts`.
+
 - [ ] T803 Server rendering wired: `main.server.ts`, `app.config.server.ts`, `app.routes.server.ts` (Prerender `''`, `'search'`, `'privacy'`; Client `'**'`), `angular.json` (`server`, `outputMode: static`), `provideClientHydration(withNoHttpTransferCache())`; `check-prebuilt-pages.mts` runs T802 on `dist/` in `pnpm build` — FR-001, FR-002, FR-004 _(Q1, Q2)_ · `apps/web/src/main.server.ts`, `apps/web/src/app/app.config{,.server}.ts`, `apps/web/src/app/app.routes.server.ts`, `apps/web/angular.json`, `apps/web/package.json`, `apps/web/scripts/check-prebuilt-pages.mts`
 - [ ] T804 Server guards, each with its unit test first, then T803 is green. Confirm on the first build whether the server window lacks `navigator`; if so, guard `SyncLeader` and `NETWORK_ONLINE` with tests named after the plan row — FR-005, FR-014 · plan «Start-up code on the server» _(Q3)_. The guards:
   - `ACCOUNT_SERVER_PROVIDERS` (`me()` never answers);
