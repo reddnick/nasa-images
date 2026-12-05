@@ -325,7 +325,10 @@ version.
 - **FR-013**: If the app has not become usable **10 s** after the page was
   shown, the page MUST show the message "The app could not load" with a
   "Reload" control that reloads the page. If the app becomes usable within
-  10 s, the message MUST NOT appear. (resolved 2026-12-05, Q5 A)
+  10 s, the message MUST NOT appear. (resolved 2026-12-05, Q5 A) The
+  message appears in the list area, where the scripts-disabled message of
+  FR-017 sits, so nothing else moves; if the app becomes usable after it
+  appeared, it goes away by itself (changed 2026-12-05).
 - **FR-014**: Until the sign-in state is known, the account area MUST
   show a neutral "checking" state of fixed size — the space reserved by
   FR-009 — as it does today: never "not signed in" or the sign-in offer,
