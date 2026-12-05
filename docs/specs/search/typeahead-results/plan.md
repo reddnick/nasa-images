@@ -375,6 +375,7 @@ apps/web/
         │       └── error.interceptor.ts (+ .spec.ts)   # HttpErrorResponse → AppError
         ├── shared/
         │   ├── ui/async-state/async-state.component.ts (+ .spec.ts)
+        │   ├── directives/preconnect-on-focus.directive.ts (+ .spec.ts)  # SC-001: re-adds the API preconnect on focus / a stale keystroke
         │   └── index.ts
         └── features/search/
             ├── index.ts                           # SEARCH_ROUTES, searchActions (searchSucceeded, resultActivated), SearchResult, normalisePhrase

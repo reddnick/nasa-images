@@ -136,6 +136,19 @@ describe('SearchPage', () => {
         expect(host.textContent?.replace(/\s+/g, ' ')).toContain('3 of 20,299');
     });
 
+    it('SC-001: focusing the field warms the connection to the NASA API', async () => {
+        await render(initialSearchState);
+        const field = host.querySelector('input');
+        if (!field) throw new Error('no field');
+        field.dispatchEvent(new FocusEvent('focusin', { bubbles: true }));
+        const hint = document.head.querySelector(
+            'link[rel="preconnect"][href="https://images-api.nasa.gov"][crossorigin]',
+        );
+        expect(hint).not.toBeNull();
+        fixture.destroy();
+        expect(document.head.contains(hint)).toBe(false);
+    });
+
     it('FR-001: typing dispatches the raw text, not immediate', async () => {
         await render(initialSearchState);
         const field = host.querySelector('input');
