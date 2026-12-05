@@ -1173,6 +1173,62 @@ describe('sync effects', () => {
                 expect(await phrases(h)).toEqual(['venus']);
             });
 
+            describe('QA 2026-12-05 BUG 1: another account signed in on another page of the profile', () => {
+                /** That page's answer: Continue lets the hidden copy and its changes go (FR-018). */
+                function continuedElsewhere(): void {
+                    TestBed.inject(SyncDeviceCopy).release();
+                    window.dispatchEvent(
+                        new StorageEvent('storage', { key: 'nasa-search.sync.v1', storageArea: localStorage }),
+                    );
+                }
+
+                async function signedInElsewhere(): Promise<void> {
+                    await hiddenOwnersCopy();
+                    h.dispatch(remember('venus'));
+                    vi.advanceTimersByTime(1_000);
+                    h.run(() => syncEffects.otherAccount());
+                    h.run(() => syncEffects.combine());
+                    // This page leads and heard of the sign-in from the page where it happened.
+                    h.dispatch(accountActions.sessionChangedElsewhere(), signedIn(OTHER));
+                }
+
+                it('the question is not asked here: the page where the account signed in asks it', async () => {
+                    setUpWithDialogs();
+                    await signedInElsewhere();
+                    expect(dialogs).toEqual([]);
+                    expect(h.api.pulls).toEqual([]);
+                    expect(storage.loadMeta()?.hidden).toMatchObject({ owner: ACCOUNT.id });
+                });
+
+                it('FR-005, FR-017: continued there — this leading page combines what was made meanwhile into the new account, and says so', async () => {
+                    setUpWithDialogs();
+                    await signedInElsewhere();
+                    continuedElsewhere();
+                    expect(h.emitted).toContainEqual(syncActions.combineStarted());
+                    expect(storedPhrases()).toEqual(['venus']);
+                    expect(storage.loadMeta()).toMatchObject({ owner: OTHER.id, phase: 'ready' });
+                    expect(storage.loadMeta()?.hidden).toBeUndefined();
+                    const sent = h.api.pushes.flatMap(push => push.changes);
+                    expect(sent).toEqual([
+                        expect.objectContaining({
+                            op: 'phrase.put',
+                            phrase: expect.objectContaining({ phrase: 'venus' }),
+                        }),
+                    ]);
+                    expect(notices).toEqual(['Added 1 phrase and 0 images to your account.']);
+                });
+
+                it('cancelled there — the session ends, the hidden copy stays and nothing is asked here', async () => {
+                    setUpWithDialogs();
+                    await signedInElsewhere();
+                    h.dispatch(accountActions.sessionChangedElsewhere(), accountActions.signedOut());
+                    continuedElsewhere();
+                    expect(dialogs).toEqual([]);
+                    expect(h.emitted).not.toContainEqual(syncActions.combineStarted());
+                    expect(storedPhrases()).toEqual(['venus']);
+                });
+            });
+
             it("FR-018: a different account's sign-out never removes the owner's copy; it stays hidden for its owner", async () => {
                 setUpWithDialogs();
                 storage.saveMeta(META);
@@ -1256,6 +1312,17 @@ describe('sync effects', () => {
                 ]);
                 expect(storage.loadOutbox()).toEqual([]);
                 expect(await phrases(h)).toEqual([]);
+            });
+
+            it('QA 2026-12-05 BUG 1: continuing after another page already let the copy go removes nothing — what the device holds joins the account', () => {
+                setUpWithDialogs();
+                h.dispatch(remember('venus'));
+                vi.advanceTimersByTime(1_000);
+                h.dispatch(syncActions.started({ meta: null, outbox: { pending: 0, held: 0 } }), signedIn(OTHER));
+                h.run(() => syncEffects.otherAccount());
+                h.dispatch(syncActions.otherAccountConfirmed());
+                expect(h.emitted).toEqual([syncActions.combineStarted()]);
+                expect(storedPhrases()).toEqual(['venus']);
             });
 
             it('FR-018: cancelling signs the new session out; the copy stays', () => {

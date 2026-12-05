@@ -153,12 +153,12 @@ limit bounds them.
 
 ### Device storage (web, `localStorage` through `BrowserStorage`)
 
-| Key                               | Holds                                                                                                                                                    | Written by           | FR                     |
-| --------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------- | ---------------------- |
-| `nasa-search.history.v1`          | unchanged tier 1 shape — the device copy, anonymous or the owner's                                                                                       | history `persist`    | FR-003                 |
-| `nasa-search.annotations.v1`      | tier 1 shape + optional `title` (image) and `changedAt` (polygon), see below                                                                             | annotations          | FR-003, FR-006         |
-| `nasa-search.sync.v1`             | `SyncMeta`: `{ version: 1, owner: accountId \| null, cursor, phase: 'ready' \| 'combining', staged?, status, lastSuccessAt, quotaNoticeShown, hidden? }` | sync                 | FR-017, FR-018, FR-020 |
-| `nasa-search.sync.v1.outbox.<id>` | one `OutboxEntry` per queued change: `{ accountId, itemKey, held: boolean, change: WireChange }`                                                         | the tab that made it | FR-015, FR-019         |
+| Key                               | Holds                                                                                                                                                                     | Written by           | FR                             |
+| --------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------- | ------------------------------ |
+| `nasa-search.history.v1`          | unchanged tier 1 shape — the device copy, anonymous or the owner's                                                                                                        | history `persist`    | FR-003                         |
+| `nasa-search.annotations.v1`      | tier 1 shape + optional `title` (image) and `changedAt` (polygon), see below                                                                                              | annotations          | FR-003, FR-006                 |
+| `nasa-search.sync.v1`             | `SyncMeta`: `{ version: 1, owner: accountId \| null, cursor, phase: 'ready' \| 'combining', staged?, status, lastSuccessAt, quotaNoticeShown, hidden?, combinedNotice? }` | sync                 | FR-007, FR-017, FR-018, FR-020 |
+| `nasa-search.sync.v1.outbox.<id>` | one `OutboxEntry` per queued change: `{ accountId, itemKey, held: boolean, change: WireChange }`                                                                          | the tab that made it | FR-015, FR-019                 |
 
 Everything read back is validated (`syncMetaSchema`, `outboxEntrySchema`
 in `features/sync/data/sync.schemas.ts`): an unreadable outbox entry is
@@ -623,7 +623,7 @@ stays the way a whole copy is replaced (combine, sign-out, another tab).
 | `applyInbox`   | `inbox` non-empty — on a page, a push answer, a queued change, the gesture or the panel toggling                                                                      | user not busy: `applyRemote(inbox, pendingItemKeys)` → `historyActions.remoteApplied` + `annotationsActions.remoteApplied` → `inboxApplied({ cursor })`, cursor saved; user busy (`selectUserBusy`): the same result as `remoteHeld` (stored, not shown) → `inboxStored({ cursor })`, cursor saved, the inbox kept until the action ends (FR-010, changed 2026-12-04, T490); items with a waiting local change are skipped — the push decides them | FR-009, FR-010, FR-011, FR-019         |
 | `retry`        | `pushFailed`, `pullFailed` with a retryable error                                                                                                                     | `backoff(attempt)`: 5 s, 10 s, 20 s … at most 5 min; reset on success; an `online` event retries at once — FR-015's 10 s count from the device's own connection returning, an account back while the device stayed online is found by the back-off (owner 2026-12-04, T480)                                                                                                                                                                        | FR-015, FR-016                         |
 | `combine`      | `combineStarted`                                                                                                                                                      | full pull (from 0) kept in memory → `combine(local, account, offset)` → `staged` written in one `setItem` → tier 1 keys + outbox entries written → `hydrated` (both) → `owner` set, `phase: 'ready'` → `combineFinished({ summary })` → push                                                                                                                                                                                                       | FR-005, FR-006, FR-007                 |
-| `notify`       | `combineFinished`, first `held` > 0, `pushSucceeded` with `trimmed`, `deviceCopyRemoved({ reason: 'account-deleted' })`                                               | one `MatSnackBar` message each, polite live region: "Added 12 phrases and 3 images to your account" + "Kept the 20 most recently changed polygons on: Gale crater, …" (FR-007); "An image did not fit in your account (500 images); its polygons wait on this device" — once until the quota frees (FR-027); the FR-024 notice                                                                                                                     | FR-007, FR-024, FR-027                 |
+| `notify`       | `combineFinished` (or its `combinedNotice` in the meta, T500), first `held` > 0, `pushSucceeded` with `trimmed`, `deviceCopyRemoved({ reason: 'account-deleted' })`   | one `MatSnackBar` message each, polite live region: "Added 12 phrases and 3 images to your account" + "Kept the 20 most recently changed polygons on: Gale crater, …" (FR-007); "An image did not fit in your account (500 images); its polygons wait on this device" — once until the quota frees (FR-027); the FR-024 notice                                                                                                                     | FR-007, FR-024, FR-027                 |
 | `status`       | `online`/`offline` events, every sync action                                                                                                                          | `connectivityChanged`; the leader writes `status` and `lastSuccessAt` into `SyncMeta`; other tabs follow through `metaChangedElsewhere` (storage event) — the same state in every tab within 1 s                                                                                                                                                                                                                                                   | FR-019, FR-020                         |
 | `signOutCheck` | registered with `SignOutChecks` when effects start                                                                                                                    | `pending > 0` → dialog "N changes have not reached your account yet. Signing out now loses them." with **Wait for them** (default, `cdkFocusInitial`) and **Sign out anyway**; Wait resolves `false` and pushes at once                                                                                                                                                                                                                            | FR-022                                 |
 | `otherAccount` | `reconcile` meeting another account's copy                                                                                                                            | dialog "This device holds another account's data; its N unsent changes will be lost." — **Continue** → `deviceCopyRemoved`, then adopt (full pull); **Cancel** (default) → `accountActions.signOutRequested` for the new session, the old copy stays                                                                                                                                                                                               | FR-018                                 |
@@ -801,6 +801,39 @@ hidden copy, 0)` — both on the device's clock — staged and written out
   hidden owner's waiting changes; **Continue** removes the hidden copy and
   its outbox (`release`) and what the device shows joins the new account
   (combine, or adopt when empty); **Cancel** keeps it hidden.
+
+**As built (T500, QA re-test 2026-12-05 BUG 1).** With several tabs open,
+every tab asked the FR-018 question, and the leading tab — the only one
+that combines — waited on its own unanswered dialog; answered there after
+the signing-in tab had let the hidden copy go, it found no hidden copy,
+took the device's data for the other account's shown copy and removed it.
+Now:
+
+- **Asked once.** The question is asked by the tab where the account
+  signed in (or signed up, or the app opened and checked the session);
+  a tab that heard of the session from another tab
+  (`accountActions.sessionChangedElsewhere` before it) does not ask. It
+  waits until the stored meta no longer names the other account — the
+  answer given there — and then follows without writing anything: it
+  re-reads the device copy from storage (`hydrated`), and adopts or
+  combines as the asking tab did; the leading tab runs the combine
+  (FR-019). A session change ends the wait (Cancel signs the new account
+  out). An open question also ends when the answer lands from another tab
+  (two tabs opened at once) or the session changes: `openConfirm` closes
+  a dialog nobody waits for any more.
+- **Never removed twice.** `otherAccount` decides on what is left: a hidden
+  copy is released; another account's copy still shown (state or meta
+  owner) is removed; nothing of the other account left means another tab
+  answered first, and the device's data joins the account (or is followed,
+  when the meta already names it). `SyncDeviceCopy.remove` deletes the
+  tier 1 keys before the meta, so a tab that sees the meta gone never
+  finds the other account's data left as data without an account.
+- **Said where the user is.** The FR-007 message is carried in the meta
+  (`combinedNotice`, written by `finishCombine`, kept by the leader's meta
+  writes) and said by a tab the user sees — the tab that combined when in
+  front, else the first tab in front that hears of it or comes back —
+  which takes it from the meta before saying it, as the quota notice
+  (T472) is.
 
 **As built (T461, web review 2026-12-04).** Every write of sync's that the
 browser can refuse says so: `SyncStorage.putEntry` and `saveMeta` return

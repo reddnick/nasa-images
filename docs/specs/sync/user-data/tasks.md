@@ -135,6 +135,12 @@ The owner chose these four from a re-review of the branch at 903a431; the spec t
 
 Verified at 11af6fe, `pnpm verify` run step by step: format, lint, typecheck green; unit contracts 47/47, api 210/210, web 1166/1166; api e2e 109/109; web e2e 214/214 (107 desktop + 107 Pixel 7); live 2/2; build green, initial 445.29 kB raw (118.09 kB transfer); convergence 16/16 on seeds 20261204, 1, 2, 3, 7, 42, 99, 1205.
 
+## QA re-test (2026-12-05, `.qa/reports/2026-12-05-1330-sync-user-data-retest.md`)
+
+The three BUGs of the re-test; its SPEC-GAP went to the owner.
+
+- [x] T500 CRITICAL: another account signing in with several tabs open is asked about once, in the tab where it signed in; the leading tab acts on that answer, combines what was made meanwhile into the account with the "Added …" message (said in the tab the user sees) and the hidden copy leaves; nothing is removed twice — FR-005, FR-007, FR-017, FR-018, FR-019 · `features/sync/state/sync.effects.ts`, `features/sync/data/device-copy.ts`, `features/sync/data/sync.models.ts`, `features/sync/data/sync.schemas.ts`, `shared/ui/confirm-dialog/confirm-dialog.component.ts`, `e2e/sync.e2e-spec.ts` — COMMIT_T500 (web sync unit 283/283 and confirm dialog 7/7 — the four new effects tests and the new dialog test failed first; e2e "QA 2026-12-05 BUG 1" 2/2 desktop + Pixel 7, red before the fix: the leading tab showed the question too)
+
 ## Verification
 
 - [x] T440 Targeted tests of the touched files — `sync`, `history`, `annotations`, `account` (N/N) — sync 233/233, search (history) 243/243, annotations 221/221, account 251/251

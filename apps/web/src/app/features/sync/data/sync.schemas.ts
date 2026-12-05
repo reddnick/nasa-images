@@ -119,4 +119,5 @@ export const syncMetaSchema = z.object({
     lastSuccessAt: z.nullable(z.number()),
     quotaNoticeShown: z.boolean(),
     hidden: z.optional(hiddenCopySchema),
+    combinedNotice: z.optional(combineSummarySchema),
 });

@@ -37,16 +37,30 @@ export class ConfirmDialogComponent {
 }
 
 export function openConfirm(dialog: MatDialog, data: ConfirmDialogData): Observable<boolean> {
-    return (
-        dialog
-            .open<ConfirmDialogComponent, ConfirmDialogData, boolean>(ConfirmDialogComponent, {
-                data,
-                restoreFocus: true,
-                maxWidth: '28rem',
-            })
-            // `beforeClosed` answers the moment the user decides; `afterClosed` waits for the exit
-            // animation, and a reload in between would lose the decision (QA re-test BUG-1).
+    return new Observable<boolean>(subscriber => {
+        const ref = dialog.open<ConfirmDialogComponent, ConfirmDialogData, boolean>(ConfirmDialogComponent, {
+            data,
+            restoreFocus: true,
+            maxWidth: '28rem',
+        });
+        let isAnswered = false;
+        // `beforeClosed` answers the moment the user decides; `afterClosed` waits for the exit
+        // animation, and a reload in between would lose the decision (QA re-test BUG-1).
+        const answer = ref
             .beforeClosed()
             .pipe(map(result => result === true))
-    );
+            .subscribe({
+                next: value => {
+                    isAnswered = true;
+                    subscriber.next(value);
+                },
+                complete: () => subscriber.complete(),
+            });
+        return () => {
+            answer.unsubscribe();
+            // Nobody waits for the answer any more (sync QA 2026-12-05 BUG 1: answered on another
+            // page, or the session changed): the question goes too.
+            if (!isAnswered) ref.close();
+        };
+    });
 }

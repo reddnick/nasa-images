@@ -22,6 +22,7 @@ import {
     Observable,
     of,
     OperatorFunction,
+    race,
     scan,
     switchMap,
     take,
@@ -58,6 +59,7 @@ import { SYNC_NOTICES } from '../data/sync-messages';
 import { SyncStorage } from '../data/sync-storage';
 import { SyncApi } from '../data/sync.api';
 import {
+    CombineSummary,
     DeviceCopyRemovalReason,
     OutboxEntry,
     StagedCombine,
@@ -690,9 +692,9 @@ const connectivity = createEffect(
     { functional: true },
 );
 
-/** The meta as the leader writes it: the state, and what only storage knows (the quota notice). */
+/** The meta as the leader writes it: the state, and what only storage knows (the two notices). */
 function metaOf(state: SyncState, stored: SyncMeta | null): SyncMeta {
-    return {
+    const meta: SyncMeta = {
         version: 1,
         owner: state.owner,
         cursor: state.cursor,
@@ -701,6 +703,7 @@ function metaOf(state: SyncState, stored: SyncMeta | null): SyncMeta {
         lastSuccessAt: state.lastSuccessAt,
         quotaNoticeShown: stored?.quotaNoticeShown ?? false,
     };
+    return stored?.combinedNotice ? { ...meta, combinedNotice: stored.combinedNotice } : meta;
 }
 
 /** Two states of sync shown alike: the same status, and the same reason and retry time where it has them. */
@@ -932,13 +935,73 @@ function restoredCopy(tools: RestoreTools, accountId: string, meanwhile: Tracked
 }
 
 /**
+ * FR-018 (QA 2026-12-05 BUG 1): the stored meta no longer names `other` — the
+ * page that asked about its copy has had its answer, and acted on it.
+ */
+function otherAccountLetGo(storage: SyncStorage, other: string): Observable<void> {
+    return storage.metaChanges().pipe(
+        filter(() => {
+            const meta = storage.loadMeta();
+            return meta?.owner !== other && meta?.hidden?.owner !== other;
+        }),
+        take(1),
+    );
+}
+
+/**
+ * FR-005, FR-018, FR-019 (QA 2026-12-05 BUG 1): another page of the profile
+ * asked about the other account's copy and the user continued there. This
+ * page touches nothing in storage: it shows what the device holds now, and
+ * joins it to the signed-in account as that page did — the leading page
+ * combines it (FR-019), every other page follows its meta. A copy another
+ * page has already taken for the account is only followed.
+ */
+function continuedElsewhere(
+    copy: SyncDeviceCopy,
+    gate: DeviceCopyGate,
+    storage: SyncStorage,
+    accountId: string,
+): Observable<Action> {
+    return defer(() => {
+        gate.release();
+        const meta = storage.loadMeta();
+        const stored = copy.read();
+        const shown: Action[] = [
+            historyActions.hydrated({ entries: stored.phrases }),
+            annotationsActions.hydrated(stored.annotations),
+        ];
+        if (meta !== null && (meta.owner === accountId || meta.staged?.accountId === accountId)) return from(shown);
+        const snapshot: TrackedSnapshot = {
+            phrases: stored.phrases,
+            images: stored.annotations.images,
+            polygons: stored.annotations.polygons,
+        };
+        return from([
+            ...shown,
+            isEmptyCopy(snapshot) ? syncActions.ownerAdopted({ accountId }) : syncActions.combineStarted(),
+        ]);
+    });
+}
+
+/** Account actions that say where this page's next session comes from: another page, or this one. */
+const SESSION_ORIGINS = [
+    accountActions.sessionChangedElsewhere,
+    accountActions.signInSucceeded,
+    accountActions.signUpSucceeded,
+    accountActions.sessionCheckRequested,
+] as const;
+
+/**
  * FR-005, FR-017, FR-018, FR-021, FR-024 (plan «Session reconcile»): what
  * the session means for the device copy, once sync has read its meta — and
  * so when the history and polygons may be shown (the gate, FR-017). The
  * owner signed in on a page that shows its copy needs nothing here: sync
  * resumes by itself (`becameReady`). While the account service cannot be
  * reached the copy is shown: the session has not been found ended, and the
- * device works on its copy offline (FR-015).
+ * device works on its copy offline (FR-015). Another account's copy is asked
+ * about once, on the page where that account signed in or the app opened;
+ * a page that heard of the sign-in from another page waits for the answer
+ * given there (QA 2026-12-05 BUG 1).
  */
 const reconcile = createEffect(
     (
@@ -974,7 +1037,13 @@ const reconcile = createEffect(
             ),
             filter((change): change is SessionChange => change !== null),
         );
-        return actions$.pipe(
+        let isFromOtherPage = false;
+        const origins$ = actions$.pipe(
+            ofType(...SESSION_ORIGINS),
+            tap(action => (isFromOtherPage = action.type === accountActions.sessionChangedElsewhere.type)),
+            ignoreElements(),
+        );
+        const reconciled$ = actions$.pipe(
             ofType(syncActions.started),
             take(1),
             switchMap(() => sessions$),
@@ -1012,11 +1081,25 @@ const reconcile = createEffect(
                         );
                     }
                     // FR-018: another account's copy, shown or hidden — the dialog first; nothing shown meanwhile.
-                    return confirmOtherAccount(dialog, state.pending).pipe(
-                        map(isConfirmed =>
-                            isConfirmed ? syncActions.otherAccountConfirmed() : syncActions.otherAccountCancelled(),
-                        ),
+                    const other = owner ?? hiddenOwner;
+                    if (other === null) return EMPTY;
+                    const asked$ = isFromOtherPage
+                        ? NEVER
+                        : confirmOtherAccount(dialog, state.pending).pipe(
+                              map(isConfirmed =>
+                                  isConfirmed
+                                      ? syncActions.otherAccountConfirmed()
+                                      : syncActions.otherAccountCancelled(),
+                              ),
+                          );
+                    // Answered on another page: this page follows; a session that changes meanwhile ends the wait.
+                    const answered$ = otherAccountLetGo(storage, other).pipe(
+                        mergeMap(() => continuedElsewhere(copy, gate, storage, id)),
                     );
+                    const sessionEnds$ = store
+                        .select(selectSession)
+                        .pipe(filter(next => sessionKey(next) !== sessionKey(session)));
+                    return race(asked$, answered$).pipe(takeUntil(sessionEnds$));
                 }
                 if (owner === null) {
                     gate.release();
@@ -1042,6 +1125,7 @@ const reconcile = createEffect(
                 }
             }),
         );
+        return merge(origins$, reconciled$);
     },
     { functional: true },
 );
@@ -1051,7 +1135,9 @@ const reconcile = createEffect(
  * account's copy and take the signed-in account's, or keep it and sign the
  * new session out. A hidden copy (FR-017) leaves with its waiting changes;
  * what the device shows was made without an account, so it joins the
- * signed-in account as device data (FR-005).
+ * signed-in account as device data (FR-005). What is gone already — another
+ * page answered first — is not removed again: the device's data then joins
+ * the account (QA 2026-12-05 BUG 1).
  */
 const otherAccount = createEffect(
     (
@@ -1063,24 +1149,36 @@ const otherAccount = createEffect(
     ) => {
         return actions$.pipe(
             ofType(syncActions.otherAccountConfirmed, syncActions.otherAccountCancelled),
-            concatLatestFrom(() => [store.select(selectSignedInAccountId), store.select(selectTrackedSnapshot)]),
-            mergeMap(([action, accountId, snapshot]) => {
+            concatLatestFrom(() => [
+                store.select(selectSignedInAccountId),
+                store.select(selectTrackedSnapshot),
+                store.select(selectOwner),
+            ]),
+            mergeMap(([action, accountId, snapshot, owner]) => {
                 if (action.type === syncActions.otherAccountCancelled.type)
                     return of(accountActions.signOutRequested());
-                if (storage.loadMeta()?.hidden) {
+                const join =
+                    accountId === null
+                        ? EMPTY
+                        : of(
+                              isEmptyCopy(snapshot)
+                                  ? syncActions.ownerAdopted({ accountId })
+                                  : syncActions.combineStarted(),
+                          );
+                const meta = storage.loadMeta();
+                if (meta?.hidden) {
                     copy.release();
-                    const join =
-                        accountId === null
-                            ? EMPTY
-                            : of(
-                                  isEmptyCopy(snapshot)
-                                      ? syncActions.ownerAdopted({ accountId })
-                                      : syncActions.combineStarted(),
-                              );
                     return concat(of(syncActions.deviceCopyRemoved({ reason: 'other-account' })), join);
                 }
-                const adopt = accountId === null ? EMPTY : of(syncActions.ownerAdopted({ accountId }));
-                return concat(removedCopy(copy, gate, 'other-account'), adopt);
+                const shownOwner = owner ?? meta?.owner ?? null;
+                if (shownOwner !== null && shownOwner !== accountId) {
+                    const adopt = accountId === null ? EMPTY : of(syncActions.ownerAdopted({ accountId }));
+                    return concat(removedCopy(copy, gate, 'other-account'), adopt);
+                }
+                // Nothing of the other account is left on the device: another page answered first.
+                gate.release();
+                const isTaken = meta !== null && (meta.owner === accountId || meta.staged?.accountId === accountId);
+                return isTaken ? EMPTY : join;
             }),
         );
     },
@@ -1257,9 +1355,30 @@ const notify = createEffect(
             storage.saveMeta({ ...meta, quotaNoticeShown: shown });
             return true;
         };
-        const combined$ = actions$.pipe(
-            ofType(syncActions.combineFinished),
-            map(({ summary }) =>
+        // QA 2026-12-05 BUG 1: the leading page combines, often in the background. The message waits in
+        // the meta for a page the user sees — this one when it is in front, else the first that is or
+        // comes back — and is taken from there before it is said, so two pages do not both say it.
+        const takeCombinedNotice = (): CombineSummary | null => {
+            const meta = storage.loadMeta();
+            if (!meta?.combinedNotice) return null;
+            const { combinedNotice, ...rest } = meta;
+            storage.saveMeta(rest);
+            return combinedNotice;
+        };
+        const combined$ = merge(
+            actions$.pipe(
+                ofType(syncActions.combineFinished),
+                map(({ summary }): CombineSummary | null => summary),
+            ),
+            merge(actions$.pipe(ofType(syncActions.metaChangedElsewhere)), pageReturn$).pipe(map(() => null)),
+        ).pipe(
+            filter(() => isVisible()),
+            map(own => {
+                const stored = takeCombinedNotice();
+                return own ?? stored;
+            }),
+            filter((summary): summary is CombineSummary => summary !== null),
+            map(summary =>
                 SYNC_NOTICES.combined(
                     summary.phrasesAdded,
                     summary.imagesAdded,
