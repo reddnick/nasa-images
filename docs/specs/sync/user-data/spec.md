@@ -375,7 +375,9 @@ and confirm its data can no longer be retrieved by any device.
   device keeps its own copy of the data and tells the user how many
   changes were refused: "Your account refused 1 change; it stays only on
   this device." / "Your account refused N changes; they stay only on this
-  device." (changed 2026-12-05).
+  device." (changed 2026-12-05). When the account refuses a send without
+  saying which change, no change leaves the waiting changes and sync stops
+  with a request to reload (changed 2026-12-05).
 - **FR-016**: Failed sends MUST be retried without the user's action: the
   first retry after 5 s, each next wait doubled, never more than 5 min
   apart.
@@ -399,7 +401,10 @@ and confirm its data can no longer be retrieved by any device.
   failed, and the shown state MUST be correct within 1 s of it changing; a
   failure MUST say whether the user needs to act (sign in again, reload)
   and how. It MUST NOT say that data is being sent while nothing is being
-  sent or about to be (changed 2026-12-05).
+  sent or about to be (changed 2026-12-05). A message about what sync did
+  (FR-007, FR-015, FR-027, the polygons kept on an image) MUST appear once,
+  in the tab the user is looking at, not only in the tab that did the work
+  (changed 2026-12-05).
 
 **Signing out and leaving**
 

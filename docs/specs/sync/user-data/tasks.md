@@ -157,6 +157,13 @@ BUG 2 and SPEC-CONFLICT FR-014 / FR-026: "Limit after rebasing + queue". SPEC-CO
 - [x] T505 A push the account refuses (422) takes the refused changes off the queue with a notice and sends the rest; the state never reads "Sending…" while nothing is sent — FR-015, FR-020 · `features/sync/state/sync.effects.ts`, `features/sync/state/sync.reducer.ts`, `features/sync/data/sync-messages.ts`, `features/sync/data/outbox.ts`, `features/sync/state/sync.actions.ts`, `e2e/sync.e2e-spec.ts`, `e2e/fixtures/sync-api.ts` — fe9a70a (web sync unit 299/299 — the three reducer tests, two push tests and the notice test failed first; e2e "QA 2026-12-05 re-test 2 BUG 2" 2/2 desktop + Pixel 7, red on the old effects and reducer with the mock refusing: no notice, the change kept)
 - [x] T506 The spec's edge case on unreadable account data agrees with FR-026: skipped, logged, sync goes on — Edge Cases, FR-026 · `docs/specs/sync/user-data/spec.md` — 47ad712 (docs only; `.qa/specs/sync/user-data/spec.md` refreshed from it)
 
+## Owner's answers to the T505 open points (2026-12-05)
+
+"Yes, to the visible tab" (the refused-change and trim notices); "«Stopped — reload»" (a 422 that names no change).
+
+- [ ] T507 A 422 that names no change of the batch drops nothing: the changes stay queued and the state is "Sync stopped — reload the page", as before T505 — FR-015 (changed 2026-12-05) · `features/sync/data/outbox.ts`, `features/sync/state/sync.effects.ts`
+- [ ] T508 The refused-change notice and the trim notice ("Kept the 20 most recently changed polygons on: …") are said once, in the tab the user sees, carried there under keys of their own (never in the meta) — FR-015, FR-020 (changed 2026-12-05), «Open questions» 2 · `features/sync/data/sync-storage.ts`, `features/sync/data/sync.schemas.ts`, `features/sync/state/sync.effects.ts`, `e2e/sync.e2e-spec.ts`
+
 ## Verification
 
 - [x] T440 Targeted tests of the touched files — `sync`, `history`, `annotations`, `account` (N/N) — sync 233/233, search (history) 243/243, annotations 221/221, account 251/251
