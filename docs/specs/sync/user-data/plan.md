@@ -571,6 +571,18 @@ never move the cursor past records not pulled yet. `sessionAccountId` is
 set from `accountActions.sessionConfirmed`, `signInSucceeded` and
 `signUpSucceeded`.
 
+**As built (T502, QA re-test 2026-12-05 BUG 3).** A push refused for now
+(`failed: unavailable` with a `retryAt` — a throttle's `Retry-After`, the
+service out of reach) while changes are still to send stays the state
+until the push starts again: the pull that follows every retry neither
+shows "Sending…" while it runs nor settles the state when it ends (it
+still records the success time). Before, the header said "Sending…" for
+the whole throttle wait with no request in flight. The `retry` effect
+likewise keeps a push's wait when a pull succeeds; only a push that starts
+or succeeds, a reconnection or the copy leaving cancels it — before, the
+pull's success cancelled the push's retry, which then waited for some
+other trigger.
+
 `selectSyncView` derives what the indicator renders (`SyncView`: status,
 `isVisible`, `isBusy`, label, detail, action `sign-in` \| `reload` \|
 none with its label, pending count, last success; words in

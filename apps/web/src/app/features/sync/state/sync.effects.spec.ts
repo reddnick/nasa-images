@@ -784,7 +784,7 @@ describe('sync effects', () => {
                     syncActions.pushFailed({ error: { kind: 'failed', reason: 'unavailable' }, retryAt });
                 const actions$ = hot('a 9ms b 2ms s 9ms c', {
                     a: failedUntil(5),
-                    b: failedUntil(30),
+                    b: syncActions.pullFailed({ error: { kind: 'failed', reason: 'unavailable' }, retryAt: 30 }),
                     s: syncActions.pageReceived({ records: [], cursor: 1, hasMore: false, quota: QUOTA, at: 0 }),
                     c: failedUntil(25),
                 });
@@ -792,6 +792,20 @@ describe('sync effects', () => {
                     syncEffects.retry(new Actions(actions$), () => scheduler.now()),
                 );
                 expectObservable(effect$).toBe('----- r 19ms r', { r: syncActions.syncRequested() });
+            });
+        });
+
+        it('QA 2026-12-05 BUG 3, FR-016: a pull that succeeds while a throttled push waits does not cancel its retry', () => {
+            const scheduler = new TestScheduler((actual, expected) => expect(actual).toEqual(expected));
+            scheduler.run(({ hot, expectObservable }) => {
+                const actions$ = hot('p 9ms s', {
+                    p: syncActions.pushFailed({ error: { kind: 'failed', reason: 'unavailable' }, retryAt: 23 }),
+                    s: syncActions.pageReceived({ records: [], cursor: 1, hasMore: false, quota: QUOTA, at: 0 }),
+                });
+                const effect$ = TestBed.runInInjectionContext(() =>
+                    syncEffects.retry(new Actions(actions$), () => scheduler.now()),
+                );
+                expectObservable(effect$).toBe('23ms r', { r: syncActions.syncRequested() });
             });
         });
 

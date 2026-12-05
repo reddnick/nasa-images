@@ -613,7 +613,9 @@ const answerOtherTabs = createEffect(
 /**
  * FR-016: a failed push or pull that may succeed later is tried again when
  * its back-off is over; a success, a reconnection (which tries at once) or
- * the copy leaving the device cancels the wait.
+ * the copy leaving the device cancels the wait. A pull that succeeds is no
+ * success of a push still waiting for its retry (a throttle's `Retry-After`,
+ * QA 2026-12-05 BUG 3): that wait stands until the push starts again.
  */
 const retry = createEffect(
     (
@@ -621,21 +623,34 @@ const retry = createEffect(
         now: () => number = Date.now,
         attempts: SyncAttempts = inject(SyncAttempts),
     ) => {
+        let isPushWaiting = false;
+        const pushes$ = actions$.pipe(
+            ofType(syncActions.pushFailed, syncActions.pushStarted),
+            tap(action => {
+                isPushWaiting = action.type === syncActions.pushFailed.type && action.retryAt !== null;
+            }),
+            ignoreElements(),
+        );
         const waits$ = actions$.pipe(
             ofType(syncActions.pushFailed, syncActions.pullFailed),
             map(({ retryAt }) => retryAt),
         );
-        const cancels$ = actions$.pipe(
-            ofType(
-                syncActions.pushSucceeded,
-                syncActions.pageReceived,
-                syncActions.connectivityChanged,
-                syncActions.deviceCopyRemoved,
-                syncActions.ownerReleased,
+        const cancels$ = merge(
+            actions$.pipe(
+                ofType(
+                    syncActions.pushSucceeded,
+                    syncActions.connectivityChanged,
+                    syncActions.deviceCopyRemoved,
+                    syncActions.ownerReleased,
+                ),
+                tap(() => (isPushWaiting = false)),
             ),
-            map(() => null),
-        );
-        return merge(waits$, cancels$).pipe(
+            actions$.pipe(
+                ofType(syncActions.pageReceived),
+                filter(() => !isPushWaiting),
+            ),
+        ).pipe(map(() => null));
+        const retries$ = merge(waits$, cancels$).pipe(
             switchMap(retryAt =>
                 retryAt === null
                     ? EMPTY
@@ -648,6 +663,7 @@ const retry = createEffect(
                       ),
             ),
         );
+        return merge(pushes$, retries$);
     },
     { functional: true },
 );

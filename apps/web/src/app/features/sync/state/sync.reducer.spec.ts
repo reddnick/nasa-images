@@ -293,6 +293,25 @@ describe('syncReducer', () => {
             expect(state.phase).toEqual({ status: 'sending' });
         });
 
+        it('QA 2026-12-05 BUG 3, FR-020: a pull while a throttled push waits for its retry keeps "retrying" until the push tries again', () => {
+            const throttled = { status: 'failed', reason: 'unavailable', retryAt: T0 + 23_000 } as const;
+            const waiting = reduce(
+                SYNCED,
+                syncActions.changesQueued({ outbox: { pending: 1, held: 0 } }),
+                syncActions.pushStarted(),
+                syncActions.pushFailed({ error: { kind: 'failed', reason: 'unavailable' }, retryAt: T0 + 23_000 }),
+                syncActions.pullStarted(),
+                syncActions.pageReceived({ records: [MOON], cursor: 41, hasMore: true, quota: QUOTA, at: T0 + 1 }),
+            );
+            expect(waiting.phase).toEqual(throttled);
+            const pulled = reduce(
+                waiting,
+                syncActions.pageReceived({ records: [], cursor: 41, hasMore: false, quota: QUOTA, at: T0 + 2 }),
+            );
+            expect(pulled).toMatchObject({ phase: throttled, lastSuccessAt: T0 + 2 });
+            expect(reduce(pulled, syncActions.pushStarted()).phase).toEqual({ status: 'sending' });
+        });
+
         it('FR-010: applying the inbox moves the cursor and empties it', () => {
             const state = reduce(
                 SYNCED,
