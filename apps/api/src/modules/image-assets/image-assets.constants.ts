@@ -34,3 +34,6 @@ export const IMAGE_ASSETS_WINDOW_MS = 60_000;
 
 /** Injection token of the image saves one IP may make per window — `IMAGE_ASSETS_PER_MINUTE` (env). */
 export const IMAGE_ASSETS_LIMIT = Symbol('IMAGE_ASSETS_LIMIT');
+
+/** FR-011: NASA asset URLs never change content, so a saved answer may be reused for a day as is. */
+export const IMAGE_ASSET_CACHE_CONTROL = 'public, max-age=86400, immutable';

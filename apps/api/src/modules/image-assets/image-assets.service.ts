@@ -4,6 +4,7 @@ import { Injectable, Logger } from '@nestjs/common';
 
 import { AppException } from '../../common/errors/app.exception.js';
 
+import { ImageAssetLimiter } from './image-asset-limiter.js';
 import { IMAGE_TYPE_BY_EXTENSION, type ImageAssetType, NASA_ASSET_ORIGINS } from './image-assets.constants.js';
 import { ImageAssetsErrors } from './image-assets.errors.js';
 import type { ImageAssetParamsInput } from './image-assets.schemas.js';
@@ -16,7 +17,8 @@ export interface ImageAsset {
 }
 
 /**
- * The image proxy's rules (platform/pwa plan «API contract», ADR-0012): the
+ * The image proxy's rules (platform/pwa plan «API contract», ADR-0012): a
+ * source IP saves at most `IMAGE_ASSETS_PER_MINUTE` images a minute, the
  * URL is built from the allow-listed origin and checked again before any
  * fetch, only the three image types of the file's extension family pass,
  * and every upstream outcome maps to one stable error code.
@@ -25,9 +27,15 @@ export interface ImageAsset {
 export class ImageAssetsService {
     private readonly logger = new Logger(ImageAssetsService.name);
 
-    constructor(private readonly source: NasaAssetSource) {}
+    constructor(
+        private readonly source: NasaAssetSource,
+        private readonly limiter: ImageAssetLimiter,
+    ) {}
 
-    async fetch(params: ImageAssetParamsInput): Promise<ImageAsset> {
+    /** The asset `params` name, fetched for the client at `sourceIp`. */
+    async fetch(params: ImageAssetParamsInput, sourceIp: string): Promise<ImageAsset> {
+        const gate = this.limiter.take(sourceIp);
+        if (!gate.allowed) throw ImageAssetsErrors.tooManyRequests(gate.retryAfterMs);
         const url = assetUrl(params);
         if (url === undefined) {
             // Only names the schema refuses fold away; the source is never asked.

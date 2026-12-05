@@ -233,10 +233,16 @@ image-assets.too-many-requests` with `Retry-After`. The web saves at
   keep the error envelope through `GlobalExceptionFilter`.
 - **Logging.** Each failure is logged with the NASA id, the upstream
   status and the elapsed time. Headers and bodies are never logged.
-- **Swagger** (`image-assets.openapi.ts`): `@ApiTags('image-assets')`,
-  `@ApiProduces('image/jpeg', 'image/png', 'image/gif')`,
-  `@ApiOkResponse` with `{ type: 'string', format: 'binary' }`, the shared
-  `@ApiValidationFailed`, and every error below with its code.
+- **Swagger** (`image-assets.openapi.ts`, `@ApiImageAsset()`):
+  `@ApiTags('image-assets')`, an `@ApiOkResponse` whose `content` lists
+  `image/jpeg`, `image/png` and `image/gif`, each `{ type: 'string',
+format: 'binary' }` — not `@ApiProduces`, which would type every error
+  response as an image and hide the route's own 429 from
+  `withThrottleResponses` — a params-only 422 (a `GET` has no body, so no
+  400 or 415, like the sync pull), and every error below with its code.
+- **Source IP.** The controller reads `@Ip()` (`req.ip`, trusted hops
+  only) and the service takes the limiter before anything else, so a
+  refused save never reaches NASA.
 
 ### `GET /api/v1/image-assets/:nasaId/:fileName` — FR-011, FR-006
 
