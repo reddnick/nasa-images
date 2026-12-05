@@ -34,6 +34,12 @@ export const syncActions = createActionGroup({
             outbox: OutboxCount;
         }>(),
         'Push Failed': props<{ error: SyncError; retryAt: number | null }>(),
+        /**
+         * FR-015 (changed 2026-12-05): the account refused `count` changes of a batch (422); they left the
+         * outbox, which now holds `outbox`. The rest of the batch is sent again, then a pull follows.
+         */
+        'Changes Refused': props<{ count: number; outbox: OutboxCount }>(),
+
         /** FR-009: fetch what other devices changed (after a push, on return, on reconnect). */
         'Pull Requested': emptyProps(),
         'Pull Started': emptyProps(),

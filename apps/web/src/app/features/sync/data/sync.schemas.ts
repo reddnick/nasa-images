@@ -90,6 +90,16 @@ export const combineSummarySchema = z.object({
     trimmed: z.array(z.object({ imageId: nonEmptySchema, title: nonEmptySchema })),
 });
 
+export const syncNoticeSchema = z.discriminatedUnion('kind', [
+    z.object({ id: nonEmptySchema, at: z.number(), kind: z.literal('refused'), count: z.int().check(z.gte(1)) }),
+    z.object({
+        id: nonEmptySchema,
+        at: z.number(),
+        kind: z.literal('trimmed'),
+        titles: z.array(nonEmptySchema).check(z.minLength(1)),
+    }),
+]);
+
 export const stagedCombineSchema = z.object({
     accountId: nonEmptySchema,
     cursor: countSchema,

@@ -4,7 +4,7 @@ import { TestBed } from '@angular/core/testing';
 import { AppLogger } from '../../../core/logging/app-logger';
 
 import { SyncStorage } from './sync-storage';
-import { OutboxEntry, StagedCombine, SyncMeta } from './sync.models';
+import { OutboxEntry, StagedCombine, SyncMeta, SyncNotice } from './sync.models';
 
 const META_KEY = 'nasa-search.sync.v1';
 const OUTBOX = `${META_KEY}.outbox.`;
@@ -201,6 +201,53 @@ describe('SyncStorage', () => {
             const subscription = storage.metaChanges().subscribe(changed);
             window.dispatchEvent(new StorageEvent('storage', { key: META_KEY, storageArea: localStorage }));
             window.dispatchEvent(new StorageEvent('storage', { key: `${OUTBOX}${ID_A}`, storageArea: localStorage }));
+            expect(changed).toHaveBeenCalledTimes(1);
+            subscription.unsubscribe();
+        });
+    });
+
+    describe('push notices (owner 2026-12-05: "Yes, to the visible tab")', () => {
+        const REFUSED: SyncNotice = { id: ID_A, at: 2, kind: 'refused', count: 1 };
+        const TRIMMED: SyncNotice = { id: ID_B, at: 1, kind: 'trimmed', titles: ['Gale crater'] };
+
+        it('FR-015, FR-020: each notice lives under a key of its own, never in the meta; taken in the order made, once', () => {
+            const storage = configure();
+            storage.saveMeta(META);
+            expect(storage.saveNotice(REFUSED)).toBe(true);
+            expect(storage.saveNotice(TRIMMED)).toBe(true);
+            expect(localStorage.getItem(META_KEY)).toBe(JSON.stringify(META));
+            expect(storage.takeNotices()).toEqual([TRIMMED, REFUSED]);
+            expect(storage.takeNotices()).toEqual([]);
+            expect(Object.keys(localStorage).filter(key => key.startsWith(`${META_KEY}.notice.`))).toEqual([]);
+        });
+
+        it("FR-021: removing the meta removes the notices with it — they name the account's images", () => {
+            const storage = configure();
+            storage.saveMeta(META);
+            storage.saveNotice(TRIMMED);
+            storage.removeMeta();
+            expect(storage.takeNotices()).toEqual([]);
+        });
+
+        it('FR-026: an unreadable notice is removed and not said', () => {
+            const storage = configure();
+            localStorage.setItem(`${META_KEY}.notice.x`, '{"kind":"refused","count":0}');
+            storage.saveNotice(REFUSED);
+            expect(storage.takeNotices()).toEqual([REFUSED]);
+            expect(localStorage.getItem(`${META_KEY}.notice.x`)).toBeNull();
+        });
+
+        it('FR-019: hears another tab leave a notice', () => {
+            const storage = configure();
+            const changed = vi.fn();
+            const subscription = storage.noticeChanges().subscribe(changed);
+            window.dispatchEvent(
+                new StorageEvent('storage', { key: `${META_KEY}.outbox.x`, storageArea: localStorage }),
+            );
+            expect(changed).not.toHaveBeenCalled();
+            window.dispatchEvent(
+                new StorageEvent('storage', { key: `${META_KEY}.notice.${ID_A}`, storageArea: localStorage }),
+            );
             expect(changed).toHaveBeenCalledTimes(1);
             subscription.unsubscribe();
         });

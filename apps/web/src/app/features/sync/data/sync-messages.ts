@@ -16,7 +16,8 @@ function keptOn(titles: readonly string[], maxPolygons: number): string {
 
 /**
  * One notice per event (plan «Effects» notify): what a first sign-in added (FR-007), polygons trimmed by
- * concurrent adds («Open questions» 2), an image over the quota (FR-027), an account that is gone (FR-024).
+ * concurrent adds («Open questions» 2), an image over the quota (FR-027), an account that is gone (FR-024),
+ * changes the account refused (FR-015, changed 2026-12-05).
  */
 export const SYNC_NOTICES = {
     combined: (phrases: number, images: number, trimmed: readonly string[], maxPolygons: number): string => {
@@ -27,6 +28,9 @@ export const SYNC_NOTICES = {
     overQuota: (limit: number): string =>
         `An image did not fit in your account (${limit} images); its polygons wait on this device.`,
     accountGone: 'This account no longer exists; its data was removed from this device.',
+    // FR-015 (changed 2026-12-05): the account refused changes (FR-026); they left the queue, the data stays here.
+    refused: (count: number): string =>
+        `Your account refused ${changesCount(count)}; ${count === 1 ? 'it stays' : 'they stay'} only on this device.`,
 } as const;
 
 /** The two questions sync asks (FR-018, FR-022); the choice that keeps data is the default. */

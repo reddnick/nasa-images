@@ -287,19 +287,63 @@ describe('Sync (e2e)', () => {
             expect((await pull(account.cookie, { since: 0, dataVersion: 1 })).body.data.records).toEqual([]);
         });
 
-        it("QA re-test 2026-12-05 SPEC-GAP, FR-026: a time more than a day ahead of the server's clock is a 422 naming each field; nothing of the batch lands", async () => {
+        it("QA 2026-12-05 re-test 2 BUG 2, FR-014, FR-026: a device whose clock is two days fast is applied, its times stored on the server's clock", async () => {
             const account = await signedIn();
-            const ahead = now() + MAX_CLOCK_AHEAD_MS + 1;
+            const device = now() + 2 * MAX_CLOCK_AHEAD_MS;
+            const polygon = polygonRecord(randomUUID(), 'PIA1', { createdAt: device - SECOND, changedAt: device });
             const changes = [
-                phrasePut({ madeAt: now() }, phraseRecord('venus', { lastUsedAt: ahead })),
-                historyClear({ madeAt: ahead }),
+                phrasePut({ madeAt: device }, phraseRecord('rhea', { firstUsedAt: device, lastUsedAt: device })),
+                polygonPut({ madeAt: device }, polygon, imageRecord('PIA1')),
             ];
 
-            const res = await push(account.cookie, pushOf(ahead, changes));
+            const res = await push(account.cookie, pushOf(device, changes));
+
+            expect(res.status).toBe(200);
+            expect(pushResultSchema.parse(res.body.data).results.map(result => result.outcome)).toEqual([
+                'applied',
+                'applied',
+            ]);
+            const { records } = pullResultSchema.parse(
+                (await pull(account.cookie, { since: 0, dataVersion: 1 })).body.data,
+            );
+            expect(records.find(record => record.kind === 'phrase')).toMatchObject({
+                phrase: { firstUsedAt: now(), lastUsedAt: now() },
+            });
+            expect(records.find(record => record.kind === 'polygon')).toMatchObject({
+                polygon: { createdAt: now() - SECOND, changedAt: now() },
+            });
+        });
+
+        it('QA 2026-12-05 re-test 2 BUG 2, FR-014, FR-026: a device three days slow re-sending a phrase pulled from the account is applied', async () => {
+            const account = await signedIn();
+            const device = now() - 3 * MAX_CLOCK_AHEAD_MS;
+            // Its times are the account's (pulled), not this device's: rebasing cannot place them, so they are kept within the arrival.
+            const pulled = phraseRecord('dione', { firstUsedAt: now() - SECOND, lastUsedAt: now() - SECOND });
+
+            const res = await push(account.cookie, pushOf(device, [phrasePut({ madeAt: device }, pulled)]));
+
+            expect(res.status).toBe(200);
+            const { records } = pullResultSchema.parse(
+                (await pull(account.cookie, { since: 0, dataVersion: 1 })).body.data,
+            );
+            expect(records).toMatchObject([{ kind: 'phrase', key: 'dione', phrase: { lastUsedAt: now() } }]);
+        });
+
+        it("QA 2026-12-05 re-test 2 BUG 2, FR-026: a change whose time rebased onto the server's clock is still more than a day ahead — the clock set back since it was made — is a 422 naming it; nothing of the batch lands", async () => {
+            const account = await signedIn();
+            // The device's clock now reads two days slow; the last change was made before it was set back.
+            const device = now() - 2 * MAX_CLOCK_AHEAD_MS;
+            const changes = [
+                phrasePut({ madeAt: device }, phraseRecord('mimas')),
+                phrasePut({ madeAt: device + MAX_CLOCK_AHEAD_MS }, phraseRecord('venus')),
+                historyClear({ madeAt: device + MAX_CLOCK_AHEAD_MS + 1 }),
+            ];
+
+            const res = await push(account.cookie, pushOf(device, changes));
 
             expect(res.status).toBe(422);
             expect(res.body.error.code).toBe('validation.failed');
-            expect(issuePaths(res)).toEqual(['sentAt', 'changes.0.phrase.lastUsedAt', 'changes.1.madeAt']);
+            expect(issuePaths(res)).toEqual(['changes.2.madeAt']);
             expect((await pull(account.cookie, { since: 0, dataVersion: 1 })).body.data.records).toEqual([]);
         });
 

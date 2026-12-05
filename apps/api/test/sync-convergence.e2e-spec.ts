@@ -5,6 +5,7 @@ import { createTestApp, type TestApp } from './support/test-app.js';
 const SECOND = 1000;
 const MINUTE = 60 * SECOND;
 const HOUR = 60 * MINUTE;
+const DAY = 24 * HOUR;
 
 /** A small seeded PRNG (mulberry32): the same run every time, and a failing seed can be replayed. */
 function seeded(seed: number): () => number {
@@ -111,6 +112,8 @@ describe('Sync convergence (e2e)', () => {
             ['A five hours fast', 5 * HOUR, 0],
             ['A five hours slow, B five hours fast', -5 * HOUR, 5 * HOUR],
             ['B five hours slow', 0, -5 * HOUR],
+            // QA 2026-12-05 re-test 2 BUG 2: FR-014 holds for clocks off by more than the day FR-026 allows.
+            ['A two days fast, B three days slow', 2 * DAY, -3 * DAY],
         ])(
             'FR-014 (4): with %s, the change made later still wins — the outcome of correct clocks',
             async (_clocks, skewA, skewB) => {

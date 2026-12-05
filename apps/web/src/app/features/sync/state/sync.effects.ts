@@ -23,6 +23,7 @@ import {
     OperatorFunction,
     race,
     scan,
+    startWith,
     switchMap,
     take,
     takeUntil,
@@ -51,7 +52,7 @@ import { backoff, SyncAttempts } from '../data/backoff';
 import { combine, combinedMadeAt, CombineLimits, CombineResult } from '../data/combine';
 import { FinishedCombine, ShownCopy, SyncDeviceCopy } from '../data/device-copy';
 import { diffSnapshots } from '../data/diff';
-import { nextBatch, outboxCount, pendingItemKeys, toOutboxEntries } from '../data/outbox';
+import { nextBatch, outboxCount, pendingItemKeys, refusedEntries, toOutboxEntries } from '../data/outbox';
 import { ChangeIds, SyncClock } from '../data/sync-clock';
 import { isRetryable, toSyncFailure } from '../data/sync-errors';
 import { SyncLeader } from '../data/sync-leader';
@@ -65,6 +66,7 @@ import {
     StagedCombine,
     SyncError,
     SyncMeta,
+    SyncNotice,
     SyncPhase,
     TrackedCause,
     TrackedSnapshot,
@@ -224,6 +226,9 @@ function logCollisions(result: CombineResult, logger: AppLogger): void {
 }
 const UNAVAILABLE: SyncError = { kind: 'failed', reason: 'unavailable' };
 
+/** A push the account refused as invalid (`validation.failed`, `sync.polygon-image-changed`, FR-026). */
+const UNPROCESSABLE = 422;
+
 /** The source features' limits a combine keeps (FR-006), from their config tokens. */
 function limitsOf(historyConfig: HistoryConfig, annotationsConfig: AnnotationsConfig): CombineLimits {
     return {
@@ -342,6 +347,8 @@ const track = createEffect(
  * of a change, at once when asked, on reconnection, on return to the page —
  * and pulls after. Acknowledged changes leave the outbox; refused ones
  * (`over-quota`) wait, held. Answered records go to the inbox (reducer).
+ * Changes the account refuses as invalid (422) leave the outbox with a
+ * notice and the rest goes on (FR-015, changed 2026-12-05).
  */
 const push = createEffect(
     (
@@ -396,9 +403,30 @@ const push = createEffect(
                                 const next = more.length > 0 ? pushRest(owner) : of(syncActions.pullRequested());
                                 return concat(from([succeeded, ...refused(isStored)]), next);
                             }),
-                            catchError((error: unknown) =>
-                                of(syncActions.pushFailed(failure(error, attempts, config, logger, 'push'))),
-                            ),
+                            catchError((error: unknown) => {
+                                const appError = toAppError(error);
+                                const fields = (appError.fieldIssues ?? []).map(issue => issue.field);
+                                // FR-015 (changed 2026-12-05, QA re-test 2 BUG 2): sending a refused change again
+                                // is refused again and blocks every change after it — it leaves the queue, said once;
+                                // the device copy keeps its data. The rest of the batch goes on. A refusal that names
+                                // no change drops nothing and stops sync: reload (owner 2026-12-05).
+                                const refusedChanges =
+                                    appError.status === UNPROCESSABLE ? refusedEntries(batch, fields) : [];
+                                if (refusedChanges.length === 0) {
+                                    return of(syncActions.pushFailed(failure(error, attempts, config, logger, 'push')));
+                                }
+                                storage.removeEntries(refusedChanges.map(entry => entry.change.id));
+                                logger.warn('Sync push: the account refused changes; they left the queue', {
+                                    refused: refusedChanges.length,
+                                    fields,
+                                });
+                                const outbox = outboxCount(storage.loadOutbox(), owner);
+                                const more = nextBatch(storage.loadOutbox(), owner, config.pushBatchSize).batch;
+                                return concat(
+                                    of(syncActions.changesRefused({ count: refusedChanges.length, outbox })),
+                                    more.length > 0 ? pushRest(owner) : of(syncActions.pullRequested()),
+                                );
+                            }),
                         ),
                 );
             });
@@ -1042,7 +1070,14 @@ const reconcile = createEffect(
             ids,
             logger,
         };
-        const sessions$ = store.select(selectSession).pipe(
+        // The session is read after each action, not as the store changes: the store changes before the
+        // action reaches the effects, so a sign-in on this page would be judged by the origin of the
+        // session before it — "another page" once this page had heard of the last session from one, and
+        // then no page asked (QA 2026-12-05 re-test 2 BUG 1). `origins$` hears each action first.
+        const sessions$ = actions$.pipe(
+            startWith(null),
+            concatLatestFrom(() => store.select(selectSession)),
+            map(([, session]) => session),
             distinctUntilChanged((a, b) => sessionKey(a) === sessionKey(b)),
             scan(
                 (last: SessionChange | null, session): SessionChange => ({
@@ -1349,7 +1384,7 @@ const signOutCheck = createEffect(
 );
 
 /**
- * FR-007, FR-024, FR-027, «Open questions» 2 (plan «Effects» notify): one
+ * FR-007, FR-015, FR-024, FR-027, «Open questions» 2 (plan «Effects» notify): one
  * polite notice per event. The quota notice is shown once until the quota
  * frees, across reloads and tabs (`quotaNoticeShown` in the meta), by the tab
  * the user sees while an image waits for the quota.
@@ -1363,6 +1398,8 @@ const notify = createEffect(
         store: Store = inject<Store>(Store),
         pageReturn$: Observable<void> = inject(PAGE_RETURN),
         isVisible: () => boolean = inject(PAGE_VISIBLE),
+        ids: ChangeIds = inject(ChangeIds),
+        clock: SyncClock = inject(SyncClock),
     ) => {
         const maxPolygons = annotationsConfig.maxPolygonsPerImage;
         const setQuotaNotice = (shown: boolean): boolean => {
@@ -1400,20 +1437,33 @@ const notify = createEffect(
                 ),
             ),
         );
-        const pushed$ = actions$.pipe(
-            ofType(syncActions.pushSucceeded),
-            mergeMap(({ trimmed }) => {
-                const messages: string[] = [];
-                if (trimmed.length > 0) {
-                    messages.push(
-                        SYNC_NOTICES.trimmed(
-                            trimmed.map(image => image.title ?? image.imageId),
-                            maxPolygons,
-                        ),
-                    );
-                }
-                return from(messages);
-            }),
+        // Owner 2026-12-05 ("Yes, to the visible tab"): the leader pushes, often in the background, so what a
+        // push did waits under keys of its own for a page the user sees — this one when it is in front, else
+        // the first that is or comes back — and is taken from there before it is said, so it is said once.
+        const left$ = merge(
+            actions$.pipe(
+                ofType(syncActions.pushSucceeded),
+                filter(({ trimmed }) => trimmed.length > 0),
+                map(({ trimmed }): SyncNotice => ({
+                    id: ids.next(),
+                    at: clock.now(),
+                    kind: 'trimmed',
+                    titles: trimmed.map(image => image.title ?? image.imageId),
+                })),
+            ),
+            actions$.pipe(
+                ofType(syncActions.changesRefused),
+                map(({ count }): SyncNotice => ({ id: ids.next(), at: clock.now(), kind: 'refused', count })),
+            ),
+        ).pipe(tap(notice => storage.saveNotice(notice)));
+        const pushed$ = merge(left$, storage.noticeChanges(), pageReturn$).pipe(
+            filter(() => isVisible()),
+            mergeMap(() => from(storage.takeNotices())),
+            map(notice =>
+                notice.kind === 'refused'
+                    ? SYNC_NOTICES.refused(notice.count)
+                    : SYNC_NOTICES.trimmed(notice.titles, maxPolygons),
+            ),
         );
         const quotaFreed$ = actions$.pipe(
             ofType(syncActions.pushSucceeded, syncActions.pageReceived),

@@ -465,6 +465,62 @@ describe('sync effects', () => {
             expect(storage.loadOutbox()).toHaveLength(1);
         });
 
+        /** The account refuses a batch: `validation.failed`, naming the fields it refused. */
+        function refusedBy(...fields: string[]): ReturnType<typeof createAppError> {
+            return createAppError('request.rejected', {
+                status: 422,
+                api: {
+                    apiCode: 'validation.failed',
+                    fieldIssues: fields.map(field => ({ field, message: 'refused' })),
+                },
+            });
+        }
+
+        it('QA 2026-12-05 re-test 2 BUG 2, FR-015: a change the account refuses (422) leaves the queue; the rest of its batch is sent again and a pull follows', async () => {
+            setUp();
+            storage.putEntry(phrasePut(1, 'venus', T0 - 10));
+            storage.putEntry(phrasePut(2, 'mimas', T0 - 5));
+            own(h);
+            let answers = 0;
+            h.api.answerPush = changes =>
+                answers++ === 0 ? throwError(() => refusedBy('changes.0.madeAt')) : of(appliedAll(changes));
+            h.run(() => syncEffects.push());
+            h.dispatch(syncActions.syncRequested());
+            expect(h.api.pushes.map(push => push.changes.map(change => change.id))).toEqual([
+                [uuid(1), uuid(2)],
+                [uuid(2)],
+            ]);
+            expect(storage.loadOutbox()).toEqual([]);
+            expect(h.emitted.map(action => action.type)).toEqual([
+                syncActions.pushStarted.type,
+                syncActions.changesRefused.type,
+                syncActions.pushStarted.type,
+                syncActions.pushSucceeded.type,
+                syncActions.pullRequested.type,
+            ]);
+            expect(h.emitted).toContainEqual(syncActions.changesRefused({ count: 1, outbox: { pending: 1, held: 0 } }));
+            expect(h.logger.warn).toHaveBeenCalledWith('Sync push: the account refused changes; they left the queue', {
+                refused: 1,
+                fields: ['changes.0.madeAt'],
+            });
+            expect((await h.state()).phase).toEqual({ status: 'sending' });
+        });
+
+        it('QA 2026-12-05 re-test 2 BUG 2, FR-015 (owner 2026-12-05: «Stopped — reload»): a refusal that names no change of the batch drops nothing; sync stops with a request to reload', async () => {
+            setUp({ pushBatchSize: 2 });
+            ['a1', 'a2', 'a3'].forEach((phrase, index) => storage.putEntry(phrasePut(index + 1, phrase, T0 + index)));
+            own(h);
+            h.api.answerPush = () => throwError(() => refusedBy());
+            h.run(() => syncEffects.push());
+            expect(h.api.pushes).toHaveLength(1);
+            expect(h.emitted).toContainEqual(
+                syncActions.pushFailed({ error: { kind: 'failed', reason: 'rejected' }, retryAt: null }),
+            );
+            expect(h.emitted.map(action => action.type)).not.toContain(syncActions.changesRefused.type);
+            expect(storage.loadOutbox()).toHaveLength(3);
+            expect((await h.state()).phase).toEqual({ status: 'failed', reason: 'rejected', retryAt: null });
+        });
+
         it('FR-015: coming back online or to the page sends what waits at once', () => {
             setUp();
             own(h);
@@ -1203,7 +1259,7 @@ describe('sync effects', () => {
                     h.run(() => syncEffects.otherAccount());
                     h.run(() => syncEffects.combine());
                     // This page leads and heard of the sign-in from the page where it happened.
-                    h.dispatch(accountActions.sessionChangedElsewhere(), signedIn(OTHER));
+                    h.dispatch(accountActions.sessionChangedElsewhere({ ended: null }), signedIn(OTHER));
                 }
 
                 it('the question is not asked here: the page where the account signed in asks it', async () => {
@@ -1235,11 +1291,29 @@ describe('sync effects', () => {
                 it('cancelled there — the session ends, the hidden copy stays and nothing is asked here', async () => {
                     setUpWithDialogs();
                     await signedInElsewhere();
-                    h.dispatch(accountActions.sessionChangedElsewhere(), accountActions.signedOut());
+                    h.dispatch(accountActions.sessionChangedElsewhere({ ended: null }), accountActions.signedOut());
                     continuedElsewhere();
                     expect(dialogs).toEqual([]);
                     expect(h.emitted).not.toContainEqual(syncActions.combineStarted());
                     expect(storedPhrases()).toEqual(['venus']);
+                });
+
+                it('QA 2026-12-05 re-test 2 BUG 1, FR-005, FR-018: a page that heard of the ended session from another page still asks when another account signs in on it', async () => {
+                    setUpWithDialogs();
+                    await hiddenOwnersCopy();
+                    h.run(() => syncEffects.otherAccount());
+                    // The leading page met the ended session and told this one, which checked it.
+                    h.dispatch(
+                        accountActions.sessionChangedElsewhere({ ended: null }),
+                        accountActions.sessionAbsent({ reason: 'signed-out-elsewhere' }),
+                    );
+                    answers.push(true);
+                    h.dispatch(accountActions.signInSucceeded({ account: OTHER, returnUrl: null }));
+                    expect(dialogs).toEqual([
+                        expect.objectContaining({ confirmLabel: 'Continue', cancelLabel: 'Cancel' }),
+                    ]);
+                    expect(h.emitted).toContainEqual(syncActions.otherAccountConfirmed());
+                    expect(storage.loadMeta()?.hidden).toBeUndefined();
                 });
             });
 
@@ -1555,6 +1629,19 @@ describe('sync effects', () => {
                 ]);
             });
 
+            it('QA 2026-12-05 re-test 2 BUG 2, FR-015: changes the account refused are told, with how many', () => {
+                setUpWithDialogs();
+                h.watch(() => syncEffects.notify());
+                h.dispatch(
+                    syncActions.changesRefused({ count: 1, outbox: { pending: 0, held: 0 } }),
+                    syncActions.changesRefused({ count: 3, outbox: { pending: 0, held: 0 } }),
+                );
+                expect(notices).toEqual([
+                    'Your account refused 1 change; it stays only on this device.',
+                    'Your account refused 3 changes; they stay only on this device.',
+                ]);
+            });
+
             it('«Open questions» 2: the device whose push trimmed an image names it', () => {
                 setUpWithDialogs();
                 h.watch(() => syncEffects.notify());
@@ -1588,6 +1675,56 @@ describe('sync effects', () => {
                 h.pageReturn.next();
                 await Promise.resolve();
                 expect(notices).toEqual(['Added 1 phrase and 0 images to your account.']);
+            });
+
+            describe('owner 2026-12-05 ("Yes, to the visible tab"): push notices are said where the user is', () => {
+                const REFUSED = 'Your account refused 2 changes; they stay only on this device.';
+                const TRIMMED = 'Kept the 20 most recently changed polygons on: Gale crater.';
+                const refused = (): Action => syncActions.changesRefused({ count: 2, outbox: { pending: 0, held: 0 } });
+                const trimmed = (): Action =>
+                    syncActions.pushSucceeded({
+                        results: [],
+                        trimmed: [{ imageId: 'PIA1', title: 'Gale crater' }],
+                        quota: QUOTA,
+                        at: T0,
+                        outbox: { pending: 0, held: 0 },
+                    });
+
+                it('FR-015, FR-020: a leading page in the background says nothing; it leaves the notices for the page in front', () => {
+                    setUpWithDialogs();
+                    isVisible = false;
+                    h.watch(() => syncEffects.notify());
+                    h.dispatch(refused(), trimmed());
+                    expect(notices).toEqual([]);
+                    expect(storage.takeNotices().map(notice => notice.kind)).toEqual(['refused', 'trimmed']);
+                });
+
+                it('FR-015, FR-020: the page in front says what another page left, once — on hearing it, or on coming back', async () => {
+                    setUpWithDialogs();
+                    h.watch(() => syncEffects.notify());
+                    storage.saveNotice({ id: uuid(1), at: T0, kind: 'refused', count: 2 });
+                    window.dispatchEvent(
+                        new StorageEvent('storage', {
+                            key: `nasa-search.sync.v1.notice.${uuid(1)}`,
+                            storageArea: localStorage,
+                        }),
+                    );
+                    storage.saveNotice({ id: uuid(2), at: T0 + 1, kind: 'trimmed', titles: ['Gale crater'] });
+                    h.pageReturn.next();
+                    h.pageReturn.next();
+                    await Promise.resolve();
+                    expect(notices).toEqual([REFUSED, TRIMMED]);
+                    expect(storage.takeNotices()).toEqual([]);
+                });
+
+                it('FR-015, FR-020: a leading page in front says its own notices at once, and only once', () => {
+                    setUpWithDialogs();
+                    h.watch(() => syncEffects.notify());
+                    h.dispatch(refused(), trimmed());
+                    h.pageReturn.next();
+                    expect(notices).toEqual([REFUSED, TRIMMED]);
+                    expect(storage.takeNotices()).toEqual([]);
+                });
             });
 
             describe('QA 2026-12-04 BUG 3: the quota notice', () => {

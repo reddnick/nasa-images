@@ -93,17 +93,31 @@ describe('account effects', () => {
             });
         });
 
-        it('FR-010: after another tab changed the session, a 401 not-signed-in reads "signed out elsewhere"', () => {
+        it('FR-010: after another tab signed out, a 401 not-signed-in reads "signed out elsewhere"', () => {
             run(
-                accountActions.sessionChangedElsewhere(),
+                accountActions.sessionChangedElsewhere({ ended: null }),
                 cold => cold('--#', {}, apiError(401, 'auth.not-signed-in')),
                 accountActions.sessionAbsent({ reason: 'signed-out-elsewhere' }),
             );
         });
 
+        it.each([
+            ['session-expired', 'session-expired'],
+            ['account-deleted', 'account-deleted'],
+        ] as const)(
+            'FR-010 (changed 2026-12-05), sync QA re-test 2 BUG 1: after another tab found the session %s, a 401 not-signed-in reads as that tab read it (%s), not "signed out elsewhere"',
+            (ended, reason) => {
+                run(
+                    accountActions.sessionChangedElsewhere({ ended }),
+                    cold => cold('--#', {}, apiError(401, 'auth.not-signed-in')),
+                    accountActions.sessionAbsent({ reason }),
+                );
+            },
+        );
+
         it('FR-010: another tab signing in as someone else is confirmed by the server, not by the message', () => {
             run(
-                accountActions.sessionChangedElsewhere(),
+                accountActions.sessionChangedElsewhere({ ended: 'session-expired' }),
                 cold => cold('--a|', { a: ANN }),
                 accountActions.sessionConfirmed({ account: ANN }),
             );
@@ -618,13 +632,27 @@ describe('account effects', () => {
             ['sign-up', accountActions.signUpSucceeded({ account: ANN, returnUrl: null })],
             ['sign-out', accountActions.signedOut()],
             ['deletion', accountActions.accountDeleted({ way: 'password' })],
-            ['a lost session', accountActions.sessionLost({ reason: 'session-expired' })],
         ])('FR-010: %s in this tab is broadcast to the others as a timestamp, nothing else', (_name, action) => {
             scheduler.run(({ hot }) => {
                 const storage = { set: vi.fn(() => true) } as unknown as BrowserStorage;
                 accountEffects.broadcast(hot('a', { a: action }), storage, () => 1234).subscribe();
                 scheduler.flush();
                 expect(storage.set).toHaveBeenCalledWith(SESSION_CHANGED_KEY, '1234');
+            });
+        });
+
+        it('FR-010 (changed 2026-12-05): a session lost in this tab is broadcast with why it ended, so the others say the same', () => {
+            scheduler.run(({ hot }) => {
+                const storage = { set: vi.fn(() => true) } as unknown as BrowserStorage;
+                accountEffects
+                    .broadcast(
+                        hot('a', { a: accountActions.sessionLost({ reason: 'session-expired' }) }),
+                        storage,
+                        () => 1234,
+                    )
+                    .subscribe();
+                scheduler.flush();
+                expect(storage.set).toHaveBeenCalledWith(SESSION_CHANGED_KEY, '{"at":1234,"ended":"session-expired"}');
             });
         });
 
@@ -641,15 +669,27 @@ describe('account effects', () => {
             });
         });
 
-        it("FR-010: another tab's change makes this tab ask the server", () => {
+        it("FR-010: another tab's change makes this tab ask the server, with why the session ended when the other tab said so", () => {
             scheduler.run(({ hot, expectObservable }) => {
-                const changes = vi.fn(() => hot('--x', { x: undefined }));
-                const storage = { changes } as unknown as BrowserStorage;
-                expectObservable(accountEffects.listenOtherTabs(storage)).toBe('--c', {
-                    c: accountActions.sessionChangedElsewhere(),
+                const changes = vi.fn(() =>
+                    hot('--x-y-z-w', { x: 'written', y: 'written', z: 'written', w: 'removed' }),
+                );
+                const values = ['1234', '{"at":1235,"ended":"account-deleted"}', '{"at":1236,"ended":"x"}', null];
+                const get = vi.fn(() => values.shift() ?? null);
+                const storage = { changes, get } as unknown as BrowserStorage;
+                expectObservable(accountEffects.listenOtherTabs(storage)).toBe('--a-b-c-d', {
+                    a: accountActions.sessionChangedElsewhere({ ended: null }),
+                    b: accountActions.sessionChangedElsewhere({ ended: 'account-deleted' }),
+                    c: accountActions.sessionChangedElsewhere({ ended: null }),
+                    d: accountActions.sessionChangedElsewhere({ ended: null }),
                 });
                 expect(changes).toHaveBeenCalledWith(SESSION_CHANGED_KEY);
             });
+        });
+
+        it("FR-010 (changed 2026-12-05, owner: «Your session ended. Sign in again.»): an ended or expired session is said in the owner's words", () => {
+            expect(ACCOUNT_MESSAGES.sessionExpired).toBe('Your session ended. Sign in again.');
+            expect(ACCOUNT_MESSAGES.signedOutElsewhere).toBe('You were signed out in another tab.');
         });
 
         it('sync FR-017, FR-024: a loss reported by core becomes sessionLost', () => {

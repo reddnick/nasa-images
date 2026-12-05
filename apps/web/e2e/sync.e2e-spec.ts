@@ -404,6 +404,149 @@ test.describe('sync of history between devices', () => {
         await tab.close();
     });
 
+    test('QA 2026-12-05 re-test 2 BUG 1, FR-005, FR-018, FR-020: another account signing in from the menu of a page that does not lead is asked about there, and the leader combines', async ({
+        page,
+        account,
+        syncServer,
+    }) => {
+        signedIn(account);
+        account.addAccount(OTHER_EMAIL, PASSWORD);
+        // The first page leads, in the background; the user works on the second, which only follows.
+        await openSearch(page);
+        await expect(indicator(page)).toHaveAccessibleName(UP_TO_DATE);
+        const tab = await page.context().newPage();
+        await openSearch(tab);
+        await expect(indicator(tab)).toHaveAccessibleName(UP_TO_DATE);
+        await sendToBackground(page);
+
+        // The leader is the page that meets the ended session; the page in front hears of it from there.
+        account.loseSession('auth.session-expired');
+        await returnTo(tab);
+        await expect(indicator(tab)).toHaveAccessibleName('Sync: Sync paused — sign in again');
+        await search(tab, 'venus');
+        await expect.poll(() => storedPhrases(tab)).toEqual(['venus']);
+
+        // Signed in through the app, without a reload: the page keeps what it heard before.
+        await accountButton(tab).click();
+        await tab.getByRole('menuitem', { name: 'Sign in' }).click();
+        await tab.getByLabel('Email').fill(OTHER_EMAIL);
+        await tab.getByLabel('Password', { exact: true }).fill(PASSWORD);
+        await tab.getByRole('button', { name: 'Sign in', exact: true }).click();
+        const question = (on: typeof page): Locator => on.getByRole('dialog', { name: "Another account's data" });
+        await expect(question(tab)).toBeVisible();
+        await expect(question(page)).toHaveCount(0);
+
+        await question(tab).getByRole('button', { name: 'Continue' }).click();
+        await expect.poll(() => syncServer.phrases(OTHER_EMAIL)).toEqual(['venus']);
+        await expect(tab.getByText('Added 1 phrase and 0 images to your account.')).toBeVisible();
+        for (const each of [page, tab]) {
+            await expect(indicator(each)).toHaveAccessibleName(UP_TO_DATE);
+        }
+        expect(syncServer.phrases(EMAIL)).toEqual([]);
+        await tab.close();
+    });
+
+    test('QA 2026-12-05 re-test 2 BUG 2, FR-014, FR-015, FR-020: a device two days fast syncs; a change left from before its clock was set back is refused, told and dropped; later changes still arrive', async ({
+        page,
+        account,
+        syncServer,
+        sync,
+    }) => {
+        const CLOCK_AHEAD_KEY = 'e2e.clock-ahead-ms';
+        signedIn(account);
+        // The page's clock runs ahead by what this tab's session storage says, from the first script on.
+        await page.addInitScript((key: string) => {
+            const ahead = Number(sessionStorage.getItem(key) ?? '0');
+            if (ahead !== 0) {
+                const real = Date.now.bind(Date);
+                Date.now = () => real() + ahead;
+            }
+        }, CLOCK_AHEAD_KEY);
+        await openSearch(page);
+        await expect(indicator(page)).toHaveAccessibleName(UP_TO_DATE);
+
+        // Two days fast: what the device makes still reaches the account (FR-014).
+        await page.evaluate((key: string) => sessionStorage.setItem(key, String(2 * 86_400_000)), CLOCK_AHEAD_KEY);
+        await page.reload();
+        await search(page, 'mars');
+        await expect.poll(() => syncServer.phrases(EMAIL)).toEqual(['mars']);
+        await expect(indicator(page)).toHaveAccessibleName(UP_TO_DATE);
+
+        // A change made while nothing can be sent waits, made on the fast clock.
+        sync.failAll(0);
+        await search(page, 'venus');
+        await expect.poll(() => outboxSize(page)).toBe(1);
+
+        // The clock is set right and the page reloaded: the account refuses that change; it leaves the queue.
+        await page.evaluate((key: string) => sessionStorage.removeItem(key), CLOCK_AHEAD_KEY);
+        sync.failAll(null);
+        await page.reload();
+        await expect(page.getByText('Your account refused 1 change; it stays only on this device.')).toBeVisible();
+        await expect(indicator(page)).toHaveAccessibleName(UP_TO_DATE);
+        await expect.poll(() => outboxSize(page)).toBe(0);
+        expect(await storedPhrases(page)).toEqual(['mars', 'venus']);
+
+        // What is made now arrives.
+        await search(page, 'moon');
+        await expect.poll(() => syncServer.phrases(EMAIL)).toEqual(['mars', 'moon']);
+        await expect(indicator(page)).toHaveAccessibleName(UP_TO_DATE);
+    });
+
+    test('owner 2026-12-05 ("Yes, to the visible tab"), FR-015, FR-020: a refused change is told once, on the page the user works on, not on the leading page in the background', async ({
+        page,
+        account,
+        syncServer,
+    }) => {
+        signedIn(account);
+        // The leading page is in the background.
+        await page.goto('/privacy');
+        await expect(indicator(page)).toHaveAccessibleName(UP_TO_DATE);
+        await sendToBackground(page);
+        // The page the user works on runs two days fast: the leader, on the right clock, sends what it makes
+        // more than a day after it was made, and the account refuses it.
+        const front = await page.context().newPage();
+        await front.addInitScript(() => {
+            const real = Date.now.bind(Date);
+            Date.now = () => real() + 2 * 86_400_000;
+        });
+        await openSearch(front);
+        await expect(indicator(front)).toHaveAccessibleName(UP_TO_DATE);
+
+        await search(front, 'venus');
+        const refused = 'Your account refused 1 change; it stays only on this device.';
+        await expect(front.getByText(refused)).toBeVisible();
+        await expect(page.getByText(/Your account refused/)).toHaveCount(0);
+        expect(syncServer.phrases(EMAIL)).toEqual([]);
+
+        // Once: the same page, reloaded, does not say it again.
+        await front.reload();
+        await expect(indicator(front)).toHaveAccessibleName(UP_TO_DATE);
+        await front.waitForTimeout(1_500);
+        await expect(front.getByText(/Your account refused/)).toHaveCount(0);
+        await front.close();
+    });
+
+    for (const width of [360, 500]) {
+        test(`QA 2026-12-05 re-test 2 BUG 3, FR-020: at ${width} px the sync panel opens whole inside the screen`, async ({
+            page,
+            account,
+        }) => {
+            // As long as the QA account's: the header gives the account the room the panel then lacks.
+            signedIn(account, 'qa-sync-y6-mxaerl4skzslh6@example.test');
+            await page.setViewportSize({ width, height: 740 });
+            await openSearch(page);
+            await expect(indicator(page)).toHaveAccessibleName(UP_TO_DATE);
+            await indicator(page).click();
+            const panel = page.getByRole('region', { name: 'Sync' });
+            await expect(panel).toContainText('Up to date');
+            const box = await panel.boundingBox();
+            expect(box).not.toBeNull();
+            expect(box?.x).toBeGreaterThanOrEqual(0);
+            expect((box?.x ?? 0) + (box?.width ?? 0)).toBeLessThanOrEqual(width);
+            expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
+        });
+    }
+
     test('FR-024, User Story 6: an account deleted elsewhere — the device says why and removes its data', async ({
         page,
         account,

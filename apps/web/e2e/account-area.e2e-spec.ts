@@ -101,7 +101,7 @@ test.describe('accounts: the account page', () => {
         await page.getByRole('button', { name: 'Sign out of all other devices' }).click();
 
         await expect(page).toHaveURL(/\/account\/sign-in\?returnUrl=%2Faccount$/);
-        await expect(page.getByRole('status').filter({ hasText: 'Your session expired' }).first()).toBeVisible();
+        await expect(page.getByRole('status').filter({ hasText: 'Your session ended' }).first()).toBeVisible();
         await expect(accountButton(page)).toHaveAccessibleName('Account: not signed in');
         // Kept on the device, verbatim, but out of sight until the same account signs in again.
         // (A history save still pending at that moment writes the now empty stores: no phrase of the account.)
