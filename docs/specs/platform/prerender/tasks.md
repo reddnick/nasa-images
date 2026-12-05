@@ -132,10 +132,13 @@ marked _(Qn)_.
   Done in 8aab086 (prebuilt e2e 6/6 on chromium and mobile, 18/18 with `--repeat-each=3`; proves T814's watchdog and Reload).
 
 - [x] T826 Versions: a page whose `main` 404s → exactly one reload, then a working page; a second failure → no loop, the FR-013 message — FR-018 · `apps/web/e2e/prebuilt/versions.prebuilt-spec.ts` — 9c492c5 (prebuilt e2e 4/4 on chromium and mobile, 12/12 with `--repeat-each=3`; proves T814's one reload)
-- [x] T827 Accessibility of the page before takeover: axe with the scripts blocked, no serious or critical violation — SC-004 · `apps/web/e2e/prebuilt/a11y.prebuilt-spec.ts` — COMMIT (prebuilt e2e 8/8: search page and policy, light and dark, chromium and mobile. Red first on `nested-interactive` (serious): Material's spinner host has `tabindex="-1"` inside the account button; it is now an inline SVG progressbar in both account buttons (account-menu unit 7/7; plan and `handoff/deviations.md`); whole prebuilt suite 58/58)
-- [ ] T828 No personal data — FR-005, SC-005 · `apps/web/e2e/prebuilt/no-personal-data.prebuilt-spec.ts`:
+- [x] T827 Accessibility of the page before takeover: axe with the scripts blocked, no serious or critical violation — SC-004 · `apps/web/e2e/prebuilt/a11y.prebuilt-spec.ts` — 85e298e (prebuilt e2e 8/8: search page and policy, light and dark, chromium and mobile. Red first on `nested-interactive` (serious): Material's spinner host has `tabindex="-1"` inside the account button; it is now an inline SVG progressbar in both account buttons (account-menu unit 7/7; plan and `handoff/deviations.md`); whole prebuilt suite 58/58)
+- [x] T828 No personal data — FR-005, SC-005 · `apps/web/e2e/prebuilt/no-personal-data.prebuilt-spec.ts`:
   - `/`, `/search` and `/privacy` are byte-identical for a signed-in context with a history, a signed-out context and a second context;
   - a scan for the test email, its phrases and the account and sync wording finds nothing.
+
+  Done in COMMIT (prebuilt e2e 4/4 on chromium and mobile; the signed-in context also sends a session cookie and holds a history).
+
 - [ ] T829 Regression: existing unit, node:test and e2e suites green with server rendering in `ng serve`, with only the Q4 address changes — FR-020 · `apps/web/e2e/*.e2e-spec.ts` (no edits beyond T805)
 
 ## Measurement
