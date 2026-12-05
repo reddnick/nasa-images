@@ -532,7 +532,7 @@ Each blocks `Approved`; the owner answers, the answer goes to `HANDOFF.md`
 
 ## Related
 
-- Plan: [./plan.md](./plan.md) (not started)
+- Plan: [./plan.md](./plan.md) (Draft)
 - ADRs: none yet
 - Wraps: [`search/typeahead-results`](../../search/typeahead-results/spec.md)
   (FR-001, FR-003, FR-004, FR-018, FR-025, FR-026, SC-007),
