@@ -161,8 +161,8 @@ BUG 2 and SPEC-CONFLICT FR-014 / FR-026: "Limit after rebasing + queue". SPEC-CO
 
 "Yes, to the visible tab" (the refused-change and trim notices); "«Stopped — reload»" (a 422 that names no change).
 
-- [ ] T507 A 422 that names no change of the batch drops nothing: the changes stay queued and the state is "Sync stopped — reload the page", as before T505 — FR-015 (changed 2026-12-05) · `features/sync/data/outbox.ts`, `features/sync/state/sync.effects.ts`
-- [ ] T508 The refused-change notice and the trim notice ("Kept the 20 most recently changed polygons on: …") are said once, in the tab the user sees, carried there under keys of their own (never in the meta) — FR-015, FR-020 (changed 2026-12-05), «Open questions» 2 · `features/sync/data/sync-storage.ts`, `features/sync/data/sync.schemas.ts`, `features/sync/state/sync.effects.ts`, `e2e/sync.e2e-spec.ts`
+- [x] T507 A 422 that names no change of the batch drops nothing: the changes stay queued and the state is "Sync stopped — reload the page", as before T505 — FR-015 (changed 2026-12-05) · `features/sync/data/outbox.ts`, `features/sync/state/sync.effects.ts` — 0c5a30f (web sync unit 299/299; the rewritten outbox and push tests failed first — the push test on the old rule saw the batch dropped and the next one sent)
+- [x] T508 The refused-change notice and the trim notice ("Kept the 20 most recently changed polygons on: …") are said once, in the tab the user sees, carried there under keys of their own (never in the meta) — FR-015, FR-020 (changed 2026-12-05), «Open questions» 2 · `features/sync/data/sync-storage.ts`, `features/sync/data/sync.schemas.ts`, `features/sync/state/sync.effects.ts`, `e2e/sync.e2e-spec.ts` — 3751105 (web sync unit 306/306 — the two notify tests for a background leader and a page in front failed first, the four storage tests with them; e2e "owner 2026-12-05 (\"Yes, to the visible tab\")" 2/2 desktop + Pixel 7, red on the old notify: no notice on the page in front; the trim notice has no browser journey — the mocked account never trims)
 
 ## Verification
 

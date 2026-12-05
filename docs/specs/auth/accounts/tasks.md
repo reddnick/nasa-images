@@ -131,7 +131,7 @@ after the FR it proves.
 
 "«Your session ended. Sign in again.»" — from `.qa/reports/2026-12-05-1507-sync-user-data-retest-2.md` BUG 1: after a session expired or was ended from another device, the other tabs said "You were signed out in another tab." though nobody signed out. Built on `feat/sync-user-data`.
 
-- [ ] T346 The other tabs say what the tab that found the session's end says: "Your session ended. Sign in again." for an expired or ended session, "This account no longer exists." for a deleted one; "You were signed out in another tab." only after a sign-out there — FR-010 (changed 2026-12-05) · `features/account/state/account.effects.ts`, `features/account/state/account.actions.ts`, `features/account/data/account-messages.ts`, `e2e/account.e2e-spec.ts`
+- [x] T346 The other tabs say what the tab that found the session's end says: "Your session ended. Sign in again." for an expired or ended session, "This account no longer exists." for a deleted one; "You were signed out in another tab." only after a sign-out there — FR-010 (changed 2026-12-05) · `features/account/state/account.effects.ts`, `features/account/state/account.actions.ts`, `features/account/data/account-messages.ts`, `e2e/account.e2e-spec.ts` — d5e343c (web account + sync unit 565/565; the two re-check tests, the broadcast test and the message test failed on the old effects; e2e "FR-010 (changed 2026-12-05)" 2/2 desktop + Pixel 7, red on the old effects: the other tab said "You were signed out in another tab."; account-area e2e 14/14 with the new text)
 
 ## Open
 
