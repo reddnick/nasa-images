@@ -1,7 +1,7 @@
 import { createFeature, createReducer, on } from '@ngrx/store';
 
 import { AccountError } from '../data/account-errors';
-import { Account } from '../data/account.models';
+import { Account, DeletionConfirmation } from '../data/account.models';
 
 // The actions import this file's types only (`import type`), so there is no runtime cycle.
 import { accountActions } from './account.actions';
@@ -23,10 +23,18 @@ export type SignedOutReason =
     /** FR-016, from this device. */
     | 'deleted-here';
 
+/** How a deletion was confirmed (FR-016, FR-017). */
+export type DeletionWay = DeletionConfirmation['confirmation'];
+
+/** Every reason but a deletion from this device, which also says how it was confirmed. */
+export type AbsentReason = Exclude<SignedOutReason, 'deleted-here'>;
+
 export type Session =
     | { readonly status: 'checking' }
     | { readonly status: 'signed-in'; readonly account: Account }
-    | { readonly status: 'signed-out'; readonly reason: SignedOutReason }
+    | { readonly status: 'signed-out'; readonly reason: AbsentReason }
+    /** Sync FR-021 (accounts FR-016): by password the device is left without the data, by email it keeps it. */
+    | { readonly status: 'signed-out'; readonly reason: 'deleted-here'; readonly way: DeletionWay }
     | { readonly status: 'unavailable'; readonly error: AccountError };
 
 export type Operation =
@@ -64,7 +72,7 @@ const NO_OPERATIONS: Omit<AccountState, 'session'> = {
 export const initialAccountState: AccountState = { session: { status: 'checking' }, ...NO_OPERATIONS };
 
 /** Another person's (or no) account now: nothing of the previous one's forms survives. */
-const signedOut = (reason: SignedOutReason): AccountState => ({
+const signedOut = (reason: AbsentReason): AccountState => ({
     session: { status: 'signed-out', reason },
     ...NO_OPERATIONS,
 });
@@ -121,6 +129,7 @@ export const accountFeature = createFeature({
         on(accountActions.signUpCancelled, (state): AccountState => ({ ...state, signUp: IDLE })),
 
         on(accountActions.signOutRequested, (state): AccountState => ({ ...state, signOut: PENDING })),
+        on(accountActions.signOutCancelled, (state): AccountState => ({ ...state, signOut: IDLE })),
         on(accountActions.signedOut, (): AccountState => ({ ...signedOut('signed-out'), signOut: SUCCEEDED })),
         on(accountActions.signOutFailed, (state, { error }): AccountState => ({ ...state, signOut: failed(error) })),
 
@@ -139,8 +148,9 @@ export const accountFeature = createFeature({
         })),
 
         on(accountActions.deletionSubmitted, (state): AccountState => ({ ...state, deleteAccount: PENDING })),
-        on(accountActions.accountDeleted, (): AccountState => ({
-            ...signedOut('deleted-here'),
+        on(accountActions.accountDeleted, (_state, { way }): AccountState => ({
+            session: { status: 'signed-out', reason: 'deleted-here', way },
+            ...NO_OPERATIONS,
             deleteAccount: SUCCEEDED,
         })),
         on(accountActions.deletionFailed, (state, { error }): AccountState => ({

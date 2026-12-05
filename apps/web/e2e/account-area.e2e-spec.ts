@@ -80,11 +80,12 @@ test.describe('accounts: the account page', () => {
         expect(account.hasAccount(EMAIL)).toBe(false);
     });
 
-    test('sync FR-017: a session that expires in use asks to sign in again and keeps the device data', async ({
+    test('sync FR-017 (changed 2026-12-04): a session that expires in use asks to sign in again; the device data is kept, hidden', async ({
         page,
         account,
     }) => {
-        const history = { version: 1, entries: [{ phrase: 'moon', matchCount: 3, useCount: 1, lastUsedAt: 1 }] };
+        const moon = { phrase: 'moon', firstUsedAt: 1, lastUsedAt: 1, useCount: 1, openCount: 0, lastMatchCount: 3 };
+        const history = { version: 1, entries: [moon] };
         await page.addInitScript(
             ({ key, value }) => {
                 if (localStorage.getItem(key) === null) localStorage.setItem(key, value);
@@ -92,13 +93,26 @@ test.describe('accounts: the account page', () => {
             { key: HISTORY_KEY, value: JSON.stringify(history) },
         );
         await openAccount(page, account);
+        // The device's phrase has joined the account (FR-005): from now on it is the account's copy.
+        await expect
+            .poll(() => page.evaluate(() => localStorage.getItem('nasa-search.sync.v1') ?? ''))
+            .toContain('"owner":"');
         account.loseSession('auth.session-expired');
         await page.getByRole('button', { name: 'Sign out of all other devices' }).click();
 
         await expect(page).toHaveURL(/\/account\/sign-in\?returnUrl=%2Faccount$/);
         await expect(page.getByRole('status').filter({ hasText: 'Your session expired' }).first()).toBeVisible();
         await expect(accountButton(page)).toHaveAccessibleName('Account: not signed in');
-        expect(await page.evaluate(key => localStorage.getItem(key), HISTORY_KEY)).toBe(JSON.stringify(history));
+        // Kept on the device, verbatim, but out of sight until the same account signs in again.
+        // (A history save still pending at that moment writes the now empty stores: no phrase of the account.)
+        await expect
+            .poll(() => page.evaluate(key => localStorage.getItem(key) ?? '', HISTORY_KEY))
+            .not.toContain('moon');
+        const meta = await page.evaluate(() => localStorage.getItem('nasa-search.sync.v1'));
+        expect(JSON.parse(meta ?? '{}')).toMatchObject({
+            owner: null,
+            hidden: { history: expect.stringContaining('"phrase":"moon"') },
+        });
     });
 
     test('sync FR-024: an account deleted elsewhere is said on its next use', async ({ page, account }) => {

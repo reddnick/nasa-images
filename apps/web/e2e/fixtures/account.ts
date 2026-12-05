@@ -31,6 +31,11 @@ export interface AccountMock {
     blockCookies(): void;
     /** Other sessions of the signed-in account ended by "sign out of all other devices". */
     readonly otherDevicesSignedOut: number;
+    /**
+     * The session as another route of the same API checks it (the sync mock): the signed-in email, or the
+     * code of the `401` that refuses it — a lost session is used up by it, as by any account route.
+     */
+    authorize(): { readonly email: string } | { readonly code: string };
 }
 
 interface StoredAccount {
@@ -235,6 +240,15 @@ export async function mockAccount(context: BrowserContext): Promise<AccountMock>
         },
         get otherDevicesSignedOut() {
             return otherDevicesSignedOut;
+        },
+        authorize: () => {
+            if (lost) {
+                const code = lost;
+                lost = null;
+                session = null;
+                return { code };
+            }
+            return session && accounts.has(session) ? { email: session } : { code: 'auth.not-signed-in' };
         },
     };
 }

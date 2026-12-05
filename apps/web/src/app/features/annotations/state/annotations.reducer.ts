@@ -5,7 +5,7 @@ import { AnnotationsConfig, DEFAULT_ANNOTATIONS_CONFIG } from '../../../core/con
 import { AnnotatedImage, MIN_POLYGON_VERTICES, Polygon } from '../data/annotation.models';
 import { normaliseAngle } from '../data/geometry';
 
-import { annotationsActions } from './annotations.actions';
+import { annotationsActions, RemoteAnnotations } from './annotations.actions';
 
 export const ANNOTATIONS_FEATURE_KEY = 'annotations';
 
@@ -24,13 +24,42 @@ export interface AnnotationsState {
     readonly polygons: EntityState<Polygon>;
     /** Polygons wait for the restore from storage (FR-016). */
     readonly hydrated: boolean;
+    /** A gesture is under way on the canvas: records from the account and other tabs wait (sync FR-010). */
+    readonly gestureActive: boolean;
+    /**
+     * Sync FR-010 (changed 2026-12-04): records from the account stored but not shown yet — the storage
+     * holds the collections with these applied (`selectStoredAnnotations`), so the other tabs are never held back.
+     */
+    readonly heldRemote: RemoteAnnotations | null;
 }
 
 export const initialAnnotationsState: AnnotationsState = {
     images: imagesAdapter.getInitialState(),
     polygons: polygonsAdapter.getInitialState(),
     hydrated: false,
+    gestureActive: false,
+    heldRemote: null,
 };
+
+/**
+ * Sync FR-009, FR-011: as given — no cap, no stack rule; the account applied them. An image whose last
+ * polygon a remote removal takes keeps its frame, as after `polygonRemoved` and `imageCleared`: the next
+ * polygon drawn on it needs the frame, and an image without polygons is never sent (sync plan «Tracking»),
+ * so keeping it costs one small entry on this device only.
+ */
+export function withRemote(
+    state: AnnotationsState,
+    { images, polygons, removedPolygonIds }: RemoteAnnotations,
+): AnnotationsState {
+    return {
+        ...state,
+        images: imagesAdapter.upsertMany([...images], state.images),
+        polygons: polygonsAdapter.removeMany(
+            [...removedPolygonIds],
+            polygonsAdapter.upsertMany([...polygons], state.polygons),
+        ),
+    };
+}
 
 function polygonsOf(state: AnnotationsState, imageId: string): Polygon[] {
     const all: Polygon[] = [];
@@ -49,23 +78,53 @@ export function createAnnotationsReducer(
         initialAnnotationsState,
 
         on(annotationsActions.hydrated, (state, { images, polygons }): AnnotationsState => ({
+            ...state,
             images: imagesAdapter.setAll([...images], state.images),
             polygons: polygonsAdapter.setAll([...polygons], state.polygons),
             hydrated: true,
+            // A whole copy replaces what was held: a stored one already holds it, a new one is not its.
+            heldRemote: null,
         })),
 
+        // Sync FR-009, FR-011: shown as given; what was held is shown with them (FR-010).
+        on(annotationsActions.remoteApplied, (state, remote): AnnotationsState => ({
+            ...withRemote(state, remote),
+            heldRemote: null,
+        })),
+        on(annotationsActions.remoteHeld, (state, remote): AnnotationsState => ({ ...state, heldRemote: remote })),
+
+        on(annotationsActions.gestureChanged, (state, { active }): AnnotationsState =>
+            state.gestureActive === active ? state : { ...state, gestureActive: active },
+        ),
+
         // A known frame is never overwritten by search-result dimensions; `frameMeasured` is the authority.
+        // The title follows the search result (sync FR-007).
         on(annotationsActions.viewerOpened, (state, { image }): AnnotationsState => {
-            if (state.images.entities[image.id] || !('frameWidth' in image)) return state;
+            const known = state.images.entities[image.id];
+            if (known) {
+                if (image.title === undefined || known.title === image.title) return state;
+                const changes = { title: image.title };
+                return { ...state, images: imagesAdapter.updateOne({ id: image.id, changes }, state.images) };
+            }
+            if (!('frameWidth' in image)) return state;
             return { ...state, images: imagesAdapter.addOne(image, state.images) };
         }),
 
         // FR-023, FR-024: a different natural size rescales the polygons so they stay over the same points.
-        on(annotationsActions.frameMeasured, (state, { imageId, width, height }): AnnotationsState => {
+        // A rescale is not the user's change: `changedAt` stays (sync FR-006).
+        on(annotationsActions.frameMeasured, (state, { imageId, width, height, title }): AnnotationsState => {
             const known = state.images.entities[imageId];
-            const frame: AnnotatedImage = { id: imageId, frameWidth: width, frameHeight: height };
-            if (!known) return { ...state, images: imagesAdapter.addOne(frame, state.images) };
+            if (!known) {
+                const added: AnnotatedImage = {
+                    id: imageId,
+                    frameWidth: width,
+                    frameHeight: height,
+                    ...(title === undefined ? {} : { title }),
+                };
+                return { ...state, images: imagesAdapter.addOne(added, state.images) };
+            }
             if (known.frameWidth === width && known.frameHeight === height) return state;
+            const frame: AnnotatedImage = { ...known, frameWidth: width, frameHeight: height };
             const sx = width / known.frameWidth;
             const sy = height / known.frameHeight;
             const rescaled = polygonsOf(state, imageId).map(polygon => ({
@@ -87,18 +146,25 @@ export function createAnnotationsReducer(
             if (vertexCount < MIN_POLYGON_VERTICES || vertexCount > config.maxVertices) return state;
             // FR-015: the newest is on top; FR-010: colours follow the stack, so a removal never repeats a neighbour's.
             const order = siblings.reduce((top, p) => Math.max(top, p.order + 1), 0);
-            const added: Polygon = { ...polygon, rotation: 0, order, colorIndex: order % config.palette.length };
+            const added: Polygon = {
+                ...polygon,
+                rotation: 0,
+                order,
+                colorIndex: order % config.palette.length,
+                changedAt: polygon.createdAt,
+            };
             return { ...state, polygons: polygonsAdapter.addOne(added, state.polygons) };
         }),
 
-        on(annotationsActions.polygonMoved, (state, { id, vertices }): AnnotationsState => {
+        on(annotationsActions.polygonMoved, (state, { id, vertices, at }): AnnotationsState => {
             if (!state.polygons.entities[id]) return state;
-            return { ...state, polygons: polygonsAdapter.updateOne({ id, changes: { vertices } }, state.polygons) };
+            const changes = { vertices, changedAt: at };
+            return { ...state, polygons: polygonsAdapter.updateOne({ id, changes }, state.polygons) };
         }),
 
-        on(annotationsActions.polygonRotated, (state, { id, rotation }): AnnotationsState => {
+        on(annotationsActions.polygonRotated, (state, { id, rotation, at }): AnnotationsState => {
             if (!state.polygons.entities[id]) return state;
-            const changes = { rotation: normaliseAngle(rotation) };
+            const changes = { rotation: normaliseAngle(rotation), changedAt: at };
             return { ...state, polygons: polygonsAdapter.updateOne({ id, changes }, state.polygons) };
         }),
 

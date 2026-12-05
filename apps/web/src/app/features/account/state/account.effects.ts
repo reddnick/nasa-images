@@ -9,6 +9,7 @@ import {
     filter,
     map,
     merge,
+    mergeMap,
     Observable,
     of,
     switchMap,
@@ -18,6 +19,7 @@ import {
 } from 'rxjs';
 
 import { SessionEvents } from '../../../core/auth/session-events';
+import { SignOutChecks } from '../../../core/auth/sign-out-checks';
 import { toAppError } from '../../../core/error/app-error';
 import { AppLogger } from '../../../core/logging/app-logger';
 import { describeError } from '../../../core/logging/describe-error';
@@ -30,7 +32,7 @@ import { DEFAULT_RETURN_URL, safeReturnUrl } from '../guards/return-url';
 
 import { AccountNotices } from './account-notices';
 import { accountActions } from './account.actions';
-import { SignedOutReason } from './account.reducer';
+import { AbsentReason } from './account.reducer';
 import { selectSession } from './account.selectors';
 
 /** The one value written to the browser profile (FR-010, cross-tab): a timestamp, never a secret. */
@@ -39,7 +41,7 @@ export const SESSION_CHANGED_KEY = 'account.session-changed';
 /** Where a signed-out user is sent from the account page (plan «Web › Edge cases»). */
 export const SIGN_IN_TO_ACCOUNT = '/account/sign-in?returnUrl=%2Faccount';
 
-const ABSENT_REASON_BY_API_CODE: Readonly<Record<string, SignedOutReason>> = {
+const ABSENT_REASON_BY_API_CODE: Readonly<Record<string, AbsentReason>> = {
     'auth.not-signed-in': 'none',
     'auth.session-expired': 'session-expired',
     'auth.account-deleted': 'account-deleted',
@@ -186,16 +188,31 @@ const signUp = createEffect(
     { functional: true },
 );
 
-/** FR-010: a failure keeps this device signed in and says so. */
+/**
+ * FR-010: a failure keeps this device signed in and says so. Sync FR-022:
+ * whoever registered a check (sync's warning about changes not sent yet) is
+ * asked first, before `DELETE /sessions/current`; a refusal cancels it.
+ */
 const signOut = createEffect(
-    (actions$ = inject(Actions), api: AccountApi = inject(AccountApi), logger: AppLogger = inject(AppLogger)) => {
+    (
+        actions$ = inject(Actions),
+        api: AccountApi = inject(AccountApi),
+        logger: AppLogger = inject(AppLogger),
+        checks: Pick<SignOutChecks, 'confirm'> = inject(SignOutChecks),
+    ) => {
         return actions$.pipe(
             ofType(accountActions.signOutRequested),
             exhaustMap(() =>
-                api.signOut().pipe(
-                    map(() => accountActions.signedOut()),
-                    catchError((error: unknown) =>
-                        of(accountActions.signOutFailed({ error: mapped(error, logger, 'sign-out') })),
+                checks.confirm().pipe(
+                    mergeMap(isAgreed =>
+                        isAgreed
+                            ? api.signOut().pipe(
+                                  map(() => accountActions.signedOut()),
+                                  catchError((error: unknown) =>
+                                      of(accountActions.signOutFailed({ error: mapped(error, logger, 'sign-out') })),
+                                  ),
+                              )
+                            : of(accountActions.signOutCancelled()),
                     ),
                 ),
             ),

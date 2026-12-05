@@ -17,7 +17,7 @@ const CONFIG: SearchConfig = {
     minLength: 2,
     maxLength: 100,
     batchSize: 25,
-    prefetchRows: 10,
+    prefetchRows: 40,
     browseCap: 10_000,
     cacheTtlMs: 4_000,
     cacheMaxGroups: 50,

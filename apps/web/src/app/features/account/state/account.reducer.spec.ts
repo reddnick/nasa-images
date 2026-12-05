@@ -211,17 +211,21 @@ describe('account reducer', () => {
             });
         });
 
-        it.each(['password', 'email'] as const)('FR-016: a deletion confirmed by %s signs this device out', way => {
-            const confirmation =
-                way === 'password'
-                    ? ({ confirmation: 'password', password: 'secret' } as const)
-                    : ({ confirmation: 'email', email: 'ann@example.com' } as const);
-            const pending = reduce(signedIn, accountActions.deletionSubmitted({ confirmation }));
-            expect(pending.deleteAccount).toEqual({ status: 'pending' });
-            expect(JSON.stringify(pending)).not.toContain('secret');
-            const done = reduce(pending, accountActions.accountDeleted({ way }));
-            expect(done.session).toEqual({ status: 'signed-out', reason: 'deleted-here' });
-        });
+        it.each(['password', 'email'] as const)(
+            'FR-016, sync FR-021: a deletion confirmed by %s signs this device out and says how',
+            way => {
+                const confirmation =
+                    way === 'password'
+                        ? ({ confirmation: 'password', password: 'secret' } as const)
+                        : ({ confirmation: 'email', email: 'ann@example.com' } as const);
+                const pending = reduce(signedIn, accountActions.deletionSubmitted({ confirmation }));
+                expect(pending.deleteAccount).toEqual({ status: 'pending' });
+                expect(JSON.stringify(pending)).not.toContain('secret');
+                const done = reduce(pending, accountActions.accountDeleted({ way }));
+                // Sync decides by the way whether the device keeps its copy (accounts FR-016).
+                expect(done.session).toEqual({ status: 'signed-out', reason: 'deleted-here', way });
+            },
+        );
 
         it('FR-017: a refused deletion keeps the account', () => {
             const pending = reduce(
@@ -258,4 +262,21 @@ describe('account reducer', () => {
             expect(next.signOutOthers).toEqual({ status: 'idle' });
         });
     });
+
+    it('sync FR-022: a sign-out the user chose to wait with is no longer pending; the session stays', () => {
+        const signedInState = reduce(
+            initialAccountState,
+            accountActions.sessionConfirmed({ account: ANN_FOR_SIGN_OUT }),
+        );
+        const waiting = reduce(signedInState, accountActions.signOutRequested(), accountActions.signOutCancelled());
+        expect(waiting.signOut).toEqual({ status: 'idle' });
+        expect(waiting.session).toEqual(signedInState.session);
+    });
 });
+
+const ANN_FOR_SIGN_OUT = {
+    id: 'a1',
+    email: 'ann@example.com',
+    createdAt: '2026-12-03T10:00:00.000Z',
+    lastSignInAt: '2026-12-04T08:30:00.000Z',
+};

@@ -396,7 +396,7 @@ type SignedOutReason =
   | 'signed-out-elsewhere' // another tab of this profile
   | 'session-expired' // FR-008; sync FR-017: keep data, ask to sign in again
   | 'account-deleted' // deleted from another device; sync FR-024
-  | 'deleted-here'; // FR-016, with the way it was confirmed in the action
+  | 'deleted-here'; // FR-016 — this session also carries `way: 'password' | 'email'` (sync T426)
 
 type Operation =
   | { readonly status: 'idle' }
@@ -440,8 +440,10 @@ edited after an error.
 to the effect — the page may not call the api. The reducer never copies it,
 and `provideStoreDevtools` gets an `actionSanitizer` that replaces
 `password`, `currentPassword` and `newPassword` with `'[redacted]'` in every
-action, so the devtools extension never receives one (it may connect even
-with `logOnly` in production). `AppLogger` never logs actions.
+action, so the devtools extension never receives one. The devtools exist in
+dev builds only (`core/store/devtools.providers.ts`, an `ngDevMode` guard,
+2026-12-04): a production build carries no devtools code for the extension
+to connect to. `AppLogger` never logs actions.
 
 `state/account.selectors.ts`: `selectSession`, `selectAccount`,
 `selectIsSignedIn`, `selectAccountHeader` (`checking` | `signed-out` |
@@ -456,7 +458,7 @@ operation, and `selectSessionNotice` (the one-off message after
 | ----------------------------------------------------- | ------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `checkSession$`                                       | `ROOT_EFFECTS_INIT`, `sessionCheckRequested`, `sessionChangedElsewhere`, after a cancel          | `switchMap` → `GET /accounts/me` → `sessionConfirmed` \| `sessionAbsent(reason from the 401 code)` \| `sessionCheckFailed` (status 0, 5xx, timeout, bad body)                                                                                                                                                                                                                                                       |
 | `signIn$`, `signUp$`                                  | `…Submitted`                                                                                     | `exhaustMap` (a double submit is ignored), `takeUntil(…Cancelled)` aborts the request (`withFetch`); a cancel is followed by `sessionCheckRequested`, because the server may have finished; a `201` is confirmed by `GET /accounts/me` — a `401` there means the browser refused the cookie — sign-in fails with a message to allow cookies; any other failure of that check keeps the sign-in answer and is logged |
-| `signOut$`                                            | `signOutRequested`                                                                               | `DELETE /sessions/current` → `signedOut`; failure → `signOutFailed` ("still signed in", retry) — sync FR-022's warning will sit before this request                                                                                                                                                                                                                                                                 |
+| `signOut$`                                            | `signOutRequested`                                                                               | `SignOutChecks.confirm()` first (sync FR-022's warning; a refusal → `signOutCancelled`, the operation back to idle), then `DELETE /sessions/current` → `signedOut`; failure → `signOutFailed` ("still signed in", retry)                                                                                                                                                                                            |
 | `signOutOthers$`, `changePassword$`, `deleteAccount$` | their submit actions                                                                             | `exhaustMap` → the endpoint → success \| failure                                                                                                                                                                                                                                                                                                                                                                    |
 | `navigate$`                                           | `signInSucceeded`, `signUpSucceeded`, `signedOut`, `accountDeleted`                              | to the checked `returnUrl` (default `/search`) after sign-in/up; to `/search` after sign-out and deletion                                                                                                                                                                                                                                                                                                           |
 | `leaveAccountPage$`                                   | `sessionLost`, `sessionAbsent` (reason ≠ `none`) while on `/account`                             | to `/account/sign-in?returnUrl=%2Faccount` («Edge cases & security (web)»: expired while a form is open)                                                                                                                                                                                                                                                                                                            |
@@ -657,7 +659,7 @@ apps/web/
 └── src/
     ├── environments/environment.ts             # + accountApiBaseUrl: '/api/v1'
     └── app/
-        ├── app.config.ts                       # + ACCOUNT_PROVIDERS, session interceptor, devtools sanitizer
+        ├── app.config.ts                       # + ACCOUNT_PROVIDERS, session interceptor, devtools (dev builds, sanitized)
         ├── app.routes.ts                       # + account, privacy
         ├── app.component.{ts,html}             # header: <app-account-menu> fed by selectAccountHeader
         ├── core/
@@ -872,7 +874,10 @@ the contract or an FR:
   notice: 595.4 kB raw / 151.7 kB transfer, snack bar a 15.5 kB lazy chunk.
   The lazy menu panel then took it to 476.8 kB raw / 126.5 kB transfer
   (panel 27.9 kB lazy); what remains of the growth is the root NgRx account
-  state and `zod/mini` for the account schema.
+  state and `zod/mini` for the account schema. Later (sync T462, 2026-12-04)
+  the account DTO and the API error envelope are read by hand checks
+  (`core/validation/checked.ts`) instead of Zod: with Zod in `main`, every
+  Zod schema kind a lazy domain used landed in `main` too.
 - **Live e2e:** the API web server runs `pnpm run build && node dist/main.js`
   in `apps/api`; the journey waits 1.5 s after the wrong password for the
   real FR-011 pause before signing in.
@@ -897,8 +902,10 @@ apps/api/
 │   │   ├── clock/clock.ts
 │   │   ├── errors/{app.exception.ts, error-codes.ts}
 │   │   ├── filters/global-exception.filter.ts (+ .spec.ts)
+│   │   ├── http/json-only.ts                 # 415 http.unsupported-media-type for a body that is not JSON (login CSRF)
 │   │   ├── interceptors/response.interceptor.ts
-│   │   └── openapi/api-responses.decorators.ts
+│   │   ├── openapi/api-responses.decorators.ts
+│   │   └── throttle/request-throttle.ts (+ .spec.ts)   # general per-source throttle: 429 with Retry-After (FR-011)
 │   ├── database/{database.module.ts, database.ts (+ .spec.ts)}
 │   └── modules/
 │       ├── health/{health.module.ts, health.controller.ts, index.ts}
@@ -928,7 +935,10 @@ apps/api/
     ├── health.e2e-spec.ts
     ├── foundation.e2e-spec.ts                # envelope, 404, malformed JSON, CORS, no-store
     ├── accounts.e2e-spec.ts
-    └── sessions.e2e-spec.ts
+    ├── sessions.e2e-spec.ts
+    ├── json-only.e2e-spec.ts                 # non-JSON bodies answered 415
+    ├── throttle.e2e-spec.ts                  # the general throttle's 429 and Retry-After
+    └── docs.e2e-spec.ts                      # Swagger UI, its CSP, and the OpenAPI document of every route
 pnpm-workspace.yaml                           # allowBuilds: better-sqlite3: true
 .prettierignore                               # + apps/api/drizzle/meta (generated)
 scripts/build-common-passwords.mjs

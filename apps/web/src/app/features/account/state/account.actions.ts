@@ -3,7 +3,7 @@ import { createActionGroup, emptyProps, props } from '@ngrx/store';
 import { AccountError } from '../data/account-errors';
 import { Account, DeletionConfirmation } from '../data/account.models';
 
-import type { OperationName, SignedOutReason } from './account.reducer';
+import type { AbsentReason, OperationName } from './account.reducer';
 
 /**
  * Events of the account feature (ADR-0002, auth/accounts plan «Web › State»).
@@ -17,7 +17,7 @@ export const accountActions = createActionGroup({
         // Who is signed in (FR-008, FR-009, FR-010).
         'Session Check Requested': emptyProps(),
         'Session Confirmed': props<{ account: Account }>(),
-        'Session Absent': props<{ reason: SignedOutReason }>(),
+        'Session Absent': props<{ reason: AbsentReason }>(),
         'Session Check Failed': props<{ error: AccountError }>(),
         /** The server stopped accepting the session while in use (sync FR-017, FR-024). */
         'Session Lost': props<{ reason: 'session-expired' | 'account-deleted' }>(),
@@ -38,6 +38,8 @@ export const accountActions = createActionGroup({
 
         // Sign-out (FR-010) and every other device (FR-013).
         'Sign Out Requested': emptyProps(),
+        /** Sync FR-022: a sign-out check said no — the user waits for their changes; still signed in. */
+        'Sign Out Cancelled': emptyProps(),
         'Signed Out': emptyProps(),
         'Sign Out Failed': props<{ error: AccountError }>(),
         'Sign Out Others Requested': emptyProps(),

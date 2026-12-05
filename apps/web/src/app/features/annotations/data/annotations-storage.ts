@@ -3,7 +3,7 @@ import { Observable } from 'rxjs';
 
 import { ANNOTATIONS_CONFIG } from '../../../core/config/annotations-config.token';
 import { AppLogger } from '../../../core/logging/app-logger';
-import { BrowserStorage } from '../../../core/storage/browser-storage';
+import { BrowserStorage, StorageChange } from '../../../core/storage/browser-storage';
 
 import { AnnotatedImage, Polygon } from './annotation.models';
 import { PersistedAnnotations, persistedAnnotationsSchema } from './annotations.schemas';
@@ -31,7 +31,14 @@ export class AnnotationsStorage {
     private readonly logger = inject(AppLogger);
 
     load(): AnnotationsSnapshot {
-        const raw = this.storage.get(this.config.storageKey);
+        return this.read(this.storage.get(this.config.storageKey));
+    }
+
+    /**
+     * A stored annotations document read by the same rules as `load` — sync FR-017 keeps an account's
+     * copy aside, verbatim, while it is hidden. `null` (no document) reads as empty.
+     */
+    read(raw: string | null): AnnotationsSnapshot {
         if (raw === null) return EMPTY_SNAPSHOT;
 
         const parsed = persistedAnnotationsSchema.safeParse(parseJson(raw));
@@ -64,7 +71,7 @@ export class AnnotationsStorage {
     }
 
     /** Another tab of the same profile changed the saved annotations (as query history FR-025). */
-    changes(): Observable<void> {
+    changes(): Observable<StorageChange> {
         return this.storage.changes(this.config.storageKey);
     }
 }
@@ -90,9 +97,11 @@ function toSnapshot(
 ): { snapshot: AnnotationsSnapshot; dropped: number } {
     const images = persisted.images.filter(image => image !== null);
     const knownImages = new Set(images.map(image => image.id));
+    // sync FR-026: data saved before sync is upgraded — a polygon without a change time changed when created.
     const readable = persisted.polygons
         .filter(polygon => polygon !== null)
-        .filter(polygon => knownImages.has(polygon.imageId));
+        .filter(polygon => knownImages.has(polygon.imageId))
+        .map((polygon): Polygon => ({ ...polygon, changedAt: polygon.changedAt ?? polygon.createdAt }));
     const byImage = new Map<string, Polygon[]>();
     for (const polygon of readable) byImage.set(polygon.imageId, [...(byImage.get(polygon.imageId) ?? []), polygon]);
     const kept = new Set(

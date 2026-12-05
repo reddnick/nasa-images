@@ -1,4 +1,5 @@
 import { TestBed } from '@angular/core/testing';
+import { POLYGON_PALETTE_SIZE } from '@nasa-search/contracts';
 
 import { ANNOTATIONS_CONFIG, DEFAULT_ANNOTATIONS_CONFIG } from './annotations-config.token';
 
@@ -13,6 +14,10 @@ describe('ANNOTATIONS_CONFIG', () => {
         expect(new Set(palette.map(colour => colour.stroke)).size).toBe(6);
         expect(palette.slice(0, 3).map(colour => colour.stroke)).toEqual(['#FFC107', '#4CAF50', '#2196F3']);
         for (const colour of palette) expect(colour.fill).toMatch(/^rgba\(\d+,\s?\d+,\s?\d+,\s?\.35\)$/);
+    });
+
+    it('sync FR-026 (owner 2026-12-04): the palette is the size the account checks a colour index against', () => {
+        expect(DEFAULT_ANNOTATIONS_CONFIG.palette).toHaveLength(POLYGON_PALETTE_SIZE);
     });
 
     it('FR-011: an image holds at most 20 polygons and a polygon at most 50 vertices', () => {

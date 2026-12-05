@@ -77,3 +77,5 @@ origin (`credentials: true` CORS).
 
 - [`docs/specs/auth/accounts/plan.md`](../specs/auth/accounts/plan.md)
 - [`docs/specs/auth/accounts/spec.md`](../specs/auth/accounts/spec.md) (Related)
+- [`docs/specs/sync/user-data/plan.md`](../specs/sync/user-data/plan.md)
+- [`docs/specs/sync/user-data/spec.md`](../specs/sync/user-data/spec.md) (Related)

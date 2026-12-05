@@ -4,6 +4,9 @@ import { filter, fromEvent, map, NEVER, Observable } from 'rxjs';
 
 import { AppLogger } from '../logging/app-logger';
 
+/** What another tab did to a key: wrote it, or removed it (alone, or with a clear of the whole storage). */
+export type StorageChange = 'written' | 'removed';
+
 /**
  * `localStorage` behind one small door (query history FR-021/FR-022, the
  * polygon editor FR-016/FR-017). Every call is guarded: a private window,
@@ -52,6 +55,26 @@ export class BrowserStorage {
         return false;
     }
 
+    /**
+     * Sync FR-005, FR-017: a write that must land whole or not at all — the profile holds `value`
+     * afterwards, or nothing changed, not even in memory (`false`; the refusal is reported once, like
+     * `set`'s). Without any storage the whole app lives in memory, and so does this value (`true`).
+     */
+    trySet(key: string, value: string): boolean {
+        if (!this.storage) {
+            this.memory.set(key, value);
+            return true;
+        }
+        try {
+            this.storage.setItem(key, value);
+            this.memory.delete(key);
+            return true;
+        } catch (error: unknown) {
+            this.warnOnce('Browser storage refused a write; nothing was changed', { key, error });
+            return false;
+        }
+    }
+
     remove(key: string): void {
         this.memory.delete(key);
         try {
@@ -62,14 +85,50 @@ export class BrowserStorage {
     }
 
     /**
+     * Every key that starts with `prefix`, saved or held in memory, once each and sorted — how
+     * sync finds its outbox, one key per queued change (sync FR-015, FR-019). A storage that
+     * refuses to list reads as holding none.
+     */
+    keys(prefix: string): string[] {
+        const found = new Set<string>();
+        try {
+            const storage = this.storage;
+            for (let index = 0; storage && index < storage.length; index++) {
+                const key = storage.key(index);
+                if (key?.startsWith(prefix)) found.add(key);
+            }
+        } catch (error: unknown) {
+            this.warnOnce('Browser storage refused to list its keys; treating them as absent', { prefix, error });
+        }
+        for (const key of this.memory.keys()) {
+            if (key.startsWith(prefix)) found.add(key);
+        }
+        return [...found].sort();
+    }
+
+    /**
      * FR-025 (query history, added 2026-12-03): another tab or window of the same profile changed
      * `key`, or cleared the whole storage. The browser sends `storage` only to the *other* documents,
-     * so a tab never hears its own writes. No window: there are no other tabs.
+     * so a tab never hears its own writes. No window: there are no other tabs. Each change says
+     * whether the key was written or removed (a clear removes it too): a removal may not wait where
+     * a write does (sync QA 2026-12-05 BUG 2).
      */
-    changes(key: string): Observable<void> {
+    changes(key: string): Observable<StorageChange> {
         if (!this.view) return NEVER;
         return fromEvent<StorageEvent>(this.view, 'storage').pipe(
             filter(event => event.storageArea === this.storage && (event.key === key || event.key === null)),
+            map((event): StorageChange => (event.key === null || event.newValue === null ? 'removed' : 'written')),
+        );
+    }
+
+    /**
+     * Sync FR-019: another tab of the same profile changed a key under `prefix` (a queued change
+     * added or answered), or cleared the whole storage. Like `changes`, never this tab's own writes.
+     */
+    changesUnder(prefix: string): Observable<void> {
+        if (!this.view) return NEVER;
+        return fromEvent<StorageEvent>(this.view, 'storage').pipe(
+            filter(event => event.storageArea === this.storage && (event.key === null || event.key.startsWith(prefix))),
             map((): void => undefined),
         );
     }

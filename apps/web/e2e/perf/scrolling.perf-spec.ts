@@ -16,17 +16,26 @@ async function loadRows(page: Page, rows: number): Promise<void> {
     await box.evaluate(el => el.scrollTo(0, 0));
 }
 
-/** Scrolls the viewport step by step inside rAF and returns every frame's duration in ms. */
+/**
+ * Scrolls the viewport step by step inside rAF and returns every frame's duration in ms and the
+ * layout-shift score Chrome reported meanwhile (a field CLS would count it).
+ */
 function measureFrames({
     step,
     frames,
 }: {
     step: number;
     frames: number;
-}): Promise<{ durations: number[]; options: number }> {
+}): Promise<{ durations: number[]; options: number; layoutShift: number }> {
     return new Promise(resolve => {
-        const el = document.querySelector<HTMLElement>('[role="listbox"]');
+        // By name: the history suggestion panel is a listbox too, and comes first in the document.
+        const el = document.querySelector<HTMLElement>('[role="listbox"][aria-label="Search results"]');
         if (!el) throw new Error('no listbox');
+        let layoutShift = 0;
+        const shifts = new PerformanceObserver(list => {
+            for (const entry of list.getEntries()) layoutShift += 'value' in entry ? Number(entry.value) : 0;
+        });
+        shifts.observe({ type: 'layout-shift' });
         const durations: number[] = [];
         let last = performance.now();
         let count = 0;
@@ -38,9 +47,12 @@ function measureFrames({
             if (++count < frames) {
                 requestAnimationFrame(tick);
             } else {
+                for (const entry of shifts.takeRecords()) layoutShift += 'value' in entry ? Number(entry.value) : 0;
+                shifts.disconnect();
                 resolve({
                     durations: durations.slice(1),
-                    options: document.querySelectorAll('[role="option"]').length,
+                    options: el.querySelectorAll('[role="option"]').length,
+                    layoutShift,
                 });
             }
         };
@@ -59,10 +71,10 @@ test('SC-004: scrolling 2 000 loaded rows drops no frame and keeps the DOM bound
     await page.getByRole('combobox', { name: /search phrase/i }).fill('moon');
     await loadRows(page, ROWS);
 
-    const { durations, options } = await page.evaluate(measureFrames, { step: 240, frames: 240 });
+    const { durations, options, layoutShift } = await page.evaluate(measureFrames, { step: 240, frames: 240 });
     const p95 = percentile(durations, 0.95);
     const p50 = percentile(durations, 0.5);
-    const summary = `frames=${durations.length} p50=${p50.toFixed(1)}ms p95=${p95.toFixed(1)}ms max=${Math.max(...durations).toFixed(1)}ms rendered options=${options} of ${ROWS}`;
+    const summary = `frames=${durations.length} p50=${p50.toFixed(1)}ms p95=${p95.toFixed(1)}ms max=${Math.max(...durations).toFixed(1)}ms rendered options=${options} of ${ROWS} layout shift=${layoutShift.toFixed(3)}`;
     process.stdout.write(`[perf] ${summary}\n`);
     await test.info().attach('scroll-frames', { body: summary, contentType: 'text/plain' });
 
@@ -70,6 +82,8 @@ test('SC-004: scrolling 2 000 loaded rows drops no frame and keeps the DOM bound
     expect(options).toBeLessThan(80);
     expect(Math.max(...durations)).toBeLessThan(33.4);
     expect(p95).toBeLessThan(20);
+    // Recycled rows used to be reported as shifts although nothing moved on screen (CLS 34 over 500 rows).
+    expect(layoutShift).toBeLessThan(0.01);
 });
 
 test('SC-001: first results appear within the typing pause plus a round-trip', async ({ page }) => {

@@ -1,5 +1,6 @@
 import { applyDecorators, HttpStatus } from '@nestjs/common';
 import { ApiExtraModels, ApiResponse, getSchemaPath, type OpenAPIObject } from '@nestjs/swagger';
+import * as z from 'zod/mini';
 
 import { CommonErrorCode } from '../errors/error-codes.js';
 
@@ -23,6 +24,22 @@ export function ApiDataResponse(
             },
         }),
     );
+}
+
+/**
+ * Documents a `{ data: <schema> }` success response from a Zod schema — the
+ * shared wire schemas of `@nasa-search/contracts` are the outbound shape
+ * itself, so no view class repeats them (converted by `zodMiniSchemaConverter`).
+ */
+export function ApiDataSchemaResponse(
+    schema: z.core.$ZodType,
+    options: { readonly status?: HttpStatus; readonly description?: string } = {},
+): MethodDecorator & ClassDecorator {
+    return ApiResponse({
+        status: options.status ?? HttpStatus.OK,
+        description: options.description ?? 'Success.',
+        standardSchema: z.strictObject({ data: schema }),
+    });
 }
 
 /** The `{ error: { code, message, details? } }` schema with the codes it can carry. */
@@ -113,5 +130,17 @@ export function ApiValidationFailed(...domainCodes: readonly string[]): MethodDe
             [CommonErrorCode.UnsupportedMediaType],
             'The body is not `application/json`; only JSON bodies are accepted.',
         ),
+    );
+}
+
+/**
+ * A route that validates only its query or params documents its 422 alone:
+ * it takes no body, so the 400 and 415 of a body do not apply (sync pull).
+ */
+export function ApiQueryValidationFailed(...domainCodes: readonly string[]): MethodDecorator & ClassDecorator {
+    return ApiErrorResponse(
+        HttpStatus.UNPROCESSABLE_ENTITY,
+        [CommonErrorCode.ValidationFailed, ...domainCodes],
+        'The query fails its schema; `details` lists `{ path, message }` per field.',
     );
 }

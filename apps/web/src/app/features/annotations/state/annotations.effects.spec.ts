@@ -1,20 +1,22 @@
-import { Component } from '@angular/core';
+import { Component, Type } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
-import { MatDialog, MatDialogConfig } from '@angular/material/dialog';
+import { MatDialogConfig, MatDialogRef } from '@angular/material/dialog';
 import { Store } from '@ngrx/store';
 import { MockStore, provideMockStore } from '@ngrx/store/testing';
-import { NEVER, Observable, of, throwError } from 'rxjs';
+import { isObservable, map, NEVER, Observable, of, shareReplay, throwError } from 'rxjs';
 import { TestScheduler } from 'rxjs/testing';
 
+import { DeviceCopyGate } from '../../../core/auth/device-copy-gate';
 import { DEFAULT_ANNOTATIONS_CONFIG } from '../../../core/config/annotations-config.token';
 import { AppLogger } from '../../../core/logging/app-logger';
+import { LazyDialog } from '../../../shared';
 import { searchActions, SearchResult } from '../../search';
 import { AnnotatedImage, Polygon } from '../data/annotation.models';
 import { AnnotationsSnapshot, AnnotationsStorage } from '../data/annotations-storage';
 
 import { annotationsActions } from './annotations.actions';
 import { annotationsEffects } from './annotations.effects';
-import { selectPersistable } from './annotations.selectors';
+import { selectStoredAnnotations } from './annotations.selectors';
 
 const IMAGE: AnnotatedImage = { id: 'PIA1', frameWidth: 400, frameHeight: 300 };
 const POLYGON: Polygon = {
@@ -29,6 +31,7 @@ const POLYGON: Polygon = {
     colorIndex: 0,
     order: 0,
     createdAt: 1,
+    changedAt: 1,
 };
 const SNAPSHOT: AnnotationsSnapshot = { images: [IMAGE], polygons: [POLYGON] };
 
@@ -57,16 +60,25 @@ interface OpenCall {
     readonly config: MatDialogConfig<{ result: SearchResult }>;
 }
 
-function fakeDialog(closed: () => Observable<unknown>): { dialog: MatDialog; calls: OpenCall[] } {
+/** `LazyDialog.open`: the component may still be loading; the dialog opens once it is there. */
+function fakeDialog(closed: () => Observable<unknown>): { dialog: Pick<LazyDialog, 'open'>; calls: OpenCall[] } {
     const calls: OpenCall[] = [];
-    const dialog = {
-        open: (component: unknown, config: MatDialogConfig<{ result: SearchResult }>) => {
-            calls.push({ component, config });
-            return { afterClosed: closed, beforeClosed: closed };
-        },
-    } as unknown as MatDialog;
-    return { dialog, calls };
+    const open = <T, D, R>(
+        component: Type<T> | Observable<Type<T>>,
+        config: MatDialogConfig<D>,
+    ): Observable<MatDialogRef<T, R>> =>
+        (isObservable(component) ? component : of(component)).pipe(
+            map(type => {
+                calls.push({ component: type, config: config as MatDialogConfig<{ result: SearchResult }> });
+                return { afterClosed: closed, beforeClosed: closed } as unknown as MatDialogRef<T, R>;
+            }),
+        );
+    return { dialog: { open }, calls };
 }
+
+/** A device whose copy may be shown at once (sync FR-017's gate, open). */
+const OPEN = new DeviceCopyGate();
+const LOGGER = QUIET;
 
 describe('annotations effects', () => {
     let scheduler: TestScheduler;
@@ -83,11 +95,54 @@ describe('annotations effects', () => {
 
     it('FR-016: the polygons are restored the moment the effects start, once, and storage is read then', () => {
         const storage = { load: vi.fn(() => SNAPSHOT) } as unknown as AnnotationsStorage;
-        const effect = annotationsEffects.hydrate(storage);
+        const effect = annotationsEffects.hydrate(storage, OPEN);
         expect(storage.load).not.toHaveBeenCalled();
         scheduler.run(({ expectObservable }) => {
             expectObservable(effect).toBe('(h|)', { h: annotationsActions.hydrated(SNAPSHOT) });
         });
+    });
+
+    it("sync FR-017: an account's copy waits for sync to say it may be shown, and nothing is written over it meanwhile", () => {
+        const storage = { load: vi.fn(() => SNAPSHOT), save: vi.fn(() => true) } as unknown as AnnotationsStorage;
+        const gate = new DeviceCopyGate();
+        gate.hold();
+        const seen = vi.fn();
+        annotationsEffects.hydrate(storage, gate).subscribe(seen);
+        store.overrideSelector(selectStoredAnnotations, SNAPSHOT);
+        scheduler.run(({ hot, flush }) => {
+            const actions$ = hot('r', { r: annotationsActions.polygonRemoved({ id: 'p1' }) });
+            annotationsEffects
+                .persist(actions$, store as Store, storage, DEFAULT_ANNOTATIONS_CONFIG, NEVER, gate, LOGGER)
+                .subscribe();
+            flush();
+        });
+        expect(seen).not.toHaveBeenCalled();
+        expect(storage.save).not.toHaveBeenCalled();
+        gate.release();
+        expect(seen).toHaveBeenCalledWith(annotationsActions.hydrated(SNAPSHOT));
+    });
+
+    it('FR-016 (sync web review, 2026-12-04): polygons the browser refuses to save are said once per run of refusals', () => {
+        const results = [false, false, true, false];
+        const storage = {
+            load: vi.fn(() => SNAPSHOT),
+            save: vi.fn(() => results.shift() ?? true),
+        } as unknown as AnnotationsStorage;
+        const warn = vi.fn();
+        const logger = { warn, error: vi.fn() } as unknown as AppLogger;
+        store.overrideSelector(selectStoredAnnotations, SNAPSHOT);
+        scheduler.run(({ hot, flush }) => {
+            const actions$ = hot('r 1s r 1s r 1s r', { r: annotationsActions.polygonRemoved({ id: 'p1' }) });
+            annotationsEffects
+                .persist(actions$, store as Store, storage, DEFAULT_ANNOTATIONS_CONFIG, NEVER, OPEN, logger)
+                .subscribe();
+            flush();
+        });
+        expect(storage.save).toHaveBeenCalledTimes(4);
+        expect(warn).toHaveBeenCalledTimes(2);
+        expect(warn).toHaveBeenCalledWith(
+            'The polygons could not be saved in this browser; they are kept for this page only',
+        );
     });
 
     it('FR-016: a change another tab made re-hydrates this one', () => {
@@ -96,23 +151,70 @@ describe('annotations effects', () => {
                 load: vi.fn(() => SNAPSHOT),
                 changes: () => hot<void>('--c', { c: undefined }),
             } as unknown as AnnotationsStorage;
-            expectObservable(annotationsEffects.sync(storage)).toBe('--h', {
+            expectObservable(annotationsEffects.sync(storage, of(false), OPEN)).toBe('--h', {
                 h: annotationsActions.hydrated(SNAPSHOT),
             });
         });
     });
 
+    it("sync FR-010: another tab's change waits for the gesture to end, then the latest copy is read", () => {
+        scheduler.run(({ hot, expectObservable }) => {
+            const storage = {
+                load: vi.fn(() => SNAPSHOT),
+                changes: () => hot<void>('--c-c', { c: undefined }),
+            } as unknown as AnnotationsStorage;
+            // A store selector replays its current value to every subscriber.
+            const gesture$ = hot('t-----f', { t: true, f: false }).pipe(shareReplay(1));
+            gesture$.subscribe();
+            expectObservable(annotationsEffects.sync(storage, gesture$, OPEN)).toBe('------h', {
+                h: annotationsActions.hydrated(SNAPSHOT),
+            });
+        });
+    });
+
+    it('sync FR-009: records applied from the account are written to the browser profile; the gate is not', () => {
+        store.overrideSelector(selectStoredAnnotations, SNAPSHOT);
+        const storage = { save: vi.fn(() => true) } as unknown as AnnotationsStorage;
+        scheduler.run(({ hot, flush }) => {
+            const actions$ = hot('g-r', {
+                g: annotationsActions.gestureChanged({ active: true }),
+                r: annotationsActions.remoteApplied({ images: [IMAGE], polygons: [POLYGON], removedPolygonIds: [] }),
+            });
+            annotationsEffects
+                .persist(actions$, store as Store, storage, DEFAULT_ANNOTATIONS_CONFIG, NEVER, OPEN, LOGGER)
+                .subscribe();
+            flush();
+        });
+        expect(storage.save).toHaveBeenCalledTimes(1);
+    });
+
+    it('sync FR-010 (changed 2026-12-04): records held back from the display during a gesture are written at once', () => {
+        store.overrideSelector(selectStoredAnnotations, SNAPSHOT);
+        const storage = { save: vi.fn(() => true) } as unknown as AnnotationsStorage;
+        scheduler.run(({ hot, flush }) => {
+            const actions$ = hot('g-h', {
+                g: annotationsActions.gestureChanged({ active: true }),
+                h: annotationsActions.remoteHeld({ images: [IMAGE], polygons: [POLYGON], removedPolygonIds: [] }),
+            });
+            annotationsEffects
+                .persist(actions$, store as Store, storage, DEFAULT_ANNOTATIONS_CONFIG, NEVER, OPEN, LOGGER)
+                .subscribe();
+            flush();
+        });
+        expect(storage.save).toHaveBeenCalledExactlyOnceWith(SNAPSHOT);
+    });
+
     it('FR-016: a burst of finished gestures is written once, after the pause, with everything there is', () => {
-        store.overrideSelector(selectPersistable, SNAPSHOT);
+        store.overrideSelector(selectStoredAnnotations, SNAPSHOT);
         const storage = { save: vi.fn(() => true) } as unknown as AnnotationsStorage;
         scheduler.run(({ hot, flush }) => {
             const actions$ = hot('a 10ms b 10ms c', {
-                a: annotationsActions.polygonMoved({ id: 'p1', vertices: POLYGON.vertices }),
-                b: annotationsActions.polygonRotated({ id: 'p1', rotation: 0.3 }),
+                a: annotationsActions.polygonMoved({ id: 'p1', vertices: POLYGON.vertices, at: 2 }),
+                b: annotationsActions.polygonRotated({ id: 'p1', rotation: 0.3, at: 3 }),
                 c: annotationsActions.frameMeasured({ imageId: 'PIA1', width: 400, height: 300 }),
             });
             annotationsEffects
-                .persist(actions$, store as Store, storage, DEFAULT_ANNOTATIONS_CONFIG, NEVER)
+                .persist(actions$, store as Store, storage, DEFAULT_ANNOTATIONS_CONFIG, NEVER, OPEN, LOGGER)
                 .subscribe();
             flush();
         });
@@ -121,27 +223,35 @@ describe('annotations effects', () => {
     });
 
     it('FR-016: a change waiting for the pause is written at once when the page is left', () => {
-        store.overrideSelector(selectPersistable, SNAPSHOT);
+        store.overrideSelector(selectStoredAnnotations, SNAPSHOT);
         const storage = { save: vi.fn(() => true) } as unknown as AnnotationsStorage;
         scheduler.run(({ hot, expectObservable }) => {
             const actions$ = hot('a', { a: annotationsActions.polygonRemoved({ id: 'p1' }) });
             const leave$ = hot<void>('30ms l', { l: undefined });
             expectObservable(
-                annotationsEffects.persist(actions$, store as Store, storage, DEFAULT_ANNOTATIONS_CONFIG, leave$),
+                annotationsEffects.persist(
+                    actions$,
+                    store as Store,
+                    storage,
+                    DEFAULT_ANNOTATIONS_CONFIG,
+                    leave$,
+                    OPEN,
+                    LOGGER,
+                ),
             ).toBe('30ms x', { x: [annotationsActions.polygonRemoved({ id: 'p1' }), SNAPSHOT] });
         });
     });
 
     it('FR-016: hydration and opening the viewer alone are not written back', () => {
-        store.overrideSelector(selectPersistable, SNAPSHOT);
+        store.overrideSelector(selectStoredAnnotations, SNAPSHOT);
         const storage = { save: vi.fn(() => true) } as unknown as AnnotationsStorage;
         scheduler.run(({ hot, flush }) => {
             const actions$ = hot('h-o', {
                 h: annotationsActions.hydrated(SNAPSHOT),
-                o: annotationsActions.viewerOpened({ image: { id: 'PIA2' } }),
+                o: annotationsActions.viewerOpened({ image: { id: 'PIA2', title: 'Title PIA2' } }),
             });
             annotationsEffects
-                .persist(actions$, store as Store, storage, DEFAULT_ANNOTATIONS_CONFIG, NEVER)
+                .persist(actions$, store as Store, storage, DEFAULT_ANNOTATIONS_CONFIG, NEVER, OPEN, LOGGER)
                 .subscribe();
             flush();
         });
@@ -165,7 +275,9 @@ describe('annotations effects', () => {
                     SILENT,
                 ),
             ).toBe('-v', {
-                v: annotationsActions.viewerOpened({ image: { id: 'PIA1', frameWidth: 640, frameHeight: 480 } }),
+                v: annotationsActions.viewerOpened({
+                    image: { id: 'PIA1', frameWidth: 640, frameHeight: 480, title: 'Title PIA1' },
+                }),
             });
         });
         expect(calls).toHaveLength(1);
@@ -187,7 +299,7 @@ describe('annotations effects', () => {
             const { dialog, calls } = fakeDialog(() => cold('---c|', { c: undefined }));
             const actions$ = hot('-a-a---a', { a: searchActions.resultActivated({ id: 'PIA1' }) });
             const opened = annotationsActions.viewerOpened({
-                image: { id: 'PIA1', frameWidth: 640, frameHeight: 480 },
+                image: { id: 'PIA1', frameWidth: 640, frameHeight: 480, title: 'Title PIA1' },
             });
             expectObservable(
                 annotationsEffects.openViewer(
@@ -224,7 +336,7 @@ describe('annotations effects', () => {
                     QUIET,
                     SILENT,
                 ),
-            ).toBe('---v', { v: annotationsActions.viewerOpened({ image: { id: 'PIA2' } }) });
+            ).toBe('---v', { v: annotationsActions.viewerOpened({ image: { id: 'PIA2', title: 'Title PIA2' } }) });
         });
         expect(calls).toHaveLength(1);
     });
@@ -245,7 +357,9 @@ describe('annotations effects', () => {
                     SILENT,
                 ),
             ).toBe('-v', {
-                v: annotationsActions.viewerOpened({ image: { id: 'PIA1', frameWidth: 640, frameHeight: 480 } }),
+                v: annotationsActions.viewerOpened({
+                    image: { id: 'PIA1', frameWidth: 640, frameHeight: 480, title: 'Title PIA1' },
+                }),
             });
         });
         expect(calls[0]?.config).toMatchObject({ enterAnimationDuration: 0, exitAnimationDuration: 0 });
@@ -253,8 +367,8 @@ describe('annotations effects', () => {
 
     it('FR-027: removing every polygon of an image asks first and goes ahead only after a yes', () => {
         scheduler.run(({ hot, expectObservable }) => {
-            const yes = { open: () => ({ beforeClosed: () => of(true) }) } as unknown as MatDialog;
-            const no = { open: () => ({ beforeClosed: () => of(false) }) } as unknown as MatDialog;
+            const yes = { confirm: () => of(true) };
+            const no = { confirm: () => of(false) };
             const actions$ = hot('-r', { r: annotationsActions.clearRequested({ imageId: 'PIA1' }) });
             expectObservable(annotationsEffects.confirmClear(actions$, yes)).toBe('-c', {
                 c: annotationsActions.imageCleared({ imageId: 'PIA1' }),
@@ -276,7 +390,9 @@ describe('annotations effects', () => {
             expectObservable(
                 annotationsEffects.openViewer(actions$, dialog, load, false, find, logger, { announce }),
             ).toBe('---v', {
-                v: annotationsActions.viewerOpened({ image: { id: 'PIA1', frameWidth: 640, frameHeight: 480 } }),
+                v: annotationsActions.viewerOpened({
+                    image: { id: 'PIA1', frameWidth: 640, frameHeight: 480, title: 'Title PIA1' },
+                }),
             });
         });
         expect(calls).toHaveLength(1);
@@ -290,11 +406,11 @@ describe('annotations effects', () => {
     it('FR-001 (review): a dialog that throws on opening does not end the effect either', () => {
         const find = (): Observable<SearchResult | null> => of(result('PIA1', 640, 480));
         const logger = { warn: vi.fn(), error: vi.fn() } as unknown as AppLogger;
-        const throwing = {
+        const throwing: Pick<LazyDialog, 'open'> = {
             open: () => {
                 throw new Error('no overlay container');
             },
-        } as unknown as MatDialog;
+        };
         scheduler.run(({ hot, expectObservable }) => {
             const actions$ = hot('-a-a', { a: searchActions.resultActivated({ id: 'PIA1' }) });
             expectObservable(

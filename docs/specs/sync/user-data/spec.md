@@ -4,9 +4,9 @@ domain: sync
 status: Approved
 owner: '@reddnick'
 created: 2026-12-03
-updated: 2026-12-03
+updated: 2026-12-05
 plan: ./plan.md
-related-adrs: []
+related-adrs: [ADR-0006, ADR-0007, ADR-0009]
 supersedes: null
 ---
 
@@ -254,8 +254,9 @@ and confirm its data can no longer be retrieved by any device.
 - **Two tabs of the same browser are signed in** → each change reaches the
   account once; both tabs show the same state (FR-019).
 - **The session expires while changes are waiting** → the changes are
-  kept; the user is asked to sign in again; after signing in to the same
-  account they are sent (FR-017).
+  kept and the account's copy is hidden; the user is asked to sign in
+  again; after signing in to the same account the copy returns and the
+  changes are sent (FR-017, changed 2026-12-04).
 - **A different account signs in on a device that still holds another
   account's copy** (session expired, never signed out) → the user is
   warned that the other account's waiting changes will be lost; that copy
@@ -276,6 +277,11 @@ and confirm its data can no longer be retrieved by any device.
 - **Data in the account breaks the source features' rules** (tampered or
   corrupted) → the device refuses it, keeps its own copy and reports a
   sync failure; it never silently empties the user's history or polygons.
+- **A device — or a script holding its session — sends changes far faster
+  than a person could** → the account refuses further sends for up to a
+  minute; the device keeps its changes, shows that it is retrying and sends
+  them once the account accepts again, without the user's action (changed
+  2026-12-04).
 
 ## Requirements _(mandatory)_
 
@@ -309,7 +315,8 @@ and confirm its data can no longer be retrieved by any device.
   phrases; an image's polygons from both sides are all kept, except
   copies of the same polygon, which are kept once. When an image would
   hold more than 20 polygons, the 20 most recently changed MUST stay and
-  the others MUST be dropped.
+  the others MUST be dropped. A device's polygons keep their colour and go above the
+  account's polygons, in their own order (changed 2026-12-04).
 - **FR-007**: After combining, the user MUST be told in one message how
   many phrases and images were added to the account and, by title, every
   image that lost polygons to the 20-polygon limit.
@@ -330,7 +337,9 @@ and confirm its data can no longer be retrieved by any device.
   devices' changes until one of those moments.
 - **FR-010**: An incoming change MUST NOT interrupt an action in progress
   — typing with suggestions open, a draft polygon, a move or a rotation;
-  it MUST be applied when that action ends.
+  it MUST be applied when that action ends. The pause applies only to what the tab where the
+  action is in progress shows; other tabs of the same browser MUST show the
+  incoming changes as usual (changed 2026-12-04).
 - **FR-011**: When the same item — one Remembered Phrase, or one Polygon —
   was changed on two devices before they synced, the later change MUST
   win whole and every device MUST end up with that version. Different
@@ -350,13 +359,20 @@ and confirm its data can no longer be retrieved by any device.
 - **FR-015**: While the device is offline or the account cannot be
   reached, the app MUST keep working on the device's copy; changes MUST
   wait on the device, survive a reload and a browser restart, and be sent
-  exactly once, within 10 s of the account becoming reachable again.
+  exactly once: within 10 s of the device's own connection returning;
+  when only the account was unreachable, at the next retry of FR-016
+  (changed 2026-12-04).
 - **FR-016**: Failed sends MUST be retried without the user's action: the
   first retry after 5 s, each next wait doubled, never more than 5 min
   apart.
 - **FR-017**: When the session expires, the device copy and waiting
-  changes MUST be kept and the user asked to sign in again; after signing
-  in to the same account, the waiting changes MUST be sent.
+  changes MUST be kept but hidden until the same account signs in again:
+  meanwhile the device shows no history and no polygons of that account,
+  exactly like a signed-out device, and work done there stays on the device
+  without an account. After signing in to the same account, the copy is
+  shown again and the waiting changes MUST be sent; the work done meanwhile
+  joins as device data on sign-in (FR-005). A different account signing in
+  is handled by FR-018 (changed 2026-12-04).
 - **FR-018**: Data made under one account MUST NOT be added to a different
   account. Signing in as a different account on a device that still holds
   another account's copy MUST first warn about that account's waiting
@@ -393,8 +409,17 @@ and confirm its data can no longer be retrieved by any device.
 **Validity, versions and limits**
 
 - **FR-026**: The account MUST accept only data that satisfies the shapes
-  and limits of the source features. A device MUST NOT overwrite or
-  discard account data it cannot read; data from an older version MUST be
+  and limits of the source features — use counts are whole numbers from 1
+  and open counts from 0, a phrase's first use is not after its last use,
+  vertices are finite and within the image's frame plus room for any
+  rotation, an angle is within half a turn either way, a colour is one of
+  the palette's, and identifiers are 1 to 200 characters (changed
+  2026-12-04); every time is a whole number of milliseconds from 0, no more
+  than a day ahead of the account's clock, and a polygon is created no later
+  than it last changed (changed 2026-12-05). A device MUST NOT overwrite or
+  discard account data it cannot read: it skips one record it cannot read,
+  notes it, and keeps syncing the rest, while the record stays in the
+  account (changed 2026-12-05); data from an older version MUST be
   upgraded, never dropped; data from a newer version MUST stop sync on
   that device with a request to reload the app.
 - **FR-027**: An account MUST hold at most 500 Annotated Images (images
@@ -499,11 +524,13 @@ None. The owner answered all eleven on 2026-12-03 ("1. A 2. A 3. A 4. A 5. A 6. 
 
 ## Related
 
-- Plan: [./plan.md](./plan.md) (not yet written)
-- ADRs: backend shape and storage — to come (`HANDOFF.md` → Decisions,
-  2026-12-03)
+- Plan: [./plan.md](./plan.md) · Tasks: [./tasks.md](./tasks.md)
+- ADRs: [ADR-0006](../../../adr/0006-sqlite-through-drizzle-on-better-sqlite3.md)
+  (storage), [ADR-0007](../../../adr/0007-opaque-session-cookie-over-jwt.md)
+  (session), [ADR-0009](../../../adr/0009-per-item-sync-with-server-rebased-change-times.md)
+  (sync protocol)
 - Upstream: [`search/query-history`](../../search/query-history/spec.md)
   (FR-021, FR-022, FR-023, FR-025),
   [`annotations/polygon-editor`](../../annotations/polygon-editor/spec.md)
   (FR-011, FR-013–FR-017, SC-004)
-- Depends on: [`auth/accounts`](../../auth/accounts/spec.md) (Draft)
+- Depends on: [`auth/accounts`](../../auth/accounts/spec.md) (Implemented)

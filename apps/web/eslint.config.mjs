@@ -10,7 +10,7 @@ import tseslint from 'typescript-eslint';
 export default defineConfig(
     { ignores: ['dist/**', '.angular/**', 'coverage/**'] },
     {
-        files: ['**/*.ts'],
+        files: ['**/*.ts', '**/*.mts'],
         extends: [
             js.configs.recommended,
             tseslint.configs.recommendedTypeChecked,
@@ -81,6 +81,13 @@ export default defineConfig(
                             except: ['./annotations', './search/index.ts'],
                             message: 'Another domain is imported only through its index.ts.',
                         },
+                        {
+                            // Sync reads the two tier 1 stores and the session (sync plan «Dependencies»); no one imports sync's internals.
+                            target: './features/sync',
+                            from: './features',
+                            except: ['./sync', './search/index.ts', './annotations/index.ts', './account/index.ts'],
+                            message: 'Another domain is imported only through its index.ts.',
+                        },
                     ],
                 },
             ],
@@ -98,9 +105,33 @@ export default defineConfig(
         },
     },
     {
+        // The shared schemas (packages/contracts) enter a domain through its own data/*.schemas.ts, which
+        // re-exports them; core/config may read a limit. Everything else imports the domain's file.
+        files: ['src/**/*.ts'],
+        ignores: ['src/app/features/*/data/*.schemas.ts', 'src/app/core/config/**'],
+        rules: {
+            'no-restricted-imports': [
+                'error',
+                {
+                    paths: [
+                        {
+                            name: '@nasa-search/contracts',
+                            message: "Import the shared schemas through the domain's data/*.schemas.ts.",
+                        },
+                    ],
+                },
+            ],
+        },
+    },
+    {
         // NgRx rules (ADR-0002), scoped to TypeScript so the plugin's parser never touches templates.
         files: ['**/*.ts'],
         extends: [...ngrx.configs.allTypeChecked],
+    },
+    {
+        // Build scripts' tests run on node:test, whose describe/it return promises the runner awaits itself.
+        files: ['scripts/**/*.spec.mts'],
+        rules: { '@typescript-eslint/no-floating-promises': 'off' },
     },
     {
         files: ['**/*.spec.ts'],

@@ -10,6 +10,8 @@ How to build a feature step by step: the `angular-feature` skill.
 proxy.conf.mjs                 # dev server: /api → API_PROXY_TARGET (default :3000), one origin for the cookie
 playwright.config.ts           # e2e, NASA and account API mocked (e2e/fixtures/test.ts)
 playwright.live.config.ts      # one journey against the real API (:3100) — pnpm test:e2e:live
+playwright.first-page.config.ts  # first page on the audit's mobile profile, built output on :4400 — pnpm perf:first-page
+scripts/                       # build steps run by `pnpm build` (preload-first-page.mts), node:test specs in `pnpm test`
 src/
 ├── main.ts
 ├── styles/                    # styles.css: Tailwind + tailwindcss-primeui + @theme tokens (ADR-0004)
@@ -42,6 +44,12 @@ reaches another domain only through its `index.ts`. ESLint enforces it
 domain, add its zone there (`target: './features/<new>'`, `from:
 './features'`, `except: ['./<new>', './<other>/index.ts', …]`).
 
+The shared schemas of `@nasa-search/contracts` enter a domain only through
+its own `data/*.schemas.ts`, which re-exports them (and `core/config/**`
+for limits); ESLint refuses the import anywhere else. After editing
+`packages/contracts/src`, run `pnpm build:contracts` before an app-only
+command.
+
 ## Layers
 
 ```
@@ -67,7 +75,11 @@ Route → Page → Store (NgRx) → Effects → Api → HttpClient
   - `*.selectors.ts` — memoised `createSelector`s; every derived shape the
     template needs is a selector, not template arithmetic.
   - `*.effects.ts` — functional `createEffect`s: the only place that
-    calls an Api, a dialog, storage or a timer. Streams that are really
+    calls an Api, a dialog, storage or a timer. Dialogs open through
+    `LazyDialog` (`shared`), never `inject(MatDialog)`: Material's dialog
+    code loads on the first open — or before, at the first idle period
+    after the search page is drawn (`prefetchWhenIdle`) — and `pnpm build`
+    fails if it reaches the first page (perf item 4). Streams that are really
     streams (debounce, switchMap, retry) live here.
   - State that no other component needs (a draft being drawn, a drag in
     progress, hover) stays in component signals and reaches the store when
@@ -202,4 +214,5 @@ pnpm --filter web typecheck    # tsc --noEmit for app and spec configs
 pnpm --filter web build        # production build
 pnpm --filter web test:e2e     # Playwright on :4300, APIs mocked
 pnpm --filter web test:e2e:live  # one journey: real API on :3100 + ng serve on :4301
+pnpm --filter web perf:first-page  # after a build: FCP, LCP, usable, CLS, rounds — median of 5 cold runs
 ```

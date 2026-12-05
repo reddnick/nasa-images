@@ -1,7 +1,7 @@
 import { LiveAnnouncer } from '@angular/cdk/a11y';
 import { DOCUMENT } from '@angular/common';
 import { inject, Type } from '@angular/core';
-import { MatDialog, MatDialogConfig } from '@angular/material/dialog';
+import type { MatDialogConfig } from '@angular/material/dialog';
 import { Actions, createEffect, ofType } from '@ngrx/effects';
 import { concatLatestFrom } from '@ngrx/operators';
 import { Store } from '@ngrx/store';
@@ -13,6 +13,7 @@ import {
     defer,
     exhaustMap,
     filter,
+    first,
     from,
     ignoreElements,
     map,
@@ -25,16 +26,18 @@ import {
     timer,
 } from 'rxjs';
 
+import { DeviceCopyGate } from '../../../core/auth/device-copy-gate';
 import { ANNOTATIONS_CONFIG, AnnotationsConfig } from '../../../core/config/annotations-config.token';
 import { PAGE_LEAVE } from '../../../core/lifecycle/page-leave.token';
 import { AppLogger } from '../../../core/logging/app-logger';
-import { openConfirm } from '../../../shared';
+import { LazyDialog } from '../../../shared';
 import { searchActions, SearchResult, selectResultById } from '../../search';
 import { AnnotatedImage } from '../data/annotation.models';
 import { AnnotationsStorage } from '../data/annotations-storage';
+import { toImageTitle } from '../data/image-title';
 
 import { annotationsActions } from './annotations.actions';
-import { selectPersistable } from './annotations.selectors';
+import { selectGestureActive, selectStoredAnnotations } from './annotations.selectors';
 
 /**
  * FR-016: the polygons are restored once, the moment the effects start —
@@ -43,8 +46,9 @@ import { selectPersistable } from './annotations.selectors';
  * `rootEffectsInit` never arrives (the query-history lesson).
  */
 const hydrate = createEffect(
-    (storage: AnnotationsStorage = inject(AnnotationsStorage)) => {
-        return defer(() => of(annotationsActions.hydrated(storage.load())));
+    (storage: AnnotationsStorage = inject(AnnotationsStorage), gate: DeviceCopyGate = inject(DeviceCopyGate)) => {
+        // Sync FR-017 (changed 2026-12-04): an account's copy is shown only once sync says it may be.
+        return defer(() => gate.whenOpen()).pipe(map(() => annotationsActions.hydrated(storage.load())));
     },
     { functional: true },
 );
@@ -53,11 +57,19 @@ const hydrate = createEffect(
  * Another tab of the same profile changed the annotations: this one
  * re-hydrates, so moving between tabs never brings deleted polygons back
  * (beyond the plan, as query-history FR-025). Hydration is never written
- * back, so two tabs do not ping-pong.
+ * back, so two tabs do not ping-pong. A gesture under way is never
+ * interrupted (sync FR-010): the copy is read when it ends, the latest one.
  */
 const sync = createEffect(
-    (storage: AnnotationsStorage = inject(AnnotationsStorage)) => {
-        return storage.changes().pipe(map(() => annotationsActions.hydrated(storage.load())));
+    (
+        storage: AnnotationsStorage = inject(AnnotationsStorage),
+        gestureActive$: Observable<boolean> = inject(Store).select(selectGestureActive),
+        gate: DeviceCopyGate = inject(DeviceCopyGate),
+    ) => {
+        return storage.changes().pipe(
+            switchMap(() => gate.whenOpen().pipe(switchMap(() => gestureActive$.pipe(first(active => !active))))),
+            map(() => annotationsActions.hydrated(storage.load())),
+        );
     },
     { functional: true },
 );
@@ -74,8 +86,14 @@ const persist = createEffect(
         storage: AnnotationsStorage = inject(AnnotationsStorage),
         config: AnnotationsConfig = inject(ANNOTATIONS_CONFIG),
         leave$: Observable<void> = inject(PAGE_LEAVE),
+        gate: DeviceCopyGate = inject(DeviceCopyGate),
+        logger: AppLogger = inject(AppLogger),
     ) => {
+        // FR-016: polygons kept in memory only are said once per run of refusals, not once per write.
+        let isSaved = true;
         return actions$.pipe(
+            // Sync FR-017: before the copy is shown nothing is written over it.
+            filter(() => gate.isOpen),
             ofType(
                 annotationsActions.polygonAdded,
                 annotationsActions.polygonMoved,
@@ -83,10 +101,19 @@ const persist = createEffect(
                 annotationsActions.polygonRemoved,
                 annotationsActions.imageCleared,
                 annotationsActions.frameMeasured,
+                annotationsActions.remoteApplied,
+                annotationsActions.remoteHeld,
             ),
             debounce(() => merge(timer(config.persistDebounceMs), leave$)),
-            concatLatestFrom(() => store.select(selectPersistable)),
-            tap(([, snapshot]) => storage.save(snapshot)),
+            // Sync FR-010 (changed 2026-12-04): records held back from this page's display are stored with it.
+            concatLatestFrom(() => store.select(selectStoredAnnotations)),
+            tap(([, snapshot]) => {
+                const wasSaved = isSaved;
+                isSaved = storage.save(snapshot);
+                if (wasSaved && !isSaved) {
+                    logger.warn('The polygons could not be saved in this browser; they are kept for this page only');
+                }
+            }),
         );
     },
     { functional: true, dispatch: false },
@@ -107,10 +134,17 @@ const resultsIn =
     (id: string): Observable<SearchResult | null> =>
         store.select(selectResultById(id));
 
-/** What the viewer knows of an image before the picture arrives: its frame when the source gave dimensions. */
-function imageOf(result: SearchResult): AnnotatedImage | { readonly id: string } {
+/**
+ * What the viewer knows of an image before the picture arrives: its frame when the source gave dimensions,
+ * and its title (sync FR-007).
+ */
+function imageOf(result: SearchResult): AnnotatedImage | { readonly id: string; readonly title?: string } {
     const { width, height } = result.image ?? {};
-    return width && height ? { id: result.id, frameWidth: width, frameHeight: height } : { id: result.id };
+    const title = toImageTitle(result.title);
+    const named = title === undefined ? {} : { title };
+    return width && height
+        ? { id: result.id, frameWidth: width, frameHeight: height, ...named }
+        : { id: result.id, ...named };
 }
 
 /**
@@ -122,7 +156,7 @@ function imageOf(result: SearchResult): AnnotatedImage | { readonly id: string }
 const openViewer = createEffect(
     (
         actions$ = inject(Actions),
-        dialog = inject(MatDialog),
+        dialog: Pick<LazyDialog, 'open'> = inject(LazyDialog),
         load: () => Promise<Type<unknown>> | Observable<Type<unknown>> = loadEditor,
         reducedMotion: boolean = prefersReducedMotion(),
         findResult: (id: string) => Observable<SearchResult | null> = resultsIn(inject<Store>(Store)),
@@ -134,27 +168,27 @@ const openViewer = createEffect(
             concatLatestFrom(({ id }) => findResult(id).pipe(take(1))),
             map(([, result]) => result),
             filter((result): result is SearchResult => result !== null),
-            exhaustMap(result =>
-                from(load()).pipe(
-                    switchMap(component => {
-                        const config: MatDialogConfig<{ result: SearchResult }> = {
-                            data: { result },
-                            // As wide as the window allows; the picture is capped by the height (QA BUG-4).
-                            width: '96vw',
-                            maxWidth: '96vw',
-                            panelClass: 'app-polygon-editor',
-                            restoreFocus: true,
-                            autoFocus: 'first-tabbable',
-                            // Anchored to the top: a change of the toolbar's height never moves the picture.
-                            position: { top: '24px' },
-                            ...(reducedMotion ? { enterAnimationDuration: 0, exitAnimationDuration: 0 } : {}),
-                        };
-                        const ref = dialog.open(component, config);
-                        return concat(
+            exhaustMap(result => {
+                const config: MatDialogConfig<{ result: SearchResult }> = {
+                    data: { result },
+                    // As wide as the window allows; the picture is capped by the height (QA BUG-4).
+                    width: '96vw',
+                    maxWidth: '96vw',
+                    panelClass: 'app-polygon-editor',
+                    restoreFocus: true,
+                    autoFocus: 'first-tabbable',
+                    // Anchored to the top: a change of the toolbar's height never moves the picture.
+                    position: { top: '24px' },
+                    ...(reducedMotion ? { enterAnimationDuration: 0, exitAnimationDuration: 0 } : {}),
+                };
+                // The editor and Material's dialog code load together on the first open (perf item 4).
+                return defer(() => dialog.open(from(load()), config)).pipe(
+                    switchMap(ref =>
+                        concat(
                             of(annotationsActions.viewerOpened({ image: imageOf(result) })),
                             ref.afterClosed().pipe(ignoreElements()),
-                        );
-                    }),
+                        ),
+                    ),
                     // A chunk that will not load (a new deploy, offline) or a dialog that throws must not end
                     // the effect: the click is answered, logged, and the next one tries again (review).
                     catchError((error: unknown) => {
@@ -164,8 +198,8 @@ const openViewer = createEffect(
                             .catch((announceError: unknown) => logger.warn('Announcement failed', { announceError }));
                         return EMPTY;
                     }),
-                ),
-            ),
+                );
+            }),
         );
     },
     { functional: true },
@@ -173,18 +207,20 @@ const openViewer = createEffect(
 
 /** FR-027: every polygon of the image goes only after a yes — the dialog is the effect's business. */
 const confirmClear = createEffect(
-    (actions$ = inject(Actions), dialog = inject(MatDialog)) => {
+    (actions$ = inject(Actions), dialog: Pick<LazyDialog, 'confirm'> = inject(LazyDialog)) => {
         return actions$.pipe(
             ofType(annotationsActions.clearRequested),
             exhaustMap(({ imageId }) =>
-                openConfirm(dialog, {
-                    title: 'Remove every polygon?',
-                    message: 'All polygons on this image are removed.',
-                    confirmLabel: 'Remove all',
-                }).pipe(
-                    filter(confirmed => confirmed),
-                    map(() => annotationsActions.imageCleared({ imageId })),
-                ),
+                dialog
+                    .confirm({
+                        title: 'Remove every polygon?',
+                        message: 'All polygons on this image are removed.',
+                        confirmLabel: 'Remove all',
+                    })
+                    .pipe(
+                        filter(confirmed => confirmed),
+                        map(() => annotationsActions.imageCleared({ imageId })),
+                    ),
             ),
         );
     },

@@ -2,6 +2,7 @@ import { HttpStatus, Logger, NotFoundException, PayloadTooLargeException } from 
 import { ExecutionContextHost } from '@nestjs/core/helpers/execution-context-host.js';
 
 import { AppException } from '../errors/app.exception.js';
+import { LogSafeError } from '../errors/log-safe.error.js';
 
 import { GlobalExceptionFilter } from './global-exception.filter.js';
 
@@ -90,6 +91,16 @@ describe('GlobalExceptionFilter', () => {
         expect(text).toContain('SQLITE_ERROR');
         expect(text).not.toContain('ann@example.com');
         expect(text).not.toContain('hunter22');
+    });
+
+    it('review of the sync API half: an error whose message is code facts only keeps it in the log', () => {
+        const logged = vi.spyOn(Logger.prototype, 'error').mockImplementation(() => undefined);
+        class CorruptTable extends LogSafeError {}
+
+        const res = run(new CorruptTable('sync_phrases: a live row without its data'));
+
+        expect(logged.mock.calls.flat().join(' ')).toContain('sync_phrases: a live row without its data');
+        expect(res.body).toEqual({ error: { code: 'internal.error', message: 'Something went wrong.' } });
     });
 
     it('maps a body-parser error (status 400, entity.parse.failed) to http.bad-request', () => {

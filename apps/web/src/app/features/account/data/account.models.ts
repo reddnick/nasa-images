@@ -1,9 +1,10 @@
-import * as z from 'zod/mini';
-
-import { accountDtoSchema } from './account.schemas';
-
 /** The account as the API sends it (FR-021: no name, no profile, no tracking). */
-export type AccountDto = z.infer<typeof accountDtoSchema>;
+export interface AccountDto {
+    readonly id: string;
+    readonly email: string;
+    readonly createdAt: string;
+    readonly lastSignInAt: string;
+}
 
 /**
  * The account as the app keeps it. Times stay ISO strings — the store holds

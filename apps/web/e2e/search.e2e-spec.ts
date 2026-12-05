@@ -77,7 +77,8 @@ test.describe('typeahead search', () => {
         await field(page).fill('moon');
         await expect(counts(page, '50')).toBeVisible();
 
-        // 20 batches reach row 1 000; being within 10 rows of the end prefetches the 21st (FR-009, SC-005).
+        // 20 batches reach row 1 000; being within 40 rows of the end prefetches the 21st (FR-009, SC-005),
+        // and with 1 050 loaded the same position is 50 rows from the end, so no 22nd follows.
         const box = listbox(page);
         for (let i = 0; i < 40 && nasa.requestsFor('moon') < 21; i++) {
             await box.evaluate(el => el.scrollTo(0, el.scrollHeight));

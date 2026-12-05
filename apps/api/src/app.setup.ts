@@ -11,11 +11,19 @@ import { GlobalExceptionFilter } from './common/filters/global-exception.filter.
 import { jsonOnlyBodies } from './common/http/json-only.js';
 import { ResponseInterceptor } from './common/interceptors/response.interceptor.js';
 import { withThrottleResponses } from './common/openapi/api-responses.decorators.js';
+import { zodMiniSchemaConverter } from './common/openapi/standard-schema.converter.js';
 import { RequestThrottle } from './common/throttle/request-throttle.js';
 import { AppConfig } from './config/app.config.js';
 import { sessionCookieName } from './modules/auth/index.js';
 
 export const API_PREFIX = 'api/v1';
+
+/**
+ * Every route reads JSON bodies up to this size: a full sync push of 100
+ * polygons × 50 vertices is about 250 kB (sync plan § Configuration); the
+ * auth routes' bodies stay small by their schemas. Larger → 413.
+ */
+export const JSON_BODY_LIMIT = '512kb';
 
 /**
  * Options for creating the app (`main.ts` and every e2e suite): Nest's own
@@ -139,11 +147,11 @@ export function configureApp(app: NestExpressApplication): void {
     });
     // One throttle for every route, per source IP (FR-011, changed 2026-12-04), before any parsing.
     app.use(new RequestThrottle(config.apiRequestsPerMinute, app.get(Clock)).handler());
-    // JSON bodies only, refused with 415 otherwise; the JSON parser keeps Express's 100 kB limit.
+    // JSON bodies only, refused with 415 otherwise; up to JSON_BODY_LIMIT (a full sync push), larger → 413.
     // `strict: false` parses any JSON value, so `null` or `123` reach the schema and get 422 like
     // `[]` does; only unparseable JSON is a 400 (QA re-test 2026-12-04).
     app.use(jsonOnlyBodies());
-    app.useBodyParser('json', { strict: false });
+    app.useBodyParser('json', { limit: JSON_BODY_LIMIT, strict: false });
     app.setGlobalPrefix(API_PREFIX);
     app.enableShutdownHooks();
     app.useGlobalPipes(
@@ -174,11 +182,12 @@ export function setupSwagger(app: NestExpressApplication): void {
         SwaggerModule.createDocument(
             app,
             new DocumentBuilder()
-                .setTitle('NASA image search — accounts API')
-                .setDescription('Accounts, sessions and (later) per-user sync. Envelope: `{ data }` / `{ error }`.')
+                .setTitle('NASA image search — accounts and sync API')
+                .setDescription('Accounts, sessions and per-user sync. Envelope: `{ data }` / `{ error }`.')
                 .setVersion('1')
                 .addCookieAuth(sessionCookieName(config.isSessionCookieSecure))
                 .build(),
+            { standardSchemaConverter: zodMiniSchemaConverter },
         ),
     );
     SwaggerModule.setup(DOCS_PATH, app, document);

@@ -4,6 +4,7 @@ import { Action } from '@ngrx/store';
 import { MockStore, provideMockStore } from '@ngrx/store/testing';
 
 import { createAppError } from '../../../../core/error/app-error';
+import { LazyDialog } from '../../../../shared';
 import { ResultListComponent } from '../../components/result-list/result-list.component';
 import { SearchBatch, SearchResult } from '../../data/search.models';
 import { historyActions } from '../../state/history.actions';
@@ -54,6 +55,7 @@ describe('SearchPage', () => {
     let fixture: ComponentFixture<SearchPage>;
     let store: MockStore;
     let dispatched: Action[];
+    let toggles: Action[];
     let host: HTMLElement;
 
     const options = (): HTMLElement[] => Array.from(document.querySelectorAll<HTMLElement>('mat-option'));
@@ -77,8 +79,11 @@ describe('SearchPage', () => {
         }).compileComponents();
         store = TestBed.inject(MockStore);
         dispatched = [];
+        toggles = [];
         store.scannedActions$.subscribe(action => {
-            if (action.type.startsWith('[Search]') || action.type.startsWith('[History]')) dispatched.push(action);
+            // The suggestion gate (sync FR-010) is checked on its own, so it does not crowd the other tests.
+            if (historyActions.suggestionsToggled.type === action.type) toggles.push(action);
+            else if (action.type.startsWith('[Search]') || action.type.startsWith('[History]')) dispatched.push(action);
         });
         fixture = TestBed.createComponent(SearchPage);
         await settle();
@@ -89,6 +94,14 @@ describe('SearchPage', () => {
         store.setState({ [SEARCH_FEATURE_KEY]: search, [HISTORY_FEATURE_KEY]: initialHistoryState });
         await fixture.whenStable();
     }
+
+    it('perf (owner 2026-12-05): once the field is drawn, the dialog code is prefetched when the browser is idle', async () => {
+        const prefetchWhenIdle = vi.fn();
+        TestBed.overrideProvider(LazyDialog, { useValue: { prefetchWhenIdle } });
+        await render(initialSearchState);
+        expect(host.querySelector('input[type="search"]')).not.toBeNull();
+        expect(prefetchWhenIdle).toHaveBeenCalledTimes(1);
+    });
 
     it('FR-018: idle shows a hint and no list', async () => {
         await render(initialSearchState);
@@ -134,6 +147,19 @@ describe('SearchPage', () => {
         await render(READY);
         expect(host.querySelectorAll('[role="option"]').length).toBeGreaterThan(0);
         expect(host.textContent?.replace(/\s+/g, ' ')).toContain('3 of 20,299');
+    });
+
+    it('SC-001: focusing the field warms the connection to the NASA API', async () => {
+        await render(initialSearchState);
+        const field = host.querySelector('input');
+        if (!field) throw new Error('no field');
+        field.dispatchEvent(new FocusEvent('focusin', { bubbles: true }));
+        const hint = document.head.querySelector(
+            'link[rel="preconnect"][href="https://images-api.nasa.gov"][crossorigin]',
+        );
+        expect(hint).not.toBeNull();
+        fixture.destroy();
+        expect(document.head.contains(hint)).toBe(false);
     });
 
     it('FR-001: typing dispatches the raw text, not immediate', async () => {
@@ -284,6 +310,33 @@ describe('SearchPage', () => {
             await settle();
             expect(options()).toEqual([]);
             expect(host.textContent).toMatch(/at least 2 characters/i);
+        });
+    });
+
+    describe('sync FR-010: the suggestion gate', () => {
+        it('opening and closing the suggestions is told to the store', async () => {
+            await render(reduce(searchActions.inputTooShort({ phrase: 'm' })), HISTORY);
+            expect(toggles).toEqual([historyActions.suggestionsToggled({ open: true })]);
+            toggles = [];
+            host.querySelector('input')?.dispatchEvent(
+                new KeyboardEvent('keydown', { key: 'Escape', keyCode: 27, bubbles: true, cancelable: true }),
+            );
+            await settle();
+            expect(toggles).toEqual([historyActions.suggestionsToggled({ open: false })]);
+        });
+
+        it('leaving the page with the suggestions open releases the gate', async () => {
+            await render(reduce(searchActions.inputTooShort({ phrase: 'm' })), HISTORY);
+            toggles = [];
+            fixture.destroy();
+            expect(toggles).toEqual([historyActions.suggestionsToggled({ open: false })]);
+        });
+
+        it('leaving the page with the suggestions closed dispatches nothing', async () => {
+            await render(READY);
+            toggles = [];
+            fixture.destroy();
+            expect(toggles).toEqual([]);
         });
     });
 });

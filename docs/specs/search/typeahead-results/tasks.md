@@ -104,6 +104,14 @@ spec: FR-004 and an Edge Case. Branch: `fix/polygon-editor-spec-gaps`.
 
 - [x] T090 — 3efc1f2 (web unit 495/495; e2e annotations + search 62/62; lint, typecheck green) · `isTooShort` counts `\p{L}\p{N}` only; the typeahead effect and the history load use it; `normalisePhrase` unchanged; e2e "a!" shows the minimum hint and sends no request, seen failing before the fix — FR-004, FR-022 · `apps/web/src/app/features/search/data/phrase.ts`, `history-storage.ts`, `state/search.effects.ts`, their `.spec.ts`, `apps/web/e2e/search.e2e-spec.ts`
 
+## 2026-12-04 — FR-009 prefetch distance
+
+Owner, on the performance audit (item 3) and then on the spec: "Yes, 40
+rows". Changed in the spec: FR-009 (10 → 40 rows). SC-005 unchanged, since
+40 stays below the batch of 50. Branch: `perf/search-quick-wins`.
+
+- [x] T091 — ae55c90 · `prefetchRows` 40; frames stuck at the end of the list in a 10 s fling at 5 000 px/s 353/602 → 10/602 (production build, Pixel 7, 4× CPU, slow 4G); config spec, result-list spec and the search e2e updated; SC-005 e2e passes unchanged
+
 ## Open
 
 - Resolved · Git — lifted by the owner on 2026-12-03 ("we drop git"); `git init -b main` done, first commit comes with T001.

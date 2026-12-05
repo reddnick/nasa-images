@@ -121,11 +121,11 @@ describe('JSON-only request bodies (e2e, QA 2026-12-04 login CSRF)', () => {
         expect(res.body.error.code).toBe('http.bad-request');
     });
 
-    it('the JSON body limit stays 100 kB', async () => {
+    it('the JSON body limit is 512 kB, the size of a full sync push (sync plan § Configuration)', async () => {
         const res = await request(server())
             .post('/api/v1/sessions')
             .set('X-Forwarded-For', newSource())
-            .send({ email: 'a@b.c', password: 'x'.repeat(110 * 1024) });
+            .send({ email: 'a@b.c', password: 'x'.repeat(520 * 1024) });
 
         expect(res.status).toBe(413);
     });

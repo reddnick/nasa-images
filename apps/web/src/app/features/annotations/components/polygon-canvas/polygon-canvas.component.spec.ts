@@ -21,6 +21,7 @@ const POLYGON: Polygon = {
     colorIndex: 0,
     order: 0,
     createdAt: 0,
+    changedAt: 0,
 };
 
 class FakeContext {
@@ -364,5 +365,56 @@ describe('PolygonCanvasComponent', () => {
         for (let i = 0; i < 13; i++) key('keydown', ']', { shiftKey: true }); // 13 × 15° = 195°
         await fixture.whenStable();
         expect(angles.at(-1)).toBeCloseTo(-165, 9);
+    });
+
+    describe('sync FR-010: the gesture gate', () => {
+        function record(): string[] {
+            const events: string[] = [];
+            const component = fixture.componentInstance;
+            component.interactionChanged.subscribe(busy => events.push(busy ? 'busy' : 'idle'));
+            component.polygonMoved.subscribe(() => events.push('moved'));
+            component.polygonRotated.subscribe(() => events.push('rotated'));
+            component.polygonDrawn.subscribe(() => events.push('drawn'));
+            return events;
+        }
+
+        it('a drag is busy from the press to the release, and the release comes before the move', async () => {
+            await render([POLYGON]);
+            const events = record();
+            point('pointerdown', 150, 150);
+            point('pointermove', 170, 140);
+            point('pointermove', 180, 140);
+            point('pointerup', 180, 140);
+            expect(events).toEqual(['busy', 'idle', 'moved']);
+        });
+
+        it('a draft is busy until it closes, and the close comes after the release', async () => {
+            await render();
+            const events = record();
+            press(10, 10);
+            press(100, 10);
+            press(50, 80);
+            key('keydown', 'Enter');
+            expect(events).toEqual(['busy', 'idle', 'drawn']);
+        });
+
+        it('a keyboard nudge is busy until the key is released', async () => {
+            await render([POLYGON]);
+            press(150, 150);
+            const events = record();
+            key('keydown', 'ArrowRight');
+            key('keydown', 'ArrowRight');
+            key('keyup', 'ArrowRight');
+            expect(events).toEqual(['busy', 'idle', 'moved']);
+        });
+
+        it('a cancelled gesture ends the busy state without a fact', async () => {
+            await render([POLYGON]);
+            const events = record();
+            point('pointerdown', 150, 150);
+            point('pointermove', 170, 140);
+            point('pointercancel', 170, 140);
+            expect(events).toEqual(['busy', 'idle']);
+        });
     });
 });

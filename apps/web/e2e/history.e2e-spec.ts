@@ -249,12 +249,22 @@ test.describe('query history', () => {
             .getByTitle(/remove/i)
             .click();
         await expect(suggestions(page)).toHaveText(['moon landing', 'moon']);
+        // Tab B opened with its suggestions showing; they never change under the user's eyes (sync FR-010,
+        // plan «Applying remote records») and follow once the panel closes.
+        await expect.poll(async () => (await stored(page)).map(e => e.phrase).sort()).toEqual(['moon', 'moon landing']);
+        await expect(suggestions(other)).toHaveText(['mars rover', 'moon landing', 'moon']);
+        await field(other).press('Escape');
         await field(other).click();
         await expect(suggestions(other)).toHaveText(['moon landing', 'moon']);
 
         // Tab B remembers a new phrase; tab A sees it, and A's next search keeps it.
         await search(other, 'mars');
+        await expect
+            .poll(async () => (await stored(other)).map(e => e.phrase).sort())
+            .toEqual(['mars', 'moon', 'moon landing']);
+        await field(page).press('Escape');
         await field(page).fill('');
+        await field(page).click();
         await expect(suggestions(page)).toHaveText(['mars', 'moon landing', 'moon']);
         await search(page, 'moon');
         await expect
@@ -347,6 +357,31 @@ test.describe('query history', () => {
         await expect(clearButton(page)).toBeVisible();
         await field(page).focus();
         await expect(suggestions(page)).toHaveCount(3);
+    });
+
+    test('perf (owner 2026-12-05): the dialog code loads while the page is idle, so the first dialog asks for no code — offline too', async ({
+        page,
+        context,
+    }) => {
+        // The dev server serves `@angular/material/dialog` as its own dependency file; the prefetch asks for it.
+        const prefetched = page.waitForResponse(response => /material_dialog/.test(response.url()));
+        await openSearch(page, SEEDED);
+        await prefetched;
+        await page.waitForLoadState('networkidle');
+
+        const code: string[] = [];
+        page.on('request', request => {
+            if (request.resourceType() === 'script') code.push(request.url());
+        });
+        await context.setOffline(true);
+        await clearButton(page).click();
+        await expect(page.getByRole('dialog')).toBeVisible();
+        await expect(page.getByRole('dialog').getByRole('button', { name: 'Cancel' })).toBeFocused();
+        expect(code).toEqual([]);
+
+        await page.getByRole('dialog').getByRole('button', { name: 'Cancel' }).click();
+        await expect(page.getByRole('dialog')).toBeHidden();
+        await context.setOffline(false);
     });
 
     test('FR-016, FR-024: Escape closes the suggestions and Arrow Down then reaches the results', async ({ page }) => {
