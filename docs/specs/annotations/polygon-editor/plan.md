@@ -48,7 +48,10 @@ Key decisions:
   of the canvas component; the store sees one action per finished gesture.
 - **The dialog component is lazy-loaded** by the effect
   (`import()` before `MatDialog.open`), so canvas code is not in the initial
-  bundle of the search page.
+  bundle of the search page. As built (perf item 4, 2026-12-05): the effect
+  opens it through `LazyDialog.open` (`shared/ui/dialog/`), which loads
+  Material's dialog code alongside the editor on the first open, so neither
+  is on the first page.
 
 ## Data model
 

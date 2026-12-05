@@ -557,7 +557,13 @@ each Zod module whole in the first chunk that imports it; those two now use
 hand checks (`core/validation/checked.ts`), Zod lives only in lazy chunks,
 and the initial bundle is 444.98 kB raw (118.01 kB transfer). The indicator selects its own
 view (`selectIndicatorView`, which reads a root state without sync as
-off), because the shell must not import sync's selectors.
+off), because the shell must not import sync's selectors. As built (perf
+item 1, 2026-12-05): the three domains stay out of the initial bundle, but
+the built `index.html` preloads their chunks and the search page's
+(`<link rel="modulepreload">`, added by `apps/web/scripts/preload-first-page.mts`,
+the last step of `pnpm build`, from the metafile of `ng build --stats-json`),
+so `/` → `/search` fetches them alongside `main` instead of in four rounds
+of `import()` after it; the account and privacy pages stay lazy.
 
 ### State (`features/sync/state/`, key `sync`)
 
@@ -923,7 +929,7 @@ Now:
   combines as the asking tab did; the leading tab runs the combine
   (FR-019). A session change ends the wait (Cancel signs the new account
   out). An open question also ends when the answer lands from another tab
-  (two tabs opened at once) or the session changes: `openConfirm` closes
+  (two tabs opened at once) or the session changes: `LazyDialog.confirm` closes
   a dialog nobody waits for any more.
 - **Never removed twice.** `otherAccount` decides on what is left: a hidden
   copy is released; another account's copy still shown (state or meta
@@ -1198,7 +1204,7 @@ apps/web/
         ├── state/sync-notices.ts                # SyncNotices: the lazily loaded snack bar (T423)
         ├── components/
         │   ├── sync-indicator/sync-indicator.component.{ts,html} (+ .spec.ts)
-        │   └── sync-dialogs.ts                  # sign-out warning, other account — openConfirm with labels
+        │   └── sync-dialogs.ts                  # sign-out warning, other account — LazyDialog.confirm with labels (perf item 4)
         └── index.ts                             # SYNC_PROVIDERS, SyncIndicatorComponent
 apps/web/eslint.config.mjs                       # + features/sync zone (may import search, annotations, account index);
                                                  #   @nasa-search/contracts only in features/*/data/*.schemas.ts and core/config
