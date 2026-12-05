@@ -115,12 +115,15 @@ marked _(Qn)_.
   - the sync indicator appears only after checking;
   - nothing outside the right-hand group moves.
 
-  Done in COMMIT (prebuilt e2e 8/8 on chromium and mobile; a MutationObserver from the first parse records every header state).
+  Done in e20fb70 (prebuilt e2e 8/8 on chromium and mobile; a MutationObserver from the first parse records every header state).
 
-- [ ] T824 Without scripts and first-paint styles — FR-006, FR-007, FR-017, SC-008 · `apps/web/e2e/prebuilt/no-scripts.prebuilt-spec.ts`:
+- [x] T824 Without scripts and first-paint styles — FR-006, FR-007, FR-017, SC-008 · `apps/web/e2e/prebuilt/no-scripts.prebuilt-spec.ts`:
   - JavaScript disabled: the privacy policy is readable with working links, and the search page shows the scripts message (Chromium, Firefox, WebKit);
   - dark colour scheme with scripts blocked: dark background and text at first paint;
   - text is visible without waiting for a font.
+
+  Done in COMMIT (prebuilt e2e 16/16: four cases on chromium, mobile, firefox and webkit; the `<noscript>` message is found by its element, because Playwright's text locators skip `<noscript>`).
+
 - [ ] T825 Watchdog with `page.clock` — FR-013, US4 · `apps/web/e2e/prebuilt/load-failure.prebuilt-spec.ts`:
   - scripts blocked → the message after 10 s, not at 9.9 s, and Reload reloads;
   - usable within 10 s → never shown;
