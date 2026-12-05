@@ -84,7 +84,7 @@ export const outboxEntrySchema = z.object({
     change: changeSchema,
 });
 
-const combineSummarySchema = z.object({
+export const combineSummarySchema = z.object({
     phrasesAdded: countSchema,
     imagesAdded: countSchema,
     trimmed: z.array(z.object({ imageId: nonEmptySchema, title: nonEmptySchema })),
@@ -119,5 +119,4 @@ export const syncMetaSchema = z.object({
     lastSuccessAt: z.nullable(z.number()),
     quotaNoticeShown: z.boolean(),
     hidden: z.optional(hiddenCopySchema),
-    combinedNotice: z.optional(combineSummarySchema),
 });

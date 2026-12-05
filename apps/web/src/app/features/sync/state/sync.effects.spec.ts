@@ -1570,6 +1570,26 @@ describe('sync effects', () => {
                 expect(notices).toEqual(['Kept the 20 most recently changed polygons on: Gale crater, PIA2.']);
             });
 
+            it('FR-007 (verify 2026-12-05: said twice): a page in front says what another page combined once, whatever the leader writes after', async () => {
+                setUpWithDialogs();
+                storage.saveMeta(META);
+                h.watch(() => syncEffects.notify());
+                storage.saveCombinedNotice({ phrasesAdded: 1, imagesAdded: 0, trimmed: [] });
+                // Another page combined: its notice key changes under this page.
+                window.dispatchEvent(
+                    new StorageEvent('storage', {
+                        key: 'nasa-search.sync.v1.combined-notice',
+                        storageArea: localStorage,
+                    }),
+                );
+                await Promise.resolve();
+                storage.saveMeta({ ...META, cursor: 9 });
+                h.dispatch(syncActions.metaChangedElsewhere({ meta: storage.loadMeta() }));
+                h.pageReturn.next();
+                await Promise.resolve();
+                expect(notices).toEqual(['Added 1 phrase and 0 images to your account.']);
+            });
+
             describe('QA 2026-12-04 BUG 3: the quota notice', () => {
                 const OVER_QUOTA =
                     'An image did not fit in your account (500 images); its polygons wait on this device.';

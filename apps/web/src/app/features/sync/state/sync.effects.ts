@@ -708,9 +708,9 @@ const connectivity = createEffect(
     { functional: true },
 );
 
-/** The meta as the leader writes it: the state, and what only storage knows (the two notices). */
+/** The meta as the leader writes it: the state, and what only storage knows (the quota notice). */
 function metaOf(state: SyncState, stored: SyncMeta | null): SyncMeta {
-    const meta: SyncMeta = {
+    return {
         version: 1,
         owner: state.owner,
         cursor: state.cursor,
@@ -719,7 +719,6 @@ function metaOf(state: SyncState, stored: SyncMeta | null): SyncMeta {
         lastSuccessAt: state.lastSuccessAt,
         quotaNoticeShown: stored?.quotaNoticeShown ?? false,
     };
-    return stored?.combinedNotice ? { ...meta, combinedNotice: stored.combinedNotice } : meta;
 }
 
 /** Two states of sync shown alike: the same status, and the same reason and retry time where it has them. */
@@ -1373,25 +1372,22 @@ const notify = createEffect(
             return true;
         };
         // QA 2026-12-05 BUG 1: the leading page combines, often in the background. The message waits in
-        // the meta for a page the user sees — this one when it is in front, else the first that is or
+        // storage for a page the user sees — this one when it is in front, else the first that is or
         // comes back — and is taken from there before it is said, so two pages do not both say it.
-        const takeCombinedNotice = (): CombineSummary | null => {
-            const meta = storage.loadMeta();
-            if (!meta?.combinedNotice) return null;
-            const { combinedNotice, ...rest } = meta;
-            storage.saveMeta(rest);
-            return combinedNotice;
-        };
         const combined$ = merge(
             actions$.pipe(
                 ofType(syncActions.combineFinished),
                 map(({ summary }): CombineSummary | null => summary),
             ),
-            merge(actions$.pipe(ofType(syncActions.metaChangedElsewhere)), pageReturn$).pipe(map(() => null)),
+            merge(
+                actions$.pipe(ofType(syncActions.metaChangedElsewhere)),
+                storage.combinedNoticeChanges(),
+                pageReturn$,
+            ).pipe(map(() => null)),
         ).pipe(
             filter(() => isVisible()),
             map(own => {
-                const stored = takeCombinedNotice();
+                const stored = storage.takeCombinedNotice();
                 return own ?? stored;
             }),
             filter((summary): summary is CombineSummary => summary !== null),

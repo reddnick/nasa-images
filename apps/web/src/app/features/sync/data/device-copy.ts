@@ -74,8 +74,9 @@ export class SyncDeviceCopy {
             status: { status: 'sending' },
             lastSuccessAt: this.storage.loadMeta()?.lastSuccessAt ?? null,
             quotaNoticeShown: false,
-            combinedNotice: staged.summary,
         };
+        // Before the meta: a page that hears of the meta finds the notice already there.
+        writes.push(this.storage.saveCombinedNotice(staged.summary));
         writes.push(this.storage.saveMeta(meta));
         return {
             meta,

@@ -140,11 +140,6 @@ export interface SyncMeta {
     readonly quotaNoticeShown: boolean;
     /** FR-017: an account's copy hidden until it signs in again; `owner` is then `null` (the copy shown has none). */
     readonly hidden?: HiddenCopy;
-    /**
-     * FR-007 (QA 2026-12-05 BUG 1): what a finished combine added, until a page the user sees has
-     * said so — the leading page that combined is often in the background.
-     */
-    readonly combinedNotice?: CombineSummary;
 }
 
 /*
