@@ -225,7 +225,6 @@ function limitsOf(historyConfig: HistoryConfig, annotationsConfig: AnnotationsCo
     return {
         maxPhrases: historyConfig.maxEntries,
         maxPolygonsPerImage: annotationsConfig.maxPolygonsPerImage,
-        paletteSize: annotationsConfig.palette.length,
     };
 }
 

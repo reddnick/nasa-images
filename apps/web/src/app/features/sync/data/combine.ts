@@ -2,11 +2,10 @@ import { toImageRecord, toPhraseRecord, toPolygonRecord } from './diff';
 import { CombineSummary, LocalChange, TrackedSnapshot, TrimmedImage } from './sync.models';
 import { ImageRecord, PhraseRecord, PolygonRecord } from './sync.schemas';
 
-/** The source features' limits (history FR-004, editor FR-010/FR-011), from their config tokens. */
+/** The source features' limits (history FR-004, editor FR-011), from their config tokens. */
 export interface CombineLimits {
     readonly maxPhrases: number;
     readonly maxPolygonsPerImage: number;
-    readonly paletteSize: number;
 }
 
 /** The combined copy — the device's new copy and the account's, on the server's clock. */
@@ -190,7 +189,8 @@ function combineAnnotations(
         const top = fromAccount.reduce((max, candidate) => Math.max(max, candidate.record.order), -1);
         const stacked = fromDevice.map((candidate, index): Candidate<PolygonRecord> => {
             const order = top + 1 + index;
-            return { ...candidate, record: { ...candidate.record, order, colorIndex: order % limits.paletteSize } };
+            // Owner 2026-12-04: a device polygon keeps its colour; two of one colour side by side are acceptable.
+            return { ...candidate, record: { ...candidate.record, order } };
         });
 
         const image = images.get(imageId);

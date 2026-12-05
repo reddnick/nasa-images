@@ -843,8 +843,9 @@ would be shifted twice:
 - **Polygons**: union by id (one id on both sides → the copy with the
   later `changedAt`); per image, more than 20 → the 20 with the latest
   `changedAt` stay. Account polygons keep their `order`; local ones are
-  appended above them in their own order (`order = max + 1 …`, colour
-  `order % palette`). An image's frame differs on the two sides → the
+  appended above them in their own order (`order = max + 1 …`) and keep
+  their own colour — two of one colour side by side are acceptable (owner
+  2026-12-04 on the QA SPEC-GAP, T482; was `order % palette`). An image's frame differs on the two sides → the
   account's frame wins and local polygons are rescaled to it (the
   `frameMeasured` rule). Changes: `polygon.put` for kept local polygons,
   `polygon.remove` for dropped account polygons; dropped local polygons

@@ -2,7 +2,7 @@ import { combine, combinedMadeAt, CombineLimits } from './combine';
 import { LocalChange, TrackedImage, TrackedPhrase, TrackedPolygon, TrackedSnapshot } from './sync.models';
 
 const T0 = 1_764_850_000_000;
-const LIMITS: CombineLimits = { maxPhrases: 100, maxPolygonsPerImage: 20, paletteSize: 6 };
+const LIMITS: CombineLimits = { maxPhrases: 100, maxPolygonsPerImage: 20 };
 
 function phrase(text: string, overrides: Partial<TrackedPhrase> = {}): TrackedPhrase {
     return {
@@ -150,16 +150,44 @@ describe('combine', () => {
             expect([...byId.keys()].sort()).toEqual(['a1', 'a2', 'd1', 'd2']);
             expect(byId.get('a1')).toMatchObject({ order: 0, colorIndex: 0 });
             expect(byId.get('a2')).toMatchObject({ order: 3, colorIndex: 3 });
-            expect(byId.get('d1')).toMatchObject({ order: 4, colorIndex: 4 });
-            expect(byId.get('d2')).toMatchObject({ order: 5, colorIndex: 5 });
+            expect(byId.get('d1')).toMatchObject({ order: 4, colorIndex: 0 });
+            expect(byId.get('d2')).toMatchObject({ order: 5, colorIndex: 1 });
             expect(ops(result.changes)).toEqual(['put polygon d1', 'put polygon d2']);
         });
 
-        it('FR-010 (editor): device colours follow the new stack order around the palette', () => {
-            const local = copy({ images: [image('PIA1')], polygons: [polygon('d1', { order: 0 })] });
-            const account = copy({ images: [image('PIA1')], polygons: [polygon('a1', { order: 5, colorIndex: 5 })] });
+        it("QA 2026-12-04 SPEC-GAP, FR-006 (owner 2026-12-04): a device polygon keeps its colour; the device's go above the account's in their own order", () => {
+            const local = copy({
+                images: [image('PIA1')],
+                polygons: [
+                    polygon('d3', { order: 2, colorIndex: 4 }),
+                    polygon('d1', { order: 0, colorIndex: 0 }),
+                    polygon('d2', { order: 1, colorIndex: 0 }),
+                ],
+            });
+            const account = copy({
+                images: [image('PIA1')],
+                polygons: [polygon('a1', { order: 0, colorIndex: 0 }), polygon('a2', { order: 5, colorIndex: 5 })],
+            });
+
             const result = combine(local, account, 0, LIMITS);
-            expect(result.snapshot.polygons.find(p => p.id === 'd1')).toMatchObject({ order: 6, colorIndex: 0 });
+
+            const stack = [...result.snapshot.polygons]
+                .sort((a, b) => a.order - b.order)
+                .map(p => [p.id, p.order, p.colorIndex]);
+            // Two of one colour side by side are acceptable (owner).
+            expect(stack).toEqual([
+                ['a1', 0, 0],
+                ['a2', 5, 5],
+                ['d1', 6, 0],
+                ['d2', 7, 0],
+                ['d3', 8, 4],
+            ]);
+            const sent = result.changes.flatMap(change => (change.op === 'polygon.put' ? [change.polygon] : []));
+            expect(sent.map(p => [p.id, p.order, p.colorIndex])).toEqual([
+                ['d1', 6, 0],
+                ['d2', 7, 0],
+                ['d3', 8, 4],
+            ]);
         });
 
         it('FR-006: a copy of the same polygon is kept once — the later change wins, in the account’s place in the stack', () => {
