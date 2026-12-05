@@ -492,6 +492,40 @@ test.describe('sync of history between devices', () => {
         await expect(indicator(page)).toHaveAccessibleName(UP_TO_DATE);
     });
 
+    test('owner 2026-12-05 ("Yes, to the visible tab"), FR-015, FR-020: a refused change is told once, on the page the user works on, not on the leading page in the background', async ({
+        page,
+        account,
+        syncServer,
+    }) => {
+        signedIn(account);
+        // The leading page is in the background.
+        await page.goto('/privacy');
+        await expect(indicator(page)).toHaveAccessibleName(UP_TO_DATE);
+        await sendToBackground(page);
+        // The page the user works on runs two days fast: the leader, on the right clock, sends what it makes
+        // more than a day after it was made, and the account refuses it.
+        const front = await page.context().newPage();
+        await front.addInitScript(() => {
+            const real = Date.now.bind(Date);
+            Date.now = () => real() + 2 * 86_400_000;
+        });
+        await openSearch(front);
+        await expect(indicator(front)).toHaveAccessibleName(UP_TO_DATE);
+
+        await search(front, 'venus');
+        const refused = 'Your account refused 1 change; it stays only on this device.';
+        await expect(front.getByText(refused)).toBeVisible();
+        await expect(page.getByText(/Your account refused/)).toHaveCount(0);
+        expect(syncServer.phrases(EMAIL)).toEqual([]);
+
+        // Once: the same page, reloaded, does not say it again.
+        await front.reload();
+        await expect(indicator(front)).toHaveAccessibleName(UP_TO_DATE);
+        await front.waitForTimeout(1_500);
+        await expect(front.getByText(/Your account refused/)).toHaveCount(0);
+        await front.close();
+    });
+
     for (const width of [360, 500]) {
         test(`QA 2026-12-05 re-test 2 BUG 3, FR-020: at ${width} px the sync panel opens whole inside the screen`, async ({
             page,

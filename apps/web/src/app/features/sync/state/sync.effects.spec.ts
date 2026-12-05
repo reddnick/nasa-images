@@ -1677,6 +1677,56 @@ describe('sync effects', () => {
                 expect(notices).toEqual(['Added 1 phrase and 0 images to your account.']);
             });
 
+            describe('owner 2026-12-05 ("Yes, to the visible tab"): push notices are said where the user is', () => {
+                const REFUSED = 'Your account refused 2 changes; they stay only on this device.';
+                const TRIMMED = 'Kept the 20 most recently changed polygons on: Gale crater.';
+                const refused = (): Action => syncActions.changesRefused({ count: 2, outbox: { pending: 0, held: 0 } });
+                const trimmed = (): Action =>
+                    syncActions.pushSucceeded({
+                        results: [],
+                        trimmed: [{ imageId: 'PIA1', title: 'Gale crater' }],
+                        quota: QUOTA,
+                        at: T0,
+                        outbox: { pending: 0, held: 0 },
+                    });
+
+                it('FR-015, FR-020: a leading page in the background says nothing; it leaves the notices for the page in front', () => {
+                    setUpWithDialogs();
+                    isVisible = false;
+                    h.watch(() => syncEffects.notify());
+                    h.dispatch(refused(), trimmed());
+                    expect(notices).toEqual([]);
+                    expect(storage.takeNotices().map(notice => notice.kind)).toEqual(['refused', 'trimmed']);
+                });
+
+                it('FR-015, FR-020: the page in front says what another page left, once — on hearing it, or on coming back', async () => {
+                    setUpWithDialogs();
+                    h.watch(() => syncEffects.notify());
+                    storage.saveNotice({ id: uuid(1), at: T0, kind: 'refused', count: 2 });
+                    window.dispatchEvent(
+                        new StorageEvent('storage', {
+                            key: `nasa-search.sync.v1.notice.${uuid(1)}`,
+                            storageArea: localStorage,
+                        }),
+                    );
+                    storage.saveNotice({ id: uuid(2), at: T0 + 1, kind: 'trimmed', titles: ['Gale crater'] });
+                    h.pageReturn.next();
+                    h.pageReturn.next();
+                    await Promise.resolve();
+                    expect(notices).toEqual([REFUSED, TRIMMED]);
+                    expect(storage.takeNotices()).toEqual([]);
+                });
+
+                it('FR-015, FR-020: a leading page in front says its own notices at once, and only once', () => {
+                    setUpWithDialogs();
+                    h.watch(() => syncEffects.notify());
+                    h.dispatch(refused(), trimmed());
+                    h.pageReturn.next();
+                    expect(notices).toEqual([REFUSED, TRIMMED]);
+                    expect(storage.takeNotices()).toEqual([]);
+                });
+            });
+
             describe('QA 2026-12-04 BUG 3: the quota notice', () => {
                 const OVER_QUOTA =
                     'An image did not fit in your account (500 images); its polygons wait on this device.';

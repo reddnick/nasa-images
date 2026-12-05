@@ -5,8 +5,8 @@ import { SYNC_CONFIG } from '../../../core/config/sync-config.token';
 import { AppLogger } from '../../../core/logging/app-logger';
 import { BrowserStorage, StorageChange } from '../../../core/storage/browser-storage';
 
-import { CombineSummary, OutboxEntry, StagedCombine, SyncMeta } from './sync.models';
-import { combineSummarySchema, outboxEntrySchema, syncMetaSchema } from './sync.schemas';
+import { CombineSummary, OutboxEntry, StagedCombine, SyncMeta, SyncNotice } from './sync.models';
+import { combineSummarySchema, outboxEntrySchema, syncMetaSchema, syncNoticeSchema } from './sync.schemas';
 
 /** The meta a device starts from before its first sync. */
 const FIRST_META: SyncMeta = {
@@ -35,6 +35,10 @@ export class SyncStorage {
 
     private get noticeKey(): string {
         return `${this.config.storageKey}.combined-notice`;
+    }
+
+    private get pushNoticePrefix(): string {
+        return `${this.config.storageKey}.notice.`;
     }
 
     private get outboxPrefix(): string {
@@ -71,9 +75,10 @@ export class SyncStorage {
         return this.storage.trySet(this.config.storageKey, JSON.stringify(meta));
     }
 
-    /** The combine notice goes with the meta: it names the account's images (FR-021). */
+    /** The notices go with the meta: they name the account's images (FR-021). */
     removeMeta(): void {
         this.storage.remove(this.noticeKey);
+        for (const key of this.storage.keys(this.pushNoticePrefix)) this.storage.remove(key);
         this.storage.remove(this.config.storageKey);
     }
 
@@ -99,6 +104,32 @@ export class SyncStorage {
     /** FR-019: another tab left a combine notice (or took it). */
     combinedNoticeChanges(): Observable<StorageChange> {
         return this.storage.changes(this.noticeKey);
+    }
+
+    /**
+     * FR-015, FR-020 (owner 2026-12-05: "Yes, to the visible tab"): what a push did, until a page the user
+     * sees says it — the leading page that pushed is often in the background. One key per notice, written
+     * once here and removed only by `takeNotices`, never in the meta (whose writes race, verify 2026-12-05).
+     */
+    saveNotice(notice: SyncNotice): boolean {
+        return this.write(`${this.pushNoticePrefix}${notice.id}`, JSON.stringify(notice));
+    }
+
+    /** Every notice waiting, oldest first, removed as read so one page says each; unreadable ones are dropped. */
+    takeNotices(): SyncNotice[] {
+        const notices: SyncNotice[] = [];
+        for (const key of this.storage.keys(this.pushNoticePrefix)) {
+            const raw = this.storage.get(key);
+            this.storage.remove(key);
+            const parsed = raw === null ? null : syncNoticeSchema.safeParse(parseJson(raw));
+            if (parsed?.success) notices.push(parsed.data);
+        }
+        return notices.sort((a, b) => a.at - b.at);
+    }
+
+    /** FR-019: another tab left a notice (or took one). */
+    noticeChanges(): Observable<void> {
+        return this.storage.changesUnder(this.pushNoticePrefix);
     }
 
     /**

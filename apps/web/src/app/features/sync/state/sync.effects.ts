@@ -66,6 +66,7 @@ import {
     StagedCombine,
     SyncError,
     SyncMeta,
+    SyncNotice,
     SyncPhase,
     TrackedCause,
     TrackedSnapshot,
@@ -1397,6 +1398,8 @@ const notify = createEffect(
         store: Store = inject<Store>(Store),
         pageReturn$: Observable<void> = inject(PAGE_RETURN),
         isVisible: () => boolean = inject(PAGE_VISIBLE),
+        ids: ChangeIds = inject(ChangeIds),
+        clock: SyncClock = inject(SyncClock),
     ) => {
         const maxPolygons = annotationsConfig.maxPolygonsPerImage;
         const setQuotaNotice = (shown: boolean): boolean => {
@@ -1434,31 +1437,39 @@ const notify = createEffect(
                 ),
             ),
         );
-        const pushed$ = actions$.pipe(
-            ofType(syncActions.pushSucceeded),
-            mergeMap(({ trimmed }) => {
-                const messages: string[] = [];
-                if (trimmed.length > 0) {
-                    messages.push(
-                        SYNC_NOTICES.trimmed(
-                            trimmed.map(image => image.title ?? image.imageId),
-                            maxPolygons,
-                        ),
-                    );
-                }
-                return from(messages);
-            }),
+        // Owner 2026-12-05 ("Yes, to the visible tab"): the leader pushes, often in the background, so what a
+        // push did waits under keys of its own for a page the user sees — this one when it is in front, else
+        // the first that is or comes back — and is taken from there before it is said, so it is said once.
+        const left$ = merge(
+            actions$.pipe(
+                ofType(syncActions.pushSucceeded),
+                filter(({ trimmed }) => trimmed.length > 0),
+                map(({ trimmed }): SyncNotice => ({
+                    id: ids.next(),
+                    at: clock.now(),
+                    kind: 'trimmed',
+                    titles: trimmed.map(image => image.title ?? image.imageId),
+                })),
+            ),
+            actions$.pipe(
+                ofType(syncActions.changesRefused),
+                map(({ count }): SyncNotice => ({ id: ids.next(), at: clock.now(), kind: 'refused', count })),
+            ),
+        ).pipe(tap(notice => storage.saveNotice(notice)));
+        const pushed$ = merge(left$, storage.noticeChanges(), pageReturn$).pipe(
+            filter(() => isVisible()),
+            mergeMap(() => from(storage.takeNotices())),
+            map(notice =>
+                notice.kind === 'refused'
+                    ? SYNC_NOTICES.refused(notice.count)
+                    : SYNC_NOTICES.trimmed(notice.titles, maxPolygons),
+            ),
         );
         const quotaFreed$ = actions$.pipe(
             ofType(syncActions.pushSucceeded, syncActions.pageReceived),
             filter(({ quota }) => quota.annotatedImages < quota.limit),
             tap(() => setQuotaNotice(false)),
             ignoreElements(),
-        );
-        // FR-015 (changed 2026-12-05): changes the account refused left the queue — said by the pushing tab.
-        const refused$ = actions$.pipe(
-            ofType(syncActions.changesRefused),
-            map(({ count }) => SYNC_NOTICES.refused(count)),
         );
         const gone$ = actions$.pipe(
             ofType(syncActions.deviceCopyRemoved),
@@ -1481,7 +1492,7 @@ const notify = createEffect(
             ignoreElements(),
         );
         return merge(
-            merge(combined$, pushed$, refused$, quotaFreed$, gone$).pipe(tap(message => void notices.show(message))),
+            merge(combined$, pushed$, quotaFreed$, gone$).pipe(tap(message => void notices.show(message))),
             overQuota$,
         );
     },
