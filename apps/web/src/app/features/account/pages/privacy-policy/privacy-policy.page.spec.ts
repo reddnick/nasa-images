@@ -31,4 +31,27 @@ describe('PrivacyPolicyPage', () => {
             'There are no analytics, no advertising and no third-party services in the account service.',
         );
     });
+
+    describe('platform/prerender: the prebuilt policy taken over', () => {
+        afterEach(() => vi.restoreAllMocks());
+
+        it('FR-008: focuses the heading without scrolling when nothing has focus', async () => {
+            const focus = vi.spyOn(HTMLElement.prototype, 'focus');
+            const host = await render();
+            const heading = host.querySelector('h1');
+            expect(document.activeElement).toBe(heading);
+            expect(focus).toHaveBeenCalledWith({ preventScroll: true });
+        });
+
+        it('FR-008: no focus or scroll change when the reader already moved — a reader of the prebuilt page keeps their place', async () => {
+            const link = document.body.appendChild(document.createElement('a'));
+            link.href = '#contact';
+            link.focus();
+            const focus = vi.spyOn(HTMLElement.prototype, 'focus');
+            await render();
+            expect(document.activeElement).toBe(link);
+            expect(focus).not.toHaveBeenCalled();
+            link.remove();
+        });
+    });
 });

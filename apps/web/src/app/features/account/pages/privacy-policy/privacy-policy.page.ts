@@ -1,4 +1,5 @@
-import { afterNextRender, Component, ElementRef, viewChild } from '@angular/core';
+import { DOCUMENT } from '@angular/common';
+import { afterNextRender, Component, ElementRef, inject, viewChild } from '@angular/core';
 
 /**
  * The privacy policy (FR-023, SC-009), transcribed from
@@ -15,6 +16,13 @@ export class PrivacyPolicyPage {
     private readonly heading = viewChild.required<ElementRef<HTMLElement>>('heading');
 
     constructor() {
-        afterNextRender(() => this.heading().nativeElement.focus());
+        const document = inject(DOCUMENT);
+        // platform/prerender FR-008: the policy is prebuilt, so a reader may have scrolled or tabbed into it
+        // before the app takes over. The heading takes focus only when nothing has it, and never scrolls.
+        afterNextRender(() => {
+            const active = document.activeElement;
+            if (active !== null && active !== document.body) return;
+            this.heading().nativeElement.focus({ preventScroll: true });
+        });
     }
 }
