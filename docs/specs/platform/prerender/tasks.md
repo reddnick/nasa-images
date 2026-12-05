@@ -173,12 +173,12 @@ marked _(Qn)_.
 
 - [x] T850 `apps/web/CLAUDE.md`: the server files, `playwright.prebuilt.config.ts`, `test:e2e:prebuilt`, and the rule "start-up code renders on the server without HTTP, storage or a window"; README stack and performance — plan «File structure» · `apps/web/CLAUDE.md`, `README.md` — a73ea89 (a «Prebuilt pages» section with the rules; README stack row, commands, and the performance tables from T831–T833)
 - [x] T851 Spec and plan match the code (routes, file names, the T801 API names, the T806 preload outcome); plan → `Implemented`, spec → `Implemented`, `docs/specs/README.md` row — 8664f99 (plan `Implemented`: routes, server files, T801 names unchanged, T806 and T834 preloads, the deviations of T804, T811, T813, T827. The spec stays `Approved`: FR-019, SC-009 and User Story 5 wait for `platform/pwa`, and `/qa` has not run; the owner moves it. Index row updated)
-- [x] T852 `HANDOFF.md`: deviations, known issues (the PWA hand-off below), Done with the T831 numbers — COMMIT (`handoff/deviations.md` 5 entries, `HANDOFF.md` Now and Known issues: the PWA hand-off, event replay's `preventDefault` error, Lighthouse not run, the account area's own 0.0004; `handoff/done.md` with the numbers)
+- [x] T852 `HANDOFF.md`: deviations, known issues (the PWA hand-off below), Done with the T831 numbers — 567ef36 (`handoff/deviations.md` 5 entries, `HANDOFF.md` Now and Known issues: the PWA hand-off, event replay's `preventDefault` error, Lighthouse not run, the account area's own 0.0004; `handoff/done.md` with the numbers)
 
 ## Verification
 
 - [x] T860 Targeted tests of the touched files — search box, search page, privacy page, takeover, server guards, `scripts/*.spec.mts`, `test:e2e:prebuilt` (N/N) — run with each task above; together in T861
-- [x] T861 `pnpm verify` once at the end — web 1274/1274, scripts 55/55, e2e 240/240, prebuilt e2e 64/64, build with the page checks green — COMMIT (also api 211/211 + e2e 116/116, contracts 50/50, live 2/2; format, lint, typecheck green; 4 min 37 s, one run, no retry)
+- [x] T861 `pnpm verify` once at the end — web 1274/1274, scripts 55/55, e2e 240/240, prebuilt e2e 64/64, build with the page checks green — 567ef36 (also api 211/211 + e2e 116/116, contracts 50/50, live 2/2; format, lint, typecheck green; 4 min 37 s, one run, no retry)
 - [ ] T862 `/review` — findings fixed or answered
 - [ ] T863 `/qa docs/specs/platform/prerender/spec.md` — report path, BUGs fixed and re-tested
 
