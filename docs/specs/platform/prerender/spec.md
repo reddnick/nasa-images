@@ -493,7 +493,7 @@ Each blocks `Approved`; the owner answers, the answer goes to `HANDOFF.md`
       largest paint ≤ 2.5 s, usable no later than without the feature,
       layout shift ≤ 0.1; (C) relative only — largest paint at least 50 %
       below the measured baseline. → SC-001 to SC-003. Owner.
-- [x] **Q7** — Resolved 2026-12-04, A (owner: "1–7 first, then a measurement and the question"); Q1–Q5 and Q8 wait for that measurement. Was: The baseline, given items 1–7: (A) build items 1–7 first,
+- [x] **Q7** — Resolved 2026-12-04, A (owner: "1–7 first, then a measurement and the question"); Q1–Q5 and Q8 wait for that measurement. Measured 2026-12-05 after items 1–6: LCP 2.80 s (target 1.8 s not met), usable 2.80 s, CLS 0 — owner: "Yes, finish the spec and do it". Was: The baseline, given items 1–7: (A) build items 1–7 first,
       measure, and ask again if the largest paint already meets SC-001;
       (B) build this feature regardless; (C) drop it automatically if
       SC-001 is already met. → Assumptions. Owner.
