@@ -149,6 +149,14 @@ The three BUGs of the re-test; its SPEC-GAP went to the owner.
 
 - [x] T503 Every synced time is a whole number of ms ≥ 0 and at most one day ahead of the server's clock; a polygon is created no later than it last changed; violations are a 422 naming each field; a device a day ahead is applied; what the server stores and what a device sends always pass — FR-026 · `packages/contracts/src/sync.schemas.ts`, `packages/contracts/src/limits.ts`, `apps/api/src/modules/sync/sync.service.ts`, `apps/api/src/modules/sync/effective-time.ts`, `apps/api/src/modules/sync/sync.errors.ts`, `apps/api/test/sync.e2e-spec.ts`, `apps/api/test/support/sync-device.ts`, `features/sync/data/diff.ts` — 97e59f1 (contracts 50/50, the three new tests failed first; api unit 211/211, the new `rebase` test failed first; api sync e2e 28/28, the two new clock tests failed first; web sync + search + annotations unit 774/774, the new `toPolygonRecord` test written before the fix; convergence 16/16 on seeds 20261204, 1, 2, 3, 7, 42, 99, 1205 — it failed on 10 of 16 before the simulated device sent a polygon pulled from a faster clock created no later than changed, as the web device now does)
 
+## Owner's answers to QA re-test 2 (2026-12-05, `.qa/reports/2026-12-05-1507-sync-user-data-retest-2.md`)
+
+BUG 2 and SPEC-CONFLICT FR-014 / FR-026: "Limit after rebasing + queue". SPEC-CONFLICT on unreadable account data: "A log is enough, fix the edge case". The spec text and the Decisions rows are the orchestrator's.
+
+- [ ] T504 The one-day limit is checked on a change's time after the server rebases it onto its clock, not on the raw device times: a device whose clock is wrong by any amount syncs; only a change made more than a day after the push was sent (on the same device clock) is refused — FR-014, FR-026 · `packages/contracts/src/sync.schemas.ts`, `apps/api/src/modules/sync/sync.service.ts`, `apps/api/test/sync.e2e-spec.ts`
+- [ ] T505 A push the account refuses (422) takes the refused changes off the queue with a notice and sends the rest; the state never reads "Sending…" while nothing is sent — FR-015, FR-020 · `features/sync/state/sync.effects.ts`, `features/sync/state/sync.reducer.ts`, `features/sync/data/sync-messages.ts`, `e2e/sync.e2e-spec.ts`
+- [ ] T506 The spec's edge case on unreadable account data agrees with FR-026: skipped, logged, sync goes on — Edge Cases, FR-026 · `docs/specs/sync/user-data/spec.md`
+
 ## Verification
 
 - [x] T440 Targeted tests of the touched files — `sync`, `history`, `annotations`, `account` (N/N) — sync 233/233, search (history) 243/243, annotations 221/221, account 251/251

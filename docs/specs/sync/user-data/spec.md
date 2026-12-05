@@ -275,8 +275,16 @@ and confirm its data can no longer be retrieved by any device.
   annotated images) on a slow connection → the app stays usable while it
   runs and the state shows "sending".
 - **Data in the account breaks the source features' rules** (tampered or
-  corrupted) → the device refuses it, keeps its own copy and reports a
-  sync failure; it never silently empties the user's history or polygons.
+  corrupted) → the device skips that record and notes it in the app's log,
+  keeps its own copy and keeps syncing the rest; the record stays in the
+  account, and the state may read "up to date"; it never silently empties
+  the user's history or polygons (FR-026, changed 2026-12-05).
+- **A device's clock is set back by more than a day while changes made
+  before wait on it** → the account refuses those changes; the device
+  takes them off its waiting changes, keeps its own copy of the data and
+  says "Your account refused 1 change; it stays only on this device."
+  (or "… N changes; they stay …"); changes made afterwards sync as usual
+  (FR-015, FR-026, changed 2026-12-05).
 - **A device — or a script holding its session — sends changes far faster
   than a person could** → the account refuses further sends for up to a
   minute; the device keeps its changes, shows that it is retrying and sends
@@ -352,7 +360,8 @@ and confirm its data can no longer be retrieved by any device.
   within 50 ms of a keystroke (`search/query-history` FR-023) and smooth
   drawing (`annotations/polygon-editor` SC-004) MUST hold while syncing.
 - **FR-014**: Which change is "later" (FR-011, FR-012) MUST NOT depend on
-  the devices' clocks being set correctly.
+  the devices' clocks being set correctly, and a device MUST sync whatever
+  its clock says, however far it is off (changed 2026-12-05).
 
 **Offline, failures and state**
 
@@ -361,7 +370,12 @@ and confirm its data can no longer be retrieved by any device.
   wait on the device, survive a reload and a browser restart, and be sent
   exactly once: within 10 s of the device's own connection returning;
   when only the account was unreachable, at the next retry of FR-016
-  (changed 2026-12-04).
+  (changed 2026-12-04). A change the account refuses (FR-026) MUST leave
+  the waiting changes, so it never holds back the changes after it; the
+  device keeps its own copy of the data and tells the user how many
+  changes were refused: "Your account refused 1 change; it stays only on
+  this device." / "Your account refused N changes; they stay only on this
+  device." (changed 2026-12-05).
 - **FR-016**: Failed sends MUST be retried without the user's action: the
   first retry after 5 s, each next wait doubled, never more than 5 min
   apart.
@@ -384,7 +398,8 @@ and confirm its data can no longer be retrieved by any device.
   data is up to date, being sent, waiting (offline or over the quota), or
   failed, and the shown state MUST be correct within 1 s of it changing; a
   failure MUST say whether the user needs to act (sign in again, reload)
-  and how.
+  and how. It MUST NOT say that data is being sent while nothing is being
+  sent or about to be (changed 2026-12-05).
 
 **Signing out and leaving**
 
@@ -414,12 +429,16 @@ and confirm its data can no longer be retrieved by any device.
   vertices are finite and within the image's frame plus room for any
   rotation, an angle is within half a turn either way, a colour is one of
   the palette's, and identifiers are 1 to 200 characters (changed
-  2026-12-04); every time is a whole number of milliseconds from 0, no more
-  than a day ahead of the account's clock, and a polygon is created no later
-  than it last changed (changed 2026-12-05). A device MUST NOT overwrite or
-  discard account data it cannot read: it skips one record it cannot read,
-  notes it, and keeps syncing the rest, while the record stays in the
-  account (changed 2026-12-05); data from an older version MUST be
+  2026-12-04); every time is a whole number of milliseconds from 0, and a
+  polygon is created no later than it last changed (changed 2026-12-05).
+  A change made, read on the account's clock (its device's clock corrected
+  by how far that clock is off, FR-014), more than a day ahead of the
+  account's clock is refused — a device's own clock may be off by any
+  amount; only a clock set back by more than a day between making a change
+  and sending it is refused (changed 2026-12-05). A device MUST NOT
+  overwrite or discard account data it cannot read: it skips one record it
+  cannot read, notes it in the app's log, and keeps syncing the rest, while
+  the record stays in the account (changed 2026-12-05); data from an older version MUST be
   upgraded, never dropped; data from a newer version MUST stop sync on
   that device with a request to reload the app.
 - **FR-027**: An account MUST hold at most 500 Annotated Images (images
