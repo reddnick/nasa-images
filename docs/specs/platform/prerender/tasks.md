@@ -171,8 +171,8 @@ marked _(Qn)_.
 
 ## Docs
 
-- [x] T850 `apps/web/CLAUDE.md`: the server files, `playwright.prebuilt.config.ts`, `test:e2e:prebuilt`, and the rule "start-up code renders on the server without HTTP, storage or a window"; README stack and performance — plan «File structure» · `apps/web/CLAUDE.md`, `README.md` — COMMIT (a «Prebuilt pages» section with the rules; README stack row, commands, and the performance tables from T831–T833)
-- [ ] T851 Spec and plan match the code (routes, file names, the T801 API names, the T806 preload outcome); plan → `Implemented`, spec → `Implemented`, `docs/specs/README.md` row
+- [x] T850 `apps/web/CLAUDE.md`: the server files, `playwright.prebuilt.config.ts`, `test:e2e:prebuilt`, and the rule "start-up code renders on the server without HTTP, storage or a window"; README stack and performance — plan «File structure» · `apps/web/CLAUDE.md`, `README.md` — a73ea89 (a «Prebuilt pages» section with the rules; README stack row, commands, and the performance tables from T831–T833)
+- [x] T851 Spec and plan match the code (routes, file names, the T801 API names, the T806 preload outcome); plan → `Implemented`, spec → `Implemented`, `docs/specs/README.md` row — COMMIT (plan `Implemented`: routes, server files, T801 names unchanged, T806 and T834 preloads, the deviations of T804, T811, T813, T827. The spec stays `Approved`: FR-019, SC-009 and User Story 5 wait for `platform/pwa`, and `/qa` has not run; the owner moves it. Index row updated)
 - [ ] T852 `HANDOFF.md`: deviations, known issues (the PWA hand-off below), Done with the T831 numbers
 
 ## Verification
@@ -185,7 +185,7 @@ marked _(Qn)_.
 ## Open
 
 - **ADR-0013** is `Proposed`; it becomes `Accepted` when this branch is merged. Owner.
-- **FR-019, SC-009, User Story 5** cannot be built or measured until `platform/pwa` exists. Whichever of the two ships second does these. Owner decides, when the second one ships, how the worker serves the prebuilt pages.
+- **FR-019, SC-009, User Story 5** cannot be built or measured until `platform/pwa` exists. Prerender ships first (owner, 2026-12-05: "Prerender first, then PWA"), so the PWA branch does these. Owner decides, when it ships, how the worker serves the prebuilt pages.
   - List `/search/index.html`, `/privacy/index.html` and `/index.csr.html` in `ngsw-config.json`.
   - Decide how the worker serves navigations. The Angular worker serves one `index` for every address; the prebuilt search page served for `/privacy` would break hydration, and `index.csr.html` gives an offline start without a prebuilt page.
   - Set `index.preloadInitial: true` once `serviceWorker` is on.

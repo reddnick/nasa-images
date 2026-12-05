@@ -1,7 +1,7 @@
 ---
 spec: ./spec.md
 tasks: ./tasks.md
-status: Approved
+status: Implemented
 owner: '@reddnick'
 created: 2026-12-05
 updated: 2026-12-05
@@ -20,8 +20,8 @@ now"), so it maps onto the build and routes those two branches leave:
 the modulepreload post-build step, `LazyDialog`, the lazy parent route
 around every page and sync's start-up. Grounded in the installed
 `@angular/build` 22.3.0 and `@angular/core` / `@angular/platform-browser`
-22.3.2; neither `@angular/ssr` nor `@angular/platform-server` is
-installed yet.
+22.3.2; `@angular/ssr` 22.3.0 and `@angular/platform-server` 22.3.2 were
+added by T801, with the API names below unchanged.
 
 ## Decisions (owner, 2026-12-05)
 
@@ -425,9 +425,9 @@ change the page at takeover, and the fix for each:
 
 ## Interaction with platform/pwa — FR-019, SC-009 (not planned here)
 
-The approved PWA plan (branch `docs/platform-pwa-plan`, not merged) adds
-the Angular service worker. These prerender outputs affect it, whichever
-ships second:
+The approved PWA plan (merged into `main`, not built) adds the Angular
+service worker. Prerender ships first (owner, 2026-12-05: "Prerender
+first, then PWA"), so the PWA change builds on these outputs:
 
 1. **File list.** Its `ngsw-config.json` asset group lists `/index.html`.
    With prerender it must also list `/search/index.html`,
@@ -456,7 +456,7 @@ ships second:
 ```
 apps/web/
 ├── angular.json                              # server + outputMode static (base); `csr` configuration
-├── package.json                              # @angular/ssr, @angular/platform-server; build: + check-prebuilt-pages; test:e2e:prebuilt
+├── package.json                              # @angular/ssr, @angular/platform-server; build: + check-prebuilt-pages; build:csr; test:e2e:prebuilt; perf:takeover
 ├── playwright.prebuilt.config.ts             # new: the built output on :4401 via serve-dist
 ├── scripts/
 │   ├── preload-first-page.mts                # every HTML file of the build; dialog guard on each
@@ -465,9 +465,10 @@ apps/web/
 │   └── check-prebuilt-pages.mts              # new: runs them on dist/web/browser, fails the build
 ├── e2e/
 │   ├── app.e2e-spec.ts                       # `/` keeps its address (Q4)
-│   ├── perf/serve-dist.mts                   # per-path prebuilt files, index.csr.html fallback
+│   ├── perf/serve-dist.mts                   # per-path prebuilt files, index.csr.html fallback; optional folder (A/B)
 │   ├── perf/first-page.perf-spec.ts          # usable = html[data-app-ready]; prerender vs csr build
 │   ├── perf/takeover.perf-spec.ts            # new: SC-006, SC-007 on the throttled profile
+│   ├── prebuilt/app-scripts.ts               # new: block or hold the app's scripts
 │   └── prebuilt/*.prebuilt-spec.ts           # new: FR-001–FR-018 in the browser, built output
 └── src/
     ├── index.html                            # inline start-up script (FR-013 watchdog, FR-018 one reload)
@@ -477,11 +478,12 @@ apps/web/
         ├── app.config.server.ts              # new: provideServerRendering(withRoutes(…)) + Q3 providers
         ├── app.routes.ts                     # '' and 'search' → search page (Q4)
         ├── app.routes.server.ts              # new: Prerender '', 'search', 'privacy'; Client '**'
-        ├── core/lifecycle/takeover.ts (+ spec)          # new
+        ├── core/lifecycle/takeover.ts (+ spec)          # new: provideTakeoverMark(), isFirstPage()
         ├── core/http/no-network.interceptor.ts (+ spec) # new, server only
         ├── core/error/server-error-handler.ts (+ spec)  # new, server only
         ├── features/account/index.ts         # + ACCOUNT_SERVER_PROVIDERS
         ├── features/account/data/account-server.api.ts (+ spec)  # new: me() never answers
+        ├── features/account/components/account-menu/*.html  # the checking spinner as an inline SVG (T827)
         ├── features/account/pages/privacy-policy/privacy-policy.page.ts (+ spec)
         ├── features/search/search.routes.ts  # two addresses, one state
         ├── features/search/components/search-box/search-box.component.{ts,html} (+ spec)
@@ -525,8 +527,8 @@ No environment variable. Build switches only:
   takeover).
 - **Clicking before takeover** — there are no rows. The header link is a
   real `href="/"`, and the account button is `disabled` while checking.
-- **Reduced motion** — takeover animates nothing. The spinner is the same
-  one as today.
+- **Reduced motion** — takeover animates nothing. The checking spinner
+  (an inline SVG since T827) stops turning under reduced motion.
 - **Screen readers** — `<title>`, the field's `aria-label` and the hint are
   in the HTML. Hydration does not re-insert them, so nothing is announced
   twice.
@@ -610,5 +612,5 @@ No environment variable. Build switches only:
   session is unknown until the browser asks),
   [ADR-0013](../../../adr/0013-build-time-prerender-with-hydration.md)
   (build-time prerender with hydration)
-- Interacts with: [`platform/pwa`](../pwa/spec.md) — plan on branch
-  `docs/platform-pwa-plan`
+- Interacts with: [`platform/pwa`](../pwa/spec.md) — plan Approved on
+  `main`; built after this feature
