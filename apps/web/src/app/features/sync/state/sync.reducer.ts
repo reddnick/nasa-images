@@ -85,18 +85,13 @@ function keepingStorageFull(state: SyncState, next: SyncPhase): SyncPhase {
 }
 
 /**
- * FR-020 (QA 2026-12-05 BUG 3): a push the account refused for now (a throttle, the service out of
- * reach) waits for its retry with changes still to send. A pull meanwhile is no attempt of the push:
- * the state says "retrying" until the push starts again, not "sending".
+ * FR-020 (QA 2026-12-05 BUG 3; changed 2026-12-05, QA re-test 2 BUG 2): a push that failed — refused for now
+ * (a throttle, the service out of reach) and waiting for its retry, or stopped until the user acts — while
+ * changes are still to send. A pull meanwhile is no attempt of the push: the state keeps the push's failure
+ * until the push starts again, never "Sending…" with nothing being sent.
  */
-function isPushRetrying(state: SyncState): boolean {
-    const { phase } = state;
-    return (
-        phase.status === 'failed' &&
-        phase.reason === 'unavailable' &&
-        phase.retryAt !== null &&
-        state.pending > state.held
-    );
+function isPushHeldUp(state: SyncState): boolean {
+    return state.phase.status === 'failed' && state.pending > state.held;
 }
 
 function failed(error: SyncError, retryAt: number | null): SyncPhase {
@@ -209,7 +204,7 @@ export const syncFeature = createFeature({
             state.owner === null ? state : { ...state, phase: keepingStorageFull(state, SENDING) },
         ),
         on(syncActions.pullStarted, (state): SyncState =>
-            state.owner === null || isPushRetrying(state)
+            state.owner === null || isPushHeldUp(state)
                 ? state
                 : { ...state, phase: keepingStorageFull(state, SENDING) },
         ),
@@ -228,13 +223,20 @@ export const syncFeature = createFeature({
                 phase: state.owner === null ? state.phase : keepingStorageFull(state, SENDING),
             };
         }),
+        // FR-015 (changed 2026-12-05): the refused changes left the outbox; the rest of the batch, then a pull, follow.
+        on(syncActions.changesRefused, (state, { outbox }): SyncState => ({
+            ...state,
+            pending: outbox.pending,
+            held: outbox.held,
+            phase: state.owner === null ? state.phase : keepingStorageFull(state, SENDING),
+        })),
         on(syncActions.pushFailed, (state, { error, retryAt }): SyncState =>
             state.owner === null ? state : { ...state, phase: keepingStorageFull(state, failed(error, retryAt)) },
         ),
 
         on(syncActions.pageReceived, (state, { records, cursor, hasMore, at }): SyncState => {
             const next = { ...state, inbox: [...state.inbox, ...records], inboxCursor: cursor };
-            const phase = isPushRetrying(state) ? state.phase : hasMore ? SENDING : settled(next);
+            const phase = isPushHeldUp(state) ? state.phase : hasMore ? SENDING : settled(next);
             return hasMore
                 ? { ...next, phase: keepingStorageFull(state, phase) }
                 : { ...next, lastSuccessAt: at, phase: keepingStorageFull(state, phase) };

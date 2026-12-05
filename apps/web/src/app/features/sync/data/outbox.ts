@@ -49,6 +49,21 @@ export function nextBatch(entries: readonly OutboxEntry[], owner: string, size: 
     return { batch, stale };
 }
 
+/**
+ * FR-015 (changed 2026-12-05, QA re-test 2 BUG 2): the changes of a sent `batch` a refusal (422) names by
+ * the `fields` of its issues (`changes.<i>.…`, in the order sent). A refusal that names none of them — the
+ * account refused the batch as a whole — refuses every change of it: kept, it would block every change after.
+ */
+export function refusedEntries(batch: readonly OutboxEntry[], fields: readonly string[]): readonly OutboxEntry[] {
+    const named = new Set<OutboxEntry>();
+    for (const field of fields) {
+        const index = /^changes\.(\d+)(?:\.|$)/.exec(field)?.[1];
+        const entry = index === undefined ? undefined : batch[Number(index)];
+        if (entry !== undefined) named.add(entry);
+    }
+    return named.size > 0 ? [...named] : batch;
+}
+
 /** FR-010: items whose own change still waits — a record from the account for them waits for the push. */
 export function pendingItemKeys(entries: readonly OutboxEntry[], owner: string | null): Set<string> {
     const keys = new Set<string>();

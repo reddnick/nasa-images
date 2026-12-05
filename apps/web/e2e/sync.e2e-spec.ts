@@ -446,6 +446,52 @@ test.describe('sync of history between devices', () => {
         await tab.close();
     });
 
+    test('QA 2026-12-05 re-test 2 BUG 2, FR-014, FR-015, FR-020: a device two days fast syncs; a change left from before its clock was set back is refused, told and dropped; later changes still arrive', async ({
+        page,
+        account,
+        syncServer,
+        sync,
+    }) => {
+        const CLOCK_AHEAD_KEY = 'e2e.clock-ahead-ms';
+        signedIn(account);
+        // The page's clock runs ahead by what this tab's session storage says, from the first script on.
+        await page.addInitScript((key: string) => {
+            const ahead = Number(sessionStorage.getItem(key) ?? '0');
+            if (ahead !== 0) {
+                const real = Date.now.bind(Date);
+                Date.now = () => real() + ahead;
+            }
+        }, CLOCK_AHEAD_KEY);
+        await openSearch(page);
+        await expect(indicator(page)).toHaveAccessibleName(UP_TO_DATE);
+
+        // Two days fast: what the device makes still reaches the account (FR-014).
+        await page.evaluate((key: string) => sessionStorage.setItem(key, String(2 * 86_400_000)), CLOCK_AHEAD_KEY);
+        await page.reload();
+        await search(page, 'mars');
+        await expect.poll(() => syncServer.phrases(EMAIL)).toEqual(['mars']);
+        await expect(indicator(page)).toHaveAccessibleName(UP_TO_DATE);
+
+        // A change made while nothing can be sent waits, made on the fast clock.
+        sync.failAll(0);
+        await search(page, 'venus');
+        await expect.poll(() => outboxSize(page)).toBe(1);
+
+        // The clock is set right and the page reloaded: the account refuses that change; it leaves the queue.
+        await page.evaluate((key: string) => sessionStorage.removeItem(key), CLOCK_AHEAD_KEY);
+        sync.failAll(null);
+        await page.reload();
+        await expect(page.getByText('Your account refused 1 change; it stays only on this device.')).toBeVisible();
+        await expect(indicator(page)).toHaveAccessibleName(UP_TO_DATE);
+        await expect.poll(() => outboxSize(page)).toBe(0);
+        expect(await storedPhrases(page)).toEqual(['mars', 'venus']);
+
+        // What is made now arrives.
+        await search(page, 'moon');
+        await expect.poll(() => syncServer.phrases(EMAIL)).toEqual(['mars', 'moon']);
+        await expect(indicator(page)).toHaveAccessibleName(UP_TO_DATE);
+    });
+
     for (const width of [360, 500]) {
         test(`QA 2026-12-05 re-test 2 BUG 3, FR-020: at ${width} px the sync panel opens whole inside the screen`, async ({
             page,

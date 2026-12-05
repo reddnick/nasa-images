@@ -1,4 +1,4 @@
-import { nextBatch, outboxCount, pendingItemKeys, toOutboxEntries } from './outbox';
+import { nextBatch, outboxCount, pendingItemKeys, refusedEntries, toOutboxEntries } from './outbox';
 import { OutboxEntry } from './sync.models';
 
 const uuid = (n: number): string => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
@@ -79,5 +79,15 @@ describe('outbox', () => {
                 change: { op: 'history.clear', id: uuid(2), madeAt: 100, baseCursor: 7 },
             },
         ]);
+    });
+
+    it('QA 2026-12-05 re-test 2 BUG 2, FR-015: a refusal names the changes it refused by their place in the batch; one that names none refuses the batch', () => {
+        const batch = [entry(1, 'moon', 1), entry(2, 'mars', 2), entry(3, 'venus', 3)];
+        expect(refusedEntries(batch, ['changes.2.madeAt', 'changes.0.phrase', 'changes.2.phrase'])).toEqual([
+            batch[2],
+            batch[0],
+        ]);
+        expect(refusedEntries(batch, ['changes.7.madeAt', 'sentAt', 'changes'])).toEqual(batch);
+        expect(refusedEntries(batch, [])).toEqual(batch);
     });
 });

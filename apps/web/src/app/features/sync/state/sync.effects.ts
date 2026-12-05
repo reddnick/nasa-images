@@ -52,7 +52,7 @@ import { backoff, SyncAttempts } from '../data/backoff';
 import { combine, combinedMadeAt, CombineLimits, CombineResult } from '../data/combine';
 import { FinishedCombine, ShownCopy, SyncDeviceCopy } from '../data/device-copy';
 import { diffSnapshots } from '../data/diff';
-import { nextBatch, outboxCount, pendingItemKeys, toOutboxEntries } from '../data/outbox';
+import { nextBatch, outboxCount, pendingItemKeys, refusedEntries, toOutboxEntries } from '../data/outbox';
 import { ChangeIds, SyncClock } from '../data/sync-clock';
 import { isRetryable, toSyncFailure } from '../data/sync-errors';
 import { SyncLeader } from '../data/sync-leader';
@@ -225,6 +225,9 @@ function logCollisions(result: CombineResult, logger: AppLogger): void {
 }
 const UNAVAILABLE: SyncError = { kind: 'failed', reason: 'unavailable' };
 
+/** A push the account refused as invalid (`validation.failed`, `sync.polygon-image-changed`, FR-026). */
+const UNPROCESSABLE = 422;
+
 /** The source features' limits a combine keeps (FR-006), from their config tokens. */
 function limitsOf(historyConfig: HistoryConfig, annotationsConfig: AnnotationsConfig): CombineLimits {
     return {
@@ -343,6 +346,8 @@ const track = createEffect(
  * of a change, at once when asked, on reconnection, on return to the page —
  * and pulls after. Acknowledged changes leave the outbox; refused ones
  * (`over-quota`) wait, held. Answered records go to the inbox (reducer).
+ * Changes the account refuses as invalid (422) leave the outbox with a
+ * notice and the rest goes on (FR-015, changed 2026-12-05).
  */
 const push = createEffect(
     (
@@ -397,9 +402,28 @@ const push = createEffect(
                                 const next = more.length > 0 ? pushRest(owner) : of(syncActions.pullRequested());
                                 return concat(from([succeeded, ...refused(isStored)]), next);
                             }),
-                            catchError((error: unknown) =>
-                                of(syncActions.pushFailed(failure(error, attempts, config, logger, 'push'))),
-                            ),
+                            catchError((error: unknown) => {
+                                const appError = toAppError(error);
+                                if (appError.status !== UNPROCESSABLE) {
+                                    return of(syncActions.pushFailed(failure(error, attempts, config, logger, 'push')));
+                                }
+                                // FR-015 (changed 2026-12-05, QA re-test 2 BUG 2): sending a refused change again
+                                // is refused again and blocks every change after it — it leaves the queue, said once;
+                                // the device copy keeps its data. The rest of the batch goes on.
+                                const fields = (appError.fieldIssues ?? []).map(issue => issue.field);
+                                const refusedChanges = refusedEntries(batch, fields);
+                                storage.removeEntries(refusedChanges.map(entry => entry.change.id));
+                                logger.warn('Sync push: the account refused changes; they left the queue', {
+                                    refused: refusedChanges.length,
+                                    fields,
+                                });
+                                const outbox = outboxCount(storage.loadOutbox(), owner);
+                                const more = nextBatch(storage.loadOutbox(), owner, config.pushBatchSize).batch;
+                                return concat(
+                                    of(syncActions.changesRefused({ count: refusedChanges.length, outbox })),
+                                    more.length > 0 ? pushRest(owner) : of(syncActions.pullRequested()),
+                                );
+                            }),
                         ),
                 );
             });
@@ -1357,7 +1381,7 @@ const signOutCheck = createEffect(
 );
 
 /**
- * FR-007, FR-024, FR-027, «Open questions» 2 (plan «Effects» notify): one
+ * FR-007, FR-015, FR-024, FR-027, «Open questions» 2 (plan «Effects» notify): one
  * polite notice per event. The quota notice is shown once until the quota
  * frees, across reloads and tabs (`quotaNoticeShown` in the meta), by the tab
  * the user sees while an image waits for the quota.
@@ -1429,6 +1453,11 @@ const notify = createEffect(
             tap(() => setQuotaNotice(false)),
             ignoreElements(),
         );
+        // FR-015 (changed 2026-12-05): changes the account refused left the queue — said by the pushing tab.
+        const refused$ = actions$.pipe(
+            ofType(syncActions.changesRefused),
+            map(({ count }) => SYNC_NOTICES.refused(count)),
+        );
         const gone$ = actions$.pipe(
             ofType(syncActions.deviceCopyRemoved),
             filter(({ reason }) => reason === 'account-deleted'),
@@ -1450,7 +1479,7 @@ const notify = createEffect(
             ignoreElements(),
         );
         return merge(
-            merge(combined$, pushed$, quotaFreed$, gone$).pipe(tap(message => void notices.show(message))),
+            merge(combined$, pushed$, refused$, quotaFreed$, gone$).pipe(tap(message => void notices.show(message))),
             overQuota$,
         );
     },

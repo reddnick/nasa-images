@@ -465,6 +465,63 @@ describe('sync effects', () => {
             expect(storage.loadOutbox()).toHaveLength(1);
         });
 
+        /** The account refuses a batch: `validation.failed`, naming the fields it refused. */
+        function refusedBy(...fields: string[]): ReturnType<typeof createAppError> {
+            return createAppError('request.rejected', {
+                status: 422,
+                api: {
+                    apiCode: 'validation.failed',
+                    fieldIssues: fields.map(field => ({ field, message: 'refused' })),
+                },
+            });
+        }
+
+        it('QA 2026-12-05 re-test 2 BUG 2, FR-015: a change the account refuses (422) leaves the queue; the rest of its batch is sent again and a pull follows', async () => {
+            setUp();
+            storage.putEntry(phrasePut(1, 'venus', T0 - 10));
+            storage.putEntry(phrasePut(2, 'mimas', T0 - 5));
+            own(h);
+            let answers = 0;
+            h.api.answerPush = changes =>
+                answers++ === 0 ? throwError(() => refusedBy('changes.0.madeAt')) : of(appliedAll(changes));
+            h.run(() => syncEffects.push());
+            h.dispatch(syncActions.syncRequested());
+            expect(h.api.pushes.map(push => push.changes.map(change => change.id))).toEqual([
+                [uuid(1), uuid(2)],
+                [uuid(2)],
+            ]);
+            expect(storage.loadOutbox()).toEqual([]);
+            expect(h.emitted.map(action => action.type)).toEqual([
+                syncActions.pushStarted.type,
+                syncActions.changesRefused.type,
+                syncActions.pushStarted.type,
+                syncActions.pushSucceeded.type,
+                syncActions.pullRequested.type,
+            ]);
+            expect(h.emitted).toContainEqual(syncActions.changesRefused({ count: 1, outbox: { pending: 1, held: 0 } }));
+            expect(h.logger.warn).toHaveBeenCalledWith('Sync push: the account refused changes; they left the queue', {
+                refused: 1,
+                fields: ['changes.0.madeAt'],
+            });
+            expect((await h.state()).phase).toEqual({ status: 'sending' });
+        });
+
+        it('QA 2026-12-05 re-test 2 BUG 2, FR-015: a refusal that names no change of the batch takes the whole batch off the queue, never blocks the changes after it', () => {
+            setUp({ pushBatchSize: 2 });
+            ['a1', 'a2', 'a3'].forEach((phrase, index) => storage.putEntry(phrasePut(index + 1, phrase, T0 + index)));
+            own(h);
+            let answers = 0;
+            h.api.answerPush = changes => (answers++ === 0 ? throwError(() => refusedBy()) : of(appliedAll(changes)));
+            h.run(() => syncEffects.push());
+            h.dispatch(syncActions.syncRequested());
+            expect(h.api.pushes.map(push => push.changes.map(change => change.id))).toEqual([
+                [uuid(1), uuid(2)],
+                [uuid(3)],
+            ]);
+            expect(h.emitted).toContainEqual(syncActions.changesRefused({ count: 2, outbox: { pending: 1, held: 0 } }));
+            expect(storage.loadOutbox()).toEqual([]);
+        });
+
         it('FR-015: coming back online or to the page sends what waits at once', () => {
             setUp();
             own(h);
@@ -1570,6 +1627,19 @@ describe('sync effects', () => {
                 );
                 expect(notices).toEqual([
                     'Added 12 phrases and 1 image to your account. Kept the 20 most recently changed polygons on: Gale crater.',
+                ]);
+            });
+
+            it('QA 2026-12-05 re-test 2 BUG 2, FR-015: changes the account refused are told, with how many', () => {
+                setUpWithDialogs();
+                h.watch(() => syncEffects.notify());
+                h.dispatch(
+                    syncActions.changesRefused({ count: 1, outbox: { pending: 0, held: 0 } }),
+                    syncActions.changesRefused({ count: 3, outbox: { pending: 0, held: 0 } }),
+                );
+                expect(notices).toEqual([
+                    'Your account refused 1 change; it stays only on this device.',
+                    'Your account refused 3 changes; they stay only on this device.',
                 ]);
             });
 

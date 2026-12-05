@@ -14,6 +14,9 @@ import { AccountMock } from './account';
 
 type Json = Record<string, unknown>;
 
+/** One day of clock skew (`MAX_CLOCK_AHEAD_MS` in `packages/contracts`). */
+const MAX_CLOCK_AHEAD_MS = 24 * 60 * 60 * 1000;
+
 interface Item {
     readonly kind: 'phrase' | 'image' | 'polygon';
     readonly key: string;
@@ -344,6 +347,18 @@ export async function mockSync(context: BrowserContext, account: AccountMock, se
             return { annotatedImages: images.size, limit: server.quotaLimit };
         };
         if (method === 'POST') {
+            // FR-026 (owner 2026-12-05, QA re-test 2): a change still more than a day ahead once rebased onto this
+            // clock — made more than a day after its push was sent — is refused with the path of each.
+            const ahead = changes.flatMap((change, index) =>
+                num(change['madeAt']) - num(body['sentAt']) > MAX_CLOCK_AHEAD_MS
+                    ? [{ path: `changes.${index}.madeAt`, message: 'mocked: more than a day ahead' }]
+                    : [],
+            );
+            if (ahead.length > 0) {
+                return reply(route, 422, {
+                    error: { code: 'validation.failed', message: 'The request is not valid.', details: ahead },
+                });
+            }
             const offset = now - num(body['sentAt']);
             const results = changes.map(change => {
                 const answer = apply(data, change, offset, now, server.quotaLimit);
