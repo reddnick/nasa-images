@@ -1093,8 +1093,12 @@ The indicator is a `<button>` that opens a small panel with the state in
 words, the last success time and the action; its label is announced
 politely on change (FR-020, SC-008). Text only — no colour-only state. As built (T424): **Sign in again** links
 to `/account/sign-in?returnUrl=<this page>`; **Reload** calls the new
-`PAGE_RELOAD` token (`core/lifecycle/page-reload.token.ts`); Escape closes
-the panel. Below Tailwind's `sm` the panel spans the screen under the
+`PAGE_RELOAD` token (`core/lifecycle/page-reload.token.ts`). The panel
+closes as a disclosure popup does (QA re-test 3 2026-12-05): on any
+navigation, its own **Sign in again** included (a `linkedSignal` reset by
+`NavigationEnd`); on Escape wherever focus is, focus then back on the Sync
+button; and on a click outside the indicator (`document:` host listeners).
+Below Tailwind's `sm` the panel spans the screen under the
 header (`fixed inset-x-4 top-15`), from `sm` up it hangs from the button's
 right edge (`w-72`): on a narrow screen the button sits left of the account,
 and a panel aligned to it ran 67 px past the left edge (QA re-test 2
