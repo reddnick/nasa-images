@@ -1,7 +1,7 @@
 ---
 title: Prerender
 domain: platform
-status: Draft
+status: Approved
 owner: '@reddnick'
 created: 2026-12-04
 updated: 2026-12-05
