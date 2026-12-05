@@ -22,9 +22,12 @@ export function pushClockOf(receivedAt: number, sentAt: number): PushClock {
     return { receivedAt, offset: receivedAt - sentAt };
 }
 
-/** A device timestamp on the server's clock, never after the push arrived. */
+/**
+ * A device timestamp on the server's clock, never after the push arrived and never below 0 (FR-026,
+ * owner 2026-12-05: every synced time is ≥ 0 — a device that runs ahead may hold times older than its lead).
+ */
 export function rebase(clock: PushClock, deviceTime: number): number {
-    return Math.min(deviceTime + clock.offset, clock.receivedAt);
+    return Math.max(0, Math.min(deviceTime + clock.offset, clock.receivedAt));
 }
 
 /**

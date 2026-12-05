@@ -784,7 +784,7 @@ describe('sync effects', () => {
                     syncActions.pushFailed({ error: { kind: 'failed', reason: 'unavailable' }, retryAt });
                 const actions$ = hot('a 9ms b 2ms s 9ms c', {
                     a: failedUntil(5),
-                    b: failedUntil(30),
+                    b: syncActions.pullFailed({ error: { kind: 'failed', reason: 'unavailable' }, retryAt: 30 }),
                     s: syncActions.pageReceived({ records: [], cursor: 1, hasMore: false, quota: QUOTA, at: 0 }),
                     c: failedUntil(25),
                 });
@@ -792,6 +792,20 @@ describe('sync effects', () => {
                     syncEffects.retry(new Actions(actions$), () => scheduler.now()),
                 );
                 expectObservable(effect$).toBe('----- r 19ms r', { r: syncActions.syncRequested() });
+            });
+        });
+
+        it('QA 2026-12-05 BUG 3, FR-016: a pull that succeeds while a throttled push waits does not cancel its retry', () => {
+            const scheduler = new TestScheduler((actual, expected) => expect(actual).toEqual(expected));
+            scheduler.run(({ hot, expectObservable }) => {
+                const actions$ = hot('p 9ms s', {
+                    p: syncActions.pushFailed({ error: { kind: 'failed', reason: 'unavailable' }, retryAt: 23 }),
+                    s: syncActions.pageReceived({ records: [], cursor: 1, hasMore: false, quota: QUOTA, at: 0 }),
+                });
+                const effect$ = TestBed.runInInjectionContext(() =>
+                    syncEffects.retry(new Actions(actions$), () => scheduler.now()),
+                );
+                expectObservable(effect$).toBe('23ms r', { r: syncActions.syncRequested() });
             });
         });
 
@@ -1173,6 +1187,62 @@ describe('sync effects', () => {
                 expect(await phrases(h)).toEqual(['venus']);
             });
 
+            describe('QA 2026-12-05 BUG 1: another account signed in on another page of the profile', () => {
+                /** That page's answer: Continue lets the hidden copy and its changes go (FR-018). */
+                function continuedElsewhere(): void {
+                    TestBed.inject(SyncDeviceCopy).release();
+                    window.dispatchEvent(
+                        new StorageEvent('storage', { key: 'nasa-search.sync.v1', storageArea: localStorage }),
+                    );
+                }
+
+                async function signedInElsewhere(): Promise<void> {
+                    await hiddenOwnersCopy();
+                    h.dispatch(remember('venus'));
+                    vi.advanceTimersByTime(1_000);
+                    h.run(() => syncEffects.otherAccount());
+                    h.run(() => syncEffects.combine());
+                    // This page leads and heard of the sign-in from the page where it happened.
+                    h.dispatch(accountActions.sessionChangedElsewhere(), signedIn(OTHER));
+                }
+
+                it('the question is not asked here: the page where the account signed in asks it', async () => {
+                    setUpWithDialogs();
+                    await signedInElsewhere();
+                    expect(dialogs).toEqual([]);
+                    expect(h.api.pulls).toEqual([]);
+                    expect(storage.loadMeta()?.hidden).toMatchObject({ owner: ACCOUNT.id });
+                });
+
+                it('FR-005, FR-017: continued there — this leading page combines what was made meanwhile into the new account, and says so', async () => {
+                    setUpWithDialogs();
+                    await signedInElsewhere();
+                    continuedElsewhere();
+                    expect(h.emitted).toContainEqual(syncActions.combineStarted());
+                    expect(storedPhrases()).toEqual(['venus']);
+                    expect(storage.loadMeta()).toMatchObject({ owner: OTHER.id, phase: 'ready' });
+                    expect(storage.loadMeta()?.hidden).toBeUndefined();
+                    const sent = h.api.pushes.flatMap(push => push.changes);
+                    expect(sent).toEqual([
+                        expect.objectContaining({
+                            op: 'phrase.put',
+                            phrase: expect.objectContaining({ phrase: 'venus' }),
+                        }),
+                    ]);
+                    expect(notices).toEqual(['Added 1 phrase and 0 images to your account.']);
+                });
+
+                it('cancelled there — the session ends, the hidden copy stays and nothing is asked here', async () => {
+                    setUpWithDialogs();
+                    await signedInElsewhere();
+                    h.dispatch(accountActions.sessionChangedElsewhere(), accountActions.signedOut());
+                    continuedElsewhere();
+                    expect(dialogs).toEqual([]);
+                    expect(h.emitted).not.toContainEqual(syncActions.combineStarted());
+                    expect(storedPhrases()).toEqual(['venus']);
+                });
+            });
+
             it("FR-018: a different account's sign-out never removes the owner's copy; it stays hidden for its owner", async () => {
                 setUpWithDialogs();
                 storage.saveMeta(META);
@@ -1256,6 +1326,17 @@ describe('sync effects', () => {
                 ]);
                 expect(storage.loadOutbox()).toEqual([]);
                 expect(await phrases(h)).toEqual([]);
+            });
+
+            it('QA 2026-12-05 BUG 1: continuing after another page already let the copy go removes nothing — what the device holds joins the account', () => {
+                setUpWithDialogs();
+                h.dispatch(remember('venus'));
+                vi.advanceTimersByTime(1_000);
+                h.dispatch(syncActions.started({ meta: null, outbox: { pending: 0, held: 0 } }), signedIn(OTHER));
+                h.run(() => syncEffects.otherAccount());
+                h.dispatch(syncActions.otherAccountConfirmed());
+                expect(h.emitted).toEqual([syncActions.combineStarted()]);
+                expect(storedPhrases()).toEqual(['venus']);
             });
 
             it('FR-018: cancelling signs the new session out; the copy stays', () => {
@@ -1487,6 +1568,26 @@ describe('sync effects', () => {
                     }),
                 );
                 expect(notices).toEqual(['Kept the 20 most recently changed polygons on: Gale crater, PIA2.']);
+            });
+
+            it('FR-007 (verify 2026-12-05: said twice): a page in front says what another page combined once, whatever the leader writes after', async () => {
+                setUpWithDialogs();
+                storage.saveMeta(META);
+                h.watch(() => syncEffects.notify());
+                storage.saveCombinedNotice({ phrasesAdded: 1, imagesAdded: 0, trimmed: [] });
+                // Another page combined: its notice key changes under this page.
+                window.dispatchEvent(
+                    new StorageEvent('storage', {
+                        key: 'nasa-search.sync.v1.combined-notice',
+                        storageArea: localStorage,
+                    }),
+                );
+                await Promise.resolve();
+                storage.saveMeta({ ...META, cursor: 9 });
+                h.dispatch(syncActions.metaChangedElsewhere({ meta: storage.loadMeta() }));
+                h.pageReturn.next();
+                await Promise.resolve();
+                expect(notices).toEqual(['Added 1 phrase and 0 images to your account.']);
             });
 
             describe('QA 2026-12-04 BUG 3: the quota notice', () => {

@@ -206,6 +206,47 @@ describe('SyncStorage', () => {
         });
     });
 
+    describe('combine notice (verify 2026-12-05: said twice)', () => {
+        const SUMMARY = { phrasesAdded: 1, imagesAdded: 0, trimmed: [{ imageId: 'PIA1', title: 'Gale crater' }] };
+
+        it('FR-007: the notice lives under its own key, so a meta written from a stale read never brings it back', () => {
+            const storage = configure();
+            storage.saveMeta(META);
+            storage.saveCombinedNotice(SUMMARY);
+            expect(storage.takeCombinedNotice()).toEqual(SUMMARY);
+            storage.saveMeta({ ...META, cursor: 42 });
+            expect(storage.takeCombinedNotice()).toBeNull();
+            expect(storage.loadMeta()).toEqual({ ...META, cursor: 42 });
+        });
+
+        it('FR-021: removing the meta removes the notice with it', () => {
+            const storage = configure();
+            storage.saveMeta(META);
+            storage.saveCombinedNotice(SUMMARY);
+            storage.removeMeta();
+            expect(storage.takeCombinedNotice()).toBeNull();
+        });
+
+        it('FR-026: an unreadable notice reads as none and is removed', () => {
+            const storage = configure();
+            localStorage.setItem(`${META_KEY}.combined-notice`, '{"phrasesAdded":-1}');
+            expect(storage.takeCombinedNotice()).toBeNull();
+            expect(localStorage.getItem(`${META_KEY}.combined-notice`)).toBeNull();
+        });
+
+        it('FR-019: hears another tab leave a notice, not a change of the meta', () => {
+            const storage = configure();
+            const changed = vi.fn();
+            const subscription = storage.combinedNoticeChanges().subscribe(changed);
+            window.dispatchEvent(
+                new StorageEvent('storage', { key: `${META_KEY}.combined-notice`, storageArea: localStorage }),
+            );
+            window.dispatchEvent(new StorageEvent('storage', { key: META_KEY, storageArea: localStorage }));
+            expect(changed).toHaveBeenCalledTimes(1);
+            subscription.unsubscribe();
+        });
+    });
+
     describe('outbox of other tabs', () => {
         it('FR-019: hears another tab queue or answer a change, not a change of the meta', () => {
             const storage = configure();

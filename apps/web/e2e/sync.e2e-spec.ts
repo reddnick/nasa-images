@@ -1,4 +1,5 @@
 import {
+    accountButton,
     drawTriangle,
     EMAIL,
     field,
@@ -19,7 +20,7 @@ import {
     SYNC_KEY,
     syncKeys,
 } from './fixtures/sync-journeys';
-import { expect, test } from './fixtures/test';
+import { expect, Locator, test } from './fixtures/test';
 
 const UP_TO_DATE = 'Sync: Up to date';
 
@@ -272,6 +273,32 @@ test.describe('sync of history between devices', () => {
         await expect(indicator(page)).toHaveCount(0);
     });
 
+    test("QA 2026-12-05 BUG 2, FR-021, SC-010: signing out in one page empties another page's open suggestion list at once", async ({
+        page,
+        account,
+        syncServer,
+    }) => {
+        signedIn(account);
+        syncServer.seedPhrase(EMAIL, 'secret one');
+        syncServer.seedPhrase(EMAIL, 'secret two');
+        await openSearch(page);
+        await expect(indicator(page)).toHaveAccessibleName(UP_TO_DATE);
+        await expect.poll(() => storedPhrases(page)).toEqual(['secret one', 'secret two']);
+        // The other page's user has the suggestions open, and leaves them open.
+        const other = await page.context().newPage();
+        await openSearch(other);
+        await field(other).click();
+        await expect(suggestions(other)).toHaveCount(2);
+
+        await signOutFromMenu(page);
+        await expect(accountButton(other)).toHaveAccessibleName('Account: not signed in');
+        await expect(suggestions(other)).toHaveCount(0);
+        await expect(field(other)).toBeFocused();
+        await field(other).press('s');
+        await expect(suggestions(other)).toHaveCount(0);
+        await other.close();
+    });
+
     test('FR-017 (changed 2026-12-04): an expired session hides the copy and keeps the waiting changes; signing in again brings it back and sends them', async ({
         page,
         account,
@@ -320,6 +347,61 @@ test.describe('sync of history between devices', () => {
         await expect.poll(() => storedPhrases(page)).toEqual([]);
         await expect(indicator(page)).toHaveAccessibleName(UP_TO_DATE);
         expect(syncServer.phrases(OTHER_EMAIL)).toEqual([]);
+    });
+
+    test('QA 2026-12-05 BUG 1, FR-005, FR-017, FR-018, FR-019: another account signing in on one of three pages is asked about once, there, and gets what was made meanwhile', async ({
+        page,
+        account,
+        syncServer,
+    }) => {
+        signedIn(account);
+        account.addAccount(OTHER_EMAIL, PASSWORD);
+        // The first page leads, in the background; the user works on the second; a third is open, also behind.
+        await openSearch(page);
+        await expect(indicator(page)).toHaveAccessibleName(UP_TO_DATE);
+        const tab = await page.context().newPage();
+        const third = await page.context().newPage();
+        await openSearch(tab);
+        await openSearch(third);
+        await expect(indicator(tab)).toHaveAccessibleName(UP_TO_DATE);
+        await sendToBackground(page);
+        await sendToBackground(third);
+        await search(tab, 'moon');
+        await expect.poll(() => syncServer.phrases(EMAIL)).toEqual(['moon']);
+
+        // The session ends without a sign-out: the copy is hidden (FR-017); work goes on without an account.
+        account.loseSession('auth.session-expired');
+        await returnTo(tab);
+        await expect(indicator(tab)).toHaveAccessibleName('Sync: Sync paused — sign in again');
+        await search(tab, 'venus');
+        await expect.poll(() => storedPhrases(tab)).toEqual(['venus']);
+
+        await signInWithForm(tab, OTHER_EMAIL);
+        const question = (on: typeof page): Locator => on.getByRole('dialog', { name: "Another account's data" });
+        await expect(question(tab)).toBeVisible();
+        // The other pages hear of the sign-in, and leave the question to the page where it happened.
+        for (const other of [page, third]) {
+            await expect(accountButton(other)).toHaveAccessibleName(`Account: signed in as ${OTHER_EMAIL}`);
+            await expect(question(other)).toHaveCount(0);
+        }
+
+        await question(tab).getByRole('button', { name: 'Continue' }).click();
+        await expect.poll(() => syncServer.phrases(OTHER_EMAIL)).toEqual(['venus']);
+        await expect(tab.getByText('Added 1 phrase and 0 images to your account.')).toBeVisible();
+        await expect.poll(() => storedPhrases(tab)).toEqual(['venus']);
+        const hiddenCopy = (): Promise<unknown> =>
+            tab.evaluate(
+                (key: string) => (JSON.parse(localStorage.getItem(key) ?? '{}') as { hidden?: unknown }).hidden ?? null,
+                SYNC_KEY,
+            );
+        await expect.poll(hiddenCopy).toBeNull();
+        for (const each of [page, tab, third]) {
+            await expect(indicator(each)).toHaveAccessibleName(UP_TO_DATE);
+            await expect(question(each)).toHaveCount(0);
+        }
+        expect(syncServer.phrases(EMAIL)).toEqual(['moon']);
+        await third.close();
+        await tab.close();
     });
 
     test('FR-024, User Story 6: an account deleted elsewhere — the device says why and removes its data', async ({

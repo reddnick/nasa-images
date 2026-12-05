@@ -3,10 +3,10 @@ import { Observable } from 'rxjs';
 
 import { SYNC_CONFIG } from '../../../core/config/sync-config.token';
 import { AppLogger } from '../../../core/logging/app-logger';
-import { BrowserStorage } from '../../../core/storage/browser-storage';
+import { BrowserStorage, StorageChange } from '../../../core/storage/browser-storage';
 
-import { OutboxEntry, StagedCombine, SyncMeta } from './sync.models';
-import { outboxEntrySchema, syncMetaSchema } from './sync.schemas';
+import { CombineSummary, OutboxEntry, StagedCombine, SyncMeta } from './sync.models';
+import { combineSummarySchema, outboxEntrySchema, syncMetaSchema } from './sync.schemas';
 
 /** The meta a device starts from before its first sync. */
 const FIRST_META: SyncMeta = {
@@ -32,6 +32,10 @@ export class SyncStorage {
     private readonly storage = inject(BrowserStorage);
     private readonly config = inject(SYNC_CONFIG);
     private readonly logger = inject(AppLogger);
+
+    private get noticeKey(): string {
+        return `${this.config.storageKey}.combined-notice`;
+    }
 
     private get outboxPrefix(): string {
         return `${this.config.storageKey}.outbox.`;
@@ -67,8 +71,34 @@ export class SyncStorage {
         return this.storage.trySet(this.config.storageKey, JSON.stringify(meta));
     }
 
+    /** The combine notice goes with the meta: it names the account's images (FR-021). */
     removeMeta(): void {
+        this.storage.remove(this.noticeKey);
         this.storage.remove(this.config.storageKey);
+    }
+
+    /**
+     * FR-007 (QA 2026-12-05 BUG 1): what a finished combine added, until a page the user sees says
+     * so — the leading page that combined is often in the background. A key of its own, written
+     * only here and removed only by `takeCombinedNotice`: the leader's meta writes, made from a read
+     * that may be older than another page's take, can never bring it back (verify 2026-12-05).
+     */
+    saveCombinedNotice(summary: CombineSummary): boolean {
+        return this.write(this.noticeKey, JSON.stringify(summary));
+    }
+
+    /** The notice, removed as it is read, so one page says it; an unreadable one is removed as none. */
+    takeCombinedNotice(): CombineSummary | null {
+        const raw = this.storage.get(this.noticeKey);
+        if (raw === null) return null;
+        this.storage.remove(this.noticeKey);
+        const parsed = combineSummarySchema.safeParse(parseJson(raw));
+        return parsed.success ? parsed.data : null;
+    }
+
+    /** FR-019: another tab left a combine notice (or took it). */
+    combinedNoticeChanges(): Observable<StorageChange> {
+        return this.storage.changes(this.noticeKey);
     }
 
     /**
@@ -124,7 +154,7 @@ export class SyncStorage {
     }
 
     /** FR-019: another tab of this profile wrote the meta (the leader's status, a sign-out). */
-    metaChanges(): Observable<void> {
+    metaChanges(): Observable<StorageChange> {
         return this.storage.changes(this.config.storageKey);
     }
 

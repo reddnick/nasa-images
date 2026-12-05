@@ -409,11 +409,14 @@ and confirm its data can no longer be retrieved by any device.
 **Validity, versions and limits**
 
 - **FR-026**: The account MUST accept only data that satisfies the shapes
-  and limits of the source features — counts are whole numbers from 0, a
-  phrase's first use is not after its last use, vertices are finite and
-  within the image's frame plus room for any rotation, an angle is one
-  turn at most, a colour is one of the palette's, and identifiers are 1 to
-  200 characters (changed 2026-12-04). A device MUST NOT overwrite or
+  and limits of the source features — use counts are whole numbers from 1
+  and open counts from 0, a phrase's first use is not after its last use,
+  vertices are finite and within the image's frame plus room for any
+  rotation, an angle is within half a turn either way, a colour is one of
+  the palette's, and identifiers are 1 to 200 characters (changed
+  2026-12-04); every time is a whole number of milliseconds from 0, no more
+  than a day ahead of the account's clock, and a polygon is created no later
+  than it last changed (changed 2026-12-05). A device MUST NOT overwrite or
   discard account data it cannot read: it skips one record it cannot read,
   notes it, and keeps syncing the rest, while the record stays in the
   account (changed 2026-12-05); data from an older version MUST be

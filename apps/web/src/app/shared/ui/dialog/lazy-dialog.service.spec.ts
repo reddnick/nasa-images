@@ -84,6 +84,19 @@ describe('LazyDialog', () => {
             expect(answers).toEqual([true]);
         });
 
+        it('sync QA 2026-12-05 BUG 1: a question nobody waits for any more is closed; an answered one is left alone', () => {
+            const close = vi.fn();
+            const unanswered = { beforeClosed: () => NEVER, close } as unknown as MatDialogRef<unknown, unknown>;
+            const open = vi.spyOn(lazy, 'open').mockReturnValue(of(unanswered));
+            lazy.confirm({ title: 'Sure?' }).subscribe().unsubscribe();
+            expect(close).toHaveBeenCalledTimes(1);
+
+            const answered = { beforeClosed: () => of(true), close } as unknown as MatDialogRef<unknown, unknown>;
+            open.mockReturnValue(of(answered));
+            lazy.confirm({ title: 'Sure?' }).subscribe().unsubscribe();
+            expect(close).toHaveBeenCalledTimes(1);
+        });
+
         it('FR-020: Escape, the backdrop or Cancel are all a no', () => {
             for (const result of [undefined, false, 'something else']) {
                 answering(result);

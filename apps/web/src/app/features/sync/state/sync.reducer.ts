@@ -84,6 +84,21 @@ function keepingStorageFull(state: SyncState, next: SyncPhase): SyncPhase {
     return isStorageFull && !needsTheUser(next) ? state.phase : next;
 }
 
+/**
+ * FR-020 (QA 2026-12-05 BUG 3): a push the account refused for now (a throttle, the service out of
+ * reach) waits for its retry with changes still to send. A pull meanwhile is no attempt of the push:
+ * the state says "retrying" until the push starts again, not "sending".
+ */
+function isPushRetrying(state: SyncState): boolean {
+    const { phase } = state;
+    return (
+        phase.status === 'failed' &&
+        phase.reason === 'unavailable' &&
+        phase.retryAt !== null &&
+        state.pending > state.held
+    );
+}
+
 function failed(error: SyncError, retryAt: number | null): SyncPhase {
     switch (error.kind) {
         case 'offline':
@@ -190,8 +205,13 @@ export const syncFeature = createFeature({
             withOutbox(state, outbox),
         ),
 
-        on(syncActions.pushStarted, syncActions.pullStarted, (state): SyncState =>
+        on(syncActions.pushStarted, (state): SyncState =>
             state.owner === null ? state : { ...state, phase: keepingStorageFull(state, SENDING) },
+        ),
+        on(syncActions.pullStarted, (state): SyncState =>
+            state.owner === null || isPushRetrying(state)
+                ? state
+                : { ...state, phase: keepingStorageFull(state, SENDING) },
         ),
         on(syncActions.pushSucceeded, (state, { results, at, outbox }): SyncState => {
             // A clear is answered without a record; its tombstones arrive with the pull (owner, 2026-12-04).
@@ -214,9 +234,10 @@ export const syncFeature = createFeature({
 
         on(syncActions.pageReceived, (state, { records, cursor, hasMore, at }): SyncState => {
             const next = { ...state, inbox: [...state.inbox, ...records], inboxCursor: cursor };
+            const phase = isPushRetrying(state) ? state.phase : hasMore ? SENDING : settled(next);
             return hasMore
-                ? { ...next, phase: keepingStorageFull(state, SENDING) }
-                : { ...next, lastSuccessAt: at, phase: keepingStorageFull(state, settled(next)) };
+                ? { ...next, phase: keepingStorageFull(state, phase) }
+                : { ...next, lastSuccessAt: at, phase: keepingStorageFull(state, phase) };
         }),
         // FR-010 (changed 2026-12-04): stored, not shown — the records stay in the inbox until the action ends.
         on(syncActions.inboxStored, (state, { cursor }): SyncState => ({ ...state, cursor, inboxCursor: null })),

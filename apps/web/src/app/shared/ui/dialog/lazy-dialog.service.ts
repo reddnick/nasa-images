@@ -51,7 +51,9 @@ export class LazyDialog {
      * One question, two answers (query history FR-020, polygon editor FR-027, sync FR-018, FR-022):
      * `true` only on the confirming button — Escape, the backdrop and Cancel are a no. Answers as the
      * dialog starts to close, not after its exit animation: a reload in between would lose the
-     * decision (QA re-test BUG-1). A question that cannot load is a no, logged and announced.
+     * decision (QA re-test BUG-1). A question nobody waits for any more is closed (sync QA
+     * 2026-12-05 BUG 1: answered on another page, or the session changed). A question that cannot
+     * load is a no, logged and announced.
      */
     confirm(data: ConfirmDialogData): Observable<boolean> {
         const component$ = defer(() => this.confirmComponent());
@@ -60,7 +62,7 @@ export class LazyDialog {
             restoreFocus: true,
             maxWidth: '28rem',
         }).pipe(
-            switchMap(ref => ref.beforeClosed()),
+            switchMap(ref => answerOf(ref)),
             map(result => result === true),
             catchError((error: unknown) => {
                 this.logger.warn('A question could not open', { title: data.title, error });
@@ -106,4 +108,23 @@ export class LazyDialog {
         });
         return this.confirmDialog;
     }
+}
+
+/** The dialog's result as it starts to close; unsubscribed before that, the dialog closes too. */
+function answerOf(ref: MatDialogRef<unknown, boolean>): Observable<boolean | undefined> {
+    return new Observable<boolean | undefined>(subscriber => {
+        let isAnswered = false;
+        const answer = ref.beforeClosed().subscribe({
+            next: value => {
+                isAnswered = true;
+                subscriber.next(value);
+            },
+            error: (error: unknown) => subscriber.error(error),
+            complete: () => subscriber.complete(),
+        });
+        return () => {
+            answer.unsubscribe();
+            if (!isAnswered) ref.close();
+        };
+    });
 }

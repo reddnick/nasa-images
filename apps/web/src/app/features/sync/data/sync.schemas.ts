@@ -84,7 +84,7 @@ export const outboxEntrySchema = z.object({
     change: changeSchema,
 });
 
-const combineSummarySchema = z.object({
+export const combineSummarySchema = z.object({
     phrasesAdded: countSchema,
     imagesAdded: countSchema,
     trimmed: z.array(z.object({ imageId: nonEmptySchema, title: nonEmptySchema })),

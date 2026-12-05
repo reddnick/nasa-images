@@ -7,6 +7,7 @@ import type {
     SyncQuota,
     WireChange,
 } from '@nasa-search/contracts';
+import { timesAhead } from '@nasa-search/contracts';
 import { Inject, Injectable, Logger, OnModuleDestroy, OnModuleInit } from '@nestjs/common';
 
 import { Clock } from '../../common/clock/clock.js';
@@ -212,7 +213,10 @@ class PushBatch {
         }
         // The change carries its image, so the order of changes never matters; an existing image stays.
         if (!image?.record) this.store.putImage(change.image, this.version(effectiveAt, change.id));
-        const record = { ...polygon, createdAt: rebase(this.clock, polygon.createdAt), changedAt: effectiveAt };
+        // FR-026: created no later than it changed, as every device reads it — a change made, on its device's
+        // clock, before the polygon it carries was created still stores a readable polygon (owner 2026-12-05).
+        const createdAt = Math.min(rebase(this.clock, polygon.createdAt), effectiveAt);
+        const record = { ...polygon, createdAt, changedAt: effectiveAt };
         this.store.putPolygon(record, this.version(effectiveAt, change.id));
         if (!wasLive) this.store.addLivePolygons(polygon.imageId, 1);
         this.touchedImages.add(polygon.imageId);
@@ -342,6 +346,10 @@ export class SyncService implements OnModuleInit, OnModuleDestroy {
      * a batch of changes in one transaction and answers each of them.
      */
     async push(accountId: string, input: PushChanges): Promise<PushResult> {
+        // FR-026 (owner 2026-12-05): a time further ahead than a day of clock skew is refused like any
+        // other invalid field — before the push counts against the account's rate.
+        const ahead = timesAhead(input, this.clock.now().getTime());
+        if (ahead.length > 0) throw SyncErrors.timesAhead(ahead);
         const gate = this.limiter.take(accountId);
         if (!gate.allowed) {
             this.logger.warn(`Push for account ${accountId} refused: over the push rate limit`);

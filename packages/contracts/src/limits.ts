@@ -41,3 +41,10 @@ export const PULL_MAX_LIMIT = 1000;
  * reload. One definition for both apps, so they move together.
  */
 export const SYNC_DATA_VERSION = 1;
+
+/**
+ * How far ahead of the server's clock a synced time may be (sync FR-026, owner 2026-12-05): a day of
+ * clock skew. A device whose clock runs ahead by less is never refused; a time further ahead is a 422
+ * naming its field. The server checks it, since only it knows its clock.
+ */
+export const MAX_CLOCK_AHEAD_MS = 24 * 60 * 60 * 1000;

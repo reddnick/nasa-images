@@ -116,13 +116,27 @@ export class SyncDevice {
         const polygon = this.polygons.get(polygonId);
         if (!polygon) throw new Error(`no polygon ${polygonId} on this device`);
         const vertices = polygon.vertices.map(v => ({ x: v.x + dx, y: v.y + dx }));
-        this.putPolygon({ ...polygon, vertices, order: stamp, changedAt: this.now() });
+        this.putPolygon({ ...polygon, vertices, order: stamp, ...this.changedNow(polygon.createdAt) });
     }
 
     rotatePolygon(polygonId: string, degrees: number, stamp: number): void {
         const polygon = this.polygons.get(polygonId);
         if (!polygon) throw new Error(`no polygon ${polygonId} on this device`);
-        this.putPolygon({ ...polygon, rotation: radians(degrees), order: stamp, changedAt: this.now() });
+        this.putPolygon({
+            ...polygon,
+            rotation: radians(degrees),
+            order: stamp,
+            ...this.changedNow(polygon.createdAt),
+        });
+    }
+
+    /**
+     * As the web device does (toPolygonRecord, owner 2026-12-05): changed now, and created no later — a polygon
+     * pulled from a device whose clock ran ahead was created after this device's "now".
+     */
+    private changedNow(createdAt: number): { createdAt: number; changedAt: number } {
+        const changedAt = this.now();
+        return { createdAt: Math.min(createdAt, changedAt), changedAt };
     }
 
     deletePolygon(polygonId: string): void {

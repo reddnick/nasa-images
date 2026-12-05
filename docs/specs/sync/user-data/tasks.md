@@ -135,6 +135,20 @@ The owner chose these four from a re-review of the branch at 903a431; the spec t
 
 Verified at 11af6fe, `pnpm verify` run step by step: format, lint, typecheck green; unit contracts 47/47, api 210/210, web 1166/1166; api e2e 109/109; web e2e 214/214 (107 desktop + 107 Pixel 7); live 2/2; build green, initial 445.29 kB raw (118.09 kB transfer); convergence 16/16 on seeds 20261204, 1, 2, 3, 7, 42, 99, 1205.
 
+## QA re-test (2026-12-05, `.qa/reports/2026-12-05-1330-sync-user-data-retest.md`)
+
+The three BUGs of the re-test; its SPEC-GAP went to the owner.
+
+- [x] T500 CRITICAL: another account signing in with several tabs open is asked about once, in the tab where it signed in; the leading tab acts on that answer, combines what was made meanwhile into the account with the "Added …" message (said in the tab the user sees) and the hidden copy leaves; nothing is removed twice — FR-005, FR-007, FR-017, FR-018, FR-019 · `features/sync/state/sync.effects.ts`, `features/sync/data/device-copy.ts`, `features/sync/data/sync.models.ts`, `features/sync/data/sync.schemas.ts`, `shared/ui/confirm-dialog/confirm-dialog.component.ts`, `e2e/sync.e2e-spec.ts` — d6808d1 (web sync unit 283/283 and confirm dialog 7/7 — the four new effects tests and the new dialog test failed first; e2e "QA 2026-12-05 BUG 1" 2/2 desktop + Pixel 7, red before the fix: the leading tab showed the question too)
+- [x] T501 HIGH: another tab's sign-out, deletion or session end empties an open suggestion list at once — nothing of the account is listed, matched or saved again from it; ordinary changes from other tabs still wait for the list to close — FR-017, FR-021, SC-010 · `core/storage/browser-storage.ts`, `features/search/state/history.effects.ts`, `features/search/data/history-storage.ts`, `e2e/sync.e2e-spec.ts` — 928bfba (web sync + search + annotations + account + core storage unit 1041/1041; the new history effects and storage tests failed first; e2e "QA 2026-12-05 BUG 2" 2/2 desktop + Pixel 7, red before the fix: the other page still listed both phrases)
+- [x] T502 LOW: after a throttled push (429 with `Retry-After`) the state says "retrying" until the push actually tries again — a pull meanwhile no longer shows "Sending…", and its success no longer cancels the push's retry — FR-016, FR-020 · `features/sync/state/sync.reducer.ts`, `features/sync/state/sync.effects.ts` — 95845b3 (web sync unit 285/285; the new reducer and retry tests failed first; the retry test "a success cancels the wait" now uses a pull's failure for the wait a page cancels)
+
+## Owner's answer to the re-test SPEC-GAP (2026-12-05)
+
+"Bound the times and clarify the text" — the spec text and the Decisions row are the orchestrator's.
+
+- [x] T503 Every synced time is a whole number of ms ≥ 0 and at most one day ahead of the server's clock; a polygon is created no later than it last changed; violations are a 422 naming each field; a device a day ahead is applied; what the server stores and what a device sends always pass — FR-026 · `packages/contracts/src/sync.schemas.ts`, `packages/contracts/src/limits.ts`, `apps/api/src/modules/sync/sync.service.ts`, `apps/api/src/modules/sync/effective-time.ts`, `apps/api/src/modules/sync/sync.errors.ts`, `apps/api/test/sync.e2e-spec.ts`, `apps/api/test/support/sync-device.ts`, `features/sync/data/diff.ts` — 97e59f1 (contracts 50/50, the three new tests failed first; api unit 211/211, the new `rebase` test failed first; api sync e2e 28/28, the two new clock tests failed first; web sync + search + annotations unit 774/774, the new `toPolygonRecord` test written before the fix; convergence 16/16 on seeds 20261204, 1, 2, 3, 7, 42, 99, 1205 — it failed on 10 of 16 before the simulated device sent a polygon pulled from a faster clock created no later than changed, as the web device now does)
+
 ## Verification
 
 - [x] T440 Targeted tests of the touched files — `sync`, `history`, `annotations`, `account` (N/N) — sync 233/233, search (history) 243/243, annotations 221/221, account 251/251

@@ -75,6 +75,8 @@ export class SyncDeviceCopy {
             lastSuccessAt: this.storage.loadMeta()?.lastSuccessAt ?? null,
             quotaNoticeShown: false,
         };
+        // Before the meta: a page that hears of the meta finds the notice already there.
+        writes.push(this.storage.saveCombinedNotice(staged.summary));
         writes.push(this.storage.saveMeta(meta));
         return {
             meta,
@@ -197,10 +199,14 @@ export class SyncDeviceCopy {
         return { phrases: this.history.load(), annotations: this.annotations.load() };
     }
 
-    /** FR-018, FR-021, FR-024, SC-010: the account's copy, its queued changes and sync's meta leave the device. */
+    /**
+     * FR-018, FR-021, FR-024, SC-010: the account's copy, its queued changes and sync's meta leave the device.
+     * The copy goes first: a page that sees the meta gone (another tab, a reload half-way) never finds
+     * the account's data left behind as data without an account (QA 2026-12-05 BUG 1).
+     */
     remove(): void {
-        this.release();
         this.removeShown();
+        this.release();
     }
 
     /** Accounts FR-016 (deleted here by email): the copy stays as data without an account; sync forgets it. */

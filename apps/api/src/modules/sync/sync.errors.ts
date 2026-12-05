@@ -1,6 +1,8 @@
+import type { PushPath } from '@nasa-search/contracts';
 import { HttpStatus } from '@nestjs/common';
 
 import { AppException } from '../../common/errors/app.exception.js';
+import { CommonErrorCode } from '../../common/errors/error-codes.js';
 
 /** Sync's own stable reasons (plan § Error codes); 401s are auth's, 422 `validation.failed` is common. */
 export const SyncErrorCode = {
@@ -13,6 +15,20 @@ export const SyncErrorCode = {
 export type SyncErrorCode = (typeof SyncErrorCode)[keyof typeof SyncErrorCode];
 
 export const SyncErrors = {
+    // FR-026 (owner 2026-12-05): times later than the server's clock plus a day of skew — a 422 like the
+    // shape's own, with the path of each.
+    timesAhead: (paths: readonly PushPath[]): AppException =>
+        new AppException(
+            HttpStatus.UNPROCESSABLE_ENTITY,
+            CommonErrorCode.ValidationFailed,
+            'The request is not valid.',
+            {
+                details: paths.map(path => ({
+                    path: path.join('.'),
+                    message: "A time may be at most one day ahead of the server's clock",
+                })),
+            },
+        ),
     // FR-026: a polygon never changes image; the change at `index` claims it does.
     polygonImageChanged: (index: number): AppException =>
         new AppException(

@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 
 import {
+    MAX_CLOCK_AHEAD_MS,
     pullPageSchema,
     pullResultSchema,
     pushResultSchema,
@@ -261,6 +262,81 @@ describe('Sync (e2e)', () => {
                 'applied',
                 'applied',
             ]);
+        });
+
+        it('QA re-test 2026-12-05 SPEC-GAP, FR-026 (owner 2026-12-05): a time below 0 or with a fraction, or a polygon created after it last changed, is a 422 naming each field', async () => {
+            const account = await signedIn();
+            const changes = [
+                phrasePut({ madeAt: now() }, phraseRecord('mars', { firstUsedAt: -5, lastUsedAt: 2_000.5 })),
+                polygonPut(
+                    { madeAt: now() },
+                    polygonRecord(randomUUID(), 'PIA1', { createdAt: 3_000, changedAt: 2_000 }),
+                    imageRecord('PIA1'),
+                ),
+            ];
+
+            const res = await push(account.cookie, pushOf(now(), changes));
+
+            expect(res.status).toBe(422);
+            expect(res.body.error.code).toBe('validation.failed');
+            expect(issuePaths(res).sort()).toEqual([
+                'changes.0.phrase.firstUsedAt',
+                'changes.0.phrase.lastUsedAt',
+                'changes.1.polygon.createdAt',
+            ]);
+            expect((await pull(account.cookie, { since: 0, dataVersion: 1 })).body.data.records).toEqual([]);
+        });
+
+        it("QA re-test 2026-12-05 SPEC-GAP, FR-026: a time more than a day ahead of the server's clock is a 422 naming each field; nothing of the batch lands", async () => {
+            const account = await signedIn();
+            const ahead = now() + MAX_CLOCK_AHEAD_MS + 1;
+            const changes = [
+                phrasePut({ madeAt: now() }, phraseRecord('venus', { lastUsedAt: ahead })),
+                historyClear({ madeAt: ahead }),
+            ];
+
+            const res = await push(account.cookie, pushOf(ahead, changes));
+
+            expect(res.status).toBe(422);
+            expect(res.body.error.code).toBe('validation.failed');
+            expect(issuePaths(res)).toEqual(['sentAt', 'changes.0.phrase.lastUsedAt', 'changes.1.madeAt']);
+            expect((await pull(account.cookie, { since: 0, dataVersion: 1 })).body.data.records).toEqual([]);
+        });
+
+        it('QA re-test 2026-12-05 SPEC-GAP, FR-026, ADR-0009: a device whose clock is a day ahead is applied and re-dated; times at 0 are applied; every record reads back', async () => {
+            const account = await signedIn();
+            const device = now() + MAX_CLOCK_AHEAD_MS;
+            const image = imageRecord('PIA1');
+            const ahead = polygonRecord(randomUUID(), 'PIA1', { createdAt: device - 10, changedAt: device });
+            // Made before it was created on the device's own clock: stored created no later than it changed.
+            const early = polygonRecord(randomUUID(), 'PIA1', { createdAt: device, changedAt: device, order: 1 });
+            const changes = [
+                phrasePut({ madeAt: device }, phraseRecord('mars', { firstUsedAt: 0, lastUsedAt: device })),
+                polygonPut({ madeAt: device }, ahead, image),
+                polygonPut({ madeAt: device - 60 * SECOND }, early, image),
+            ];
+
+            const res = await push(account.cookie, pushOf(device, changes));
+
+            expect(res.status).toBe(200);
+            expect(pushResultSchema.parse(res.body.data).results.map(result => result.outcome)).toEqual([
+                'applied',
+                'applied',
+                'applied',
+            ]);
+            const page = (await pull(account.cookie, { since: 0, dataVersion: 1 })).body.data;
+            const { records, skipped } = readPullRecords(pullPageSchema.parse(page).records);
+            expect(skipped).toEqual([]);
+            const polygons = records.flatMap(record =>
+                record.kind === 'polygon' && !record.removed ? [record.polygon] : [],
+            );
+            expect(polygons).toHaveLength(2);
+            for (const polygon of polygons) {
+                expect(polygon.createdAt).toBeLessThanOrEqual(polygon.changedAt);
+                expect(polygon.changedAt).toBeLessThanOrEqual(now());
+            }
+            const mars = records.find(record => record.kind === 'phrase' && record.key === 'mars');
+            expect(mars).toMatchObject({ phrase: { firstUsedAt: 0, lastUsedAt: now() } });
         });
 
         it('FR-004, SC-007: a body cannot name an account — an unknown field is a 422', async () => {

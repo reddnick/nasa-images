@@ -3,7 +3,7 @@ import { Observable } from 'rxjs';
 
 import { ANNOTATIONS_CONFIG } from '../../../core/config/annotations-config.token';
 import { AppLogger } from '../../../core/logging/app-logger';
-import { BrowserStorage } from '../../../core/storage/browser-storage';
+import { BrowserStorage, StorageChange } from '../../../core/storage/browser-storage';
 
 import { AnnotatedImage, Polygon } from './annotation.models';
 import { PersistedAnnotations, persistedAnnotationsSchema } from './annotations.schemas';
@@ -71,7 +71,7 @@ export class AnnotationsStorage {
     }
 
     /** Another tab of the same profile changed the saved annotations (as query history FR-025). */
-    changes(): Observable<void> {
+    changes(): Observable<StorageChange> {
         return this.storage.changes(this.config.storageKey);
     }
 }
