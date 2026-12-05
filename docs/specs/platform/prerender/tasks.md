@@ -38,7 +38,7 @@ marked _(Qn)_.
 
 ## Build
 
-- [ ] T801 Add `@angular/ssr@22.3.0` and `@angular/platform-server@22.3.2`, check `provideServerRendering`, `withRoutes`, `RenderMode` and `ServerRoute` against the installed types, and fix the plan if any name differs — plan «Build and server rendering» _(Q1)_ · `apps/web/package.json`, `pnpm-lock.yaml`
+- [x] T801 Add `@angular/ssr@22.3.0` and `@angular/platform-server@22.3.2`, check `provideServerRendering`, `withRoutes`, `RenderMode` and `ServerRoute` against the installed types, and fix the plan if any name differs — plan «Build and server rendering» _(Q1)_ · `apps/web/package.json`, `pnpm-lock.yaml` — COMMIT (exact versions; `provideServerRendering`, `withRoutes`, `RenderMode`, `ServerRoute` in `@angular/ssr` and `provideClientHydration`, `withNoHttpTransferCache`, `BootstrapContext` in `@angular/platform-browser` as the plan names them — no plan change)
 - [ ] T802 Pure checks of the delivered HTML + node:test spec on fixture pages, written first (red) · `apps/web/scripts/prebuilt-pages.mts`, `.spec.mts`. The checks:
   - `/` and `/search` are the search page: header, an autofocused field with its label, the hint; no `http-equiv="refresh"` — FR-001, FR-003;
   - `/privacy` has the policy's headings — FR-002;
