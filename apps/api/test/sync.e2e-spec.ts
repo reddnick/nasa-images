@@ -698,4 +698,21 @@ describe('Sync push rate limit (e2e, security review of the API half, 2026-12-04
         t.clock.advance(60 * SECOND);
         await pushClear(ann).expect(200);
     });
+
+    it('review 2026-12-05, FR-026: a push refused for a change still more than a day ahead once rebased does not count against the limit', async () => {
+        const ann = await cookieOfNewAccount();
+        await pushClear(ann).expect(200);
+        // A clock set back by more than a day since the change was made (T504).
+        const now = t.clock.now().getTime();
+        const setBack = await request(t.app.getHttpServer())
+            .post(CHANGES)
+            .set('Cookie', ann)
+            .send(pushOf(now, [historyClear({ madeAt: now + MAX_CLOCK_AHEAD_MS + 1 })]));
+        expect(setBack.status).toBe(422);
+        expect(setBack.body.error.code).toBe('validation.failed');
+
+        // The limit is 2 a minute: one push counted so far, so this one still goes through.
+        await pushClear(ann).expect(200);
+        await pushClear(ann).expect(429);
+    });
 });
