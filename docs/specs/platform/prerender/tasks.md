@@ -129,9 +129,9 @@ marked _(Qn)_.
   - usable within 10 s → never shown;
   - shown, then the app arrives → it goes away.
 
-  Done in COMMIT (prebuilt e2e 6/6 on chromium and mobile, 18/18 with `--repeat-each=3`; proves T814's watchdog and Reload).
+  Done in 8aab086 (prebuilt e2e 6/6 on chromium and mobile, 18/18 with `--repeat-each=3`; proves T814's watchdog and Reload).
 
-- [ ] T826 Versions: a page whose `main` 404s → exactly one reload, then a working page; a second failure → no loop, the FR-013 message — FR-018 · `apps/web/e2e/prebuilt/versions.prebuilt-spec.ts`
+- [x] T826 Versions: a page whose `main` 404s → exactly one reload, then a working page; a second failure → no loop, the FR-013 message — FR-018 · `apps/web/e2e/prebuilt/versions.prebuilt-spec.ts` — COMMIT (prebuilt e2e 4/4 on chromium and mobile, 12/12 with `--repeat-each=3`; proves T814's one reload)
 - [ ] T827 Accessibility of the page before takeover: axe with the scripts blocked, no serious or critical violation — SC-004 · `apps/web/e2e/prebuilt/a11y.prebuilt-spec.ts`
 - [ ] T828 No personal data — FR-005, SC-005 · `apps/web/e2e/prebuilt/no-personal-data.prebuilt-spec.ts`:
   - `/`, `/search` and `/privacy` are byte-identical for a signed-in context with a history, a signed-out context and a second context;
