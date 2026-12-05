@@ -4,7 +4,7 @@ domain: sync
 status: Approved
 owner: '@reddnick'
 created: 2026-12-03
-updated: 2026-12-04
+updated: 2026-12-05
 plan: ./plan.md
 related-adrs: [ADR-0006, ADR-0007, ADR-0009]
 supersedes: null
@@ -530,4 +530,4 @@ None. The owner answered all eleven on 2026-12-03 ("1. A 2. A 3. A 4. A 5. A 6. 
   (FR-021, FR-022, FR-023, FR-025),
   [`annotations/polygon-editor`](../../annotations/polygon-editor/spec.md)
   (FR-011, FR-013–FR-017, SC-004)
-- Depends on: [`auth/accounts`](../../auth/accounts/spec.md) (Draft)
+- Depends on: [`auth/accounts`](../../auth/accounts/spec.md) (Implemented)

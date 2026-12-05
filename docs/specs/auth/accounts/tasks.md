@@ -114,8 +114,8 @@ after the FR it proves.
 
 ## Docs
 
-- [x] T330 Plan matches the code (routes, files, codes); ADRs' «Referenced by» current — plan «As built (2026-12-04)», this commit
-- [x] T331 `HANDOFF.md`: what was built, deviations, known issues — this commit
+- [x] T330 Plan matches the code (routes, files, codes); ADRs' «Referenced by» current — plan «As built (2026-12-04)», f742a3f
+- [x] T331 `HANDOFF.md`: what was built, deviations, known issues — f742a3f
 
 ## Verification
 

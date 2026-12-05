@@ -77,7 +77,7 @@ code task carries its test, written first, named after the FR it proves.
 
 ## Docs
 
-- [x] T430 Spec and plan match the code (routes, names, FRs); plan «As built» — plan — 1c90bbd (as-built notes landed with each task: T413, T422, T423, T424, T450, T452; the file list here; the spec's push-limit Edge Case is the owner's to add — `HANDOFF.md` → Deviations T450)
+- [x] T430 Spec and plan match the code (routes, names, FRs); plan «As built» — plan — 1c90bbd (as-built notes landed with each task: T413, T422, T423, T424, T450, T452; the file list here; the spec's push-limit Edge Case and its Decisions row followed in 5b390f8)
 - [x] T431 Privacy policy: image titles and frames are stored; the account's times are the server's — FR-003, FR-007 · `docs/specs/auth/accounts/privacy-policy.md` — 7f5b3fb (and the `/privacy` page: titles, frames, change times, removals kept for the account's life, receipts for 90 days, a minute's count of sends; account unit 251/251, e2e privacy + a11y 28/28)
 - [x] T432 `HANDOFF.md`: the owner's answers, the parent-route deviation, known issues (no sync rate limit, tombstones kept for the account's life) — 8a46383 (the rate limit is no longer a known issue, T450; tombstones and the browser-suite gaps are)
 
@@ -85,7 +85,7 @@ code task carries its test, written first, named after the FR it proves.
 
 The owner's words for these three are to be recorded in `HANDOFF.md` → Decisions by the owner or the orchestrator.
 
-- [x] T450 Per-account push rate limit: `429 sync.too-many-pushes` with `Retry-After`, Swagger, env `SYNC_PUSHES_PER_MINUTE`; the web waits and retries + unit and e2e tests — plan «Edge cases & security» · `apps/api/src/modules/sync/sync-push-limiter.ts`, `features/sync/data/sync-errors.ts` — ac52a8b (api unit 198/198 then, limiter 5; api e2e 83/83 incl. the 429; web sync 233/233; the spec's Edge Case and the Decisions row are not written — Deviations)
+- [x] T450 Per-account push rate limit: `429 sync.too-many-pushes` with `Retry-After`, Swagger, env `SYNC_PUSHES_PER_MINUTE`; the web waits and retries + unit and e2e tests — plan «Edge cases & security» · `apps/api/src/modules/sync/sync-push-limiter.ts`, `features/sync/data/sync-errors.ts` — ac52a8b (api unit 198/198 then, limiter 5; api e2e 83/83 incl. the 429; web sync 233/233; the spec's Edge Case and the Decisions row followed in 5b390f8, once the owner confirmed them directly)
 - [x] T451 Logs and nits: the receipt sweep logs the error, the exception filter keeps a safe message, a sweep heartbeat, `accountId` on refused versions, `decideClear` through `isClearedBy`, the synchronous-transaction comment · `apps/api/src/{common/filters,modules/sync}/` — 238acfd (api unit 201/201; `LogSafeError`)
 - [x] T452 Effective time never after the push arrived, also for chained changes of one item in one push; ADR-0009 text; convergence with several seeds — ADR-0009, FR-011, FR-014 · `apps/api/src/modules/sync/effective-time.ts` — 41a3262 (api unit 204/204, api e2e 83/83; convergence green on 41 seeds: 20261204 and 1–40)
 

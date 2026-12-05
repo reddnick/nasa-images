@@ -902,8 +902,10 @@ apps/api/
 │   │   ├── clock/clock.ts
 │   │   ├── errors/{app.exception.ts, error-codes.ts}
 │   │   ├── filters/global-exception.filter.ts (+ .spec.ts)
+│   │   ├── http/json-only.ts                 # 415 http.unsupported-media-type for a body that is not JSON (login CSRF)
 │   │   ├── interceptors/response.interceptor.ts
-│   │   └── openapi/api-responses.decorators.ts
+│   │   ├── openapi/api-responses.decorators.ts
+│   │   └── throttle/request-throttle.ts (+ .spec.ts)   # general per-source throttle: 429 with Retry-After (FR-011)
 │   ├── database/{database.module.ts, database.ts (+ .spec.ts)}
 │   └── modules/
 │       ├── health/{health.module.ts, health.controller.ts, index.ts}
@@ -933,7 +935,10 @@ apps/api/
     ├── health.e2e-spec.ts
     ├── foundation.e2e-spec.ts                # envelope, 404, malformed JSON, CORS, no-store
     ├── accounts.e2e-spec.ts
-    └── sessions.e2e-spec.ts
+    ├── sessions.e2e-spec.ts
+    ├── json-only.e2e-spec.ts                 # non-JSON bodies answered 415
+    ├── throttle.e2e-spec.ts                  # the general throttle's 429 and Retry-After
+    └── docs.e2e-spec.ts                      # Swagger UI, its CSP, and the OpenAPI document of every route
 pnpm-workspace.yaml                           # allowBuilds: better-sqlite3: true
 .prettierignore                               # + apps/api/drizzle/meta (generated)
 scripts/build-common-passwords.mjs

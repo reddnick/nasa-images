@@ -955,7 +955,7 @@ apps/api/
 ├── drizzle/0001_sync.sql (+ meta)
 ├── src/app.setup.ts                             # JSON body limit 512 kB (JSON_BODY_LIMIT); Swagger standardSchemaConverter
 ├── src/common/openapi/standard-schema.converter.ts   # zod/mini → OpenAPI for Swagger (T407)
-├── src/common/openapi/api-responses.decorators.ts    # + ApiDataSchemaResponse(schema)
+├── src/common/openapi/api-responses.decorators.ts    # + ApiDataSchemaResponse(schema), ApiQueryValidationFailed() (pull: 422 alone)
 ├── src/app.module.ts                            # + SyncModule
 ├── src/config/{env.schema.ts, app.config.ts}     # + SYNC_PUSHES_PER_MINUTE (T450)
 ├── src/common/errors/log-safe.error.ts          # an error whose message the filter may log (T451)
@@ -976,8 +976,10 @@ apps/api/
 │   └── index.ts
 └── test/
     ├── support/sync-device.ts                   # a scripted device: outbox, cursor, skewed FakeClock
+    ├── support/sync-changes.ts                  # wire change and push-body builders (At: madeAt, baseCursor, id)
     ├── sync.e2e-spec.ts
-    └── sync-convergence.e2e-spec.ts             # SC-004
+    ├── sync-convergence.e2e-spec.ts             # SC-004
+    └── docs.e2e-spec.ts                         # Swagger: the push and pull document the shared schemas and their answers
 apps/web/
 ├── e2e/{sync.e2e-spec.ts, sync-offline.e2e-spec.ts, fixtures/sync-api.ts, fixtures/sync-journeys.ts}   # stateful mock of the two routes (one server, many contexts); journey helpers
 ├── e2e/live/sync.live-spec.ts                   # two contexts against the real API
@@ -991,6 +993,7 @@ apps/web/
     │   ├── config/sync-config.token.ts
     │   ├── config/annotations-config.token.ts   # maxVertices = MAX_POLYGON_VERTICES (contracts, T400)
     │   ├── lifecycle/{page-return.token.ts, online.token.ts, page-reload.token.ts} (+ .spec.ts)   # PAGE_RETURN, NETWORK_ONLINE, PAGE_RELOAD
+    │   ├── lifecycle/page-visible.token.ts (+ .spec.ts)   # PAGE_VISIBLE: only the tab the user sees says a notice (FR-027 with FR-019)
     │   ├── validation/checked.ts (+ .spec.ts)   # hand checks for the initial bundle's two shapes, Zod-like results (T462)
     │   └── storage/browser-storage.ts           # + keys(prefix), changesUnder(prefix): the outbox keys, saved or in memory; trySet (T460)
     ├── features/search/                         # history: remoteApplied, suggestionsToggled, gated cross-tab sync,

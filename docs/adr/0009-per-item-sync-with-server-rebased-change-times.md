@@ -130,3 +130,4 @@ server-assigned cursor.
 ## Referenced by
 
 - [`docs/specs/sync/user-data/plan.md`](../specs/sync/user-data/plan.md)
+- [`docs/specs/sync/user-data/spec.md`](../specs/sync/user-data/spec.md) (Related)
