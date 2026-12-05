@@ -8,3 +8,11 @@ export const FILE_NAME_MAX_LENGTH = 250;
 
 /** `<anything without a slash>~<variant>.<image extension>`: the asset variants NASA publishes, images only. */
 export const ASSET_FILE_NAME_SHAPE = /^[^/\\]+~(thumb|small|medium|large|orig)\.(jpe?g|png|gif)$/i;
+
+/**
+ * Q2 (ADR-0012): the only hosts the proxy ever fetches from — a product
+ * rule, so a constant and not env. The client never sends a host; a new
+ * NASA asset host is a code change and a review, by design.
+ */
+export const NASA_ASSET_ORIGINS = ['https://images-assets.nasa.gov'] as const;
+export type NasaAssetOrigin = (typeof NASA_ASSET_ORIGINS)[number];
