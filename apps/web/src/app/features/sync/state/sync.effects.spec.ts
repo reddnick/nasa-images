@@ -14,6 +14,7 @@ import { DEFAULT_SYNC_CONFIG, SYNC_CONFIG, SyncConfig } from '../../../core/conf
 import { createAppError } from '../../../core/error/app-error';
 import { NETWORK_ONLINE } from '../../../core/lifecycle/online.token';
 import { PAGE_RETURN } from '../../../core/lifecycle/page-return.token';
+import { PAGE_VISIBLE } from '../../../core/lifecycle/page-visible.token';
 import { AppLogger } from '../../../core/logging/app-logger';
 import { Account, accountActions, ACCOUNT_PROVIDERS } from '../../account';
 import { annotationsActions, ANNOTATIONS_PROVIDERS } from '../../annotations';
@@ -782,11 +783,17 @@ describe('sync effects', () => {
         let answers: boolean[];
         let dialogs: { title: string; message?: string; cancelLabel?: string; confirmLabel?: string }[];
         let notices: string[];
+        /** Whether the snack bar opened (FR-027: the quota notice is marked shown only then). */
+        let isNoticeShown: boolean;
+        /** Whether this page is the one in front (FR-027: only a page the user sees tells the quota). */
+        let isVisible: boolean;
 
         function setUpWithDialogs(config: Partial<SyncConfig> = {}): void {
             answers = [];
             dialogs = [];
             notices = [];
+            isNoticeShown = true;
+            isVisible = true;
             const dialog = {
                 open: (_component: unknown, options: { data: (typeof dialogs)[number] }) => {
                     dialogs.push(options.data);
@@ -795,7 +802,16 @@ describe('sync effects', () => {
             };
             h = setUpHarness(config, [
                 { provide: MatDialog, useValue: dialog },
-                { provide: SyncNotices, useValue: { show: (message: string) => notices.push(message) } },
+                {
+                    provide: SyncNotices,
+                    useValue: {
+                        show: (message: string): Promise<boolean> => {
+                            notices.push(message);
+                            return Promise.resolve(isNoticeShown);
+                        },
+                    },
+                },
+                { provide: PAGE_VISIBLE, useValue: () => isVisible },
             ]);
             storage = TestBed.inject(SyncStorage);
         }
@@ -1292,24 +1308,88 @@ describe('sync effects', () => {
                 expect(notices).toEqual(['Kept the 20 most recently changed polygons on: Gale crater, PIA2.']);
             });
 
-            it('FR-027: an image over the quota is told once, until the quota frees', () => {
-                setUpWithDialogs();
-                storage.saveMeta(META);
-                h.watch(() => syncEffects.notify());
-                const refused = syncActions.pushSucceeded({
-                    results: [{ id: uuid(1), outcome: 'over-quota' }],
-                    trimmed: [],
-                    quota: { annotatedImages: 500, limit: 500 },
-                    at: T0,
-                    outbox: { pending: 1, held: 1 },
+            describe('QA 2026-12-04 BUG 3: the quota notice', () => {
+                const OVER_QUOTA =
+                    'An image did not fit in your account (500 images); its polygons wait on this device.';
+                const held = (count: number): Action =>
+                    syncActions.outboxChanged({ outbox: { pending: count, held: count } });
+
+                /** The snack bar opens after a lazy import: let its promise settle. */
+                async function settled(): Promise<void> {
+                    await Promise.resolve();
+                    await Promise.resolve();
+                }
+
+                function setUpQuota(): void {
+                    setUpWithDialogs();
+                    storage.saveMeta(META);
+                    own(h);
+                    h.watch(() => syncEffects.notify());
+                }
+
+                it('FR-027: the first image that does not fit is told once, through the sync notices, and marked shown then', async () => {
+                    setUpQuota();
+                    h.dispatch(held(1));
+                    await settled();
+                    expect(notices).toEqual([OVER_QUOTA]);
+                    expect(storage.loadMeta()?.quotaNoticeShown).toBe(true);
+
+                    h.dispatch(held(2), held(1));
+                    h.pageReturn.next();
+                    await settled();
+                    expect(notices).toEqual([OVER_QUOTA]);
                 });
-                h.dispatch(refused, refused);
-                expect(notices).toEqual([
-                    'An image did not fit in your account (500 images); its polygons wait on this device.',
-                ]);
-                h.dispatch(syncActions.pageReceived({ records: [], cursor: 7, hasMore: false, quota: QUOTA, at: T0 }));
-                h.dispatch(refused);
-                expect(notices).toHaveLength(2);
+
+                it('FR-027, FR-019: a page in the background leaves the notice to the page the user is on, or to its own return', async () => {
+                    setUpQuota();
+                    isVisible = false;
+                    h.dispatch(held(1));
+                    await settled();
+                    expect(notices).toEqual([]);
+                    expect(storage.loadMeta()?.quotaNoticeShown).toBe(false);
+
+                    isVisible = true;
+                    h.pageReturn.next();
+                    await settled();
+                    expect(notices).toEqual([OVER_QUOTA]);
+                    expect(storage.loadMeta()?.quotaNoticeShown).toBe(true);
+                });
+
+                it('FR-027: a notice that could not be shown is not marked shown, so it is told at the next chance', async () => {
+                    setUpQuota();
+                    isNoticeShown = false;
+                    h.dispatch(held(1));
+                    await settled();
+                    expect(storage.loadMeta()?.quotaNoticeShown).toBe(false);
+
+                    isNoticeShown = true;
+                    h.pageReturn.next();
+                    await settled();
+                    expect(notices).toEqual([OVER_QUOTA, OVER_QUOTA]);
+                    expect(storage.loadMeta()?.quotaNoticeShown).toBe(true);
+                });
+
+                it('FR-027: told again only after the quota frees', async () => {
+                    setUpQuota();
+                    h.dispatch(held(1));
+                    await settled();
+                    h.dispatch(
+                        syncActions.pageReceived({ records: [], cursor: 7, hasMore: false, quota: QUOTA, at: T0 }),
+                    );
+                    expect(storage.loadMeta()?.quotaNoticeShown).toBe(false);
+                    h.dispatch(held(0), held(1));
+                    await settled();
+                    expect(notices).toEqual([OVER_QUOTA, OVER_QUOTA]);
+                });
+
+                it("FR-027: a device whose copy is not the signed-in account's says nothing", async () => {
+                    setUpWithDialogs();
+                    storage.saveMeta(META);
+                    h.watch(() => syncEffects.notify());
+                    h.dispatch(held(1));
+                    await settled();
+                    expect(notices).toEqual([]);
+                });
             });
         });
     });

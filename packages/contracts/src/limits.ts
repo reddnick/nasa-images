@@ -11,6 +11,12 @@ export const MAX_POLYGON_VERTICES = 50;
 /** An annotated image's title, cut to this length when it is taken from the search result (sync FR-007). */
 export const MAX_IMAGE_TITLE_LENGTH = 500;
 
+/**
+ * An account holds at most this many annotated images — images with a polygon (sync FR-027). The server
+ * refuses the next one; a device names the limit when it tells the user, in any tab (QA 2026-12-04).
+ */
+export const MAX_ANNOTATED_IMAGES = 500;
+
 /** One push carries at most this many changes (sync plan § API contract). */
 export const PUSH_MAX_CHANGES = 100;
 

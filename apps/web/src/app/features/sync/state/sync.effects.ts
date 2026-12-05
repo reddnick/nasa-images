@@ -38,6 +38,7 @@ import { SYNC_CONFIG, SyncConfig } from '../../../core/config/sync-config.token'
 import { toAppError } from '../../../core/error/app-error';
 import { NETWORK_ONLINE } from '../../../core/lifecycle/online.token';
 import { PAGE_RETURN } from '../../../core/lifecycle/page-return.token';
+import { PAGE_VISIBLE } from '../../../core/lifecycle/page-visible.token';
 import { AppLogger } from '../../../core/logging/app-logger';
 import { describeError } from '../../../core/logging/describe-error';
 import { accountActions, selectSession, Session } from '../../account';
@@ -66,11 +67,11 @@ import {
     TrackedCause,
     TrackedSnapshot,
 } from '../data/sync.models';
-import { ChangeResult, SyncRecord } from '../data/sync.schemas';
+import { ChangeResult, MAX_ANNOTATED_IMAGES, SyncRecord } from '../data/sync.schemas';
 
 import { SyncNotices } from './sync-notices';
 import { syncActions } from './sync.actions';
-import { SyncState } from './sync.reducer';
+import { syncFeature, SyncState } from './sync.reducer';
 import {
     selectCanSync,
     selectInboxView,
@@ -1189,7 +1190,8 @@ const signOutCheck = createEffect(
 /**
  * FR-007, FR-024, FR-027, «Open questions» 2 (plan «Effects» notify): one
  * polite notice per event. The quota notice is shown once until the quota
- * frees, across reloads (`quotaNoticeShown` in the meta).
+ * frees, across reloads and tabs (`quotaNoticeShown` in the meta), by the tab
+ * the user sees while an image waits for the quota.
  */
 const notify = createEffect(
     (
@@ -1197,6 +1199,9 @@ const notify = createEffect(
         storage: SyncStorage = inject(SyncStorage),
         notices: SyncNotices = inject(SyncNotices),
         annotationsConfig: AnnotationsConfig = inject(ANNOTATIONS_CONFIG),
+        store: Store = inject<Store>(Store),
+        pageReturn$: Observable<void> = inject(PAGE_RETURN),
+        isVisible: () => boolean = inject(PAGE_VISIBLE),
     ) => {
         const maxPolygons = annotationsConfig.maxPolygonsPerImage;
         const setQuotaNotice = (shown: boolean): boolean => {
@@ -1218,7 +1223,7 @@ const notify = createEffect(
         );
         const pushed$ = actions$.pipe(
             ofType(syncActions.pushSucceeded),
-            mergeMap(({ results, trimmed, quota }) => {
+            mergeMap(({ trimmed }) => {
                 const messages: string[] = [];
                 if (trimmed.length > 0) {
                     messages.push(
@@ -1228,8 +1233,6 @@ const notify = createEffect(
                         ),
                     );
                 }
-                const isRefused = results.some(result => result.outcome === 'over-quota');
-                if (isRefused && setQuotaNotice(true)) messages.push(SYNC_NOTICES.overQuota(quota.limit));
                 return from(messages);
             }),
         );
@@ -1244,7 +1247,22 @@ const notify = createEffect(
             filter(({ reason }) => reason === 'account-deleted'),
             map(() => SYNC_NOTICES.accountGone),
         );
-        return merge(combined$, pushed$, quotaFreed$, gone$).pipe(tap(message => void notices.show(message)));
+        // QA 2026-12-04 BUG 3: the tab that pushes is the leader, often in the background, so the tab in
+        // front says it — any tab: every one follows the held count. Marked shown only once it is on screen.
+        const overQuota$ = merge(store.select(syncFeature.selectHeld).pipe(distinctUntilChanged()), pageReturn$).pipe(
+            concatLatestFrom(() => [store.select(syncFeature.selectHeld), store.select(selectCanSync)]),
+            filter(([, held, canSync]) => held > 0 && canSync && isVisible()),
+            filter(() => storage.loadMeta()?.quotaNoticeShown === false),
+            exhaustMap(() => from(notices.show(SYNC_NOTICES.overQuota(MAX_ANNOTATED_IMAGES)))),
+            tap(isShown => {
+                if (isShown) setQuotaNotice(true);
+            }),
+            ignoreElements(),
+        );
+        return merge(
+            merge(combined$, pushed$, quotaFreed$, gone$).pipe(tap(message => void notices.show(message))),
+            overQuota$,
+        );
     },
     { functional: true, dispatch: false },
 );

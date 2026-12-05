@@ -139,7 +139,7 @@ export async function sendToBackground(page: Page): Promise<void> {
 export async function drawTriangle(page: Page, index = 0): Promise<void> {
     await search(page, 'moon');
     await page.locator(`#result-moon-${index}`).click();
-    const dialog = page.getByRole('dialog', { name: new RegExp(`moon image ${index}`, 'i') });
+    const dialog = page.getByRole('dialog', { name: new RegExp(`moon image ${index}$`, 'i') });
     await expect(dialog).toBeVisible();
     await expect(page.locator('mat-dialog-container')).not.toHaveClass(/mdc-dialog--opening/);
     await expect(dialog.getByRole('status')).toBeHidden();

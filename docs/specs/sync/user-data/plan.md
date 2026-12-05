@@ -636,6 +636,18 @@ and lets go when the app is destroyed; a refused lock makes the tab lead
 and is logged. `backoff(attempt, config)` is the wait before the
 `attempt`-th retry (1-based), without jitter.
 
+**As built (T472, QA 2026-12-04).** The quota notice is said by the tab
+the user sees, not by the tab that pushed: the leader is often in the
+background, where the notice went unseen while the flag was set. `notify`
+watches the held count (every tab follows it from the outbox keys) and the
+page's return; while the owner's changes are held, this page is in front
+(`PAGE_VISIBLE`, `core/lifecycle/`) and the meta says the notice was not
+shown, it shows it through `SyncNotices` — whose `show()` now resolves
+whether the snack bar opened — and sets `quotaNoticeShown` only then. The
+limit it names is `MAX_ANNOTATED_IMAGES`, moved to
+`@nasa-search/contracts` (`limits.ts`) and re-exported by the API's
+`sync.constants.ts`, because a follower has no push answer to read it from.
+
 **As built (T470, QA 2026-12-04).** A following tab never talks to the
 account, so the moments of FR-009 that happen in it — the app opened with
 the owner signed in, the tab back in the foreground — reach the leader as

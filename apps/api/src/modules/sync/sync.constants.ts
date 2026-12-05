@@ -1,5 +1,5 @@
 // Product rules of docs/specs/sync/user-data — constants, not env (plan § Constants).
-import { SYNC_DATA_VERSION } from '@nasa-search/contracts';
+import { MAX_ANNOTATED_IMAGES, SYNC_DATA_VERSION } from '@nasa-search/contracts';
 
 /**
  * The wire limits live once in `@nasa-search/contracts`, whose schemas
@@ -50,8 +50,8 @@ export const MAX_PHRASES = 100;
 /** FR-006 (polygon-editor FR-011): an image holds at most this many polygons. */
 export const MAX_POLYGONS_PER_IMAGE = 20;
 
-/** FR-027: an account holds at most this many annotated images (images with a polygon). */
-export const MAX_ANNOTATED_IMAGES = 500;
+/** FR-027: an account holds at most this many annotated images (images with a polygon); shared with the web. */
+export { MAX_ANNOTATED_IMAGES };
 
 /** FR-015 (ADR-0009): a change id is answered from its receipt for this long. */
 export const RECEIPT_TTL_MS = 90 * DAY_MS;

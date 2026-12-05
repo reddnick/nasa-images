@@ -16,15 +16,18 @@ export class SyncNotices {
     private readonly injector = inject(Injector);
     private readonly logger = inject(AppLogger);
 
-    async show(message: string): Promise<void> {
+    /** Resolves `true` once the notice is on screen, `false` when it could not be shown (logged). */
+    async show(message: string): Promise<boolean> {
         try {
             const { MatSnackBar } = await import('@angular/material/snack-bar');
             this.injector
                 .get(MatSnackBar)
                 .open(message, 'Close', { duration: NOTICE_DURATION_MS, politeness: 'polite' });
+            return true;
         } catch (error: unknown) {
             // The indicator still says it; a lost notice must not break sync.
             this.logger.warn('Sync notice could not be shown', { error: describeError(error) });
+            return false;
         }
     }
 }

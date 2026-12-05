@@ -139,9 +139,18 @@ test.describe('sync of history between devices', () => {
         page,
         account,
         syncServer,
+        browser,
+        baseURL,
     }) => {
         signedIn(account);
         syncServer.quotaLimit = 1;
+        // Another device fills the account's one image slot.
+        const other = await openDevice(browser, syncServer, baseURL);
+        await openSearch(other.page);
+        await drawTriangle(other.page, 1);
+        await expect.poll(() => syncServer.polygons(EMAIL)).toHaveLength(1);
+        await other.context.close();
+
         // The leading page is in the background; the user draws on another page of the same profile.
         await page.goto('/privacy');
         await expect(indicator(page)).toHaveAccessibleName(UP_TO_DATE);
@@ -150,12 +159,10 @@ test.describe('sync of history between devices', () => {
         await openSearch(front);
         await expect(indicator(front)).toHaveAccessibleName(UP_TO_DATE);
 
-        // The account's one image slot is taken by the first image; the second does not fit.
-        await drawTriangle(front, 0);
-        await expect.poll(() => syncServer.polygons(EMAIL)).toHaveLength(1);
-        await drawTriangle(front, 1);
+        // The account is full: the first image this browser annotates does not fit.
+        await drawTriangle(front);
         const notice = front.getByText(
-            'An image did not fit in your account (1 images); its polygons wait on this device.',
+            'An image did not fit in your account (500 images); its polygons wait on this device.',
         );
         await expect(notice).toBeVisible();
         await expect(indicator(front)).toHaveAccessibleName('Sync: Waiting — over the quota');
