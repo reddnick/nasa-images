@@ -150,6 +150,19 @@ commit is built with prerender (`pnpm build`) and without
 Before prerender (2026-12-05, perf items 1–6): largest paint 2.80 s,
 usable 2.80 s.
 
+Around takeover on the same profile (`pnpm --filter web perf:takeover`, 20
+attempts each): "moon" typed as soon as the field shows is kept 20/20,
+searched once 20/20, focus never moved; a signed-in device never shows the
+sign-in offer (0/20), and its email shows 14 ms before the client-only
+build's (loads alternating between the two builds).
+
+| Size                                           | Before prerender (`main` 61bdaa0)        | With prerender                                                           |
+| ---------------------------------------------- | ---------------------------------------- | ------------------------------------------------------------------------ |
+| Initial bundle (budget warn 600, error 700 kB) | 433.8 kB raw / 114.8 kB transfer         | 446.8 kB raw / 120.2 kB transfer (hydration; Material's spinner left it) |
+| `/` and `/search`                              | `index.html` 17.2 kB raw / 3.0 kB brotli | 95.5 kB raw / 12.8 kB brotli each (inline critical CSS)                  |
+| `/privacy`                                     | (same `index.html`)                      | 31.0 kB raw / 7.4 kB brotli                                              |
+| Any other address (`index.csr.html`)           | —                                        | 19.0 kB raw / 3.8 kB brotli                                              |
+
 Two measured cuts worth copying: `zod/mini` instead of the chainable Zod
 build took the data chunk from 444 kB to 34 kB raw, and moving from PrimeNG
 (whose preset carries tokens for every component) to a Material theme
