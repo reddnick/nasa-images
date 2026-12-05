@@ -4,8 +4,10 @@ import { TestBed } from '@angular/core/testing';
 import { MatDialog, MatDialogRef } from '@angular/material/dialog';
 import { firstValueFrom, NEVER, of, Subject, throwError } from 'rxjs';
 
+import { WHEN_IDLE } from '../../../core/lifecycle/when-idle.token';
 import { AppLogger } from '../../../core/logging/app-logger';
 
+import { DIALOG_LOADERS, DialogLoaders } from './dialog-loaders';
 import { LazyDialog } from './lazy-dialog.service';
 
 @Component({ template: '<p>opened</p>' })
@@ -109,6 +111,90 @@ describe('LazyDialog', () => {
                 expect.objectContaining({ title: 'Clear the history?' }),
             );
             expect(announce).toHaveBeenCalledWith(expect.stringMatching(/could not open/i));
+        });
+    });
+
+    describe('prefetchWhenIdle (owner 2026-12-05: "Yes, load in the background")', () => {
+        let idleTasks: (() => void)[];
+        let cancel: ReturnType<typeof vi.fn>;
+        let loads: { dialog: number; confirm: number };
+        let failNextDialog: boolean;
+
+        beforeEach(() => {
+            TestBed.resetTestingModule();
+            idleTasks = [];
+            cancel = vi.fn();
+            loads = { dialog: 0, confirm: 0 };
+            failNextDialog = false;
+            const loaders: DialogLoaders = {
+                dialog: () => {
+                    loads.dialog++;
+                    if (failNextDialog) {
+                        failNextDialog = false;
+                        return Promise.reject(new Error('offline'));
+                    }
+                    return import('@angular/material/dialog').then(module => module.MatDialog);
+                },
+                confirm: () => {
+                    loads.confirm++;
+                    return import('../confirm-dialog/confirm-dialog.component').then(
+                        module => module.ConfirmDialogComponent,
+                    );
+                },
+            };
+            TestBed.configureTestingModule({
+                providers: [
+                    { provide: AppLogger, useValue: { warn, error: vi.fn() } },
+                    { provide: LiveAnnouncer, useValue: { announce } },
+                    { provide: DIALOG_LOADERS, useValue: loaders },
+                    {
+                        provide: WHEN_IDLE,
+                        useValue: (task: () => void) => {
+                            idleTasks.push(task);
+                            return cancel;
+                        },
+                    },
+                ],
+            });
+            lazy = TestBed.inject(LazyDialog);
+        });
+
+        it('loads nothing until the browser is idle, then the dialog code and the confirm dialog, once', async () => {
+            lazy.prefetchWhenIdle();
+            lazy.prefetchWhenIdle();
+            expect(idleTasks).toHaveLength(1);
+            expect(loads).toEqual({ dialog: 0, confirm: 0 });
+            idleTasks[0]?.();
+            await vi.waitFor(() => expect(loads).toEqual({ dialog: 1, confirm: 1 }));
+        });
+
+        it('the first dialog after the prefetch loads nothing more: it opens without a wait, offline too', async () => {
+            lazy.prefetchWhenIdle();
+            idleTasks[0]?.();
+            const answer = firstValueFrom(lazy.confirm({ title: 'Clear the history?' }));
+            await vi.waitFor(() => expect(document.querySelector('h2')?.textContent).toContain('Clear the history?'));
+            await firstValueFrom(lazy.open(OpenedComponent, {}));
+            expect(loads).toEqual({ dialog: 1, confirm: 1 });
+            document.querySelector<HTMLButtonElement>('mat-dialog-actions button')?.click();
+            expect(await answer).toBe(false);
+        });
+
+        it('a prefetch that fails is logged, not announced — the user asked for nothing — and the next open loads again', async () => {
+            failNextDialog = true;
+            lazy.prefetchWhenIdle();
+            idleTasks[0]?.();
+            await vi.waitFor(() =>
+                expect(warn).toHaveBeenCalledWith(expect.stringMatching(/prefetch/i), expect.anything()),
+            );
+            expect(announce).not.toHaveBeenCalled();
+            await firstValueFrom(lazy.open(OpenedComponent, {}));
+            expect(loads.dialog).toBe(2);
+        });
+
+        it('a prefetch still waiting for the idle period is cancelled when the app goes away', () => {
+            lazy.prefetchWhenIdle();
+            TestBed.resetTestingModule();
+            expect(cancel).toHaveBeenCalledTimes(1);
         });
     });
 });

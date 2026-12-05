@@ -4,6 +4,7 @@ import { Action } from '@ngrx/store';
 import { MockStore, provideMockStore } from '@ngrx/store/testing';
 
 import { createAppError } from '../../../../core/error/app-error';
+import { LazyDialog } from '../../../../shared';
 import { ResultListComponent } from '../../components/result-list/result-list.component';
 import { SearchBatch, SearchResult } from '../../data/search.models';
 import { historyActions } from '../../state/history.actions';
@@ -93,6 +94,14 @@ describe('SearchPage', () => {
         store.setState({ [SEARCH_FEATURE_KEY]: search, [HISTORY_FEATURE_KEY]: initialHistoryState });
         await fixture.whenStable();
     }
+
+    it('perf (owner 2026-12-05): once the field is drawn, the dialog code is prefetched when the browser is idle', async () => {
+        const prefetchWhenIdle = vi.fn();
+        TestBed.overrideProvider(LazyDialog, { useValue: { prefetchWhenIdle } });
+        await render(initialSearchState);
+        expect(host.querySelector('input[type="search"]')).not.toBeNull();
+        expect(prefetchWhenIdle).toHaveBeenCalledTimes(1);
+    });
 
     it('FR-018: idle shows a hint and no list', async () => {
         await render(initialSearchState);

@@ -1,11 +1,21 @@
-import { Component, computed, DestroyRef, effect, inject, signal, untracked, viewChild } from '@angular/core';
+import {
+    afterNextRender,
+    Component,
+    computed,
+    DestroyRef,
+    effect,
+    inject,
+    signal,
+    untracked,
+    viewChild,
+} from '@angular/core';
 import { MatButton } from '@angular/material/button';
 import { Store } from '@ngrx/store';
 
 import { HISTORY_CONFIG } from '../../../../core/config/history-config.token';
 import { NASA_API_BASE_URL } from '../../../../core/config/nasa-api-base-url.token';
 import { SEARCH_CONFIG } from '../../../../core/config/search-config.token';
-import { AsyncStateComponent, PreconnectOnFocusDirective } from '../../../../shared';
+import { AsyncStateComponent, LazyDialog, PreconnectOnFocusDirective } from '../../../../shared';
 import { ResultListComponent } from '../../components/result-list/result-list.component';
 import { SearchBoxComponent } from '../../components/search-box/search-box.component';
 import { suggest } from '../../data/suggest';
@@ -87,6 +97,10 @@ export class SearchPage {
     protected readonly errorMessage = computed(() => this.error()?.message ?? '');
 
     constructor() {
+        // Owner 2026-12-05 ("Yes, load in the background"): once the field is drawn — the page is usable —
+        // the dialog code loads at the browser's next idle period, so the first dialog never waits.
+        const dialogs = inject(LazyDialog);
+        afterNextRender(() => dialogs.prefetchWhenIdle());
         // FR-020 (changed 2026-12-03): the "Clear history" button goes with the last phrase; the focus
         // must not fall to the page body, so it returns to the field — only after a clear this page
         // asked for. A history emptied by another tab (FR-025) leaves the focus where it is (review).

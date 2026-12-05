@@ -77,8 +77,9 @@ Route → Page → Store (NgRx) → Effects → Api → HttpClient
   - `*.effects.ts` — functional `createEffect`s: the only place that
     calls an Api, a dialog, storage or a timer. Dialogs open through
     `LazyDialog` (`shared`), never `inject(MatDialog)`: Material's dialog
-    code loads on the first open, and `pnpm build` fails if it reaches the
-    first page (perf item 4). Streams that are really
+    code loads on the first open — or before, at the first idle period
+    after the search page is drawn (`prefetchWhenIdle`) — and `pnpm build`
+    fails if it reaches the first page (perf item 4). Streams that are really
     streams (debounce, switchMap, retry) live here.
   - State that no other component needs (a draft being drawn, a drag in
     progress, hover) stays in component signals and reaches the store when
