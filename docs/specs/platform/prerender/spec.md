@@ -4,7 +4,7 @@ domain: platform
 status: Draft
 owner: '@reddnick'
 created: 2026-12-04
-updated: 2026-12-04
+updated: 2026-12-05
 plan: ./plan.md
 related-adrs: []
 supersedes: null
@@ -98,8 +98,7 @@ and that exactly one search for "moon" was made.
 2. **Given** the user typed "moon" before the app was usable, **When** the
    app takes over, **Then** "moon" is still in the field with the caret
    where the user left it, and it is searched once by the usual rules of
-   `search/typeahead-results` (FR-010). [NEEDS CLARIFICATION: Q3 — keep
-   and search what was typed, or block typing until usable?]
+   `search/typeahead-results` (FR-010).
 3. **Given** the user moved focus away from the field (for example to the
    header) before the app was usable, **When** the app takes over, **Then**
    focus stays where the user put it (FR-011).
@@ -133,11 +132,10 @@ signed out and on a second device and compare the delivered pages.
    **Then** it is identical for every visitor and contains no email, no
    phrase, no polygon, no sync state and no sign-in state (FR-005).
 2. **Given** the device is signed in, **When** the page is shown, **Then**
-   the account area shows the neutral "checking" state, not "Sign in" and
-   not an email; once the app knows the session, it shows the email
-   (`auth/accounts` FR-009) without moving anything outside the account
-   area (FR-014). [NEEDS CLARIFICATION: Q1 — what the account area shows
-   before the sign-in state is known]
+   the account area shows the neutral "checking" state, of fixed size, not
+   "Sign in" and not an email; once the app knows the session, it shows the
+   email (`auth/accounts` FR-009) without moving anything outside the
+   account area (FR-014).
 3. **Given** the device is not signed in, **When** the app learns it,
    **Then** the account area changes from "checking" to the sign-in and
    sign-up offer, without moving anything outside it.
@@ -172,13 +170,16 @@ the search page; confirm the messages.
    policy, **Then** its full text is readable and its links to other
    prebuilt pages work.
 2. **Given** scripts are disabled, **When** the user opens the search
-   page, **Then** the list area says that searching needs scripts to be
-   enabled (FR-017). [NEEDS CLARIFICATION: Q4 — what the search page shows
-   without scripts]
+   page, **Then** the page is shown as built — the header, the search field
+   and the initial hint — and the list area also says that searching needs
+   scripts to be enabled (FR-017).
 3. **Given** scripts are enabled but the app never becomes usable (its
-   scripts fail or hang), **When** the limit of FR-013 passes, **Then** the
-   page says the app could not load and offers "Reload". [NEEDS
-   CLARIFICATION: Q5 — whether and when to tell the user]
+   scripts fail or hang), **When** 10 s have passed since the page was
+   shown, **Then** the page says "The app could not load" and offers a
+   "Reload" control that reloads the page (FR-013).
+4. **Given** scripts are enabled and the app becomes usable within 10 s of
+   the page being shown, **When** the user uses the page, **Then** the
+   message of FR-013 is never shown.
 
 ---
 
@@ -277,14 +278,17 @@ version.
   scripts run.
 - **FR-002**: The privacy policy page (`auth/accounts` FR-023) MUST be
   delivered already built, with its full text.
-- **FR-003**: Opening the app's root address MUST show the prebuilt search
-  page with no extra round trip before it. [NEEDS CLARIFICATION: Q8 — how
-  the root address relates to the search page's address, given audit item
-  7 ("remove the router")]
-- **FR-004**: Only pages whose content is the same for every visitor MUST
-  be prebuilt. The account area, the image viewer and any page that shows
-  account data MUST NOT be prebuilt. [NEEDS CLARIFICATION: Q2 — whether
-  the empty sign-in and sign-up forms are prebuilt too]
+- **FR-003**: Opening the app's root address MUST deliver the prebuilt
+  search page itself — not a redirect to another address first, and not a
+  page that loads as without this feature — so there is no extra round
+  trip before it. If the search page keeps an address of its own after
+  audit item 7 ("remove the router"), that address MUST deliver the same
+  prebuilt page. (resolved 2026-12-05, Q8 A)
+- **FR-004**: Exactly two pages MUST be prebuilt: the search page (FR-001)
+  and the privacy policy (FR-002). Every other page — the sign-in and
+  sign-up forms, the account area, the image viewer and any page that
+  shows account data — MUST NOT be prebuilt and loads as it does without
+  this feature. (resolved 2026-12-05, Q2 A)
 - **FR-005**: A prebuilt page MUST be identical for every visitor and
   device, and MUST NOT contain any personal data: no phrase, history,
   email, sign-in state, sync state, polygon, saved result or offline
@@ -308,7 +312,9 @@ version.
   is usable MUST be kept, with the caret and selection, and once usable
   MUST be handled exactly as if it had been typed then — searched under
   the pause threshold and minimum length of `search/typeahead-results`
-  FR-003 and FR-004, once. [NEEDS CLARIFICATION: Q3]
+  FR-003 and FR-004, once. The field MUST accept input from the moment it
+  is shown; it is never disabled or read-only while the app loads.
+  (resolved 2026-12-05, Q3 A)
 - **FR-011**: The search field MUST have focus when the page is shown
   (`search/typeahead-results` User Story 1). Taking over MUST NOT move
   focus: if the user moved it before the app was usable, it stays where
@@ -316,12 +322,14 @@ version.
 - **FR-012**: The app MUST become usable no later than the same build
   without this feature (SC-002); building the page in advance MUST NOT
   delay the first search.
-- **FR-013**: If the app has not become usable within a limit after the
-  page was shown, the page MUST say that the app could not load and offer
-  "Reload". [NEEDS CLARIFICATION: Q5 — whether to show it, and the limit]
+- **FR-013**: If the app has not become usable **10 s** after the page was
+  shown, the page MUST show the message "The app could not load" with a
+  "Reload" control that reloads the page. If the app becomes usable within
+  10 s, the message MUST NOT appear. (resolved 2026-12-05, Q5 A)
 - **FR-014**: Until the sign-in state is known, the account area MUST
-  show a neutral "checking" state: never "not signed in" or the sign-in
-  offer, never an email. [NEEDS CLARIFICATION: Q1]
+  show a neutral "checking" state of fixed size — the space reserved by
+  FR-009 — as it does today: never "not signed in" or the sign-in offer,
+  never an email. (resolved 2026-12-05, Q1 A)
 
 **Personal state**
 
@@ -335,8 +343,9 @@ version.
 **Without scripts**
 
 - **FR-017**: With scripts disabled, the privacy policy MUST be readable in
-  full, and the search page MUST say, in the list area, that searching
-  needs scripts to be enabled. [NEEDS CLARIFICATION: Q4]
+  full, and the search page MUST be shown as built (FR-001) — the header,
+  the search field and the initial hint — plus a message in the list area
+  that searching needs scripts to be enabled. (resolved 2026-12-05, Q4 A)
 
 **Versions and offline start**
 
@@ -409,21 +418,29 @@ first visit, empty cache, production build, median of 5 runs.
 
 ## Assumptions
 
-- **The other audit items run separately and may reduce the need for
-  this one.** The owner chose eight improvements on 2026-12-04: preloading
-  the lazy parts of the app (which alone cut the largest paint from
-  4.19 s to 2.54 s in the audit), keeping developer tools out of
-  production, prefetching, lazy dialogs, warming up connections, the
-  layout shift during scrolling, removing the router, and this one. They
-  are planned after `sync/user-data` merges. Once items 1–7 land, the
-  largest paint may already be near the target of SC-001; whether this
-  feature is still worth its cost is then the owner's call. [NEEDS
-  CLARIFICATION: Q7 — measure first, or build regardless?]
+- **The other audit items run separately.** The owner chose eight
+  improvements on 2026-12-04: preloading the lazy parts of the app (which
+  alone cut the largest paint from 4.19 s to 2.54 s in the audit), keeping
+  developer tools out of production, prefetching, lazy dialogs, warming up
+  connections, the layout shift during scrolling, removing the router, and
+  this one. The owner chose to build the others first, measure, and then
+  decide on this one (Q7 A, 2026-12-04).
+- **Measured 2026-12-05, after audit items 1–6**, on the audit's profile:
+  largest paint **2.80 s**, usable **2.80 s**, layout shift **0**. The
+  largest paint is still above SC-001's 1.8 s target because 223 kB of
+  the app's code arrive at 2.4 s on that link; only a page that is shown
+  before that code arrives can meet it, which is why this feature goes
+  ahead (owner, 2026-12-05: "Yes, finish the spec and do it").
+- **An earlier preloading step must be revisited.** The `modulepreload`
+  post-build step on branch `perf/lcp-waterfall`, which marks the app's
+  code for early download, must be revisited once this feature's own
+  preloading of that code exists.
 - **Item 7, "remove the router"**, may change which pages have their own
   address. This spec names pages by what they show (the search page, the
   privacy policy), not by address; if the privacy policy loses its own
-  address, FR-002 applies to wherever it is reached. [NEEDS CLARIFICATION:
-  Q8]
+  address, FR-002 applies to wherever it is reached. Whatever item 7
+  settles, the root address delivers the prebuilt search page itself
+  (FR-003, Q8 A).
 - The search page's initial state needs nothing from the image library or
   the account service: its text is fixed per version, so it can be built
   in advance.
@@ -467,27 +484,32 @@ first visit, empty cache, production build, median of 5 runs.
 Each blocks `Approved`; the owner answers, the answer goes to `HANDOFF.md`
 → Decisions.
 
-- [ ] **Q1** — Account area before the sign-in state is known: (A) a
-      neutral "checking" state of fixed size, as today; (B) the sign-in
-      offer, corrected once a session is found; (C) nothing, the area
-      hidden until known. → FR-014, User Story 3. Owner.
-- [ ] **Q2** — Which pages are prebuilt besides the search page: (A) the
-      privacy policy only; (B) the privacy policy and the empty sign-in
-      and sign-up forms; (C) none — the search page only. → FR-002,
-      FR-004. Owner.
-- [ ] **Q3** — Typing before the app is usable: (A) the field accepts it,
-      keeps it, and the phrase is searched once the app takes over; (B)
-      the field is shown but does not accept input until usable; (C) it
-      accepts input, but what was typed is discarded at takeover. →
-      FR-010, User Story 2. Owner.
-- [ ] **Q4** — The search page with scripts disabled: (A) the page as
-      shown, plus a message in the list area that searching needs
-      scripts; (B) the message only, the field hidden; (C) nothing
-      special. → FR-017. Owner.
-- [ ] **Q5** — The app never becomes usable (scripts fail or hang): (A)
-      after 10 s, a message "The app could not load" with "Reload"; (B) a
-      message only when a script fails to load, no time limit; (C)
-      nothing. → FR-013. Owner.
+- [x] **Q1** — Resolved 2026-12-05, A (owner: "Neutral
+      «checking»"). Was: Account area before the sign-in state is
+      known: (A) a neutral "checking" state of fixed size, as today; (B)
+      the sign-in offer, corrected once a session is found; (C) nothing,
+      the area hidden until known. → FR-014, User Story 3. Owner.
+- [x] **Q2** — Resolved 2026-12-05, A (owner: "Only the privacy
+      policy"). Was: Which pages are prebuilt besides the search
+      page: (A) the privacy policy only; (B) the privacy policy and the
+      empty sign-in and sign-up forms; (C) none — the search page only. →
+      FR-002, FR-004. Owner.
+- [x] **Q3** — Resolved 2026-12-05, A (owner: "Save and search"). Was:
+      Typing before the app is usable: (A) the field accepts it, keeps it,
+      and the phrase is searched once the app takes over; (B) the field is
+      shown but does not accept input until usable; (C) it accepts input,
+      but what was typed is discarded at takeover. → FR-010, User Story 2.
+      Owner.
+- [x] **Q4** — Resolved 2026-12-05, A (owner: "Page + message").
+      Was: The search page with scripts disabled: (A) the page as shown,
+      plus a message in the list area that searching needs scripts; (B)
+      the message only, the field hidden; (C) nothing special. → FR-017.
+      Owner.
+- [x] **Q5** — Resolved 2026-12-05, A (owner: "After 10 s «didn't
+      load — Reload»"). Was: The app never becomes usable
+      (scripts fail or hang): (A) after 10 s, a message "The app could not
+      load" with "Reload"; (B) a message only when a script fails to load,
+      no time limit; (C) nothing. → FR-013. Owner.
 - [x] **Q6** — Resolved 2026-12-04, A (owner: "LCP ≤ 1.8 s, ready ≤ 3 s, CLS ≤ 0.02"). Was: Targets on the audit's profile: (A) largest paint ≤ 1.8 s,
       usable ≤ 3.0 s, layout shift ≤ 0.02 and 0 from takeover; (B)
       largest paint ≤ 2.5 s, usable no later than without the feature,
@@ -497,11 +519,13 @@ Each blocks `Approved`; the owner answers, the answer goes to `HANDOFF.md`
       measure, and ask again if the largest paint already meets SC-001;
       (B) build this feature regardless; (C) drop it automatically if
       SC-001 is already met. → Assumptions. Owner.
-- [ ] **Q8** — The root address: (A) it shows the prebuilt search page
-      itself, with the address the app uses for search settled by item 7;
-      (B) it sends the browser on to the search page's own address first
-      (one more round trip); (C) only the search page's own address is
-      prebuilt; the root address loads as today. → FR-003. Owner.
+- [x] **Q8** — Resolved 2026-12-05, A (owner: "The prerendered search
+      page straight away"). Was: The root address: (A) it shows the prebuilt
+      search page itself, with the address the app uses for search settled
+      by item 7; (B) it sends the browser on to the search page's own
+      address first (one more round trip); (C) only the search page's own
+      address is prebuilt; the root address loads as today. → FR-003.
+      Owner.
 
 ## Related
 
@@ -516,4 +540,5 @@ Each blocks `Approved`; the owner answers, the answer goes to `HANDOFF.md`
 - Interacts with: [`platform/pwa`](../pwa/spec.md) (FR-002, FR-016,
   FR-017, FR-019, FR-020, FR-022, SC-001, SC-003)
 - Owner's words: `HANDOFF.md` → Decisions, 2026-12-04 (the eight audit
-  improvements); `HANDOFF.md` → Done, 2026-12-04 (the audit's numbers)
+  improvements), 2026-12-05 (go-ahead after measuring; Q1–Q5 and Q8);
+  `HANDOFF.md` → Done, 2026-12-04 (the audit's numbers)
