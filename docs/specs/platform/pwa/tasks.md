@@ -30,13 +30,13 @@ Order: core → search → annotations → account and sync seams → platform
 → API → PWA e2e → docs → verification. Each test task comes with or
 before the code it covers. The owner answered the plan's four questions
 on 2026-12-05 (plan «Decisions»); the ADRs that record them (T600–T602)
-can be written at any point before `/review`.
+were written the same day (owner: "ADR for PWA (T600–T602)").
 
 ## Decisions
 
-- [ ] T600 ADR: Angular service worker over our own worker and Workbox — plan «Decisions» Q1 · `docs/adr/0010-*.md`
-- [ ] T601 ADR: saved content in IndexedDB through our own wrapper — plan «Decisions» Q4 · `docs/adr/0011-*.md`
-- [ ] T602 ADR: same-origin image proxy for saving NASA assets — plan «Decisions» Q2 · `docs/adr/0012-*.md`
+- [x] T600 ADR: Angular service worker over our own worker and Workbox — plan «Decisions» Q1 · `docs/adr/0010-angular-service-worker-over-own-worker-and-workbox.md` — 1599c15 (Proposed)
+- [x] T601 ADR: saved content in IndexedDB through our own wrapper — plan «Decisions» Q4 · `docs/adr/0011-saved-content-in-indexeddb-through-own-wrapper.md` — 0689450 (Proposed)
+- [x] T602 ADR: same-origin image proxy for saving NASA assets — plan «Decisions» Q2 · `docs/adr/0012-same-origin-image-proxy-for-saving-nasa-assets.md` — 6c514e7 (Proposed)
 
 ## Core
 

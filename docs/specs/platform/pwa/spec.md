@@ -6,7 +6,7 @@ owner: '@reddnick'
 created: 2026-12-04
 updated: 2026-12-05
 plan: ./plan.md
-related-adrs: []
+related-adrs: [ADR-0010, ADR-0012]
 supersedes: null
 ---
 
@@ -679,7 +679,9 @@ numbering they were asked in:
 ## Related
 
 - Plan: [./plan.md](./plan.md) (Draft, 2026-12-05) · Tasks: [./tasks.md](./tasks.md) (Open)
-- ADRs: none yet
+- ADRs: [ADR-0010](../../../adr/0010-angular-service-worker-over-own-worker-and-workbox.md)
+  (FR-013, FR-014), [ADR-0012](../../../adr/0012-same-origin-image-proxy-for-saving-nasa-assets.md)
+  (Out of Scope, image proxy for saving)
 - Wraps: [`search/typeahead-results`](../../search/typeahead-results/spec.md)
   (FR-014, FR-016, FR-017, FR-021, SC-003, SC-007),
   [`search/query-history`](../../search/query-history/spec.md) (FR-021,
