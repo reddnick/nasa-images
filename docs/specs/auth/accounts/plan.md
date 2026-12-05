@@ -394,6 +394,7 @@ type SignedOutReason =
   | 'none' // never signed in on this device, or not-signed-in at start-up
   | 'signed-out' // by this tab
   | 'signed-out-elsewhere' // another tab of this profile
+  | 'deleted-elsewhere' // deleted in another tab of this profile (changed 2026-12-05); the copy is that tab's call
   | 'session-expired' // FR-008; sync FR-017: keep data, ask to sign in again
   | 'account-deleted' // deleted from another device; sync FR-024
   | 'deleted-here'; // FR-016 — this session also carries `way: 'password' | 'email'` (sync T426)
@@ -450,7 +451,8 @@ to connect to. `AppLogger` never logs actions.
 `signed-in` + email | `unavailable` — what the header renders),
 `selectSignInView`, `selectSignUpView`, `selectAccountPageView`, one per
 operation, and `selectSessionNotice` (the one-off message after
-`session-expired`, `account-deleted`, `signed-out-elsewhere`).
+`session-expired`, `account-deleted`, `signed-out-elsewhere`,
+`deleted-elsewhere`).
 
 `state/account.effects.ts` (functional):
 
@@ -486,6 +488,17 @@ removing it as after a sign-out. The reason only picks the words of an
 absence the server confirmed; it never signs a tab in or out. The text of
 `sessionExpired` is now the owner's "Your session ended. Sign in again."
 in every tab.
+
+**Changed 2026-12-05 (FR-010, FR-016, owner: "Text about the deletion, data
+as is").** A deletion in another tab still read "You were signed out in
+another tab.". `broadcast` now writes `{"at","ended":"deleted-here"}` for
+`accountDeleted` (either way), the re-check turns a plain absence after it
+into the new reason `deleted-elsewhere`, and the notice and
+`selectSessionNotice` say the deleting tab's own "Your account is deleted.
+This device is signed out."; like `signed-out-elsewhere` it is news only to
+a tab that was signed in. Sync's `reconcile` handles `deleted-elsewhere`
+exactly as `signed-out-elsewhere`, so what happens to the device copy is
+unchanged — decided by the deleting tab (`deleted-here` with its `way`).
 
 ### Who is signed in at start-up (FR-008, FR-009)
 

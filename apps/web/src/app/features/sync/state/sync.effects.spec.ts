@@ -1094,6 +1094,23 @@ describe('sync effects', () => {
                 expect((await h.state()).owner).toBeNull();
             });
 
+            it.each(['signed-out-elsewhere', 'deleted-elsewhere'] as const)(
+                'FR-021, accounts FR-016 (owner 2026-12-05: "Text about the deletion, data as is"): the session absent here as %s is handled as a sign-out elsewhere — the copy goes as on sign-out',
+                reason => {
+                    setUpWithDialogs();
+                    storage.saveMeta(META);
+                    storage.putEntry(phrasePut(1, 'moon'));
+                    h.run(() => syncEffects.reconcile());
+                    h.dispatch(syncActions.started({ meta: META, outbox: { pending: 1, held: 0 } }), signedIn());
+                    h.dispatch(
+                        accountActions.sessionChangedElsewhere({ ended: null }),
+                        accountActions.sessionAbsent({ reason }),
+                    );
+                    expect(h.emitted.at(-1)).toEqual(syncActions.deviceCopyRemoved({ reason: 'signed-out' }));
+                    expect(storage.loadOutbox()).toEqual([]);
+                },
+            );
+
             it('accounts FR-016: deleted here by password leaves no data; by email the copy stays without an account', async () => {
                 setUpWithDialogs();
                 h.dispatch(remember('moon'));

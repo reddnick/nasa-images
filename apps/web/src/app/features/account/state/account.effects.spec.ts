@@ -104,6 +104,7 @@ describe('account effects', () => {
         it.each([
             ['session-expired', 'session-expired'],
             ['account-deleted', 'account-deleted'],
+            ['deleted-here', 'deleted-elsewhere'],
         ] as const)(
             'FR-010 (changed 2026-12-05), sync QA re-test 2 BUG 1: after another tab found the session %s, a 401 not-signed-in reads as that tab read it (%s), not "signed out elsewhere"',
             (ended, reason) => {
@@ -631,7 +632,6 @@ describe('account effects', () => {
             ['sign-in', accountActions.signInSucceeded({ account: ANN, returnUrl: null })],
             ['sign-up', accountActions.signUpSucceeded({ account: ANN, returnUrl: null })],
             ['sign-out', accountActions.signedOut()],
-            ['deletion', accountActions.accountDeleted({ way: 'password' })],
         ])('FR-010: %s in this tab is broadcast to the others as a timestamp, nothing else', (_name, action) => {
             scheduler.run(({ hot }) => {
                 const storage = { set: vi.fn(() => true) } as unknown as BrowserStorage;
@@ -656,6 +656,20 @@ describe('account effects', () => {
             });
         });
 
+        it.each(['password', 'email'] as const)(
+            'FR-010, FR-016 (owner 2026-12-05: "Text about the deletion, data as is"): a deletion here by %s is broadcast as one, so the others say what this tab says',
+            way => {
+                scheduler.run(({ hot }) => {
+                    const storage = { set: vi.fn(() => true) } as unknown as BrowserStorage;
+                    accountEffects
+                        .broadcast(hot('a', { a: accountActions.accountDeleted({ way }) }), storage, () => 1234)
+                        .subscribe();
+                    scheduler.flush();
+                    expect(storage.set).toHaveBeenCalledWith(SESSION_CHANGED_KEY, '{"at":1234,"ended":"deleted-here"}');
+                });
+            },
+        );
+
         it('FR-010: a re-check result is not broadcast again, so two tabs never ping-pong', () => {
             scheduler.run(({ hot }) => {
                 const storage = { set: vi.fn(() => true) } as unknown as BrowserStorage;
@@ -674,12 +688,12 @@ describe('account effects', () => {
                 const changes = vi.fn(() =>
                     hot('--x-y-z-w', { x: 'written', y: 'written', z: 'written', w: 'removed' }),
                 );
-                const values = ['1234', '{"at":1235,"ended":"account-deleted"}', '{"at":1236,"ended":"x"}', null];
+                const values = ['1234', '{"at":1235,"ended":"deleted-here"}', '{"at":1236,"ended":"x"}', null];
                 const get = vi.fn(() => values.shift() ?? null);
                 const storage = { changes, get } as unknown as BrowserStorage;
                 expectObservable(accountEffects.listenOtherTabs(storage)).toBe('--a-b-c-d', {
                     a: accountActions.sessionChangedElsewhere({ ended: null }),
-                    b: accountActions.sessionChangedElsewhere({ ended: 'account-deleted' }),
+                    b: accountActions.sessionChangedElsewhere({ ended: 'deleted-here' }),
                     c: accountActions.sessionChangedElsewhere({ ended: null }),
                     d: accountActions.sessionChangedElsewhere({ ended: null }),
                 });
@@ -732,6 +746,11 @@ describe('account effects', () => {
                 ACCOUNT_MESSAGES.signedOutElsewhere,
             ],
             ['deletion here', accountActions.accountDeleted({ way: 'email' }), ACCOUNT_MESSAGES.deletedHere],
+            [
+                'a deletion in another tab (owner 2026-12-05: "Text about the deletion, data as is")',
+                accountActions.sessionAbsent({ reason: 'deleted-elsewhere' }),
+                ACCOUNT_MESSAGES.deletedHere,
+            ],
         ])('FR-010, sync FR-017/FR-024: %s is told in a polite snack bar', (_name, action, message) => {
             scheduler.run(({ hot }) => {
                 const notices = { show: vi.fn() } as unknown as AccountNotices;

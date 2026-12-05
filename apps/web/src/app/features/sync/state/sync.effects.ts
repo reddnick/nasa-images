@@ -1161,8 +1161,11 @@ const reconcile = createEffect(
                 switch (session.reason) {
                     case 'account-deleted':
                         return removedCopy(copy, gate, 'account-deleted');
+                    // Accounts FR-016 (owner 2026-12-05: "Text about the deletion, data as is"): a deletion in another
+                    // tab is a sign-out elsewhere here, as it always was — the deleting tab alone decides about the copy.
                     case 'signed-out':
                     case 'signed-out-elsewhere':
+                    case 'deleted-elsewhere':
                         return isOwnersSession ? removedCopy(copy, gate, 'signed-out') : hide();
                     case 'deleted-here':
                         if (!isOwnersSession) return hide();
