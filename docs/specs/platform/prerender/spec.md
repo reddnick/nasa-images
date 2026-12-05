@@ -532,7 +532,7 @@ Each blocks `Approved`; the owner answers, the answer goes to `HANDOFF.md`
 
 ## Related
 
-- Plan: [./plan.md](./plan.md) (Draft) · Tasks: [./tasks.md](./tasks.md) (Open)
+- Plan: [./plan.md](./plan.md) (Draft) · Tasks: [./tasks.md](./tasks.md) (In progress)
 - ADRs: [ADR-0013](../../../adr/0013-build-time-prerender-with-hydration.md)
   (build-time prerender with hydration)
 - Wraps: [`search/typeahead-results`](../../search/typeahead-results/spec.md)

@@ -1,7 +1,7 @@
 ---
 spec: ./spec.md
 plan: ./plan.md
-status: Open
+status: In progress
 owner: '@reddnick'
 created: 2026-12-05
 updated: 2026-12-05
@@ -34,7 +34,7 @@ marked _(Qn)_.
 
 ## Decisions
 
-- [ ] T800 ADR-0013 "Build-time prerender with hydration" — Q1, Q2: prerender in static output mode over an app shell, a snapshot or a run-time server; v22 hydration defaults; the two new dependencies; the costs (server entry, the start-up code rule, `index.csr.html` for hosts and the service worker). Add it to the ADR index and the plan's `related-adrs` · `docs/adr/0013-build-time-prerender-with-hydration.md`, `docs/adr/README.md`
+- [x] T800 ADR-0013 "Build-time prerender with hydration" — Q1, Q2: prerender in static output mode over an app shell, a snapshot or a run-time server; v22 hydration defaults; the two new dependencies; the costs (server entry, the start-up code rule, `index.csr.html` for hosts and the service worker). Add it to the ADR index and the plan's `related-adrs` · `docs/adr/0013-build-time-prerender-with-hydration.md`, `docs/adr/README.md` — 0a67c85 (ADR-0013 `Proposed`, `Accepted` on merge; indexed; linked from the spec and the plan `related-adrs` in d0df3c5)
 
 ## Build
 
