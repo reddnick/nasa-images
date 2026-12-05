@@ -7,6 +7,7 @@ import { ACCOUNT_API_BASE_URL } from '../../../core/config/account-api-base-url.
 import { AppError, isAppError } from '../../../core/error/app-error';
 import { errorInterceptor } from '../../../core/http/error.interceptor';
 import { REPORTS_SESSION_LOSS, RETRY_POLICY } from '../../../core/http/http-context.tokens';
+import { AppLogger } from '../../../core/logging/app-logger';
 
 import { toSyncFailure } from './sync-errors';
 import { SYNC_REQUEST_TIMEOUT_MS, SyncApi } from './sync.api';
@@ -70,13 +71,16 @@ function pullResult(overrides: Record<string, unknown> = {}): Record<string, unk
 describe('SyncApi', () => {
     let api: SyncApi;
     let backend: HttpTestingController;
+    let logger: { warn: ReturnType<typeof vi.fn>; error: ReturnType<typeof vi.fn> };
 
     beforeEach(() => {
+        logger = { warn: vi.fn(), error: vi.fn() };
         TestBed.configureTestingModule({
             providers: [
                 provideHttpClient(withInterceptors([errorInterceptor])),
                 provideHttpClientTesting(),
                 { provide: ACCOUNT_API_BASE_URL, useValue: BASE },
+                { provide: AppLogger, useValue: logger },
             ],
         });
         api = TestBed.inject(SyncApi);
@@ -183,11 +187,39 @@ describe('SyncApi', () => {
             await expect(result).resolves.toMatchObject({ records: [], cursor: 40 });
         });
 
-        it('FR-026, Edge Cases: a record that breaks the shapes makes the whole page unreadable', async () => {
-            const result = failure(api.pull(40, 500));
+        it('FR-026 (re-review 2026-12-05): a record this version cannot read is skipped and logged without its content; the rest is kept and the cursor moves', async () => {
+            const result = firstValueFrom(api.pull(40, 500));
+            const longId = 'x'.repeat(201);
             const broken = { seq: 42, kind: 'phrase', key: 'Moon  Landing', removed: false, phrase: PHRASE };
-            expectPull().flush({ data: pullResult({ records: [broken], cursor: 42 }) });
-            expect(toSyncFailure(await result)).toEqual({ kind: 'failed', reason: 'unreadable' });
+            const tooLong = { seq: 43, kind: 'image', key: longId, image: { ...IMAGE, id: longId } };
+            const good = { seq: 44, kind: 'image', key: 'PIA1', image: IMAGE };
+            expectPull().flush({ data: pullResult({ records: [broken, tooLong, good], cursor: 45 }) });
+            await expect(result).resolves.toEqual(pullResult({ records: [good], cursor: 45 }));
+            expect(logger.warn).toHaveBeenCalledExactlyOnceWith('Sync skipped records this version cannot read', {
+                skipped: [
+                    { index: 0, seq: 42, kind: 'phrase', reason: expect.any(String) },
+                    { index: 1, seq: 43, kind: 'image', reason: expect.stringContaining('key') },
+                ],
+            });
+            expect(JSON.stringify(logger.warn.mock.calls)).not.toMatch(/Moon {2}Landing|xxxxxxxx/);
+        });
+
+        it('FR-026: a page whose own fields this version cannot read is still refused whole', async () => {
+            for (const page of [
+                pullResult({ extra: true }),
+                pullResult({ records: 'none' }),
+                pullResult({ quota: {} }),
+            ]) {
+                const result = failure(api.pull(40, 500));
+                expectPull().flush({ data: page });
+                expect(toSyncFailure(await result)).toEqual({ kind: 'failed', reason: 'unreadable' });
+            }
+        });
+
+        it('FR-026: a page in a newer data version asks for a reload even when its records are unreadable here', async () => {
+            const result = failure(api.pull(40, 500));
+            expectPull().flush({ data: pullResult({ dataVersion: 2, records: [{ seq: 41, kind: 'note' }] }) });
+            expect(toSyncFailure(await result)).toEqual({ kind: 'failed', reason: 'reload-required' });
         });
 
         it('FR-026: a page in a newer data version asks for a reload', async () => {

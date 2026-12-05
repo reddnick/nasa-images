@@ -16,6 +16,7 @@ import {
     signOutFromMenu,
     storedPhrases,
     suggestions,
+    SYNC_KEY,
     syncKeys,
 } from './fixtures/sync-journeys';
 import { expect, test } from './fixtures/test';
@@ -173,6 +174,27 @@ test.describe('sync of history between devices', () => {
         await field(page).click();
         await expect.poll(() => shown(page)).toEqual(['mars', 'venus']);
         await follower.close();
+    });
+
+    test('FR-026 (re-review 2026-12-05): a record this version cannot read is skipped; the rest arrives and sync stays up to date', async ({
+        page,
+        account,
+        syncServer,
+    }) => {
+        signedIn(account);
+        syncServer.seedPhrase(EMAIL, 'venus');
+        // Stored before the 200-character bound on ids: this version cannot read it.
+        syncServer.seedImage(EMAIL, 'x'.repeat(250));
+        syncServer.seedPhrase(EMAIL, 'mars');
+        await openSearch(page);
+        await expect(indicator(page)).toHaveAccessibleName(UP_TO_DATE);
+        await expect.poll(() => storedPhrases(page)).toEqual(['mars', 'venus']);
+        const cursor = (): Promise<unknown> =>
+            page.evaluate(
+                (key: string) => (JSON.parse(localStorage.getItem(key) ?? '{}') as { cursor?: unknown }).cursor,
+                SYNC_KEY,
+            );
+        await expect.poll(cursor).toBe(3);
     });
 
     test('QA 2026-12-04 BUG 3, FR-027: the first image that does not fit the quota is told once, on the page the user works on', async ({

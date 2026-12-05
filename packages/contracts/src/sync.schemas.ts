@@ -317,6 +317,87 @@ export const pullResultSchema = z
         }),
     );
 
+/**
+ * A pull page as a device reads it (re-review 2026-12-05, FR-026): the page itself strictly — an
+ * unreadable cursor, quota or version stops sync — and its records later, one by one, with
+ * `readPullRecords`, so one record this version cannot read is skipped instead of stalling sync.
+ */
+export const pullPageSchema = z.strictObject({
+    records: z.array(z.unknown()),
+    cursor: cursorSchema,
+    hasMore: z.boolean(),
+    quota: syncQuotaSchema,
+    serverTime: epochMsSchema,
+    dataVersion: dataVersionSchema,
+});
+
+/** A record of a pull page the device could not read: where it was and why — never its content. */
+export interface SkippedRecord {
+    /** Its place in the page. */
+    readonly index: number;
+    readonly seq: number | null;
+    readonly kind: string | null;
+    /** The first problem found: its code and the path to the field, e.g. `too_big at key`. */
+    readonly reason: string;
+}
+
+function fieldOf(raw: unknown, field: string): unknown {
+    return typeof raw === 'object' && raw !== null ? (raw as Record<string, unknown>)[field] : undefined;
+}
+
+function skippedRecord(index: number, raw: unknown, reason: string): SkippedRecord {
+    const seq = fieldOf(raw, 'seq');
+    const kind = fieldOf(raw, 'kind');
+    return {
+        index,
+        seq: typeof seq === 'number' && Number.isInteger(seq) ? seq : null,
+        kind: typeof kind === 'string' ? kind.slice(0, 32) : null,
+        reason,
+    };
+}
+
+/** The first problem found, as its code and the path to the field — never the value. */
+function reasonOf(issue: { readonly code?: string; readonly path?: readonly PropertyKey[] } | undefined): string {
+    if (issue === undefined) return 'unreadable';
+    const code = issue.code ?? 'invalid';
+    const path = (issue.path ?? []).map(String).join('.');
+    return path === '' ? code : `${code} at ${path}`;
+}
+
+/** A live polygon whose image is on the same page, with a vertex outside that image's frame: the first issue. */
+function outsideItsFrame(record: SyncRecord, frames: ReadonlyMap<string, Frame>): z.core.$ZodRawIssue | undefined {
+    if (record.kind !== 'polygon' || record.removed) return undefined;
+    const frame = frames.get(record.polygon.imageId);
+    return frame === undefined ? undefined : verticesOutside(record.polygon.vertices, frame, ['polygon'])[0];
+}
+
+/**
+ * FR-026 (re-review 2026-12-05): the records of a pull page, each read on its own by the wire schema; a
+ * polygon whose image is on the same page is checked against that image's frame too. What this version
+ * cannot read is skipped and reported — it stays in the account, and the device neither applies, nor
+ * overwrites, nor removes it.
+ */
+export function readPullRecords(raw: readonly unknown[]): { records: SyncRecord[]; skipped: SkippedRecord[] } {
+    const read: { index: number; record: SyncRecord }[] = [];
+    const skipped: SkippedRecord[] = [];
+    raw.forEach((candidate, index) => {
+        const parsed = syncRecordSchema.safeParse(candidate);
+        if (parsed.success) read.push({ index, record: parsed.data });
+        else skipped.push(skippedRecord(index, candidate, reasonOf(parsed.error.issues[0])));
+    });
+    const frames = new Map<string, Frame>();
+    for (const { record } of read) if (record.kind === 'image') frames.set(record.key, record.image);
+    const records: SyncRecord[] = [];
+    for (const { index, record } of read) {
+        const outside = outsideItsFrame(record, frames);
+        if (outside === undefined) records.push(record);
+        else skipped.push(skippedRecord(index, record, reasonOf(outside)));
+    }
+    skipped.sort((a, b) => a.index - b.index);
+    return { records, skipped };
+}
+
+export type PullPage = z.infer<typeof pullPageSchema>;
 export type PhraseRecord = z.infer<typeof phraseRecordSchema>;
 export type ImageRecord = z.infer<typeof imageRecordSchema>;
 export type PolygonRecord = z.infer<typeof polygonRecordSchema>;

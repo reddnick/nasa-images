@@ -1,7 +1,13 @@
 import { randomUUID } from 'node:crypto';
 
-import { pullResultSchema, pushResultSchema, type WireChange } from '@nasa-search/contracts';
-import { eq } from 'drizzle-orm';
+import {
+    pullPageSchema,
+    pullResultSchema,
+    pushResultSchema,
+    readPullRecords,
+    type WireChange,
+} from '@nasa-search/contracts';
+import { eq, sql } from 'drizzle-orm';
 import request from 'supertest';
 
 import { type AppDatabase, DATABASE } from '../src/database/database.js';
@@ -328,6 +334,42 @@ describe('Sync (e2e)', () => {
             expect(page).toMatchObject({ cursor: 2, hasMore: true });
             expect(page.records.map(record => record.key)).toEqual(['mars a', 'mars b']);
             expect(second.body.data).toMatchObject({ cursor: 3, hasMore: false, records: [{ key: 'mars c' }] });
+        });
+
+        it('FR-026 (re-review 2026-12-05): a stored record a device cannot read is skipped by it, the rest of the page read and the cursor moved; the record stays', async () => {
+            const account = await signedIn();
+            await pushChanges(account, [phrasePut({ madeAt: now() - 2 * SECOND }, phraseRecord('venus'))]).expect(200);
+            // A version stored before the 200-character bound, as an older service accepted it.
+            const legacyId = 'x'.repeat(250);
+            const db = t.app.get<AppDatabase>(DATABASE);
+            db.update(syncAccounts)
+                .set({ lastSeq: sql`${syncAccounts.lastSeq} + 1` })
+                .where(eq(syncAccounts.accountId, account.id))
+                .run();
+            db.insert(syncImages)
+                .values({
+                    accountId: account.id,
+                    seq: 2,
+                    effectiveAt: now() - SECOND,
+                    changeId: randomUUID(),
+                    imageId: legacyId,
+                    frameWidth: 640,
+                    frameHeight: 480,
+                })
+                .run();
+            await pushChanges(account, [phrasePut({ madeAt: now() }, phraseRecord('mars'))]).expect(200);
+
+            const res = await pull(account.cookie, { since: 0, dataVersion: 1 }).expect(200);
+
+            // Read whole, the page would stall a device for good; read as the device reads it, one record is left.
+            expect(pullResultSchema.safeParse(res.body.data).success).toBe(false);
+            const page = pullPageSchema.parse(res.body.data);
+            const { records, skipped } = readPullRecords(page.records);
+            expect(records.map(record => record.key)).toEqual(['venus', 'mars']);
+            expect(skipped).toEqual([{ index: 1, seq: 2, kind: 'image', reason: expect.stringContaining('key') }]);
+            expect(page).toMatchObject({ cursor: 3, hasMore: false });
+            const kept = db.select().from(syncImages).where(eq(syncImages.accountId, account.id)).all();
+            expect(kept.map(image => image.imageId)).toEqual([legacyId]);
         });
 
         it('FR-026: a query that breaks its shape is refused with 422 and the path of every problem', async () => {

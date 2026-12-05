@@ -4,12 +4,14 @@ import { mergeMap, Observable, of, throwError, timeout } from 'rxjs';
 
 import { ACCOUNT_API_BASE_URL } from '../../../core/config/account-api-base-url.token';
 import { AppError, createAppError } from '../../../core/error/app-error';
+import { AppLogger } from '../../../core/logging/app-logger';
 
 import {
     pullEnvelopeSchema,
     PullResult,
     pushEnvelopeSchema,
     PushResult,
+    readPullRecords,
     SYNC_DATA_VERSION,
     WireChange,
 } from './sync.schemas';
@@ -25,14 +27,16 @@ export const SYNC_REQUEST_TIMEOUT_MS = 30_000;
  * one method per route. Every call sends the session cookie, so the session
  * interceptor reports a lost session (FR-017, FR-024); retries are sync's
  * own back-off (FR-016), not the HTTP layer's. Every answer is validated
- * whole — one record this version cannot read makes the page unreadable,
- * so nothing of it is applied (FR-026). Errors are `AppError`s; map them
- * with `toSyncFailure`.
+ * (FR-026): a push answer whole; a pull page strictly, then record by
+ * record — a record this version cannot read is skipped and logged, so one
+ * such record never stalls sync (re-review 2026-12-05). Errors are
+ * `AppError`s; map them with `toSyncFailure`.
  */
 @Injectable({ providedIn: 'root' })
 export class SyncApi {
     private readonly http = inject(HttpClient);
     private readonly baseUrl = inject(ACCOUNT_API_BASE_URL);
+    private readonly logger = inject(AppLogger);
 
     /** FR-008, FR-015: the changes, sent with the device's clock at the moment of sending (ADR-0009). */
     push(changes: readonly WireChange[], sentAt: number): Observable<PushResult> {
@@ -53,11 +57,20 @@ export class SyncApi {
             mergeMap(answer => {
                 const parsed = pullEnvelopeSchema.safeParse(answer);
                 if (!parsed.success) return throwError(() => unreadable(parsed.error));
-                const page = parsed.data.data;
-                if (!isPageAfter(page, since)) {
+                // FR-026: a newer version first — its records may be unreadable here for that very reason.
+                return checkedVersion(parsed.data.data);
+            }),
+            mergeMap(page => {
+                const { records, skipped } = readPullRecords(page.records);
+                if (skipped.length > 0) {
+                    // The record stays in the account; this device neither applies, overwrites nor removes it.
+                    this.logger.warn('Sync skipped records this version cannot read', { skipped });
+                }
+                const read: PullResult = { ...page, records };
+                if (!isPageAfter(read, since)) {
                     return throwError(() => unreadable(new Error('The page is not the records after the cursor')));
                 }
-                return checkedVersion(page);
+                return of(read);
             }),
         );
     }

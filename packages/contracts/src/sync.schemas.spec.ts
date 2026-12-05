@@ -9,11 +9,13 @@ import {
     phraseRecordSchema,
     PULL_DEFAULT_LIMIT,
     PULL_MAX_LIMIT,
+    pullPageSchema,
     pullQuerySchema,
     pullResultSchema,
     PUSH_MAX_CHANGES,
     pushChangesSchema,
     pushResultSchema,
+    readPullRecords,
     syncRecordSchema,
 } from './index.js';
 
@@ -416,6 +418,74 @@ describe('sync wire schemas', () => {
             expect(pullResultSchema.parse(page)).toEqual(page);
             expect(pullResultSchema.safeParse({ ...page, cursor: -1 }).success).toBe(false);
             expect(pullResultSchema.safeParse({ ...page, records: [{ ...RECORD, kind: 'note' }] }).success).toBe(false);
+        });
+    });
+
+    describe('reading a pull page record by record (re-review 2026-12-05)', () => {
+        const QUOTA = { annotatedImages: 1, limit: 500 };
+        const LONG_ID = 'x'.repeat(MAX_ENTITY_ID_LENGTH + 1);
+        const page = (records: unknown[], overrides: Record<string, unknown> = {}): Record<string, unknown> => ({
+            records,
+            cursor: 9,
+            hasMore: false,
+            quota: QUOTA,
+            serverTime: NOW,
+            dataVersion: 1,
+            ...overrides,
+        });
+
+        it('FR-026: the page itself is read strictly; its records are read later, one by one', () => {
+            const bad = { seq: 2, kind: 'image', key: LONG_ID, image: image({ id: LONG_ID }) };
+            expect(pullPageSchema.safeParse(page([bad])).success).toBe(true);
+            expect(pullPageSchema.safeParse(page([], { cursor: -1 })).success).toBe(false);
+            expect(pullPageSchema.safeParse(page([], { extra: true })).success).toBe(false);
+            expect(pullPageSchema.safeParse(page([], { dataVersion: undefined })).success).toBe(false);
+            expect(pullPageSchema.safeParse({ ...page([]), records: 'none' }).success).toBe(false);
+        });
+
+        it('FR-026: a record this version cannot read is skipped with its kind, place and reason; the others are kept', () => {
+            const good = [
+                { seq: 1, kind: 'phrase', key: 'moon landing', removed: false, phrase: phrase() },
+                { seq: 3, kind: 'image', key: 'PIA12235', image: image() },
+            ];
+            const unreadable = [
+                { seq: 2, kind: 'image', key: LONG_ID, image: image({ id: LONG_ID }) },
+                { seq: 4, kind: 'note', key: 'n1' },
+                'not a record',
+            ];
+            const { records, skipped } = readPullRecords([
+                good[0],
+                unreadable[0],
+                good[1],
+                unreadable[1],
+                unreadable[2],
+            ]);
+            expect(records).toEqual(good);
+            expect(skipped).toEqual([
+                { index: 1, seq: 2, kind: 'image', reason: expect.stringContaining('key') },
+                { index: 3, seq: 4, kind: 'note', reason: expect.any(String) },
+                { index: 4, seq: null, kind: null, reason: expect.any(String) },
+            ]);
+            // No user data in a reason: neither the key nor the phrase.
+            expect(JSON.stringify(skipped)).not.toContain(LONG_ID);
+        });
+
+        it("FR-026: a polygon outside its image's frame on the same page is skipped, not the page", () => {
+            const outside = polygon({
+                vertices: [
+                    { x: 1e300, y: 0 },
+                    { x: 10, y: 0 },
+                    { x: 10, y: 10 },
+                ],
+            });
+            const records = [
+                { seq: 1, kind: 'image', key: 'PIA12235', image: image() },
+                { seq: 2, kind: 'polygon', key: '7f3a', removed: false, polygon: outside },
+                { seq: 3, kind: 'polygon', key: '8b4c', removed: false, polygon: polygon({ id: '8b4c' }) },
+            ];
+            const read = readPullRecords(records);
+            expect(read.records.map(record => record.seq)).toEqual([1, 3]);
+            expect(read.skipped).toEqual([{ index: 1, seq: 2, kind: 'polygon', reason: expect.any(String) }]);
         });
     });
 });

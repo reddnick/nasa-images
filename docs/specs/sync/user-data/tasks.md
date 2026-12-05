@@ -131,6 +131,7 @@ The owner chose these four from a re-review of the branch at 903a431; the spec t
 - [ ] T491 HIGH: a failed first-sign-in combine retries on the back-off — 5, 10, 20 … 300 s — moving one step when its timer fires, not every 5 s forever — FR-016 · `features/sync/state/sync.effects.ts`
 - [ ] T492 HIGH: a copy the browser cannot set aside at a session's end says storage is full instead of showing an empty device in silence; signing in again shows it, a reload tries again — FR-017, FR-020 · `features/sync/state/sync.effects.ts`, `features/sync/state/sync.reducer.ts`
 - [ ] T493 MEDIUM: the leader's meta write compares owner, cursor, state and last success directly — no `JSON.stringify` and no storage read after every sync action — and writes only on a real change — FR-019, FR-020 · `features/sync/state/sync.effects.ts`
+- [ ] T494 A pull record this version cannot read is skipped and logged (seq, kind, reason — no content); the page envelope stays strict, the rest is applied and the cursor moves; a newer data version still asks to reload — FR-026 · `packages/contracts/src/sync.schemas.ts`, `features/sync/data/sync.api.ts`, `apps/api/test/sync.e2e-spec.ts`, `e2e/sync.e2e-spec.ts`
 
 ## Verification
 

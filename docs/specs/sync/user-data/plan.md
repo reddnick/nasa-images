@@ -249,7 +249,7 @@ polygon }` \| `{ seq, kind: 'polygon', key, removed: true, imageId }`.
 The wire records add the bounds the tier 1 rules already keep; the tier 1
 storage shapes are unchanged, so nothing a device saved is dropped on load.
 A change outside them is a `422 validation.failed` naming each field; a
-pull page holding a record outside them is unreadable on the device.
+record outside them in a pull page is skipped by the device (T494).
 
 | Field                                      | Bound                                                                                                                                                                                                                                                                                                                                                                                            |
 | ------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
@@ -547,8 +547,18 @@ from 0) or `failed` with a `SyncFailure`; only `offline` and `unavailable`
 are retried by the back-off. `SyncApi` sends `dataVersion =
 SYNC_DATA_VERSION` (1, `packages/contracts/src/limits.ts`, read by both
 apps) and treats an answer in a newer version like `409
-sync.client-outdated`; a pull page whose records are not after `since`,
-in order, up to its `cursor`, is unreadable.
+sync.client-outdated`; a pull page whose own fields fail
+(`pullPageSchema`, strict) or whose readable records are not after
+`since`, in order, up to its `cursor`, is unreadable. **As built (T494,
+re-review 2026-12-05).** The records of a page are read one by one
+(`readPullRecords` in `packages/contracts`, after the version check): one
+this version cannot read — an id over the 200-character bound stored
+before it, a polygon outside its image's frame on the same page — is
+skipped and logged with its place, `seq`, kind and the failing field's
+code and path (never its content, so no phrase reaches the log); the rest
+is applied and the cursor moves past the page. The skipped record stays
+in the account: the device neither applies, overwrites nor removes it.
+Before, one such record failed the page and sync stalled for good.
 
 The reducer (`syncFeature`, `createFeature`) settles the phase when
 nothing is in flight — the last pull page, a count change while settled:
@@ -1058,10 +1068,11 @@ The API's JSON body limit becomes 512 kB for every route (a constant in
   outbox (a later change of the same polygon replaces it, as any newer
   entry does), and the `quota` of every pull or push response releases
   the held entries as soon as the count is below 500.
-- **Unreadable account data (FR-026, Edge Cases).** A record that fails
-  the client schema, or `dataVersion` above the client's → nothing of
-  that page is applied, the cursor does not move, the device keeps its
-  copy, `failed: unreadable` / `reload-required`. `409
+- **Unreadable account data (FR-026, Edge Cases).** A page whose own
+  fields fail, or `dataVersion` above the client's → nothing of that page
+  is applied, the cursor does not move, the device keeps its copy,
+  `failed: unreadable` / `reload-required`. A record that fails the client
+  schema is skipped and logged, the rest of its page applied (T494). `409
 sync.client-outdated` → the same. Tier 1 data written by an older app
   version (no `changedAt`, no `title`) is upgraded on load.
 - **Server down for hours (Edge Cases, FR-016).** `failed: unavailable`
@@ -1136,7 +1147,7 @@ sync.client-outdated` → the same. Tier 1 data written by an older app
 | FR-023, SC-009         | —                                                                                                                                                                                                     | api: after `DELETE /accounts/me` every sync table holds no row of the account                                                                                                  |
 | FR-024                 | `sync.effects.spec` — `account-deleted` discards and removes, notice                                                                                                                                  | web: mock answers `account-deleted`                                                                                                                                            |
 | FR-025                 | `sync.service.spec` — the sweep touches receipts only                                                                                                                                                 | —                                                                                                                                                                              |
-| FR-026                 | contracts `sync.schemas.spec` — limits; `sync.api.spec` — invalid record → `unreadable`; tier 1 storage specs — old data upgraded                                                                     | api: 422 with `details`, 409 ×3                                                                                                                                                |
+| FR-026                 | contracts `sync.schemas.spec` — limits, `readPullRecords`; `sync.api.spec` — invalid record skipped, invalid page → `unreadable`; tier 1 storage specs — old data upgraded                            | api: 422 with `details`, 409 ×3                                                                                                                                                |
 | FR-027                 | `sync.service.spec` — 501st image held, released; `sync.effects.spec` — `held`, notice once                                                                                                           | api: 500 images then one more                                                                                                                                                  |
 
 QA: `/qa docs/specs/sync/user-data/spec.md` with both apps running.

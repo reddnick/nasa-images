@@ -55,6 +55,8 @@ export interface SyncServer {
     appliedIds(email: string): string[];
     /** Seeds the account with a phrase, as if another device had pushed it long ago. */
     seedPhrase(email: string, phrase: string, useCount?: number): void;
+    /** Seeds the account with an image frame, as stored long ago — by an older service, it may be one this app cannot read. */
+    seedImage(email: string, id: string): void;
     /** FR-023: the account and its data are gone. */
     erase(email: string): void;
 }
@@ -102,6 +104,19 @@ export function createSyncServer(): SyncServer {
                 removed: false,
                 imageId: null,
                 record: { phrase, firstUsedAt: at, lastUsedAt: at, useCount, openCount: 0, lastMatchCount: 3 },
+            });
+        },
+        seedImage: (email, id) => {
+            const account = data(email);
+            account.seq += 1;
+            account.items.set(`image:${id}`, {
+                kind: 'image',
+                key: id,
+                seq: account.seq,
+                at: Date.now() - 86_400_000,
+                removed: false,
+                imageId: null,
+                record: { id, frameWidth: 640, frameHeight: 480 },
             });
         },
         erase: email => void accounts.delete(email),

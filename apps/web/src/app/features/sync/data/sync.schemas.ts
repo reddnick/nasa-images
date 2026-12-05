@@ -6,7 +6,7 @@ import {
     imageRecordSchema,
     phraseRecordSchema,
     polygonRecordSchema,
-    pullResultSchema,
+    pullPageSchema,
     pushResultSchema,
 } from '@nasa-search/contracts';
 import * as z from 'zod/mini';
@@ -21,8 +21,10 @@ export {
     imageRecordSchema,
     phraseRecordSchema,
     polygonRecordSchema,
+    pullPageSchema,
     pullResultSchema,
     pushResultSchema,
+    readPullRecords,
     syncRecordSchema,
 } from '@nasa-search/contracts';
 export type {
@@ -30,8 +32,10 @@ export type {
     ImageRecord,
     PhraseRecord,
     PolygonRecord,
+    PullPage,
     PullResult,
     PushResult,
+    SkippedRecord,
     SyncQuota,
     SyncRecord,
     WireChange,
@@ -40,10 +44,11 @@ export type {
 /**
  * `{ data }` around both answers. The envelope may grow (`z.object` strips);
  * `data` is strict, so a device never drops a field it cannot read and writes
- * the item back without it (FR-026).
+ * the item back without it (FR-026). A pull page's records are read one by
+ * one afterwards (`readPullRecords`, re-review 2026-12-05).
  */
 export const pushEnvelopeSchema = z.object({ data: pushResultSchema });
-export const pullEnvelopeSchema = z.object({ data: pullResultSchema });
+export const pullEnvelopeSchema = z.object({ data: pullPageSchema });
 
 /*
  * What sync keeps in the browser profile (plan «Device storage»). Read back
