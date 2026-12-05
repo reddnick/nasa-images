@@ -5,7 +5,7 @@ status: Approved
 owner: '@reddnick'
 created: 2026-12-05
 updated: 2026-12-05
-related-adrs: [ADR-0002, ADR-0003, ADR-0010, ADR-0011]
+related-adrs: [ADR-0002, ADR-0003, ADR-0010, ADR-0011, ADR-0012]
 ---
 
 # Plan: PWA
@@ -777,6 +777,8 @@ Every new or changed `.ts` file with logic has its `.spec.ts` beside it.
   [ADR-0010](../../../adr/0010-angular-service-worker-over-own-worker-and-workbox.md)
   (service worker, Q1),
   [ADR-0011](../../../adr/0011-saved-content-in-indexeddb-through-own-wrapper.md)
-  (saved content, Q4).
+  (saved content, Q4),
+  [ADR-0012](../../../adr/0012-same-origin-image-proxy-for-saving-nasa-assets.md)
+  (image proxy for saving, Q2).
 - Wraps: `search/typeahead-results`, `search/query-history`,
   `annotations/polygon-editor`, `auth/accounts`, `sync/user-data`.
