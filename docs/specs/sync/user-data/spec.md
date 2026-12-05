@@ -414,7 +414,9 @@ and confirm its data can no longer be retrieved by any device.
   within the image's frame plus room for any rotation, an angle is one
   turn at most, a colour is one of the palette's, and identifiers are 1 to
   200 characters (changed 2026-12-04). A device MUST NOT overwrite or
-  discard account data it cannot read; data from an older version MUST be
+  discard account data it cannot read: it skips one record it cannot read,
+  notes it, and keeps syncing the rest, while the record stays in the
+  account (changed 2026-12-05); data from an older version MUST be
   upgraded, never dropped; data from a newer version MUST stop sync on
   that device with a request to reload the app.
 - **FR-027**: An account MUST hold at most 500 Annotated Images (images
