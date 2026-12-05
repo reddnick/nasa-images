@@ -24,6 +24,7 @@ import {
     OperatorFunction,
     race,
     scan,
+    startWith,
     switchMap,
     take,
     takeUntil,
@@ -1042,7 +1043,14 @@ const reconcile = createEffect(
             ids,
             logger,
         };
-        const sessions$ = store.select(selectSession).pipe(
+        // The session is read after each action, not as the store changes: the store changes before the
+        // action reaches the effects, so a sign-in on this page would be judged by the origin of the
+        // session before it — "another page" once this page had heard of the last session from one, and
+        // then no page asked (QA 2026-12-05 re-test 2 BUG 1). `origins$` hears each action first.
+        const sessions$ = actions$.pipe(
+            startWith(null),
+            concatLatestFrom(() => store.select(selectSession)),
+            map(([, session]) => session),
             distinctUntilChanged((a, b) => sessionKey(a) === sessionKey(b)),
             scan(
                 (last: SessionChange | null, session): SessionChange => ({

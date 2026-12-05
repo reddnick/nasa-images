@@ -1241,6 +1241,24 @@ describe('sync effects', () => {
                     expect(h.emitted).not.toContainEqual(syncActions.combineStarted());
                     expect(storedPhrases()).toEqual(['venus']);
                 });
+
+                it('QA 2026-12-05 re-test 2 BUG 1, FR-005, FR-018: a page that heard of the ended session from another page still asks when another account signs in on it', async () => {
+                    setUpWithDialogs();
+                    await hiddenOwnersCopy();
+                    h.run(() => syncEffects.otherAccount());
+                    // The leading page met the ended session and told this one, which checked it.
+                    h.dispatch(
+                        accountActions.sessionChangedElsewhere(),
+                        accountActions.sessionAbsent({ reason: 'signed-out-elsewhere' }),
+                    );
+                    answers.push(true);
+                    h.dispatch(accountActions.signInSucceeded({ account: OTHER, returnUrl: null }));
+                    expect(dialogs).toEqual([
+                        expect.objectContaining({ confirmLabel: 'Continue', cancelLabel: 'Cancel' }),
+                    ]);
+                    expect(h.emitted).toContainEqual(syncActions.otherAccountConfirmed());
+                    expect(storage.loadMeta()?.hidden).toBeUndefined();
+                });
             });
 
             it("FR-018: a different account's sign-out never removes the owner's copy; it stays hidden for its owner", async () => {

@@ -855,7 +855,14 @@ Now:
 - **Asked once.** The question is asked by the tab where the account
   signed in (or signed up, or the app opened and checked the session);
   a tab that heard of the session from another tab
-  (`accountActions.sessionChangedElsewhere` before it) does not ask. It
+  (`accountActions.sessionChangedElsewhere` before it) does not ask. The
+  latest of these origin actions decides, and `reconcile` reads the session
+  after each action rather than as the store changes (the store changes
+  before the effects see the action): a sign-in on a tab that had heard of
+  the previous session from another tab — the leader met the ended session
+  and told it — is that tab's own, and it asks (QA re-test 2 2026-12-05
+  BUG 1: judged by the earlier origin, no tab asked and the leader never
+  combined). It
   waits until the stored meta no longer names the other account — the
   answer given there — and then follows without writing anything: it
   re-reads the device copy from storage (`hydrated`), and adopts or

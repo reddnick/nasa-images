@@ -404,6 +404,48 @@ test.describe('sync of history between devices', () => {
         await tab.close();
     });
 
+    test('QA 2026-12-05 re-test 2 BUG 1, FR-005, FR-018, FR-020: another account signing in from the menu of a page that does not lead is asked about there, and the leader combines', async ({
+        page,
+        account,
+        syncServer,
+    }) => {
+        signedIn(account);
+        account.addAccount(OTHER_EMAIL, PASSWORD);
+        // The first page leads, in the background; the user works on the second, which only follows.
+        await openSearch(page);
+        await expect(indicator(page)).toHaveAccessibleName(UP_TO_DATE);
+        const tab = await page.context().newPage();
+        await openSearch(tab);
+        await expect(indicator(tab)).toHaveAccessibleName(UP_TO_DATE);
+        await sendToBackground(page);
+
+        // The leader is the page that meets the ended session; the page in front hears of it from there.
+        account.loseSession('auth.session-expired');
+        await returnTo(tab);
+        await expect(indicator(tab)).toHaveAccessibleName('Sync: Sync paused — sign in again');
+        await search(tab, 'venus');
+        await expect.poll(() => storedPhrases(tab)).toEqual(['venus']);
+
+        // Signed in through the app, without a reload: the page keeps what it heard before.
+        await accountButton(tab).click();
+        await tab.getByRole('menuitem', { name: 'Sign in' }).click();
+        await tab.getByLabel('Email').fill(OTHER_EMAIL);
+        await tab.getByLabel('Password', { exact: true }).fill(PASSWORD);
+        await tab.getByRole('button', { name: 'Sign in', exact: true }).click();
+        const question = (on: typeof page): Locator => on.getByRole('dialog', { name: "Another account's data" });
+        await expect(question(tab)).toBeVisible();
+        await expect(question(page)).toHaveCount(0);
+
+        await question(tab).getByRole('button', { name: 'Continue' }).click();
+        await expect.poll(() => syncServer.phrases(OTHER_EMAIL)).toEqual(['venus']);
+        await expect(tab.getByText('Added 1 phrase and 0 images to your account.')).toBeVisible();
+        for (const each of [page, tab]) {
+            await expect(indicator(each)).toHaveAccessibleName(UP_TO_DATE);
+        }
+        expect(syncServer.phrases(EMAIL)).toEqual([]);
+        await tab.close();
+    });
+
     test('FR-024, User Story 6: an account deleted elsewhere — the device says why and removes its data', async ({
         page,
         account,
