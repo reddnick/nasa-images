@@ -10,6 +10,7 @@ How to build a feature step by step: the `angular-feature` skill.
 proxy.conf.mjs                 # dev server: /api → API_PROXY_TARGET (default :3000), one origin for the cookie
 playwright.config.ts           # e2e, NASA and account API mocked (e2e/fixtures/test.ts)
 playwright.live.config.ts      # one journey against the real API (:3100) — pnpm test:e2e:live
+playwright.first-page.config.ts  # first page on the audit's mobile profile, built output on :4400 — pnpm perf:first-page
 src/
 ├── main.ts
 ├── styles/                    # styles.css: Tailwind + tailwindcss-primeui + @theme tokens (ADR-0004)
@@ -208,4 +209,5 @@ pnpm --filter web typecheck    # tsc --noEmit for app and spec configs
 pnpm --filter web build        # production build
 pnpm --filter web test:e2e     # Playwright on :4300, APIs mocked
 pnpm --filter web test:e2e:live  # one journey: real API on :3100 + ng serve on :4301
+pnpm --filter web perf:first-page  # after a build: FCP, LCP, usable, CLS, rounds — median of 5 cold runs
 ```

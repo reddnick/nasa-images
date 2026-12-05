@@ -10,7 +10,7 @@ import tseslint from 'typescript-eslint';
 export default defineConfig(
     { ignores: ['dist/**', '.angular/**', 'coverage/**'] },
     {
-        files: ['**/*.ts'],
+        files: ['**/*.ts', '**/*.mts'],
         extends: [
             js.configs.recommended,
             tseslint.configs.recommendedTypeChecked,

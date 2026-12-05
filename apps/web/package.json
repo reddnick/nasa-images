@@ -13,6 +13,7 @@
     "typecheck": "tsc -p tsconfig.app.json --noEmit && tsc -p tsconfig.spec.json --noEmit && tsc -p e2e/tsconfig.json --noEmit",
     "test:e2e": "playwright test",
     "perf": "playwright test --config playwright.perf.config.ts",
+    "perf:first-page": "playwright test --config playwright.first-page.config.ts",
     "test:e2e:live": "playwright test --config playwright.live.config.ts"
   },
   "private": true,
