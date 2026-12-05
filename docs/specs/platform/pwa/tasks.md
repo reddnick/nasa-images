@@ -125,6 +125,6 @@ can be written at any point before `/review`.
 
 ## Open
 
-- The plan stays Draft until the owner approves it.
+- The plan is Approved (owner, 2026-12-05: "Approved, implementation after the sync merge"); implementation starts once sync is on main.
 - When implementation starts is the owner's call; the account and sync
   seams (T640–T643) build on `feat/sync-user-data`.
