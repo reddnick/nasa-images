@@ -405,7 +405,17 @@ change the page at takeover, and the fix for each:
     (FR-004), as `index.html` still does in the `csr` build.
 
   A link Angular already wrote is not repeated, and an HTML file without
-  entries fails the build. This closes the "revisit" the spec's
+  entries fails the build.
+
+- On a prebuilt page the links open the `<head>`, right after the
+  charset, with `main` first (T834). Its head is most of the file (about
+  86 of 95 kB raw is the inline critical CSS), so links at the end of the
+  body started `main` only once the whole page had arrived: the
+  signed-in email then showed 15–30 ms after the client-only build's
+  (SC-007, FR-016). From the head it shows 14 ms before it (alternating
+  loads, twice), and the largest paint and "usable" do not change.
+  `index.csr.html` and the `csr` build's `index.html` keep their links
+  after `main` at the end of the body. This closes the "revisit" the spec's
   Assumptions ask for.
 
 - The perf item 4 guard (no Material dialog code on the first page) is

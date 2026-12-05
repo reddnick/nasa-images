@@ -7,6 +7,7 @@ import {
     PAGE_ENTRIES,
     parseMetafile,
     preloadsByPage,
+    withHeadModulePreloads,
     withModulePreloads,
     withInputs,
 } from './first-page-preloads.mts';
@@ -238,5 +239,40 @@ describe('preloadsByPage (platform/prerender FR-012)', () => {
             'privacy/index.html',
             'search/index.html',
         ]);
+    });
+});
+
+describe('withHeadModulePreloads (platform/prerender FR-012, SC-007)', () => {
+    /** A prebuilt page: the inline critical CSS makes the head most of the file; Angular's links end the body. */
+    const PREBUILT =
+        '<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><title>T</title><style>' +
+        'x'.repeat(200) +
+        '</style></head><body><app-root ng-server-context="ssg"></app-root>' +
+        '<script src="main-M.js" type="module"></script><link rel="modulepreload" href="chunk-PAGE.js"></body></html>';
+
+    it('puts main and the chunks first in the head, right after the charset, so they download while the page streams', () => {
+        const html = withHeadModulePreloads(PREBUILT, ['main-M.js', 'chunk-SEARCH.js', 'chunk-PAGE.js']);
+        assert.ok(
+            html.startsWith(
+                '<!DOCTYPE html><html lang="en"><head><meta charset="utf-8">' +
+                    '<link rel="modulepreload" href="main-M.js"><link rel="modulepreload" href="chunk-SEARCH.js">' +
+                    '<link rel="modulepreload" href="chunk-PAGE.js"><title>T</title>',
+            ),
+        );
+    });
+
+    it("moves Angular's own link for a chunk instead of repeating it, and leaves the main script where it is", () => {
+        const html = withHeadModulePreloads(PREBUILT, ['main-M.js', 'chunk-PAGE.js']);
+        assert.equal(html.match(/href="chunk-PAGE\.js"/g)?.length, 1);
+        assert.ok(html.includes('<script src="main-M.js" type="module"></script></body>'));
+    });
+
+    it('changes nothing on a second run', () => {
+        const once = withHeadModulePreloads(PREBUILT, ['main-M.js', 'chunk-PAGE.js']);
+        assert.equal(withHeadModulePreloads(once, ['main-M.js', 'chunk-PAGE.js']), once);
+    });
+
+    it('fails when the page has no head to add to', () => {
+        assert.throws(() => withHeadModulePreloads('<html><body></body></html>', ['main-M.js']), /<head>/);
     });
 });

@@ -154,3 +154,22 @@ export function withModulePreloads(html: string, files: readonly string[]): stri
         .join('');
     return html.slice(0, bodyEnd) + links + html.slice(bodyEnd);
 }
+
+/**
+ * platform/prerender FR-012, SC-007: `html` (a prebuilt page) with a modulepreload link for each of
+ * `files` — `main` first — at the top of its head, right after the charset. A prebuilt page's head is most
+ * of the file (the inline critical CSS), so links at the end of the body would start these downloads only
+ * once the whole page has arrived; measured, that put the signed-in email 15–30 ms after the client-only
+ * build's. A link already elsewhere in the page (Angular writes one for a route's own chunk) is moved.
+ */
+export function withHeadModulePreloads(html: string, files: readonly string[]): string {
+    const link = (file: string): string => `<link rel="modulepreload" href="${file}">`;
+    const head = /<head\b[^>]*>(\s*<meta charset="[^"]*">)?/i.exec(html);
+    if (!head) throw new Error('the page has no <head> to add the preloads to');
+    const at = head.index + head[0].length;
+    const rest = files.reduce(
+        (text, file) => text.replaceAll(`${link(file)}\n`, '').replaceAll(link(file), ''),
+        html.slice(at),
+    );
+    return html.slice(0, at) + files.map(link).join('') + rest;
+}
