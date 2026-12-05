@@ -1,11 +1,11 @@
 ---
 spec: ./spec.md
 plan: ./plan.md
-status: Open
+status: In progress
 owner: '@reddnick'
 created: 2026-12-05
 updated: 2026-12-05
-branch: null
+branch: feat/platform-pwa
 ---
 
 # Tasks: PWA
@@ -126,5 +126,6 @@ were written the same day (owner: "ADR for PWA (T600–T602)").
 ## Open
 
 - The plan is Approved (owner, 2026-12-05: "Approved, implementation after the sync merge"); implementation starts once sync is on main.
+- Owner, 2026-12-05: "PWA: the image proxy in the API", "Prerender first, then PWA" — the API image proxy (T670–T678) is built now on `feat/platform-pwa`, in parallel with prerender, as the only part that does not touch the web build; every other task waits for prerender on `main`.
 - When implementation starts is the owner's call; the account and sync
   seams (T640–T643) build on `feat/sync-user-data`.
