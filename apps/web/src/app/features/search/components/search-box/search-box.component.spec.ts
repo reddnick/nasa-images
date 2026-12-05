@@ -1,7 +1,9 @@
 import { LiveAnnouncer } from '@angular/cdk/a11y';
+import { PLATFORM_ID } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import type { Mock } from 'vitest';
 
+import { APP_READY_ATTRIBUTE } from '../../../../core/lifecycle/takeover';
 import { AppLogger } from '../../../../core/logging/app-logger';
 import { Suggestion } from '../../data/history.models';
 
@@ -365,8 +367,25 @@ describe('SearchBoxComponent at takeover (platform/prerender)', () => {
         expect(document.querySelectorAll('mat-option')).toHaveLength(2);
     });
 
-    it('FR-011: the prebuilt field carries autofocus, so it has focus before any script runs', async () => {
+    it('FR-011: a field drawn in the browser has no autofocus — the browser would focus it before its bindings exist', async () => {
+        await render();
+        expect(field.hasAttribute('autofocus')).toBe(false);
+    });
+
+    it('FR-011: the prebuilt field (drawn while the page is built) carries autofocus, so it has focus before any script runs', async () => {
+        TestBed.overrideProvider(PLATFORM_ID, { useValue: 'server' });
         await render();
         expect(field.hasAttribute('autofocus')).toBe(true);
+    });
+
+    it('typeahead US1: on a later page (a navigation inside the app) the field takes focus as before, even from the header', async () => {
+        document.documentElement.setAttribute(APP_READY_ATTRIBUTE, '');
+        cleanups.push(() => document.documentElement.removeAttribute(APP_READY_ATTRIBUTE));
+        const headerLink = document.body.appendChild(document.createElement('a'));
+        headerLink.href = '/';
+        cleanups.push(() => headerLink.remove());
+        headerLink.focus();
+        await render();
+        expect(document.activeElement).toBe(field);
     });
 });

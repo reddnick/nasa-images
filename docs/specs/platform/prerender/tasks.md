@@ -108,7 +108,7 @@ marked _(Qn)_.
   - empty field + a history → suggestions over the page;
   - no `NG05xx` console error.
 
-  Done in 1a9540a (prebuilt e2e 8/8 on chromium and mobile, 24/24 with `--repeat-each=3`; the NG05xx check runs in every case; the suggestion panel is checked by its overlay pane, since the CDK now places it beside the field as a popover).
+  Done in 1a9540a (prebuilt e2e 8/8 on chromium and mobile, 24/24 with `--repeat-each=3`; the NG05xx check runs in every case; the suggestion panel is checked by its overlay pane, since the CDK now places it beside the field as a popover). Plus a client-navigation case added with the fix COMMIT: from `/privacy` the header link leads to a focused field, three times, with no console error (prebuilt suite 128/128 with `--repeat-each=2`).
 
 - [x] T823 Account area, with the account mock signed in and signed out — FR-009, FR-014, FR-015, FR-016, US3 · `apps/web/e2e/prebuilt/account-area.prebuilt-spec.ts`:
   - "Checking sign-in", then the email, never "Sign in";
@@ -137,7 +137,7 @@ marked _(Qn)_.
   - `/`, `/search` and `/privacy` are byte-identical for a signed-in context with a history, a signed-out context and a second context;
   - a scan for the test email, its phrases and the account and sync wording finds nothing.
 
-  Done in COMMIT (prebuilt e2e 4/4 on chromium and mobile; the signed-in context also sends a session cookie and holds a history).
+  Done in 56454e1 (prebuilt e2e 4/4 on chromium and mobile; the signed-in context also sends a session cookie and holds a history).
 
 - [ ] T829 Regression: existing unit, node:test and e2e suites green with server rendering in `ng serve`, with only the Q4 address changes — FR-020 · `apps/web/e2e/*.e2e-spec.ts` (no edits beyond T805)
 

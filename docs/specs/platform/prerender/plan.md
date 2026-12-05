@@ -287,7 +287,17 @@ change the page at takeover, and the fix for each:
     `<input>`: the rule reports the attribute's own line, inside the tag,
     where no comment can go (T811).
   - `SearchBoxComponent`'s `afterNextRender(() => this.focus())` becomes:
-    focus only when `document.activeElement` is `<body>` or `null`.
+    focus only when `document.activeElement` is `<body>` or `null` — on the
+    app's first page only (`isFirstPage` in `core/lifecycle/takeover.ts`:
+    no `data-app-ready` yet, read when the component is created). A later
+    page, drawn by a navigation inside the app, focuses the field as before,
+    even when the header link that led there has focus (T822).
+  - `autofocus` is rendered only while the page is built
+    (`[attr.autofocus]`, `''` on the server, `null` in the browser). A field
+    the browser draws after a navigation would otherwise be focused by the
+    browser between its creation and its bindings, and the autocomplete and
+    preconnect focus handlers would throw (seen in the e2e suite under
+    `ng serve`).
   - If the field has focus at takeover (its own, or just given), the component sets
     `focused` to `true` (no `focusin` will come), so query-history's
     count announcements keep working. If the field is also empty, it opens
@@ -295,8 +305,9 @@ change the page at takeover, and the fix for each:
     history User Story 2 scenario 7; spec User Story 3 scenario 4).
 - **Privacy page (FR-008).** `PrivacyPolicyPage` focuses its heading after
   render. On a prebuilt page that would scroll a reader back to the top.
-  It becomes `focus({ preventScroll: true })`, and only when nothing else
-  has focus.
+  It becomes `focus({ preventScroll: true })`, and on the app's first page
+  only when nothing else has focus; after a navigation inside the app it
+  focuses the heading as before.
 - **"Clear history" (FR-008, FR-015), Q5.** The
   search page's field row always holds a fixed icon-sized slot. The
   `@if (historyCount() > 0)` button renders inside it, and the visible

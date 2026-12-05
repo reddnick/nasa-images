@@ -1,6 +1,8 @@
 import { DOCUMENT } from '@angular/common';
 import { afterNextRender, Component, ElementRef, inject, viewChild } from '@angular/core';
 
+import { isFirstPage } from '../../../../core/lifecycle/takeover';
+
 /**
  * The privacy policy (FR-023, SC-009), transcribed from
  * `docs/specs/auth/accounts/privacy-policy.md`: the same headings,
@@ -17,11 +19,14 @@ export class PrivacyPolicyPage {
 
     constructor() {
         const document = inject(DOCUMENT);
+        // Read when created: the takeover mark is set once the first page is drawn, so later pages see it.
+        const isOnFirstPage = isFirstPage(document);
         // platform/prerender FR-008: the policy is prebuilt, so a reader may have scrolled or tabbed into it
-        // before the app takes over. The heading takes focus only when nothing has it, and never scrolls.
+        // before the app takes over. There the heading takes focus only when nothing has it; after a
+        // navigation inside the app it takes it as before. It never scrolls.
         afterNextRender(() => {
             const active = document.activeElement;
-            if (active !== null && active !== document.body) return;
+            if (isOnFirstPage && active !== null && active !== document.body) return;
             this.heading().nativeElement.focus({ preventScroll: true });
         });
     }

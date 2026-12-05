@@ -1,5 +1,5 @@
 import { LiveAnnouncer } from '@angular/cdk/a11y';
-import { DOCUMENT } from '@angular/common';
+import { DOCUMENT, isPlatformServer } from '@angular/common';
 import {
     afterNextRender,
     afterRenderEffect,
@@ -11,6 +11,7 @@ import {
     input,
     model,
     output,
+    PLATFORM_ID,
     signal,
     untracked,
     viewChild,
@@ -24,6 +25,7 @@ import {
 import { MatFormField, MatHint, MatPrefix } from '@angular/material/form-field';
 import { MatInput } from '@angular/material/input';
 
+import { isFirstPage } from '../../../../core/lifecycle/takeover';
 import { AppLogger } from '../../../../core/logging/app-logger';
 import { Suggestion } from '../../data/history.models';
 import { SuggestionComponent } from '../suggestion/suggestion.component';
@@ -70,6 +72,8 @@ export class SearchBoxComponent {
     /** FR-004: the field stops accepting input at the limit and says why. */
     protected readonly atLimit = computed(() => this.value().length >= this.maxLength());
     protected readonly focused = signal(false);
+    /** FR-011: `autofocus` in the prebuilt page only (`''`), never on a field the browser draws (`null`). */
+    protected readonly autofocus = isPlatformServer(inject(PLATFORM_ID)) ? '' : null;
 
     private readonly document = inject(DOCUMENT);
     private readonly announcer = inject(LiveAnnouncer);
@@ -79,6 +83,8 @@ export class SearchBoxComponent {
     private announcedCount = 0;
     /** Until the first render, the native field is the user's (platform/prerender FR-010). */
     private isTakenOver = false;
+    /** Read when created: the takeover mark is set once the first page is drawn, so later pages see it. */
+    private readonly isOnFirstPage = isFirstPage(this.document);
 
     constructor() {
         afterNextRender(() => this.takeOver());
@@ -107,8 +113,8 @@ export class SearchBoxComponent {
     /**
      * The first render — on a prebuilt page, the moment the app takes over the field (platform/prerender).
      * Text typed before then is adopted as if typed now (FR-010), and the caret stays where it is because
-     * the field is not rewritten; a phrase the store kept (FR-021) fills an empty field. Focus moves only
-     * when nothing has it (FR-011). A field that already had focus never sends a focus event, so the
+     * the field is not rewritten; a phrase the store kept (FR-021) fills an empty field. On the app's first
+     * page focus moves only when nothing has it (FR-011); on a later one the field takes it as before. A field that already had focus never sends a focus event, so the
      * component marks it focused and, when it is empty, opens the suggestions (query history US2-7).
      */
     private takeOver(): void {
@@ -117,7 +123,8 @@ export class SearchBoxComponent {
         else if (this.value() !== '') field.value = this.value();
         this.isTakenOver = true;
         const active = this.document.activeElement;
-        if (active === null || active === this.document.body) this.focus();
+        // A later page (a navigation inside the app) focuses the field as before prerender.
+        if (!this.isOnFirstPage || active === null || active === this.document.body) this.focus();
         if (this.document.activeElement !== field) return;
         this.focused.set(true);
         if (field.value === '') this.trigger().openPanel();

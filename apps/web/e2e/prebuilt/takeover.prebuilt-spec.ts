@@ -125,4 +125,28 @@ test.describe('platform/prerender: the app takes over the shown page (User Story
         expect(['absolute', 'fixed']).toContain(position);
         expect(errors).toEqual([]);
     });
+
+    test('FR-011, FR-020: the search page drawn in the browser (a client navigation) focuses its field with no error', async ({
+        page,
+    }) => {
+        const errors: string[] = [];
+        page.on('console', message => {
+            // The signed-out account mock answers the session check with a 401, which the browser logs.
+            if (message.type() === 'error' && !message.text().startsWith('Failed to load resource')) {
+                errors.push(message.text());
+            }
+        });
+        await mockNasa(page, {});
+        await page.goto('/privacy');
+        await expect(page.locator(APP_READY)).toHaveCount(1);
+
+        for (let visit = 0; visit < 3; visit++) {
+            await title(page).click();
+            await expect(field(page)).toBeFocused();
+            await page.goBack();
+            await expect(page.getByRole('heading', { level: 1, name: 'Privacy Policy' })).toBeVisible();
+        }
+
+        expect(errors).toEqual([]);
+    });
 });

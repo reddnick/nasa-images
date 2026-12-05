@@ -15,13 +15,14 @@
     </svg>
     <!--
         typeahead User Story 1 and platform/prerender FR-011: the prebuilt field has focus at first paint,
-        before any script runs. The component never moves focus the user moved elsewhere.
+        before any script runs. Only there: a field drawn in the browser would be focused by it before its
+        bindings exist, and the component focuses it itself.
     -->
     <!-- eslint-disable @angular-eslint/template/no-autofocus -- one element: the prebuilt field (FR-011) -->
     <input
         #field
         matInput
-        autofocus
+        [attr.autofocus]="autofocus"
         type="search"
         placeholder="Search NASA images…"
         aria-label="Search phrase"

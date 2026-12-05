@@ -4,7 +4,7 @@ import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 import { RouterTestingHarness } from '@angular/router/testing';
 
-import { APP_READY_ATTRIBUTE, provideTakeoverMark } from './takeover';
+import { APP_READY_ATTRIBUTE, isFirstPage, provideTakeoverMark } from './takeover';
 
 @Component({ selector: 'app-drawn-page', template: '<p>drawn</p>' })
 class DrawnPage {}
@@ -46,5 +46,15 @@ describe('provideTakeoverMark (platform/prerender)', () => {
         await harness.navigateByUrl('/later');
         await harness.fixture.whenStable();
         expect(isMarked()).toBe(false);
+    });
+});
+
+describe('isFirstPage', () => {
+    afterEach(() => document.documentElement.removeAttribute(APP_READY_ATTRIBUTE));
+
+    it('FR-011: the page drawn before the takeover mark is the first; any later one is not', () => {
+        expect(isFirstPage(document)).toBe(true);
+        document.documentElement.setAttribute(APP_READY_ATTRIBUTE, '');
+        expect(isFirstPage(document)).toBe(false);
     });
 });

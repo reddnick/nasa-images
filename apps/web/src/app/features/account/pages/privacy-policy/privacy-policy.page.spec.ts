@@ -1,5 +1,7 @@
 import { TestBed } from '@angular/core/testing';
 
+import { APP_READY_ATTRIBUTE } from '../../../../core/lifecycle/takeover';
+
 import { PrivacyPolicyPage } from './privacy-policy.page';
 
 describe('PrivacyPolicyPage', () => {
@@ -52,6 +54,16 @@ describe('PrivacyPolicyPage', () => {
             expect(document.activeElement).toBe(link);
             expect(focus).not.toHaveBeenCalled();
             link.remove();
+        });
+
+        it('auth FR-023: on a later page (a navigation inside the app) the heading takes focus as before', async () => {
+            document.documentElement.setAttribute(APP_READY_ATTRIBUTE, '');
+            const trigger = document.body.appendChild(document.createElement('button'));
+            trigger.focus();
+            const host = await render();
+            expect(document.activeElement).toBe(host.querySelector('h1'));
+            trigger.remove();
+            document.documentElement.removeAttribute(APP_READY_ATTRIBUTE);
         });
     });
 });
