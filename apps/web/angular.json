@@ -72,6 +72,11 @@
               "optimization": false,
               "extractLicenses": false,
               "sourceMap": true
+            },
+            "csr": {
+              "server": false,
+              "ssr": false,
+              "prerender": false
             }
           },
           "defaultConfiguration": "production"

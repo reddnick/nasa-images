@@ -166,7 +166,9 @@ are built (Q3, FR-005, FR-014).
   - These go in the base options, not `production` only: `ng serve` then
     renders through the server too, so the existing e2e suites (FR-020)
     exercise hydration. The `csr` configuration
-    (`"server": false`, exact flags settled against the schema in T830)
+    (`"server": false, "ssr": false, "prerender": false`, T830; built by
+    `pnpm --filter web build:csr`, which writes a client `index.html` and
+    its preloads, without the page checks)
     builds the baseline without prerender.
 - Output (`dist/web/browser/`, directory format):
 
@@ -489,7 +491,7 @@ No environment variable. Build switches only:
 | `server`                             | build options  | `src/main.server.ts`           | FR-001, FR-002                                      |
 | `outputMode`                         | build options  | `static`                       | Out of Scope: no run-time server                    |
 | `optimization.styles.inlineCritical` | production     | default `true`; T834 may flip  | SC-001, SC-003                                      |
-| `csr` configuration                  | configurations | server rendering off           | SC-002 baseline                                     |
+| `csr` configuration, `build:csr`     | configurations | server rendering off           | SC-002 baseline                                     |
 | `test:e2e:prebuilt`                  | web scripts    | Playwright on the built output | FR-001–FR-018; added to root `verify` after `build` |
 
 ## Edge cases & security

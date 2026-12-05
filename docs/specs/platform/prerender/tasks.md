@@ -143,10 +143,13 @@ marked _(Qn)_.
 
 ## Measurement
 
-- [ ] T830 Probe and baseline — SC-002 · `apps/web/e2e/perf/first-page.perf-spec.ts`, `apps/web/angular.json`:
+- [x] T830 Probe and baseline — SC-002 · `apps/web/e2e/perf/first-page.perf-spec.ts`, `apps/web/angular.json`:
   - "usable" becomes `html[data-app-ready]` in `first-page.perf-spec.ts`;
   - a `csr` configuration (server rendering off) builds the same commit as the baseline;
   - the probe also records the shift between `data-app-ready` − 1 frame and + 1 s, which is the shift caused by takeover.
+
+  Done in COMMIT (`csr` = `server: false, ssr: false, prerender: false`, built by `pnpm --filter web build:csr` into the same `dist/web`, so the two builds are measured one after the other; plan updated).
+
 - [ ] T831 Measure on the audit's profile, median of 5, prerender build against the `csr` build, and record both in `HANDOFF.md` and the README — SC-001, SC-002, SC-003, FR-012. Targets:
   - **LCP ≤ 1.8 s**;
   - **usable ≤ 3.0 s and ≤ 5 % over `csr`**;

@@ -3,12 +3,15 @@ import { devices, expect, test } from '@playwright/test';
 import { mockNasa } from '../fixtures/nasa';
 
 /**
- * The first page (`/` → `/search`) on the audit's throttled mobile profile
- * (web performance audit 2026-12-04): Pixel 7, 4× CPU, slow 4G (562.5 ms
- * RTT, 1.47 Mbps down, 675 kbps up), a fresh browser per run, NASA mocked
- * with a 700 ms answer, the account API unreachable. Median of 5 cold runs
- * of FCP, LCP, the time until the search field is usable, CLS until usable,
- * and the rounds of requests before LCP. Measurements, not gates.
+ * The first page (`/`) on the audit's throttled mobile profile (web
+ * performance audit 2026-12-04): Pixel 7, 4× CPU, slow 4G (562.5 ms RTT,
+ * 1.47 Mbps down, 675 kbps up), a fresh browser per run, NASA mocked with a
+ * 700 ms answer, the account API unreachable. Median of 5 cold runs of FCP,
+ * LCP, the time until the app is usable, CLS until usable, the shift caused
+ * by takeover, and the rounds of requests before LCP. Measurements, not
+ * gates. platform/prerender (T830): "usable" is `html[data-app-ready]` — the
+ * prebuilt page has the field before any script runs — and the baseline is
+ * the same commit built with `pnpm build:csr`.
  */
 
 const RUNS = 5;
@@ -32,12 +35,16 @@ interface PageTimings {
     readonly lcpElement: string;
     readonly usable: number;
     readonly clsUntilUsable: number;
+    /** The shift from one frame before `data-app-ready` to 1 s after it: the takeover's own (SC-003). */
+    readonly clsTakeover: number;
     readonly clsTotal: number;
     readonly fetches: readonly Fetch[];
 }
 
 interface FirstPageProbe {
     fcp?: number;
+    /** When `data-app-ready` appeared on `<html>`. */
+    ready?: number;
     usable?: number;
     lcp: { t: number; element: string }[];
     shifts: { t: number; value: number }[];
@@ -68,17 +75,18 @@ function installProbe(): void {
         for (const entry of list.getEntries() as (PerformanceEntry & { value: number; hadRecentInput: boolean })[])
             if (!entry.hadRecentInput) probe.shifts.push({ t: entry.startTime, value: entry.value });
     }).observe({ type: 'layout-shift', buffered: true });
-    // Usable: the field is in the page with its handlers bound, and the task that rendered it is over —
-    // the first moment a keystroke can be handled. A message-channel task runs right after that task.
-    const field = new MutationObserver(() => {
-        const input = document.querySelector<HTMLInputElement>('input[type="search"]');
-        if (!input || input.disabled) return;
-        field.disconnect();
+    // Usable: the app has taken over (`core/lifecycle/takeover.ts` marks `<html data-app-ready>` once its
+    // first page is drawn) and the task that drew it is over — the first moment a keystroke is handled.
+    // A message-channel task runs right after that task.
+    const ready = new MutationObserver(() => {
+        if (!document.documentElement.hasAttribute('data-app-ready')) return;
+        ready.disconnect();
+        probe.ready = performance.now();
         const channel = new MessageChannel();
         channel.port1.onmessage = () => (probe.usable = performance.now());
         channel.port2.postMessage(0);
     });
-    field.observe(document, { childList: true, subtree: true });
+    ready.observe(document.documentElement, { attributes: true, attributeFilter: ['data-app-ready'] });
 }
 
 /** A request's round: one more than the latest round of any request that had finished when it started. */
@@ -122,9 +130,11 @@ test('first page on the throttled mobile profile, median of 5 cold runs', async 
 
             const timings = await page.evaluate((): PageTimings => {
                 const probe = window.firstPageProbe;
-                if (!probe || probe.fcp === undefined || probe.usable === undefined)
+                if (!probe || probe.fcp === undefined || probe.usable === undefined || probe.ready === undefined)
                     throw new Error('probe incomplete');
                 const usable = probe.usable;
+                const ready = probe.ready;
+                const FRAME = 1000 / 60;
                 const last = probe.lcp.at(-1);
                 if (!last) throw new Error('no largest contentful paint');
                 const navigation = performance.getEntriesByType('navigation')[0] as PerformanceNavigationTiming;
@@ -138,6 +148,9 @@ test('first page on the throttled mobile profile, median of 5 cold runs', async 
                     lcpElement: last.element,
                     usable,
                     clsUntilUsable: probe.shifts.filter(s => s.t <= usable).reduce((sum, s) => sum + s.value, 0),
+                    clsTakeover: probe.shifts
+                        .filter(s => s.t >= ready - FRAME && s.t <= ready + 1_000)
+                        .reduce((sum, s) => sum + s.value, 0),
                     clsTotal: probe.shifts.reduce((sum, s) => sum + s.value, 0),
                     fetches: [navigation, ...ownCode].map(entry => ({
                         name: entry.entryType === 'navigation' ? '(document)' : new URL(entry.name).pathname.slice(1),
@@ -175,7 +188,7 @@ test('first page on the throttled mobile profile, median of 5 cold runs', async 
     const lines = runs.map(
         (run, index) =>
             `run ${index + 1}: FCP ${ms(run.fcp)}, LCP ${ms(run.lcp)} (${run.lcpElement}), usable ${ms(run.usable)}, ` +
-            `CLS ${run.clsUntilUsable.toFixed(4)} until usable / ${run.clsTotal.toFixed(4)} total, ` +
+            `CLS ${run.clsUntilUsable.toFixed(4)} until usable / ${run.clsTakeover.toFixed(4)} takeover / ${run.clsTotal.toFixed(4)} total, ` +
             `${run.roundsBeforeLcp} rounds and ${(run.bytesBeforeLcp / 1024).toFixed(1)} kB before LCP`,
     );
     const middle = runs.find(run => run.lcp === median(runs.map(r => r.lcp)));
@@ -183,6 +196,7 @@ test('first page on the throttled mobile profile, median of 5 cold runs', async 
     lines.push(
         `MEDIAN of ${RUNS}: FCP ${ms(median(runs.map(r => r.fcp)))}, LCP ${ms(median(runs.map(r => r.lcp)))}, ` +
             `usable ${ms(median(runs.map(r => r.usable)))}, CLS until usable ${median(runs.map(r => r.clsUntilUsable)).toFixed(4)}, ` +
+            `CLS takeover max ${Math.max(...runs.map(r => r.clsTakeover)).toFixed(4)}, ` +
             `CLS total ${median(runs.map(r => r.clsTotal)).toFixed(4)}, rounds before LCP ${median(runs.map(r => r.roundsBeforeLcp))}, ` +
             `kB before LCP ${(median(runs.map(r => r.bytesBeforeLcp)) / 1024).toFixed(1)}`,
     );
