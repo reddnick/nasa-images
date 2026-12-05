@@ -1403,6 +1403,7 @@ const notify = createEffect(
         isVisible: () => boolean = inject(PAGE_VISIBLE),
         ids: ChangeIds = inject(ChangeIds),
         clock: SyncClock = inject(SyncClock),
+        logger: AppLogger = inject(AppLogger),
     ) => {
         const maxPolygons = annotationsConfig.maxPolygonsPerImage;
         const setQuotaNotice = (shown: boolean): boolean => {
@@ -1458,7 +1459,17 @@ const notify = createEffect(
                 ofType(syncActions.changesRefused),
                 map(({ count }): SyncNotice => ({ id: ids.next(), at: clock.now(), kind: 'refused', count })),
             ),
-        ).pipe(tap(notice => storage.saveNotice(notice)));
+        ).pipe(
+            tap(notice => {
+                // Review 2026-12-05: a refused write stays in this page's memory — said here, if it comes to the front.
+                if (!storage.saveNotice(notice)) {
+                    logger.warn('A sync notice could not be stored for the page in front; only this page can say it', {
+                        kind: notice.kind,
+                        ...(notice.kind === 'refused' ? { count: notice.count } : { images: notice.titles.length }),
+                    });
+                }
+            }),
+        );
         const pushed$ = merge(left$, storage.noticeChanges(), pageReturn$).pipe(
             filter(() => isVisible()),
             mergeMap(() => from(storage.takeNotices())),

@@ -92,13 +92,15 @@ export class SyncStorage {
         return this.write(this.noticeKey, JSON.stringify(summary));
     }
 
-    /** The notice, removed as it is read, so one page says it; an unreadable one is removed as none. */
+    /** The notice, removed as it is read, so one page says it; an unreadable one is removed as none, and logged. */
     takeCombinedNotice(): CombineSummary | null {
         const raw = this.storage.get(this.noticeKey);
         if (raw === null) return null;
         this.storage.remove(this.noticeKey);
         const parsed = combineSummarySchema.safeParse(parseJson(raw));
-        return parsed.success ? parsed.data : null;
+        if (parsed.success) return parsed.data;
+        this.logDroppedNotices(1);
+        return null;
     }
 
     /** FR-019: another tab left a combine notice (or took it). */
@@ -115,15 +117,18 @@ export class SyncStorage {
         return this.write(`${this.pushNoticePrefix}${notice.id}`, JSON.stringify(notice));
     }
 
-    /** Every notice waiting, oldest first, removed as read so one page says each; unreadable ones are dropped. */
+    /** Every notice waiting, oldest first, removed as read so one page says each; unreadable ones are dropped, logged. */
     takeNotices(): SyncNotice[] {
         const notices: SyncNotice[] = [];
+        let dropped = 0;
         for (const key of this.storage.keys(this.pushNoticePrefix)) {
             const raw = this.storage.get(key);
             this.storage.remove(key);
             const parsed = raw === null ? null : syncNoticeSchema.safeParse(parseJson(raw));
             if (parsed?.success) notices.push(parsed.data);
+            else if (raw !== null) dropped += 1;
         }
+        this.logDroppedNotices(dropped);
         return notices.sort((a, b) => a.at - b.at);
     }
 
@@ -200,6 +205,11 @@ export class SyncStorage {
      */
     private write(key: string, value: string): boolean {
         return this.storage.set(key, value) || !this.storage.isAvailable;
+    }
+
+    /** Review 2026-12-05: a notice nobody can read is removed and not said — never silently. */
+    private logDroppedNotices(dropped: number): void {
+        if (dropped > 0) this.logger.warn('Unreadable sync notices were dropped', { dropped });
     }
 
     private entryKey(changeId: string): string {

@@ -1734,6 +1734,22 @@ describe('sync effects', () => {
                     expect(storage.takeNotices()).toEqual([]);
                 });
 
+                it('review 2026-12-05: a notice the browser refuses to store for the other pages is logged with what it was', () => {
+                    setUpWithDialogs();
+                    isVisible = false;
+                    vi.spyOn(storage, 'saveNotice').mockReturnValue(false);
+                    h.watch(() => syncEffects.notify());
+                    h.dispatch(refused(), trimmed());
+                    expect(h.logger.warn).toHaveBeenCalledWith(
+                        'A sync notice could not be stored for the page in front; only this page can say it',
+                        { kind: 'refused', count: 2 },
+                    );
+                    expect(h.logger.warn).toHaveBeenCalledWith(
+                        'A sync notice could not be stored for the page in front; only this page can say it',
+                        { kind: 'trimmed', images: 1 },
+                    );
+                });
+
                 it('FR-015, FR-020: a leading page in front says its own notices at once, and only once', () => {
                     setUpWithDialogs();
                     h.watch(() => syncEffects.notify());
