@@ -96,7 +96,7 @@ were written the same day (owner: "ADR for PWA (T600–T602)").
 - [x] T675 `ImageAssetLimiter` (per-IP per minute, `Retry-After`) + tests — plan «API contract › Throttling» · `image-asset-limiter.ts` — d5ae572 (limiter 5/5)
 - [x] T676 `ResponseInterceptor` passes `StreamableFile` unwrapped — test first — plan «API contract › Response envelope» · `apps/api/src/common/interceptors/response.interceptor.ts` — b95f91b (response.interceptor 3/3)
 - [x] T677 Controller, module, Swagger, `AppModule` registration — plan «API contract» · `image-assets.{controller,module,openapi}.ts`, `index.ts`, `src/app.module.ts` — faae987 (service 27/27, docs e2e 14/14; the 200-only `Cache-Control` fixed in T678)
-- [ ] T678 e2e: 200 + headers, 422 `details`, 404, 413, 429 + `Retry-After`, 502 (redirect, 5xx, non-image), 504, envelope, Swagger lists the route — FR-011 · `apps/api/test/image-assets.e2e-spec.ts`
+- [x] T678 e2e: 200 + headers, 422 `details`, 404, 413, 429 + `Retry-After`, 502 (redirect, 5xx, non-image), 504, envelope, Swagger lists the route — FR-011 · `apps/api/test/image-assets.e2e-spec.ts` — 84926fa (image-assets e2e 20/20; api unit 299/299, api e2e 136/136)
 
 ## PWA e2e
 
