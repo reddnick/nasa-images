@@ -420,8 +420,14 @@ const push = createEffect(
                                     refused: refusedChanges.length,
                                     fields,
                                 });
+                                // ADR-0009: as before every batch, older changes of an item a newer one replaces go unsent.
+                                const { batch: more, stale: replaced } = nextBatch(
+                                    storage.loadOutbox(),
+                                    owner,
+                                    config.pushBatchSize,
+                                );
+                                storage.removeEntries(replaced.map(entry => entry.change.id));
                                 const outbox = outboxCount(storage.loadOutbox(), owner);
-                                const more = nextBatch(storage.loadOutbox(), owner, config.pushBatchSize).batch;
                                 return concat(
                                     of(syncActions.changesRefused({ count: refusedChanges.length, outbox })),
                                     more.length > 0 ? pushRest(owner) : of(syncActions.pullRequested()),

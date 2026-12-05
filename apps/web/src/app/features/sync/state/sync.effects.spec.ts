@@ -506,6 +506,21 @@ describe('sync effects', () => {
             expect((await h.state()).phase).toEqual({ status: 'sending' });
         });
 
+        it('review 2026-12-05, ADR-0009: after a refusal, a change made pointless meanwhile by a newer one of its item leaves the queue too', () => {
+            setUp();
+            storage.putEntry(phrasePut(1, 'venus', T0 - 10));
+            storage.putEntry(phrasePut(2, 'mimas', T0 - 5));
+            own(h);
+            h.api.answerPush = () => {
+                // While the push is out, mimas changes again; that change waits for the quota (held).
+                storage.putEntry({ ...phrasePut(3, 'mimas', T0 + 5), held: true });
+                return throwError(() => refusedBy('changes.0.madeAt'));
+            };
+            h.run(() => syncEffects.push());
+            expect(storage.loadOutbox().map(entry => entry.change.id)).toEqual([uuid(3)]);
+            expect(h.emitted).toContainEqual(syncActions.changesRefused({ count: 1, outbox: { pending: 1, held: 1 } }));
+        });
+
         it('QA 2026-12-05 re-test 2 BUG 2, FR-015 (owner 2026-12-05: «Stopped — reload»): a refusal that names no change of the batch drops nothing; sync stops with a request to reload', async () => {
             setUp({ pushBatchSize: 2 });
             ['a1', 'a2', 'a3'].forEach((phrase, index) => storage.putEntry(phrasePut(index + 1, phrase, T0 + index)));
