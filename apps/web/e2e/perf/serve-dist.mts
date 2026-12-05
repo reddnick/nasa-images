@@ -1,9 +1,14 @@
 /**
  * Serves the production build (`dist/web/browser`) as a CDN would, for the
- * first-page measurement (`first-page.perf-spec.ts`): HTTPS with HTTP/2,
- * every text file brotli-compressed once at start-up (quality 11), hashed
- * files immutable, `index.html` for any other path. `/api/*` is unreachable —
- * the socket closes with no answer — as with a static host and no API.
+ * first-page measurement (`first-page.perf-spec.ts`) and the prebuilt-page
+ * checks (`playwright.prebuilt.config.ts`): HTTPS with HTTP/2, every text
+ * file brotli-compressed once at start-up (quality 11), hashed files
+ * immutable, HTML `no-cache`. Each prebuilt page is served for its address
+ * (`/`, `/search`, `/search/`, `/privacy` → `<path>/index.html`) and every
+ * other path gets `index.csr.html` — or `index.html` in a build without
+ * prerender (platform/prerender plan «Build and server rendering»).
+ * `/api/*` is unreachable — the socket closes with no answer — as with a
+ * static host and no API.
  *
  * Run by Playwright's `webServer` (`playwright.first-page.config.ts`):
  * `node e2e/perf/serve-dist.mts [port]`. The certificate is self-signed for
@@ -55,7 +60,7 @@ function load(): Map<string, Asset> {
                 .slice(ROOT.length + 1)
                 .split('\\')
                 .join('/');
-        // Angular's output hashing names files `<name>-<HASH>.<ext>`; only `index.html` must be revalidated.
+        // Angular's output hashing names files `<name>-<HASH>.<ext>`; only the HTML pages must be revalidated.
         assets.set(url, {
             type: TYPES[ext] ?? 'application/octet-stream',
             raw,
@@ -86,9 +91,14 @@ function certificate(): { key: Buffer; cert: Buffer } {
 }
 
 const assets = load();
-const loadedIndex = assets.get('/index.html');
-if (!loadedIndex) throw new Error(`no index.html in ${ROOT} — run the production build first`);
-const index: Asset = loadedIndex;
+const loadedFallback = assets.get('/index.csr.html') ?? assets.get('/index.html');
+if (!loadedFallback) throw new Error(`no index.csr.html or index.html in ${ROOT} — run the production build first`);
+const fallback: Asset = loadedFallback;
+
+/** The file for an address: the file itself, a prebuilt page (directory format), or the client index. */
+function assetFor(path: string): Asset {
+    return assets.get(path) ?? assets.get(`${path.replace(/\/$/, '')}/index.html`) ?? fallback;
+}
 
 function respond(request: Http2ServerRequest, response: Http2ServerResponse): void {
     const path = decodeURIComponent(new URL(request.url, 'https://localhost').pathname);
@@ -99,7 +109,7 @@ function respond(request: Http2ServerRequest, response: Http2ServerResponse): vo
         else request.socket.destroy();
         return;
     }
-    const asset = assets.get(path) ?? index;
+    const asset = assetFor(path);
     const acceptsBrotli = /\bbr\b/.test(String(request.headers['accept-encoding'] ?? ''));
     const body = acceptsBrotli && asset.br ? asset.br : asset.raw;
     response.writeHead(200, {
