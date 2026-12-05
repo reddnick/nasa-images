@@ -240,8 +240,10 @@ only; run an automated accessibility audit on the page with results shown.
 - **FR-008**: Results MUST load in batches of 50, in the source's order,
   each batch appended after the previous.
 - **FR-009**: The next batch MUST be requested automatically when the user
-  scrolls to within 10 rows of the last loaded row, and MUST NOT be
-  requested while the same batch is already in flight.
+  scrolls to within 40 rows of the last loaded row (changed 2026-12-04,
+  from 10, so a fast scroll does not reach the end before the batch
+  arrives), and MUST NOT be requested while the same batch is already in
+  flight.
 - **FR-010**: The list MUST show the loaded and total counts ("50 of 20 299")
   and, when every match is loaded, an end-of-results marker.
 - **FR-011**: When the source's browsable maximum is reached before the

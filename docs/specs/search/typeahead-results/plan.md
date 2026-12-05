@@ -4,7 +4,7 @@ tasks: ./tasks.md
 status: Implemented
 owner: '@reddnick'
 created: 2026-12-03
-updated: 2026-12-03
+updated: 2026-12-04
 related-adrs: [ADR-0001, ADR-0002, ADR-0003, ADR-0005]
 ---
 
@@ -45,7 +45,7 @@ Key decisions:
   request (with `withFetch()` it is really aborted), and the reducer still
   drops any success whose phrase is not the current one.
 - **Limits in one place.** `SEARCH_CONFIG` injection token: pause 300 ms,
-  min 2 / max 100 characters, batch 50, prefetch 10 rows, cache 5 min /
+  min 2 / max 100 characters, batch 50, prefetch 40 rows, cache 5 min /
   50 phrases, retries 2 (500 ms, 1 500 ms), browse cap 10 000.
 
 ## Data model
@@ -112,7 +112,7 @@ state in its own plan).
 | `minLength`      | `2`           | FR-004 |
 | `maxLength`      | `100`         | FR-004 |
 | `batchSize`      | `50`          | FR-008 |
-| `prefetchRows`   | `10`          | FR-009 |
+| `prefetchRows`   | `40`          | FR-009 |
 | `browseCap`      | `10000`       | FR-011 |
 | `cacheTtlMs`     | `300000`      | FR-014 |
 | `cacheMaxGroups` | `50`          | FR-014 |

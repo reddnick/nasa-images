@@ -25,7 +25,7 @@ describe('ResultListComponent', () => {
         fixture.componentRef.setInput('results', items);
         fixture.componentRef.setInput('counts', { loaded: items.length, total: 20_299 });
         fixture.componentRef.setInput('tail', tail);
-        fixture.componentRef.setInput('prefetchRows', 10);
+        fixture.componentRef.setInput('prefetchRows', 40);
         await fixture.whenStable();
         host = fixture.nativeElement as HTMLElement;
         const box = host.querySelector<HTMLElement>('[role="listbox"]');
@@ -137,7 +137,7 @@ describe('ResultListComponent', () => {
         fixture.componentRef.setInput('results', results(3));
         fixture.componentRef.setInput('counts', { loaded: 3, total: 20_299 });
         fixture.componentRef.setInput('tail', { kind: 'idle' });
-        fixture.componentRef.setInput('prefetchRows', 10);
+        fixture.componentRef.setInput('prefetchRows', 40);
         await fixture.whenStable();
         fixture.changeDetectorRef.markForCheck();
         await fixture.whenStable();
@@ -151,7 +151,7 @@ describe('ResultListComponent', () => {
         fixture.componentRef.setInput('results', results(3));
         fixture.componentRef.setInput('counts', { loaded: 3, total: 3 });
         fixture.componentRef.setInput('tail', { kind: 'end' });
-        fixture.componentRef.setInput('prefetchRows', 10);
+        fixture.componentRef.setInput('prefetchRows', 40);
         await fixture.whenStable();
         expect(asked).not.toHaveBeenCalled();
     });
@@ -182,6 +182,15 @@ describe('ResultListComponent', () => {
         expect(shouldLoadMore(38, 50, 10)).toBe(false); // 11 remain — too early
         expect(shouldLoadMore(49, 50, 10)).toBe(true);
         expect(shouldLoadMore(0, 0, 10)).toBe(false);
+    });
+
+    it('FR-009: at the default distance of 40, eight visible rows of a first batch do not ask yet', () => {
+        const { prefetchRows } = TestBed.createComponent(ResultListComponent).componentInstance;
+        expect(prefetchRows()).toBe(40);
+        expect(shouldLoadMore(7, 50, prefetchRows())).toBe(false); // a phone shows about eight rows
+        expect(shouldLoadMore(9, 50, prefetchRows())).toBe(true); // 40 rows remain below the tenth
+        // SC-005: once the next batch lands, the same position is a full batch away from the end again.
+        expect(shouldLoadMore(49, 100, prefetchRows())).toBe(false);
     });
 
     it('FR-019: a retry from the tail is forwarded', async () => {

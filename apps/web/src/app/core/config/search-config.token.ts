@@ -31,7 +31,7 @@ export const DEFAULT_SEARCH_CONFIG: SearchConfig = {
     minLength: 2,
     maxLength: 100,
     batchSize: 50,
-    prefetchRows: 10,
+    prefetchRows: 40,
     browseCap: 10_000,
     cacheTtlMs: 5 * 60 * 1000,
     cacheMaxGroups: 50,

@@ -14,6 +14,7 @@ import {
 } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 
+import { DEFAULT_SEARCH_CONFIG } from '../../../../core/config/search-config.token';
 import { SearchResult } from '../../data/search.models';
 import { Tail } from '../../state/search.reducer';
 import { ListTailComponent } from '../list-tail/list-tail.component';
@@ -43,7 +44,7 @@ export class ResultListComponent {
     readonly results = input.required<readonly SearchResult[]>();
     readonly counts = input.required<{ loaded: number; total: number } | null>();
     readonly tail = input.required<Tail>();
-    readonly prefetchRows = input(10);
+    readonly prefetchRows = input(DEFAULT_SEARCH_CONFIG.prefetchRows);
     readonly rowHeight = input(88);
     /** FR-021: where the user was when they left. */
     readonly initialScrollIndex = input(0);
