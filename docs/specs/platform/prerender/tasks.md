@@ -82,11 +82,13 @@ marked _(Qn)_.
 
   Done in 7455fa3 (web unit: search page 31/31, the three markup cases red first; the typed-before-takeover case already held after T811). `pnpm build` is green from here: `check-prebuilt-pages: 4 pages, 10 policy headings — ok`.
 
-- [x] T813 Privacy page heading focus: only when nothing has focus, `preventScroll`. Test first — FR-008 · `apps/web/src/app/features/account/pages/privacy-policy/privacy-policy.page.ts` (+ spec) — COMMIT (web unit 4/4, the two FR-008 cases red first)
-- [ ] T814 Inline start-up script in `index.html`, proved by T825 and T826 — FR-013, FR-018 · `apps/web/src/index.html`:
+- [x] T813 Privacy page heading focus: only when nothing has focus, `preventScroll`. Test first — FR-008 · `apps/web/src/app/features/account/pages/privacy-policy/privacy-policy.page.ts` (+ spec) — d50fd14 (web unit 4/4, the two FR-008 cases red first)
+- [x] T814 Inline start-up script in `index.html`, proved by T825 and T826 — FR-013, FR-018 · `apps/web/src/index.html`:
   - a 10 s watchdog that shows the load-failure message and hides it again on `data-app-ready`;
   - Reload;
   - one reload on a failed same-origin script or `modulepreload`, keyed by the failed `main` in `sessionStorage`, failing closed.
+
+  Done in COMMIT (in all four built HTML files, 937 bytes; written compact under `prettier-ignore` because the build does not minify inline scripts; the browser proof is T825 and T826).
 
 ## Browser checks on the built output
 

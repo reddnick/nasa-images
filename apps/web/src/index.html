@@ -14,6 +14,29 @@
         <!-- The first search and the first thumbnails start their TLS handshakes before the app boots. -->
         <link rel="preconnect" href="https://images-api.nasa.gov" crossorigin />
         <link rel="preconnect" href="https://images-assets.nasa.gov" />
+        <!--
+            platform/prerender, before the app: FR-013 — if the app has not taken over the page
+            (html[data-app-ready]) 10 s after it was shown, the page's "The app could not load" message shows,
+            and goes away again if the app arrives; its Reload button reloads. FR-018 — a same-origin script
+            or modulepreload that fails (an old page naming files a newer version removed) reloads once per
+            main script; a second failure, or no sessionStorage, does not reload, so the message shows.
+            ES2017, plain DOM, kept under 1 kB by hand (the build does not minify it). index.csr.html has no
+            message: there it does nothing visible.
+        -->
+        <!-- prettier-ignore -->
+        <script>
+(function(){var d=document,r=d.documentElement,R='data-app-ready',K='prerender.reloaded-for';
+function show(v){var m=d.querySelector('[data-app-load-failed]');if(m)m.hidden=!v}
+setTimeout(function(){if(!r.hasAttribute(R))show(true)},10000);
+new MutationObserver(function(){if(r.hasAttribute(R))show(false)}).observe(r,{attributes:true,attributeFilter:[R]});
+d.addEventListener('click',function(e){var t=e.target;if(t instanceof Element&&t.closest('[data-app-reload]'))location.reload()});
+addEventListener('error',function(e){var t=e.target,s=t instanceof HTMLScriptElement;
+if(!s&&!(t instanceof HTMLLinkElement&&t.rel==='modulepreload'))return;
+if(new URL(s?t.src:t.href,location.href).origin!==location.origin)return;
+var m=d.querySelector('script[type="module"][src*="main"]'),k=m?m.src:(s?t.src:t.href);
+try{if(sessionStorage.getItem(K)===k)return;sessionStorage.setItem(K,k)}catch(x){return}
+location.reload()},true)})();
+        </script>
     </head>
     <body>
         <app-root></app-root>
