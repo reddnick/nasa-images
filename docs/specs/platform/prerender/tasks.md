@@ -1,0 +1,150 @@
+---
+spec: ./spec.md
+plan: ./plan.md
+status: In progress
+owner: '@reddnick'
+created: 2026-12-05
+updated: 2026-12-05
+branch: null
+---
+
+# Tasks: Prerender
+
+> **Purpose:** the checklist — what is left, what is done, where it landed.
+> Not the WHAT (spec) and not the HOW (plan): a task names an FR or a plan
+> section and the files it touches, nothing more.
+>
+> **Ticking:** `[x]` only with evidence after it — a commit hash for code,
+> test counts for tests. Example:
+> `- [x] T811 Search box at takeover + tests — FR-010, FR-011 · apps/web/src/app/features/search/components/search-box/ — a1b2c3d (web unit 512/512)`
+
+Perf item 8 of the 2026-12-04 audit (owner: "8: prerender /search"), taken
+forward after items 1–6 left LCP at 2.80 s (owner, 2026-12-05: "Yes,
+finish the spec and do it"). The plan was written on 2026-12-05 before the
+merges (owner: "Prerender plan now"). For the user: the search page and
+the privacy policy appear as soon as the page arrives, the app takes over
+without a jump, and nothing personal is ever in the delivered page.
+
+Order: T800 (ADR), then the build
+(T801–T807), then takeover (T810–T814), then browser checks on the built
+output (T820–T829), then measurement (T830–T834). Every code task carries
+its test, written first and named after the FR it proves. The owner's
+answers to Q1–Q5 (2026-12-05, plan «Decisions») are folded into the tasks
+marked _(Qn)_.
+
+## Decisions
+
+- [x] T800 ADR-0013 "Build-time prerender with hydration" — Q1, Q2: prerender in static output mode over an app shell, a snapshot or a run-time server; v22 hydration defaults; the two new dependencies; the costs (server entry, the start-up code rule, `index.csr.html` for hosts and the service worker). Add it to the ADR index and the plan's `related-adrs` · `docs/adr/0013-build-time-prerender-with-hydration.md`, `docs/adr/README.md` — 0a67c85 (ADR-0013 `Proposed`, `Accepted` on merge; indexed; linked from the spec and the plan `related-adrs` in d0df3c5)
+
+## Build
+
+- [ ] T801 Add `@angular/ssr@22.3.0` and `@angular/platform-server@22.3.2`, check `provideServerRendering`, `withRoutes`, `RenderMode` and `ServerRoute` against the installed types, and fix the plan if any name differs — plan «Build and server rendering» _(Q1)_ · `apps/web/package.json`, `pnpm-lock.yaml`
+- [ ] T802 Pure checks of the delivered HTML + node:test spec on fixture pages, written first (red) · `apps/web/scripts/prebuilt-pages.mts`, `.spec.mts`. The checks:
+  - `/` and `/search` are the search page: header, an autofocused field with its label, the hint; no `http-equiv="refresh"` — FR-001, FR-003;
+  - `/privacy` has the policy's headings — FR-002;
+  - exactly three prebuilt files plus an `index.csr.html` whose `<app-root>` is empty — FR-004;
+  - no email, no account or sync wording other than "Checking sign-in", no "Clear history", no transfer-cache entry — FR-005, FR-014;
+  - no `@font-face` — FR-007;
+  - the scripts message — FR-017.
+- [ ] T803 Server rendering wired: `main.server.ts`, `app.config.server.ts`, `app.routes.server.ts` (Prerender `''`, `'search'`, `'privacy'`; Client `'**'`), `angular.json` (`server`, `outputMode: static`), `provideClientHydration(withNoHttpTransferCache())`; `check-prebuilt-pages.mts` runs T802 on `dist/` in `pnpm build` — FR-001, FR-002, FR-004 _(Q1, Q2)_ · `apps/web/src/main.server.ts`, `apps/web/src/app/app.config{,.server}.ts`, `apps/web/src/app/app.routes.server.ts`, `apps/web/angular.json`, `apps/web/package.json`, `apps/web/scripts/check-prebuilt-pages.mts`
+- [ ] T804 Server guards, each with its unit test first, then T803 is green. Confirm on the first build whether the server window lacks `navigator`; if so, guard `SyncLeader` and `NETWORK_ONLINE` with tests named after the plan row — FR-005, FR-014 · plan «Start-up code on the server» _(Q3)_. The guards:
+  - `ACCOUNT_SERVER_PROVIDERS` (`me()` never answers);
+  - `noNetworkInterceptor` (throws `prerender.network-refused`);
+  - `ServerErrorHandler` (rethrows).
+
+  Files: `apps/web/src/app/features/account/{index.ts,data/account-server.api.ts}`, `apps/web/src/app/core/http/no-network.interceptor.ts`, `apps/web/src/app/core/error/server-error-handler.ts`
+
+- [ ] T805 Routes: `''` and `'search'` both draw the search page under one parent that carries the search state, and the redirect goes. Change the e2e address assertions first — FR-003 _(Q4)_ · `apps/web/src/app/app.routes.ts`, `apps/web/src/app/features/search/search.routes.ts`, `apps/web/e2e/app.e2e-spec.ts`, `apps/web/e2e/account-area.e2e-spec.ts`
+- [ ] T806 Preloads revisited. Inspect the first build's prebuilt pages for Angular's route `modulepreload` links. Keep the dialog guard on every page and `index.csr.html`, and add only the preloads that are missing; spec cases per page. Close the spec's "revisit" assumption in `HANDOFF.md` — FR-012 · plan «Preloads» · `apps/web/scripts/{preload-first-page,first-page-preloads}.mts`, `first-page-preloads.spec.mts`
+- [ ] T807 `serve-dist.mts` serves each prebuilt file for its address (`/`, `/search`, `/search/`, `/privacy`), falls back to `index.csr.html` for any other path, and sends HTML `no-cache` — plan «Build and server rendering» · `apps/web/e2e/perf/serve-dist.mts`
+
+## Web
+
+- [ ] T810 Takeover mark + unit tests: "FR-013: marks `<html data-app-ready>` after the first page is drawn" and "…never after a failed first navigation" — FR-012, FR-013 · `apps/web/src/app/core/lifecycle/takeover.ts` (+ spec), `apps/web/src/app/app.config.ts`
+- [ ] T811 Search box at takeover — FR-010, FR-011, FR-015 · `apps/web/src/app/features/search/components/search-box/search-box.component.{ts,html}` (+ spec). Tests first:
+  - adopts text typed before takeover with its selection; no `[value]` write on the first render;
+  - leaves focus where the user moved it, and focuses the field when nothing has focus;
+  - seeds `focused` and opens the suggestions when the field is focused and empty at takeover.
+
+  Then `autofocus` with a line-level lint exception, and the code.
+
+- [ ] T812 Search page — FR-010, FR-013, FR-017, FR-008 _(Q5)_ · `apps/web/src/app/features/search/pages/search/search.page.{ts,html}` (+ spec). Tests first:
+  - a phrase typed before takeover is searched once (one `inputChanged`, one search after the pause);
+  - the `<noscript>` message and the hidden load-failure message are in the list area, outside the `@switch`;
+  - the clear-history slot keeps its size with and without a history.
+- [ ] T813 Privacy page heading focus: only when nothing has focus, `preventScroll`. Test first — FR-008 · `apps/web/src/app/features/account/pages/privacy-policy/privacy-policy.page.ts` (+ spec)
+- [ ] T814 Inline start-up script in `index.html`, proved by T825 and T826 — FR-013, FR-018 · `apps/web/src/index.html`:
+  - a 10 s watchdog that shows the load-failure message and hides it again on `data-app-ready`;
+  - Reload;
+  - one reload on a failed same-origin script or `modulepreload`, keyed by the failed `main` in `sessionStorage`, failing closed.
+
+## Browser checks on the built output
+
+- [ ] T820 `playwright.prebuilt.config.ts`: built output on :4401 through `serve-dist`; Chromium and Pixel 7, plus Firefox and WebKit for T824; `test:e2e:prebuilt` script, run by the root `verify` after `build` — plan «Verification» · `apps/web/playwright.prebuilt.config.ts`, `apps/web/package.json`, `package.json`
+- [ ] T821 First page with the app's scripts blocked — FR-001–FR-004, US1 · `apps/web/e2e/prebuilt/first-page.prebuilt-spec.ts`:
+  - header, focused field and hint are shown;
+  - `/` and `/search` give the same page in one document request with no redirect;
+  - `/privacy` shows its full text;
+  - `/account/sign-in` loads as before.
+- [ ] T822 Takeover with `main` held back, then released — FR-008–FR-011, US2 · `apps/web/e2e/prebuilt/takeover.prebuilt-spec.ts`:
+  - title, field and hint boxes are identical before and after;
+  - typed "moon" is kept with its caret, one NASA request;
+  - focus moved to the header stays;
+  - empty field + a history → suggestions over the page;
+  - no `NG05xx` console error.
+- [ ] T823 Account area, with the account mock signed in and signed out — FR-009, FR-014, FR-015, FR-016, US3 · `apps/web/e2e/prebuilt/account-area.prebuilt-spec.ts`:
+  - "Checking sign-in", then the email, never "Sign in";
+  - the sync indicator appears only after checking;
+  - nothing outside the right-hand group moves.
+- [ ] T824 Without scripts and first-paint styles — FR-006, FR-007, FR-017, SC-008 · `apps/web/e2e/prebuilt/no-scripts.prebuilt-spec.ts`:
+  - JavaScript disabled: the privacy policy is readable with working links, and the search page shows the scripts message (Chromium, Firefox, WebKit);
+  - dark colour scheme with scripts blocked: dark background and text at first paint;
+  - text is visible without waiting for a font.
+- [ ] T825 Watchdog with `page.clock` — FR-013, US4 · `apps/web/e2e/prebuilt/load-failure.prebuilt-spec.ts`:
+  - scripts blocked → the message after 10 s, not at 9.9 s, and Reload reloads;
+  - usable within 10 s → never shown;
+  - shown, then the app arrives → it goes away.
+- [ ] T826 Versions: a page whose `main` 404s → exactly one reload, then a working page; a second failure → no loop, the FR-013 message — FR-018 · `apps/web/e2e/prebuilt/versions.prebuilt-spec.ts`
+- [ ] T827 Accessibility of the page before takeover: axe with the scripts blocked, no serious or critical violation — SC-004 · `apps/web/e2e/prebuilt/a11y.prebuilt-spec.ts`
+- [ ] T828 No personal data — FR-005, SC-005 · `apps/web/e2e/prebuilt/no-personal-data.prebuilt-spec.ts`:
+  - `/`, `/search` and `/privacy` are byte-identical for a signed-in context with a history, a signed-out context and a second context;
+  - a scan for the test email, its phrases and the account and sync wording finds nothing.
+- [ ] T829 Regression: existing unit, node:test and e2e suites green with server rendering in `ng serve`, with only the Q4 address changes — FR-020 · `apps/web/e2e/*.e2e-spec.ts` (no edits beyond T805)
+
+## Measurement
+
+- [ ] T830 Probe and baseline — SC-002 · `apps/web/e2e/perf/first-page.perf-spec.ts`, `apps/web/angular.json`:
+  - "usable" becomes `html[data-app-ready]` in `first-page.perf-spec.ts`;
+  - a `csr` configuration (server rendering off) builds the same commit as the baseline;
+  - the probe also records the shift between `data-app-ready` − 1 frame and + 1 s, which is the shift caused by takeover.
+- [ ] T831 Measure on the audit's profile, median of 5, prerender build against the `csr` build, and record both in `HANDOFF.md` and the README — SC-001, SC-002, SC-003, FR-012. Targets:
+  - **LCP ≤ 1.8 s**;
+  - **usable ≤ 3.0 s and ≤ 5 % over `csr`**;
+  - **CLS ≤ 0.02 until usable, 0 from takeover**.
+- [ ] T832 On the throttled profile — SC-006, SC-007, FR-016 · `apps/web/e2e/perf/takeover.perf-spec.ts`:
+  - 20 attempts typing "moon" as soon as the field shows: 20/20 keep it, one search each, 0 focus moves;
+  - 20 signed-in loads: 0 show the sign-in offer, and the email appears no later than in the `csr` build.
+- [ ] T833 Sizes: initial bundle (raw and transfer) against the 600 / 700 kB budget, and HTML of each prebuilt page, before and after; Lighthouse mobile on `/` ≥ 90 — FR-012, SC-004 · `README.md` performance table
+- [ ] T834 If T831 misses a target: try critical CSS inline off, the preload set and `@defer (hydrate on …)` triggers (Q2, not chosen), one at a time, measured; the owner decides before any spec change — SC-001–SC-003 · `apps/web/angular.json`
+
+## Docs
+
+- [ ] T850 `apps/web/CLAUDE.md`: the server files, `playwright.prebuilt.config.ts`, `test:e2e:prebuilt`, and the rule "start-up code renders on the server without HTTP, storage or a window"; README stack and performance — plan «File structure» · `apps/web/CLAUDE.md`, `README.md`
+- [ ] T851 Spec and plan match the code (routes, file names, the T801 API names, the T806 preload outcome); plan → `Implemented`, spec → `Implemented`, `docs/specs/README.md` row
+- [ ] T852 `HANDOFF.md`: deviations, known issues (the PWA hand-off below), Done with the T831 numbers
+
+## Verification
+
+- [ ] T860 Targeted tests of the touched files — search box, search page, privacy page, takeover, server guards, `scripts/*.spec.mts`, `test:e2e:prebuilt` (N/N)
+- [ ] T861 `pnpm verify` once at the end — web N/N, scripts N/N, e2e N/N, prebuilt e2e N/N, build with the page checks green
+- [ ] T862 `/review` — findings fixed or answered
+- [ ] T863 `/qa docs/specs/platform/prerender/spec.md` — report path, BUGs fixed and re-tested
+
+## Open
+
+- **ADR-0013** is `Proposed`; it becomes `Accepted` when this branch is merged. Owner.
+- **FR-019, SC-009, User Story 5** cannot be built or measured until `platform/pwa` exists. Whichever of the two ships second does these. Owner decides, when the second one ships, how the worker serves the prebuilt pages.
+  - List `/search/index.html`, `/privacy/index.html` and `/index.csr.html` in `ngsw-config.json`.
+  - Decide how the worker serves navigations. The Angular worker serves one `index` for every address; the prebuilt search page served for `/privacy` would break hydration, and `index.csr.html` gives an offline start without a prebuilt page.
+  - Set `index.preloadInitial: true` once `serviceWorker` is on.
+  - Then run SC-009: repeat visit within 1 s, offline start within 2 s, 20 offline starts of a signed-in device with no "not signed in".
