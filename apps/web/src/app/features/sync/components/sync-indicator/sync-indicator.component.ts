@@ -2,7 +2,7 @@ import { DatePipe } from '@angular/common';
 import { Component, computed, ElementRef, inject, linkedSignal, viewChild } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { MatProgressSpinner } from '@angular/material/progress-spinner';
-import { NavigationEnd, Router, RouterLink } from '@angular/router';
+import { NavigationStart, Router, RouterLink } from '@angular/router';
 import { Store } from '@ngrx/store';
 import { filter } from 'rxjs';
 
@@ -19,7 +19,7 @@ import { selectIndicatorView } from '../../state/sync.selectors';
  * (T424: `on idle` cost the initial bundle its trigger runtime), so none of
  * sync reaches the initial bundle; it reads the store itself for the same
  * reason. The panel closes as a disclosure popup does (QA 2026-12-05
- * re-test 3): on any navigation — its own "Sign in again" included — on
+ * re-test 3): on any navigation begun while it is open — its own "Sign in again" included — on
  * Escape wherever focus is, focus then back on the button, and on a click
  * outside the indicator.
  */
@@ -37,10 +37,16 @@ export class SyncIndicatorComponent {
     private readonly router = inject(Router);
     private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
     private readonly trigger = viewChild<ElementRef<HTMLButtonElement>>('trigger');
-    private readonly navigated = toSignal(this.router.events.pipe(filter(event => event instanceof NavigationEnd)));
+    /**
+     * Navigations as they start: one under way when the panel opens — the app's first, whose lazy route can
+     * end after the user has opened the panel — never closes it; one begun after does (QA 2026-12-05 race).
+     */
+    private readonly navigationStarted = toSignal(
+        this.router.events.pipe(filter(event => event instanceof NavigationStart)),
+    );
     protected readonly view = inject(Store).selectSignal(selectIndicatorView);
-    /** Open until toggled, or until the app navigates anywhere. */
-    protected readonly isOpen = linkedSignal({ source: this.navigated, computation: () => false });
+    /** Open until toggled, or until a navigation starts. */
+    protected readonly isOpen = linkedSignal({ source: this.navigationStarted, computation: () => false });
     protected readonly panelId = 'sync-indicator-panel';
     /** "Sign in again" comes back to the page the user is on. */
     protected readonly returnUrl = computed(() => {

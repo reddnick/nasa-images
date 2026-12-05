@@ -1095,8 +1095,9 @@ politely on change (FR-020, SC-008). Text only — no colour-only state. As buil
 to `/account/sign-in?returnUrl=<this page>`; **Reload** calls the new
 `PAGE_RELOAD` token (`core/lifecycle/page-reload.token.ts`). The panel
 closes as a disclosure popup does (QA re-test 3 2026-12-05): on any
-navigation, its own **Sign in again** included (a `linkedSignal` reset by
-`NavigationEnd`); on Escape wherever focus is, focus then back on the Sync
+navigation begun while it is open, its own **Sign in again** included (a
+`linkedSignal` reset by `NavigationStart`: the app's first navigation can
+end after the user opened the panel, and must not close it — 2026-12-05); on Escape wherever focus is, focus then back on the Sync
 button; and on a click outside the indicator (`document:` host listeners).
 Below Tailwind's `sm` the panel spans the screen under the
 header (`fixed inset-x-4 top-15`), from `sm` up it hangs from the button's

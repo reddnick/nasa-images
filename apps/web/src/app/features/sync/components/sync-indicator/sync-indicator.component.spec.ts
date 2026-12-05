@@ -15,6 +15,10 @@ const T0 = Date.UTC(2026, 11, 4, 9, 30);
 @Component({ template: '' })
 class SignInStubPage {}
 
+/** Lets the app's first navigation end when the test says (it may end after the user opened the panel). */
+const firstNavigation: { finish: (() => void) | null } = { finish: null };
+const finishFirstNavigation = (): void => firstNavigation.finish?.();
+
 describe('SyncIndicatorComponent', () => {
     let store: MockStore;
     let fixture: ComponentFixture<SyncIndicatorComponent>;
@@ -25,7 +29,17 @@ describe('SyncIndicatorComponent', () => {
         await TestBed.configureTestingModule({
             imports: [SyncIndicatorComponent],
             providers: [
-                provideRouter([{ path: 'account/sign-in', component: SignInStubPage }]),
+                provideRouter([
+                    { path: 'account/sign-in', component: SignInStubPage },
+                    {
+                        path: 'search',
+                        component: SignInStubPage,
+                        canActivate: [
+                            (): Promise<boolean> =>
+                                new Promise(resolve => (firstNavigation.finish = (): void => resolve(true))),
+                        ],
+                    },
+                ]),
                 { provide: PAGE_RELOAD, useValue: reload },
                 provideMockStore({
                     initialState:
@@ -121,6 +135,27 @@ describe('SyncIndicatorComponent', () => {
             await fixture.whenStable();
             expect(host.querySelector('[role="region"]')).toBeNull();
             expect(button(host)?.getAttribute('aria-expanded')).toBe('false');
+        });
+
+        it("QA 2026-12-05 panel race: the app's first navigation, under way when the panel opens, does not close it; a later one does", async () => {
+            const host = await render(PAUSED);
+            const router = TestBed.inject(Router);
+            firstNavigation.finish = null;
+            const first = router.navigateByUrl('/search');
+            await vi.waitFor(() => expect(firstNavigation.finish).not.toBeNull());
+            // The user opens the panel while that navigation is still resolving (a lazy route, a guard).
+            button(host)?.click();
+            fixture.detectChanges();
+            expect(host.querySelector('[role="region"]')).not.toBeNull();
+            finishFirstNavigation();
+            await first;
+            await fixture.whenStable();
+            expect(host.querySelector('[role="region"]')).not.toBeNull();
+            expect(button(host)?.getAttribute('aria-expanded')).toBe('true');
+
+            await router.navigateByUrl('/account/sign-in');
+            await fixture.whenStable();
+            expect(host.querySelector('[role="region"]')).toBeNull();
         });
 
         it('FR-020: any navigation closes it', async () => {
