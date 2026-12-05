@@ -438,12 +438,11 @@ first visit, empty cache, production build, median of 5 runs.
   post-build step on branch `perf/lcp-waterfall`, which marks the app's
   code for early download, must be revisited once this feature's own
   preloading of that code exists.
-- **Item 7, "remove the router"**, may change which pages have their own
-  address. This spec names pages by what they show (the search page, the
-  privacy policy), not by address; if the privacy policy loses its own
-  address, FR-002 applies to wherever it is reached. Whatever item 7
-  settles, the root address delivers the prebuilt search page itself
-  (FR-003, Q8 A).
+- **Item 7, "remove the router", was dropped** _(changed 2026-12-05)_: the
+  owner kept the router ("Keep the router", 2026-12-05), so the search page
+  keeps its own address and the privacy policy keeps its own. The root
+  address and the search page's own address both deliver the same
+  prebuilt search page (FR-003, Q8 A).
 - The search page's initial state needs nothing from the image library or
   the account service: its text is fixed per version, so it can be built
   in advance.
@@ -532,7 +531,7 @@ Each blocks `Approved`; the owner answers, the answer goes to `HANDOFF.md`
 
 ## Related
 
-- Plan: [./plan.md](./plan.md) (Draft) · Tasks: [./tasks.md](./tasks.md) (In progress)
+- Plan: [./plan.md](./plan.md) (Approved) · Tasks: [./tasks.md](./tasks.md) (In progress)
 - ADRs: [ADR-0013](../../../adr/0013-build-time-prerender-with-hydration.md)
   (build-time prerender with hydration)
 - Wraps: [`search/typeahead-results`](../../search/typeahead-results/spec.md)
