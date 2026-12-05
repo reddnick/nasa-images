@@ -467,6 +467,33 @@ describe('sync effects', () => {
             h.pageReturn.next();
             expect(h.api.pushes).toHaveLength(2);
         });
+
+        it("FR-015 (owner 2026-12-04: the 10 s count from the device's own network returning), FR-016: the account back while the device stayed online is found at the next back-off retry; the network returning sends at once", () => {
+            setUp();
+            storage.putEntry(phrasePut(1, 'moon'));
+            let isReachable = false;
+            h.api.answerPush = changes =>
+                isReachable ? of(appliedAll(changes)) : throwError(() => createAppError('network.unavailable'));
+            h.run(() => syncEffects.retry());
+            h.run(() => syncEffects.push());
+            own(h);
+            expect(h.api.pushes).toHaveLength(1);
+
+            // The account service is back; the device never went offline, so no online event says so.
+            isReachable = true;
+            vi.advanceTimersByTime(4_999);
+            expect(h.api.pushes).toHaveLength(1);
+            vi.advanceTimersByTime(1);
+            expect(h.api.pushes).toHaveLength(2);
+            expect(storage.loadOutbox()).toEqual([]);
+
+            // The device's own connection returning: sent at once, well within 10 s.
+            storage.putEntry(phrasePut(2, 'mars'));
+            h.online.next(false);
+            h.dispatch(syncActions.connectivityChanged({ online: false }));
+            h.dispatch(syncActions.connectivityChanged({ online: true }));
+            expect(h.api.pushes).toHaveLength(3);
+        });
     });
 
     describe('pull', () => {
