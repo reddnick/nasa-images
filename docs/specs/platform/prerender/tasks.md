@@ -99,14 +99,17 @@ marked _(Qn)_.
   - `/privacy` shows its full text;
   - `/account/sign-in` loads as before.
 
-  Done in COMMIT (prebuilt e2e 8/8, chromium and mobile; the app's scripts arrive empty so the FR-018 reload stays out of it).
+  Done in d840a4f (prebuilt e2e 8/8, chromium and mobile; the app's scripts arrive empty so the FR-018 reload stays out of it).
 
-- [ ] T822 Takeover with `main` held back, then released — FR-008–FR-011, US2 · `apps/web/e2e/prebuilt/takeover.prebuilt-spec.ts`:
+- [x] T822 Takeover with `main` held back, then released — FR-008–FR-011, US2 · `apps/web/e2e/prebuilt/takeover.prebuilt-spec.ts`:
   - title, field and hint boxes are identical before and after;
   - typed "moon" is kept with its caret, one NASA request;
   - focus moved to the header stays;
   - empty field + a history → suggestions over the page;
   - no `NG05xx` console error.
+
+  Done in COMMIT (prebuilt e2e 8/8 on chromium and mobile, 24/24 with `--repeat-each=3`; the NG05xx check runs in every case; the suggestion panel is checked by its overlay pane, since the CDK now places it beside the field as a popover).
+
 - [ ] T823 Account area, with the account mock signed in and signed out — FR-009, FR-014, FR-015, FR-016, US3 · `apps/web/e2e/prebuilt/account-area.prebuilt-spec.ts`:
   - "Checking sign-in", then the email, never "Sign in";
   - the sync indicator appears only after checking;
