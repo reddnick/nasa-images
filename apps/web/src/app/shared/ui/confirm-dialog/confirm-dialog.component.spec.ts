@@ -1,8 +1,7 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
-import { MAT_DIALOG_DATA, MatDialog, MatDialogRef } from '@angular/material/dialog';
-import { NEVER, of } from 'rxjs';
+import { MAT_DIALOG_DATA, MatDialogRef } from '@angular/material/dialog';
 
-import { ConfirmDialogComponent, ConfirmDialogData, openConfirm } from './confirm-dialog.component';
+import { ConfirmDialogComponent, ConfirmDialogData } from './confirm-dialog.component';
 
 describe('ConfirmDialogComponent', () => {
     let fixture: ComponentFixture<ConfirmDialogComponent>;
@@ -56,26 +55,5 @@ describe('ConfirmDialogComponent', () => {
         await render({ title: 'Sure?' });
         expect(buttons().map(b => b.textContent?.trim())).toEqual(['Cancel', 'Confirm']);
         expect(host.querySelector('mat-dialog-content')?.textContent?.trim()).toBe('');
-    });
-});
-
-describe('openConfirm', () => {
-    function fakeDialog(result: unknown): MatDialog {
-        const ref = { beforeClosed: () => of(result), afterClosed: () => NEVER };
-        return { open: vi.fn(() => ref) } as unknown as MatDialog;
-    }
-
-    it('QA re-test BUG-1 (FR-020, FR-021): answers the moment the dialog starts closing, not after its animation', () => {
-        const answers: boolean[] = [];
-        openConfirm(fakeDialog(true), { title: 'Sure?' }).subscribe(answer => answers.push(answer));
-        expect(answers).toEqual([true]);
-    });
-
-    it('FR-020: Escape, the backdrop or Cancel are all a no', () => {
-        for (const result of [undefined, false, 'something else']) {
-            const answers: boolean[] = [];
-            openConfirm(fakeDialog(result), { title: 'Sure?' }).subscribe(answer => answers.push(answer));
-            expect(answers).toEqual([false]);
-        }
     });
 });

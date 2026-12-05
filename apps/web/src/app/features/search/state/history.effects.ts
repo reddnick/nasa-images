@@ -1,5 +1,4 @@
 import { inject } from '@angular/core';
-import { MatDialog } from '@angular/material/dialog';
 import { Actions, createEffect, ofType } from '@ngrx/effects';
 import { concatLatestFrom } from '@ngrx/operators';
 import { Store } from '@ngrx/store';
@@ -23,7 +22,7 @@ import { DeviceCopyGate } from '../../../core/auth/device-copy-gate';
 import { HISTORY_CONFIG, HistoryConfig } from '../../../core/config/history-config.token';
 import { PAGE_LEAVE } from '../../../core/lifecycle/page-leave.token';
 import { AppLogger } from '../../../core/logging/app-logger';
-import { openConfirm } from '../../../shared';
+import { LazyDialog } from '../../../shared';
 import { HistoryStorage } from '../data/history-storage';
 import { normalisePhrase } from '../data/phrase';
 
@@ -166,11 +165,11 @@ const persist = createEffect(
  * ignored.
  */
 const confirmClear = createEffect(
-    (actions$ = inject(Actions), dialog = inject(MatDialog)) => {
+    (actions$ = inject(Actions), dialog: Pick<LazyDialog, 'confirm'> = inject(LazyDialog)) => {
         return actions$.pipe(
             ofType(historyActions.clearRequested),
             exhaustMap(() =>
-                openConfirm(dialog, {
+                dialog.confirm({
                     title: 'Clear the search history?',
                     message: 'Every remembered phrase is forgotten on this device.',
                     confirmLabel: 'Clear',

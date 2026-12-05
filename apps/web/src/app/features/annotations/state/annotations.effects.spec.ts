@@ -1,14 +1,15 @@
-import { Component } from '@angular/core';
+import { Component, Type } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
-import { MatDialog, MatDialogConfig } from '@angular/material/dialog';
+import { MatDialogConfig, MatDialogRef } from '@angular/material/dialog';
 import { Store } from '@ngrx/store';
 import { MockStore, provideMockStore } from '@ngrx/store/testing';
-import { NEVER, Observable, of, shareReplay, throwError } from 'rxjs';
+import { isObservable, map, NEVER, Observable, of, shareReplay, throwError } from 'rxjs';
 import { TestScheduler } from 'rxjs/testing';
 
 import { DeviceCopyGate } from '../../../core/auth/device-copy-gate';
 import { DEFAULT_ANNOTATIONS_CONFIG } from '../../../core/config/annotations-config.token';
 import { AppLogger } from '../../../core/logging/app-logger';
+import { LazyDialog } from '../../../shared';
 import { searchActions, SearchResult } from '../../search';
 import { AnnotatedImage, Polygon } from '../data/annotation.models';
 import { AnnotationsSnapshot, AnnotationsStorage } from '../data/annotations-storage';
@@ -59,15 +60,20 @@ interface OpenCall {
     readonly config: MatDialogConfig<{ result: SearchResult }>;
 }
 
-function fakeDialog(closed: () => Observable<unknown>): { dialog: MatDialog; calls: OpenCall[] } {
+/** `LazyDialog.open`: the component may still be loading; the dialog opens once it is there. */
+function fakeDialog(closed: () => Observable<unknown>): { dialog: Pick<LazyDialog, 'open'>; calls: OpenCall[] } {
     const calls: OpenCall[] = [];
-    const dialog = {
-        open: (component: unknown, config: MatDialogConfig<{ result: SearchResult }>) => {
-            calls.push({ component, config });
-            return { afterClosed: closed, beforeClosed: closed };
-        },
-    } as unknown as MatDialog;
-    return { dialog, calls };
+    const open = <T, D, R>(
+        component: Type<T> | Observable<Type<T>>,
+        config: MatDialogConfig<D>,
+    ): Observable<MatDialogRef<T, R>> =>
+        (isObservable(component) ? component : of(component)).pipe(
+            map(type => {
+                calls.push({ component: type, config: config as MatDialogConfig<{ result: SearchResult }> });
+                return { afterClosed: closed, beforeClosed: closed } as unknown as MatDialogRef<T, R>;
+            }),
+        );
+    return { dialog: { open }, calls };
 }
 
 /** A device whose copy may be shown at once (sync FR-017's gate, open). */
@@ -361,8 +367,8 @@ describe('annotations effects', () => {
 
     it('FR-027: removing every polygon of an image asks first and goes ahead only after a yes', () => {
         scheduler.run(({ hot, expectObservable }) => {
-            const yes = { open: () => ({ beforeClosed: () => of(true) }) } as unknown as MatDialog;
-            const no = { open: () => ({ beforeClosed: () => of(false) }) } as unknown as MatDialog;
+            const yes = { confirm: () => of(true) };
+            const no = { confirm: () => of(false) };
             const actions$ = hot('-r', { r: annotationsActions.clearRequested({ imageId: 'PIA1' }) });
             expectObservable(annotationsEffects.confirmClear(actions$, yes)).toBe('-c', {
                 c: annotationsActions.imageCleared({ imageId: 'PIA1' }),
@@ -400,11 +406,11 @@ describe('annotations effects', () => {
     it('FR-001 (review): a dialog that throws on opening does not end the effect either', () => {
         const find = (): Observable<SearchResult | null> => of(result('PIA1', 640, 480));
         const logger = { warn: vi.fn(), error: vi.fn() } as unknown as AppLogger;
-        const throwing = {
+        const throwing: Pick<LazyDialog, 'open'> = {
             open: () => {
                 throw new Error('no overlay container');
             },
-        } as unknown as MatDialog;
+        };
         scheduler.run(({ hot, expectObservable }) => {
             const actions$ = hot('-a-a', { a: searchActions.resultActivated({ id: 'PIA1' }) });
             expectObservable(

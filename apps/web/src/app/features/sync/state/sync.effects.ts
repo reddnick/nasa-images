@@ -1,5 +1,4 @@
 import { inject } from '@angular/core';
-import { MatDialog } from '@angular/material/dialog';
 import { Actions, createEffect, ofType } from '@ngrx/effects';
 import { concatLatestFrom } from '@ngrx/operators';
 import { Action, Store } from '@ngrx/store';
@@ -41,6 +40,7 @@ import { PAGE_RETURN } from '../../../core/lifecycle/page-return.token';
 import { PAGE_VISIBLE } from '../../../core/lifecycle/page-visible.token';
 import { AppLogger } from '../../../core/logging/app-logger';
 import { describeError } from '../../../core/logging/describe-error';
+import { LazyDialog } from '../../../shared';
 import { accountActions, selectSession, Session } from '../../account';
 import { annotationsActions } from '../../annotations';
 import { historyActions } from '../../search';
@@ -945,7 +945,7 @@ const reconcile = createEffect(
         actions$: Actions = inject<Actions>(Actions),
         store: Store = inject<Store>(Store),
         copy: SyncDeviceCopy = inject(SyncDeviceCopy),
-        dialog: MatDialog = inject(MatDialog),
+        dialog: Pick<LazyDialog, 'confirm'> = inject(LazyDialog),
         gate: DeviceCopyGate = inject(DeviceCopyGate),
         storage: SyncStorage = inject(SyncStorage),
         historyConfig: HistoryConfig = inject(HISTORY_CONFIG),
@@ -1212,7 +1212,7 @@ const signOutCheck = createEffect(
     (
         checks: SignOutChecks = inject(SignOutChecks),
         store: Store = inject<Store>(Store),
-        dialog: MatDialog = inject(MatDialog),
+        dialog: Pick<LazyDialog, 'confirm'> = inject(LazyDialog),
     ) => {
         return defer(() => {
             const unregister = checks.register(() =>

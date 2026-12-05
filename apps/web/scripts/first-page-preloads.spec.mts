@@ -1,7 +1,13 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 
-import { firstPageChunks, type Metafile, parseMetafile, withModulePreloads } from './first-page-preloads.mts';
+import {
+    firstPageChunks,
+    type Metafile,
+    parseMetafile,
+    withModulePreloads,
+    withInputs,
+} from './first-page-preloads.mts';
 
 /**
  * A build shaped like the app's: `main` loads the lazy parent's three entries and the account page
@@ -129,5 +135,32 @@ describe('parseMetafile', () => {
     it('refuses a file that is not an esbuild metafile', () => {
         assert.throws(() => parseMetafile({ outputs: { 'main-M.js': { imports: 'none' } } }), /metafile/);
         assert.throws(() => parseMetafile([]), /metafile/);
+    });
+});
+
+describe('withInputs', () => {
+    const BUILD: Metafile = {
+        outputs: {
+            'main-M.js': { entryPoint: 'src/main.ts', imports: [], inputs: { 'src/main.ts': {} } },
+            'chunk-SEARCH.js': {
+                imports: [],
+                inputs: { 'node_modules/@angular/cdk/fesm2022/overlay.mjs': {}, 'src/app/search.ts': {} },
+            },
+            'chunk-DIALOG.js': {
+                imports: [],
+                inputs: { 'node_modules/@angular/material/fesm2022/dialog.mjs': {} },
+            },
+        },
+    };
+
+    it('perf item 4: names the chunks of a list that hold a module matching the pattern, with the module', () => {
+        assert.deepEqual(
+            withInputs(BUILD, ['main-M.js', 'chunk-SEARCH.js', 'chunk-DIALOG.js'], /fesm2022\/dialog\.mjs$/),
+            ['chunk-DIALOG.js (node_modules/@angular/material/fesm2022/dialog.mjs)'],
+        );
+    });
+
+    it('perf item 4: is empty when the dialog code is not on the list', () => {
+        assert.deepEqual(withInputs(BUILD, ['main-M.js', 'chunk-SEARCH.js'], /fesm2022\/dialog\.mjs$/), []);
     });
 });

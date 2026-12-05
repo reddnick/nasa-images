@@ -2,7 +2,6 @@ import { provideHttpClient } from '@angular/common/http';
 import { provideHttpClientTesting } from '@angular/common/http/testing';
 import { DestroyRef, EnvironmentProviders, Provider } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
-import { MatDialog } from '@angular/material/dialog';
 import { Actions } from '@ngrx/effects';
 import { Action, provideState, provideStore, Store } from '@ngrx/store';
 import { BehaviorSubject, firstValueFrom, Observable, of, Subject, Subscription, throwError } from 'rxjs';
@@ -16,6 +15,7 @@ import { NETWORK_ONLINE } from '../../../core/lifecycle/online.token';
 import { PAGE_RETURN } from '../../../core/lifecycle/page-return.token';
 import { PAGE_VISIBLE } from '../../../core/lifecycle/page-visible.token';
 import { AppLogger } from '../../../core/logging/app-logger';
+import { LazyDialog } from '../../../shared';
 import { Account, accountActions, ACCOUNT_PROVIDERS } from '../../account';
 import { annotationsActions, ANNOTATIONS_PROVIDERS, AnnotationsStorage, selectPersistable } from '../../annotations';
 import { HISTORY_PROVIDERS, historyActions, HistoryStorage, selectAllEntries } from '../../search';
@@ -943,14 +943,14 @@ describe('sync effects', () => {
             notices = [];
             isNoticeShown = true;
             isVisible = true;
-            const dialog = {
-                open: (_component: unknown, options: { data: (typeof dialogs)[number] }) => {
-                    dialogs.push(options.data);
-                    return { beforeClosed: () => of(answers.shift() ?? false) };
+            const dialog: Pick<LazyDialog, 'confirm'> = {
+                confirm: data => {
+                    dialogs.push(data);
+                    return of(answers.shift() ?? false);
                 },
             };
             h = setUpHarness(config, [
-                { provide: MatDialog, useValue: dialog },
+                { provide: LazyDialog, useValue: dialog },
                 {
                     provide: SyncNotices,
                     useValue: {

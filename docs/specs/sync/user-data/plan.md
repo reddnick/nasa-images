@@ -1037,7 +1037,7 @@ apps/web/
         ├── state/sync-notices.ts                # SyncNotices: the lazily loaded snack bar (T423)
         ├── components/
         │   ├── sync-indicator/sync-indicator.component.{ts,html} (+ .spec.ts)
-        │   └── sync-dialogs.ts                  # sign-out warning, other account — openConfirm with labels
+        │   └── sync-dialogs.ts                  # sign-out warning, other account — LazyDialog.confirm with labels (perf item 4)
         └── index.ts                             # SYNC_PROVIDERS, SyncIndicatorComponent
 apps/web/eslint.config.mjs                       # + features/sync zone (may import search, annotations, account index);
                                                  #   @nasa-search/contracts only in features/*/data/*.schemas.ts and core/config

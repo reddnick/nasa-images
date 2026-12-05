@@ -1,24 +1,24 @@
-import { MatDialog } from '@angular/material/dialog';
 import { firstValueFrom, of } from 'rxjs';
 
-import { ConfirmDialogData } from '../../../shared';
+import { ConfirmDialogData, LazyDialog } from '../../../shared';
 
 import { confirmOtherAccount, confirmSignOut } from './sync-dialogs';
 
-function dialogAnswering(answer: unknown): { dialog: MatDialog; asked: ConfirmDialogData[] } {
+/** `LazyDialog.confirm` answering `answer` (its own spec covers Escape, the backdrop and Cancel as a no). */
+function dialogAnswering(answer: boolean): { dialog: Pick<LazyDialog, 'confirm'>; asked: ConfirmDialogData[] } {
     const asked: ConfirmDialogData[] = [];
     const dialog = {
-        open: (_component: unknown, config: { data: ConfirmDialogData }) => {
-            asked.push(config.data);
-            return { beforeClosed: () => of(answer) };
+        confirm: (data: ConfirmDialogData) => {
+            asked.push(data);
+            return of(answer);
         },
     };
-    return { dialog: dialog as unknown as MatDialog, asked };
+    return { dialog, asked };
 }
 
 describe('sync dialogs', () => {
     it('FR-022: the sign-out warning names the count; the default — Escape, the backdrop — waits', async () => {
-        const { dialog, asked } = dialogAnswering(undefined);
+        const { dialog, asked } = dialogAnswering(false);
         expect(await firstValueFrom(confirmSignOut(dialog, 3))).toBe(false);
         expect(asked).toEqual([
             {

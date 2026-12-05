@@ -75,7 +75,10 @@ Route → Page → Store (NgRx) → Effects → Api → HttpClient
   - `*.selectors.ts` — memoised `createSelector`s; every derived shape the
     template needs is a selector, not template arithmetic.
   - `*.effects.ts` — functional `createEffect`s: the only place that
-    calls an Api, a dialog, storage or a timer. Streams that are really
+    calls an Api, a dialog, storage or a timer. Dialogs open through
+    `LazyDialog` (`shared`), never `inject(MatDialog)`: Material's dialog
+    code loads on the first open, and `pnpm build` fails if it reaches the
+    first page (perf item 4). Streams that are really
     streams (debounce, switchMap, retry) live here.
   - State that no other component needs (a draft being drawn, a drag in
     progress, hover) stays in component signals and reaches the store when
