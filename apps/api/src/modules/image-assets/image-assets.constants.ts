@@ -6,8 +6,24 @@ export const NASA_ID_MAX_LENGTH = 200;
 /** An asset file name is at most 250 characters. */
 export const FILE_NAME_MAX_LENGTH = 250;
 
-/** `<anything without a slash>~<variant>.<image extension>`: the asset variants NASA publishes, images only. */
-export const ASSET_FILE_NAME_SHAPE = /^[^/\\]+~(thumb|small|medium|large|orig)\.(jpe?g|png|gif)$/i;
+/** `thumb` → `[tT][hH][uU][mM][bB]`: matches the word in any case without a regex flag. */
+function anyCase(word: string): string {
+    return [...word].map(char => `[${char.toLowerCase()}${char.toUpperCase()}]`).join('');
+}
+
+const ASSET_VARIANTS = ['thumb', 'small', 'medium', 'large', 'orig'] as const;
+const ASSET_EXTENSIONS = ['jpg', 'jpeg', 'png', 'gif'] as const;
+
+/**
+ * `<anything without a slash>~<variant>.<image extension>`: the asset
+ * variants NASA publishes, images only, in any case. The case is spelled out
+ * rather than given as the `i` flag because the published OpenAPI pattern
+ * carries the source alone (review 2026-12-05): this way the docs accept
+ * exactly what the route does.
+ */
+export const ASSET_FILE_NAME_SHAPE = new RegExp(
+    `^[^/\\\\]+~(${ASSET_VARIANTS.map(anyCase).join('|')})\\.(${ASSET_EXTENSIONS.map(anyCase).join('|')})$`,
+);
 
 /**
  * Q2 (ADR-0012): the only hosts the proxy ever fetches from — a product

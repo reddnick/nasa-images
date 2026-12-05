@@ -266,10 +266,10 @@ format: 'binary' }` — not `@ApiProduces`, which would type every error
 **Params** (`imageAssetParamsSchema` in `image-assets.schemas.ts`, type
 `ImageAssetParamsInput`):
 
-| Field      | Type     | Required | Validation                                                                                               |
-| ---------- | -------- | -------- | -------------------------------------------------------------------------------------------------------- |
-| `nasaId`   | `string` | yes      | 1–200 chars after decoding, no `/`, `\`, `..`, not `.`, no control characters (NASA ids may have spaces) |
-| `fileName` | `string` | yes      | ≤ 250 chars, `^[^/\\]+~(thumb\|small\|medium\|large\|orig)\.(jpe?g\|png\|gif)$`i, no control characters  |
+| Field      | Type     | Required | Validation                                                                                                                                                                                                                                                                                |
+| ---------- | -------- | -------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `nasaId`   | `string` | yes      | 1–200 chars after decoding, no `/`, `\`, `..`, not `.`, no control characters (NASA ids may have spaces)                                                                                                                                                                                  |
+| `fileName` | `string` | yes      | ≤ 250 chars, `<name>~(thumb\|small\|medium\|large\|orig).(jpg\|jpeg\|png\|gif)` in any case, the name without `/` or `\`, no control characters. The case is spelled out (`[tT][hH]…`) instead of the `i` flag, so the pattern Swagger publishes is the one enforced (review, 2026-12-05) |
 
 **Response `200`:** the image bytes. This is the one binary route, so
 there is no JSON envelope. Headers:

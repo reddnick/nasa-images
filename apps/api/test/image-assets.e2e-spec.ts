@@ -260,7 +260,8 @@ describe('Image assets in Swagger (e2e)', () => {
     let t: TestApp;
 
     beforeAll(async () => {
-        t = await createTestApp({ withDocs: true });
+        // NASA answers 404: the pattern test below only needs the route past its schema.
+        t = await createTestApp({ withDocs: true, nasaAssetSource: new FakeNasaAssetSource() });
     });
     afterAll(() => t.close());
 
@@ -292,6 +293,34 @@ describe('Image assets in Swagger (e2e)', () => {
             'image-assets.upstream-timeout',
         ]) {
             expect(text, code).toContain(code);
+        }
+    });
+
+    it('review 2026-12-05: the published fileName pattern accepts and refuses exactly what the route does, in any case', async () => {
+        const res = await request(t.app.getHttpServer()).get('/docs-json');
+        const parameters: unknown = res.body?.paths?.['/api/v1/image-assets/{nasaId}/{fileName}']?.get?.parameters;
+        const fileName = Array.isArray(parameters)
+            ? parameters.find(
+                  (p: unknown) => typeof p === 'object' && p !== null && 'name' in p && p.name === 'fileName',
+              )
+            : undefined;
+        const pattern: unknown = fileName?.schema?.pattern;
+        expect(typeof pattern).toBe('string');
+        const published = new RegExp(String(pattern));
+
+        for (const accepted of ['PIA1~thumb.jpg', 'PIA1~ORIG.JPG', 'a b~Medium.Jpeg', 'x~LARGE.PNG', 'x~small.GIF']) {
+            expect(published.test(accepted), accepted).toBe(true);
+            const route = await request(t.app.getHttpServer()).get(`${ASSETS}/PIA1/${encodeURIComponent(accepted)}`);
+            expect(route.status, accepted).toBe(404);
+        }
+        for (const refused of [
+            'metadata.json',
+            'PIA1~orig.tif',
+            'PIA1~preview.jpg',
+            'a/b~thumb.jpg',
+            'PIA1~thumb.jpg.exe',
+        ]) {
+            expect(published.test(refused), refused).toBe(false);
         }
     });
 });

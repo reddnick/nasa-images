@@ -1,3 +1,4 @@
+import { ASSET_FILE_NAME_SHAPE } from './image-assets.constants.js';
 import { imageAssetParamsSchema } from './image-assets.schemas.js';
 
 const NASA_ID = 'PIA12235';
@@ -87,5 +88,12 @@ describe('imageAssetParamsSchema', () => {
     it('FR-011: names both fields when both are wrong, and refuses a missing one', () => {
         expect(refusedFields({ nasaId: '..', fileName: 'x' }).sort()).toEqual(['fileName', 'nasaId']);
         expect(refusedFields({ nasaId: NASA_ID })).toEqual(['fileName']);
+    });
+
+    it('review 2026-12-05: the file-name pattern needs no regex flag, so its source alone — what Swagger publishes — says what is accepted', () => {
+        expect(ASSET_FILE_NAME_SHAPE.flags).toBe('');
+        expect(ASSET_FILE_NAME_SHAPE.test('PIA1~ORIG.JPG')).toBe(true);
+        expect(ASSET_FILE_NAME_SHAPE.test('PIA1~tHuMb.JpEg')).toBe(true);
+        expect(new RegExp(ASSET_FILE_NAME_SHAPE.source).test('x~Small.PNG')).toBe(true);
     });
 });
