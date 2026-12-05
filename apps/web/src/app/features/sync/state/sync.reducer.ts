@@ -252,7 +252,9 @@ export const syncFeature = createFeature({
         on(syncActions.pullFailed, (state, { error, retryAt }): SyncState => {
             if (state.owner === null) return state;
             if (error.kind === 'cursor-ahead') {
-                return { ...state, cursor: 0, inbox: [], inboxCursor: null, phase: keepingStorageFull(state, SENDING) };
+                // A pull again from 0 is no attempt of a push that failed: its failure stays in view (T505).
+                const phase = isPushHeldUp(state) ? state.phase : keepingStorageFull(state, SENDING);
+                return { ...state, cursor: 0, inbox: [], inboxCursor: null, phase };
             }
             return { ...state, phase: keepingStorageFull(state, failed(error, retryAt)) };
         }),

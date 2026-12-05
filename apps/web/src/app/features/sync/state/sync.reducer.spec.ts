@@ -350,6 +350,18 @@ describe('syncReducer', () => {
             expect(reloaded.phase).toEqual(stopped);
         });
 
+        it('review 2026-12-05, FR-020: a pull sent back to 0 (cursor ahead) after a push stopped keeps the push\'s failure, not "Sending…"', () => {
+            const stopped = { status: 'failed', reason: 'rejected', retryAt: null } as const;
+            const state = reduce(
+                SYNCED,
+                syncActions.changesQueued({ outbox: { pending: 1, held: 0 } }),
+                syncActions.pushStarted(),
+                syncActions.pushFailed({ error: { kind: 'failed', reason: 'rejected' }, retryAt: null }),
+                syncActions.pullFailed({ error: { kind: 'cursor-ahead' }, retryAt: null }),
+            );
+            expect(state).toMatchObject({ cursor: 0, inbox: [], inboxCursor: null, phase: stopped });
+        });
+
         it('FR-010: applying the inbox moves the cursor and empties it', () => {
             const state = reduce(
                 SYNCED,
