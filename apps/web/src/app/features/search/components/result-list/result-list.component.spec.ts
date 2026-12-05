@@ -1,4 +1,6 @@
+import { CdkVirtualScrollViewport } from '@angular/cdk/scrolling';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { By } from '@angular/platform-browser';
 
 import { SearchResult } from '../../data/search.models';
 import { Tail } from '../../state/search.reducer';
@@ -49,6 +51,24 @@ describe('ResultListComponent', () => {
         const rendered = host.querySelectorAll('[role="option"]').length;
         expect(rendered).toBeGreaterThan(0);
         expect(rendered).toBeLessThan(500);
+    });
+
+    it('FR-013: a row keeps its layout position while it lives, so recycling reports no layout shift', async () => {
+        await render(results(500));
+        const viewport = fixture.debugElement
+            .query(By.directive(CdkVirtualScrollViewport))
+            .injector.get(CdkVirtualScrollViewport);
+        const row = (id: string): HTMLElement | null => host.querySelector<HTMLElement>(`#result-${id}`);
+        const rows = (): HTMLElement | null => row('id-0')?.parentElement ?? row('id-40')?.parentElement ?? null;
+        expect(row('id-0')?.style.top).toBe('0px');
+        expect(rows()?.style.transform).toBe('translateY(0px)');
+
+        viewport.setRenderedRange({ start: 40, end: 52 });
+        await fixture.whenStable();
+        // The row sits at its absolute index in layout; the container's transform cancels the CDK's offset.
+        expect(row('id-40')?.style.top).toBe(`${40 * 88}px`);
+        expect(rows()?.style.transform).toBe(`translateY(${-40 * 88}px)`);
+        expect(rows()?.style.height).toBe(`${12 * 88}px`);
     });
 
     it('FR-024: the list is a focusable, labelled listbox', async () => {

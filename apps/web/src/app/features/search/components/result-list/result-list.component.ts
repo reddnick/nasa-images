@@ -1,3 +1,4 @@
+import { ListRange } from '@angular/cdk/collections';
 import { CdkVirtualScrollViewport, ScrollingModule } from '@angular/cdk/scrolling';
 import {
     afterNextRender,
@@ -20,6 +21,9 @@ import { Tail } from '../../state/search.reducer';
 import { ListTailComponent } from '../list-tail/list-tail.component';
 import { ResultRowComponent } from '../result-row/result-row.component';
 
+import { VirtualRowDirective } from './virtual-row.directive';
+import { VirtualRowsDirective } from './virtual-rows.directive';
+
 const ROW_ID_PREFIX = 'result-';
 
 /** FR-009: ask for the next batch once the last *visible* row is within `prefetchRows` of the last loaded row. */
@@ -36,7 +40,7 @@ export function shouldLoadMore(lastVisibleIndex: number, loaded: number, prefetc
  */
 @Component({
     selector: 'app-result-list',
-    imports: [ScrollingModule, ResultRowComponent, ListTailComponent],
+    imports: [ScrollingModule, ResultRowComponent, ListTailComponent, VirtualRowsDirective, VirtualRowDirective],
     templateUrl: './result-list.component.html',
     styleUrl: './result-list.component.scss',
 })
@@ -60,6 +64,8 @@ export class ResultListComponent {
     /** One request per loaded length — a rendered-range echo must not ask twice. */
     private lastRequestedAt = -1;
 
+    /** FR-013: the CDK's rendered range, which places the rows (`VirtualRowsDirective`). */
+    protected readonly renderedRange = signal<ListRange>({ start: 0, end: 0 });
     protected readonly activeIndex = signal(-1);
     protected readonly activeResultId = computed(() => this.results()[this.activeIndex()]?.id ?? null);
     protected readonly activeDescendant = computed(() => {
@@ -72,9 +78,12 @@ export class ResultListComponent {
             const viewport = this.viewport();
             if (!viewport) return;
             if (this.initialScrollIndex() > 0) viewport.scrollToIndex(this.initialScrollIndex());
-            viewport.renderedRangeStream
-                .pipe(takeUntilDestroyed(this.destroyRef))
-                .subscribe(() => this.checkPrefetch());
+            // The first range was set before this hook ran, so start from it.
+            this.renderedRange.set(viewport.getRenderedRange());
+            viewport.renderedRangeStream.pipe(takeUntilDestroyed(this.destroyRef)).subscribe(range => {
+                this.renderedRange.set(range);
+                this.checkPrefetch();
+            });
             this.checkPrefetch();
         });
         // New rows or a tail back to idle without a scroll (a short list) must be checked too.

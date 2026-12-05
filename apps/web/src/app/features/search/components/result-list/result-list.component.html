@@ -9,12 +9,16 @@
     (click)="onClick($event)"
     (scrolledIndexChange)="scrollIndex.emit($event)"
 >
-    <app-result-row
-        *cdkVirtualFor="let result of results(); trackBy: trackById"
-        [result]="result"
-        [rowId]="'result-' + result.id"
-        [active]="result.id === activeResultId()"
-    />
+    <div [appVirtualRows]="renderedRange()" [rowHeight]="rowHeight()">
+        <app-result-row
+            *cdkVirtualFor="let result of results(); let index = index; trackBy: trackById"
+            [appVirtualRow]="index"
+            [rowHeight]="rowHeight()"
+            [result]="result"
+            [rowId]="'result-' + result.id"
+            [active]="result.id === activeResultId()"
+        />
+    </div>
 </cdk-virtual-scroll-viewport>
 
 <app-list-tail [tail]="tail()" [counts]="counts()" (retry)="retryTail.emit()" />
