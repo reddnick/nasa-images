@@ -12,7 +12,12 @@ interface Operation {
     readonly responses?: Record<string, { readonly content?: Record<string, { readonly schema?: Schema }> }>;
     readonly security?: ReadonlyArray<Record<string, unknown>>;
     readonly requestBody?: { readonly content?: Record<string, { readonly schema?: Schema }> };
-    readonly parameters?: ReadonlyArray<{ readonly name: string; readonly in: string }>;
+    readonly parameters?: ReadonlyArray<{
+        readonly name: string;
+        readonly in: string;
+        readonly required?: boolean;
+        readonly schema?: Record<string, unknown>;
+    }>;
 }
 
 interface OpenApiDocument {
@@ -232,6 +237,17 @@ describe('API docs of sync (e2e)', () => {
         ]);
         // a GET has no body, so no 400 or 415; the general throttle's 429 is on every route
         expect(Object.keys(pull?.responses ?? {}).sort()).toEqual(['200', '401', '409', '422', '429']);
+    });
+
+    it('QA 2026-12-04 CONTRACT-DRIFT: the pull documents the bounds of its numbers and the default page size', () => {
+        const pull = all.get('GET /api/v1/sync/changes');
+        const query = new Map((pull?.parameters ?? []).filter(p => p.in === 'query').map(p => [p.name, p.schema]));
+
+        // The values travel as digits in the query string; their bounds are those of the number they carry.
+        expect(query.get('limit')).toMatchObject({ type: 'string', minimum: 1, maximum: 1000, default: '500' });
+        expect(query.get('since')).toMatchObject({ type: 'string', minimum: 0 });
+        expect(query.get('dataVersion')).toMatchObject({ type: 'string', minimum: 1 });
+        expect(pull?.parameters?.find(p => p.name === 'limit')?.required).not.toBe(true);
     });
 });
 

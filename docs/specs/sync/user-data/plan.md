@@ -429,6 +429,14 @@ classes that would repeat them (`@ApiDataResponse(View)` documents a class's
 `SyncRecord`, built field by field from the rows by the repository, so no
 column (account id, change id, counters) reaches the client.
 
+**As built (T473, QA 2026-12-04).** The pull's query numbers travel as
+digits, so their OpenAPI schema is the string with its pattern; the bounds
+of the number each carries are added as `minimum`/`maximum` through Zod's
+global registry (`since` ≥ 0, `limit` 1–1000, `dataVersion` ≥ 1), and
+`limit` falls back through a prefault of `"500"`, which Zod documents as
+`default` — a plain default on a transforming schema is left out of the
+input schema. Checked by `test/docs.e2e-spec.ts`.
+
 ## Web
 
 ### Dependencies on the auth web half (`docs/specs/auth/accounts/plan.md` § Web)

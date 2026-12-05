@@ -116,18 +116,31 @@ export const pushChangesSchema = z
         }),
     );
 
-/** A query-string integer: digits only — no sign, no fraction, no hex, no blank (all of which `Number()` accepts). */
+/**
+ * A query-string integer: digits only — no sign, no fraction, no hex, no blank (all of which `Number()` accepts).
+ * The digits are a string in OpenAPI; the bounds of the number they carry are added to it as `minimum` and
+ * `maximum` (QA 2026-12-04: the JSON Schema of a pipe's input says only "string").
+ */
 function queryInt(min: number, max = Number.MAX_SAFE_INTEGER): z.ZodMiniType<number, string> {
-    return z.pipe(
-        z.pipe(z.string().check(z.regex(/^\d{1,15}$/)), z.transform(Number)),
-        z.int().check(z.gte(min), z.lte(max)),
-    );
+    return z
+        .pipe(
+            z.pipe(z.string().check(z.regex(/^\d{1,15}$/)), z.transform(Number)),
+            z.int().check(z.gte(min), z.lte(max)),
+        )
+        .register(
+            z.globalRegistry,
+            max === Number.MAX_SAFE_INTEGER ? { minimum: min } : { minimum: min, maximum: max },
+        );
 }
 
-/** `GET /sync/changes` query: the values arrive as strings and leave as numbers. */
+/**
+ * `GET /sync/changes` query: the values arrive as strings and leave as numbers. `limit` falls back to the
+ * query string `"500"` (a prefault, parsed like a sent value), so OpenAPI shows the default — Zod leaves a
+ * transformed default out of a schema's input.
+ */
 export const pullQuerySchema = z.strictObject({
     since: queryInt(0),
-    limit: z._default(queryInt(1, PULL_MAX_LIMIT), PULL_DEFAULT_LIMIT),
+    limit: z.prefault(queryInt(1, PULL_MAX_LIMIT), String(PULL_DEFAULT_LIMIT)),
     dataVersion: queryInt(1),
 });
 
