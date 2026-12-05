@@ -1152,10 +1152,14 @@ const combineCopies = createEffect(
                     const appError = toAppError(error);
                     const failed = toSyncFailure(appError);
                     logger.warn('Sync combine failed', { error: describeError(appError), outcome: failed });
-                    // FR-016: an account that cannot be reached is tried again with the back-off.
+                    // FR-016: an account that cannot be reached is tried again with the back-off, which moves
+                    // one step when its timer fires, as the `retry` effect's does (re-review 2026-12-05).
                     const again = isRetryable(failed)
                         ? timer(backoff(attempts.next(), config)).pipe(
-                              mergeMap(() => concat(of(syncActions.combineStarted()), run(accountId))),
+                              mergeMap(() => {
+                                  attempts.retried();
+                                  return concat(of(syncActions.combineStarted()), run(accountId));
+                              }),
                           )
                         : EMPTY;
                     return concat(of(syncActions.combineFailed({ error: failed })), again);

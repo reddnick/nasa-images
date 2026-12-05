@@ -1341,6 +1341,20 @@ describe('sync effects', () => {
                 expect((await h.state()).owner).toBe(ACCOUNT.id);
             });
 
+            it('FR-016 (re-review 2026-12-05): failed combines wait 5, 10, 20, 40, 80, 160 s, then 5 min — one step per retry', () => {
+                setUpWithDialogs();
+                h.dispatch(remember('moon'));
+                h.api.answerPull = () => throwError(() => createAppError('network.unavailable'));
+                startCombine();
+                for (const seconds of [5, 10, 20, 40, 80, 160, 300, 300]) {
+                    const pulls = h.api.pulls.length;
+                    vi.advanceTimersByTime(seconds * 1_000 - 1);
+                    expect(h.api.pulls, `still waiting ${seconds} s`).toHaveLength(pulls);
+                    vi.advanceTimersByTime(1);
+                    expect(h.api.pulls, `tried again after ${seconds} s`).toHaveLength(pulls + 1);
+                }
+            });
+
             it('a session that changes meanwhile stops the combine and its retries', () => {
                 setUpWithDialogs();
                 h.dispatch(remember('moon'));

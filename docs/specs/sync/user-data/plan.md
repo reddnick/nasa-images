@@ -637,7 +637,8 @@ quota has room (FR-027). The device clock is `SyncClock` (never the same
 millisecond twice in a tab, so the newest change of an item is
 unambiguous), change ids come from `ChangeIds` (a UUID even without
 `crypto.randomUUID`), and `SyncAttempts` counts the retries made in a row
-for the back-off — one step each time the `retry` timer fires, not one per
+for the back-off — one step each time the `retry` timer fires (or the
+combine's own retry timer, re-review 2026-12-05, T491), not one per
 failed request, since a retry's push and pull both fail while the account is
 out of reach (QA 2026-12-04: the waits had been 5, 20, 80 s; T471). Pull and push re-run once when asked while running
 (`runOnceMore`). `start` is the last effect of the group, so the others

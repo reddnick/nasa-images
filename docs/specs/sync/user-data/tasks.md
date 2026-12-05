@@ -124,6 +124,12 @@ The spec text and the Decisions row are the orchestrator's; these tasks change t
 
 - [x] T490 A leader with the suggestions open or a gesture under way stores incoming records and moves the cursor at once; only its own display waits, and other tabs show them within 5 s — FR-010, FR-019 · `features/sync/state/`, `features/search/state/history.*`, `features/annotations/state/annotations.*`, `e2e/sync.e2e-spec.ts` — a80cb99 (web sync + search + annotations unit 754/754, the two new effects tests failed first; e2e "FR-010 (changed 2026-12-04)" 2/2 desktop + Pixel 7, red at the follower's 5 s before the fix; sync e2e specs 26/26)
 
+## Re-review at 903a431 (owner 2026-12-05)
+
+The owner chose these four from a re-review of the branch at 903a431; the spec text and the Decisions row are the orchestrator's.
+
+- [ ] T491 HIGH: a failed first-sign-in combine retries on the back-off — 5, 10, 20 … 300 s — moving one step when its timer fires, not every 5 s forever — FR-016 · `features/sync/state/sync.effects.ts`
+
 ## Verification
 
 - [x] T440 Targeted tests of the touched files — `sync`, `history`, `annotations`, `account` (N/N) — sync 233/233, search (history) 243/243, annotations 221/221, account 251/251
