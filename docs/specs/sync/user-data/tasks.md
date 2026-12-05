@@ -122,7 +122,7 @@ The spec text and the Decisions row are the orchestrator's; these tasks change t
 
 "Pause only for the tab with the action" — the spec text (FR-010) and the Decisions row are the orchestrator's; this task changes the plan, code and tests.
 
-- [ ] T490 A leader with the suggestions open or a gesture under way stores incoming records and moves the cursor at once; only its own display waits, and other tabs show them within 5 s — FR-010, FR-019 · `features/sync/state/`, `features/search/state/history.*`, `features/annotations/state/annotations.*`, `e2e/sync.e2e-spec.ts`
+- [x] T490 A leader with the suggestions open or a gesture under way stores incoming records and moves the cursor at once; only its own display waits, and other tabs show them within 5 s — FR-010, FR-019 · `features/sync/state/`, `features/search/state/history.*`, `features/annotations/state/annotations.*`, `e2e/sync.e2e-spec.ts` — a80cb99 (web sync + search + annotations unit 754/754, the two new effects tests failed first; e2e "FR-010 (changed 2026-12-04)" 2/2 desktop + Pixel 7, red at the follower's 5 s before the fix; sync e2e specs 26/26)
 
 ## Verification
 
