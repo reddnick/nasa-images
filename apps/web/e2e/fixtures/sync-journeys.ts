@@ -125,3 +125,34 @@ export async function openDevice(
     const page = await context.newPage();
     return { context, page, account, sync };
 }
+
+/** The page goes to the background, as when another tab is in front (`visibilityState` faked for this page). */
+export async function sendToBackground(page: Page): Promise<void> {
+    await page.evaluate(() => {
+        Object.defineProperty(document, 'visibilityState', { value: 'hidden', configurable: true });
+        Object.defineProperty(document, 'hidden', { value: true, configurable: true });
+        document.dispatchEvent(new Event('visibilitychange'));
+    });
+}
+
+/** Opens result `index` of "moon" in the viewer, closes a triangle on it and closes the viewer. */
+export async function drawTriangle(page: Page, index = 0): Promise<void> {
+    await search(page, 'moon');
+    await page.locator(`#result-moon-${index}`).click();
+    const dialog = page.getByRole('dialog', { name: new RegExp(`moon image ${index}`, 'i') });
+    await expect(dialog).toBeVisible();
+    await expect(page.locator('mat-dialog-container')).not.toHaveClass(/mdc-dialog--opening/);
+    await expect(dialog.getByRole('status')).toBeHidden();
+    const box = await dialog.getByRole('application', { name: /polygon editor/i }).boundingBox();
+    if (!box) throw new Error('the editor is not laid out');
+    for (const [x, y] of [
+        [0.2, 0.2],
+        [0.6, 0.2],
+        [0.4, 0.6],
+    ] as const) {
+        await page.mouse.click(box.x + x * box.width, box.y + y * box.height);
+    }
+    await page.keyboard.press('Enter');
+    await dialog.getByRole('button', { name: 'Close the editor' }).click();
+    await expect(dialog).toBeHidden();
+}

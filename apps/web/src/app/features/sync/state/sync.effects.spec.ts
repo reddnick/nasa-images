@@ -79,6 +79,10 @@ interface Harness {
     readonly store: Store;
     readonly api: FakeSyncApi;
     readonly leader: BehaviorSubject<boolean>;
+    /** Another tab asking this one to sync (FR-009, FR-019). */
+    readonly asked: Subject<void>;
+    /** This tab asking the leader to sync. */
+    readonly askToSync: ReturnType<typeof vi.fn>;
     readonly pageReturn: Subject<void>;
     readonly online: BehaviorSubject<boolean>;
     readonly logger: { warn: ReturnType<typeof vi.fn>; error: ReturnType<typeof vi.fn> };
@@ -100,6 +104,8 @@ interface Harness {
 function setUpHarness(config: Partial<SyncConfig> = {}, providers: (Provider | EnvironmentProviders)[] = []): Harness {
     const api = new FakeSyncApi();
     const leader = new BehaviorSubject(true);
+    const asked = new Subject<void>();
+    const askToSync = vi.fn();
     const pageReturn = new Subject<void>();
     const online = new BehaviorSubject(true);
     const logger = { warn: vi.fn(), error: vi.fn() };
@@ -115,7 +121,10 @@ function setUpHarness(config: Partial<SyncConfig> = {}, providers: (Provider | E
             ANNOTATIONS_PROVIDERS,
             provideState(syncFeature),
             { provide: SyncApi, useValue: api },
-            { provide: SyncLeader, useValue: { isLeader$: leader.asObservable() } },
+            {
+                provide: SyncLeader,
+                useValue: { isLeader$: leader.asObservable(), asked$: asked.asObservable(), askToSync },
+            },
             { provide: PAGE_RETURN, useValue: pageReturn.asObservable() },
             { provide: NETWORK_ONLINE, useValue: online.asObservable() },
             { provide: SYNC_CONFIG, useValue: { ...DEFAULT_SYNC_CONFIG, ...config } },
@@ -132,6 +141,8 @@ function setUpHarness(config: Partial<SyncConfig> = {}, providers: (Provider | E
         store,
         api,
         leader,
+        asked,
+        askToSync,
         pageReturn,
         online,
         logger,
@@ -567,6 +578,57 @@ describe('sync effects', () => {
             h.dispatch(syncActions.pageReceived({ records: [moon], cursor: 9, hasMore: false, quota: QUOTA, at: T0 }));
             expect(await phrases(h)).toEqual([]);
             expect((await h.state()).cursor).toBe(9);
+        });
+    });
+
+    describe('tabs (QA 2026-12-04 BUG 1)', () => {
+        it('FR-009, FR-019: a tab that does not lead asks the leader to sync when it opens and each time it comes back', () => {
+            setUp();
+            h.leader.next(false);
+            h.watch(() => syncEffects.askLeader());
+            h.run(() => syncEffects.push());
+            h.run(() => syncEffects.pull());
+            own(h);
+            expect(h.askToSync).toHaveBeenCalledTimes(1);
+            h.pageReturn.next();
+            expect(h.askToSync).toHaveBeenCalledTimes(2);
+            // It never talks to the account itself: one tab sends (FR-019).
+            expect([h.api.pushes.length, h.api.pulls.length]).toEqual([0, 0]);
+        });
+
+        it('FR-009, FR-019: the leader does not ask anyone, and a tab without the owner signed in does not ask', () => {
+            setUp();
+            h.watch(() => syncEffects.askLeader());
+            own(h);
+            h.pageReturn.next();
+            expect(h.askToSync).not.toHaveBeenCalled();
+
+            TestBed.resetTestingModule();
+            localStorage.clear();
+            setUp();
+            h.leader.next(false);
+            h.watch(() => syncEffects.askLeader());
+            h.pageReturn.next();
+            expect(h.askToSync).not.toHaveBeenCalled();
+        });
+
+        it('FR-009, FR-019: asked by another tab, the leader pushes what waits and pulls at once; a follower ignores it', () => {
+            setUp();
+            storage.putEntry(phrasePut(1, 'moon'));
+            h.leader.next(false);
+            h.run(() => syncEffects.answerOtherTabs());
+            h.run(() => syncEffects.push());
+            h.run(() => syncEffects.pull());
+            own(h);
+            h.asked.next();
+            expect([h.api.pushes.length, h.api.pulls.length]).toEqual([0, 0]);
+
+            h.leader.next(true);
+            storage.putEntry(phrasePut(2, 'mars'));
+            const before = [h.api.pushes.length, h.api.pulls.length];
+            h.asked.next();
+            expect(h.api.pushes.length).toBe((before[0] ?? 0) + 1);
+            expect(h.api.pulls.length).toBeGreaterThan(before[1] ?? 0);
         });
     });
 

@@ -104,7 +104,7 @@ The owner's choices are in `HANDOFF.md` → Decisions (2026-12-04, "Hide the cop
 Its SPEC-CONFLICT and two SPEC-GAPs went to the owner; the answers are T480–T482.
 
 - [ ] T470 BUG 1 (High): a tab that does not lead asks the leader to sync when it opens or returns, so other devices' changes reach it within 5 s; one tab still sends — FR-009, FR-019 · `features/sync/data/sync-leader.ts`, `features/sync/state/sync.effects.ts`, `e2e/sync.e2e-spec.ts`
-- [ ] T471 BUG 2 (Medium): the back-off moves one step per retry made, not per failed request — 5, 10, 20, 40, 80, 160, 300 s — FR-016 · `features/sync/data/backoff.ts`, `features/sync/state/sync.effects.ts`
+- [x ] T471 BUG 2 (Medium): the back-off moves one step per retry made, not per failed request — 5, 10, 20, 40, 80, 160, 300 s — FR-016 · `features/sync/data/backoff.ts`, `features/sync/state/sync.effects.ts` — d1f2cb5 (web sync unit 259/259; the effects test saw 10, 40, 160, 300 s before the fix: the push and the pull of one retry each moved the step)
 - [ ] T472 BUG 3 (Medium): the first image over the quota is told once, by the tab the user is on, through the sync notices; the flag is set once it is shown — FR-027 · `features/sync/state/sync.effects.ts`, `e2e/sync.e2e-spec.ts`
 - [ ] T473 CONTRACT-DRIFT (Low): the pull's `limit` bounds and default in OpenAPI — plan «Swagger» · `packages/contracts`, `apps/api/test/`
 

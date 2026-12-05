@@ -552,6 +552,41 @@ const applyInbox = createEffect(
 );
 
 /**
+ * FR-009, FR-019 (QA 2026-12-04): a tab that does not lead never talks to the
+ * account, so when it opens with the owner signed in, or comes back to the
+ * foreground, it asks the leader to sync; what the leader pulls reaches it
+ * through the shared storage. The leader handles those moments itself.
+ */
+const askLeader = createEffect(
+    (
+        store: Store = inject<Store>(Store),
+        leader: SyncLeader = inject(SyncLeader),
+        pageReturn$: Observable<void> = inject(PAGE_RETURN),
+    ) => {
+        const opened$ = store.select(selectCanSync).pipe(distinctUntilChanged(), filter(Boolean));
+        return merge(opened$, pageReturn$).pipe(
+            concatLatestFrom(() => store.select(selectCanSync)),
+            filter(([, canSync]) => canSync),
+            concatLatestFrom(() => leader.isLeader$),
+            filter(([, isLeader]) => !isLeader),
+            tap(() => leader.askToSync()),
+        );
+    },
+    { functional: true, dispatch: false },
+);
+
+/** FR-009, FR-019: another tab opened or came back — the leader pushes what waits and pulls, now. */
+const answerOtherTabs = createEffect(
+    (store: Store = inject<Store>(Store), leader: SyncLeader = inject(SyncLeader)) => {
+        return leader.asked$.pipe(
+            whenLeading(store, leader),
+            map(() => syncActions.syncRequested()),
+        );
+    },
+    { functional: true },
+);
+
+/**
  * FR-016: a failed push or pull that may succeed later is tried again when
  * its back-off is over; a success, a reconnection (which tries at once) or
  * the copy leaving the device cancels the wait.
@@ -1224,6 +1259,8 @@ export const syncEffects = {
     push,
     pull,
     applyInbox,
+    askLeader,
+    answerOtherTabs,
     retry,
     releaseHeld,
     combine: combineCopies,

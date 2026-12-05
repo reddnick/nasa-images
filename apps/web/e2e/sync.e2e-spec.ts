@@ -1,4 +1,5 @@
 import {
+    drawTriangle,
     EMAIL,
     field,
     indicator,
@@ -9,6 +10,7 @@ import {
     PASSWORD,
     returnTo,
     search,
+    sendToBackground,
     signedIn,
     signInWithForm,
     signOutFromMenu,
@@ -95,6 +97,76 @@ test.describe('sync of history between devices', () => {
         const pushed = syncServer.requests.filter(request => request.method === 'POST');
         expect(pushed.reduce((sum, request) => sum + request.changes, 0)).toBe(1);
         await second.close();
+    });
+
+    test("QA 2026-12-04 BUG 1, FR-009, FR-019: a page that does not lead still brings other devices' changes within 5 s of returning to it or opening", async ({
+        page,
+        account,
+        syncServer,
+    }) => {
+        signedIn(account);
+        // The first page takes the leadership and keeps it, in the background, on a page without the search field.
+        await page.goto('/privacy');
+        await expect(indicator(page)).toHaveAccessibleName(UP_TO_DATE);
+        const follower = await page.context().newPage();
+        await openSearch(follower);
+        await expect(indicator(follower)).toHaveAccessibleName(UP_TO_DATE);
+        await sendToBackground(page);
+        const suggested = async (): Promise<string[]> => {
+            await field(follower).click();
+            const shown = await suggestions(follower).allTextContents();
+            await field(follower).press('Escape');
+            return shown.map(text => text.trim()).sort();
+        };
+
+        // Another device of the account sends a phrase; this browser makes no change of its own.
+        syncServer.seedPhrase(EMAIL, 'follower two');
+        const returned = Date.now();
+        await returnTo(follower);
+        await expect.poll(suggested, { timeout: 5_000 }).toEqual(['follower two']);
+        expect(Date.now() - returned).toBeLessThan(5_000);
+
+        syncServer.seedPhrase(EMAIL, 'follower three');
+        const opened = Date.now();
+        await follower.reload();
+        await expect.poll(suggested, { timeout: 5_000 }).toEqual(['follower three', 'follower two']);
+        expect(Date.now() - opened).toBeLessThan(5_000);
+        expect(syncServer.requests.filter(request => request.method === 'POST')).toEqual([]);
+        await follower.close();
+    });
+
+    test('QA 2026-12-04 BUG 3, FR-027: the first image that does not fit the quota is told once, on the page the user works on', async ({
+        page,
+        account,
+        syncServer,
+    }) => {
+        signedIn(account);
+        syncServer.quotaLimit = 1;
+        // The leading page is in the background; the user draws on another page of the same profile.
+        await page.goto('/privacy');
+        await expect(indicator(page)).toHaveAccessibleName(UP_TO_DATE);
+        await sendToBackground(page);
+        const front = await page.context().newPage();
+        await openSearch(front);
+        await expect(indicator(front)).toHaveAccessibleName(UP_TO_DATE);
+
+        // The account's one image slot is taken by the first image; the second does not fit.
+        await drawTriangle(front, 0);
+        await expect.poll(() => syncServer.polygons(EMAIL)).toHaveLength(1);
+        await drawTriangle(front, 1);
+        const notice = front.getByText(
+            'An image did not fit in your account (1 images); its polygons wait on this device.',
+        );
+        await expect(notice).toBeVisible();
+        await expect(indicator(front)).toHaveAccessibleName('Sync: Waiting — over the quota');
+        await expect(page.getByText(/did not fit in your account/)).toHaveCount(0);
+
+        // Once: the same page, reloaded, does not say it again while the image waits.
+        await front.reload();
+        await expect(indicator(front)).toHaveAccessibleName('Sync: Waiting — over the quota');
+        await front.waitForTimeout(1_500);
+        await expect(front.getByText(/did not fit in your account/)).toHaveCount(0);
+        await front.close();
     });
 
     test('FR-021, FR-022, SC-010, User Story 6: signing out warns about changes not sent; waiting keeps the session; signing out leaves nothing', async ({

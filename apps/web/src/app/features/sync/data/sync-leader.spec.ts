@@ -21,14 +21,54 @@ class FakeLocks {
     }
 }
 
+/** BroadcastChannel between the tabs of one test: a message reaches every other channel of the same name. */
+class FakeChannel {
+    static open: FakeChannel[] = [];
+    readonly sent: unknown[] = [];
+    private readonly listeners = new Set<(event: MessageEvent) => void>();
+    isClosed = false;
+
+    constructor(readonly name: string) {
+        FakeChannel.open.push(this);
+    }
+
+    postMessage(data: unknown): void {
+        this.sent.push(data);
+        for (const other of FakeChannel.open) {
+            if (other !== this && other.name === this.name && !other.isClosed) {
+                other.listeners.forEach(listener => listener(new MessageEvent('message', { data })));
+            }
+        }
+    }
+
+    addEventListener(_type: 'message', listener: (event: MessageEvent) => void): void {
+        this.listeners.add(listener);
+    }
+
+    removeEventListener(_type: 'message', listener: (event: MessageEvent) => void): void {
+        this.listeners.delete(listener);
+    }
+
+    close(): void {
+        this.isClosed = true;
+    }
+}
+
 describe('SyncLeader', () => {
+    afterEach(() => (FakeChannel.open = []));
+
     let warn: ReturnType<typeof vi.fn>;
 
-    function configure(navigator: unknown): SyncLeader {
+    function configure(navigator: unknown, channel: unknown = FakeChannel): SyncLeader {
         warn = vi.fn();
         TestBed.configureTestingModule({
             providers: [
-                { provide: DOCUMENT, useValue: { defaultView: navigator === undefined ? null : { navigator } } },
+                {
+                    provide: DOCUMENT,
+                    useValue: {
+                        defaultView: navigator === undefined ? null : { navigator, BroadcastChannel: channel },
+                    },
+                },
                 { provide: AppLogger, useValue: { warn, error: vi.fn() } },
                 { provide: SYNC_CONFIG, useValue: { ...DEFAULT_SYNC_CONFIG, leaderLock: 'test.leader' } },
             ],
@@ -106,5 +146,33 @@ describe('SyncLeader', () => {
         const seen = watch(configure({ locks }));
         expect(seen).toEqual([false, true]);
         expect(warn).toHaveBeenCalledTimes(1);
+    });
+
+    it('QA 2026-12-04 BUG 1, FR-009, FR-019: a following tab asks the leader to sync; the leader hears it, the asker does not hear itself', () => {
+        const leader = configure({ locks: new FakeLocks() });
+        const heard: number[] = [];
+        leader.asked$.subscribe(() => heard.push(1));
+        // Another tab of the profile, on the same channel.
+        const follower = new FakeChannel('test.leader');
+
+        follower.postMessage('sync');
+        expect(heard).toEqual([1]);
+
+        leader.askToSync();
+        expect(heard).toEqual([1]);
+        expect(FakeChannel.open.find(channel => channel !== follower)?.sent).toEqual(['sync']);
+    });
+
+    it('QA 2026-12-04 BUG 1, FR-019: the channel is closed with the app', () => {
+        const leader = configure({ locks: new FakeLocks() });
+        leader.askToSync();
+        TestBed.resetTestingModule();
+        expect(FakeChannel.open.map(channel => channel.isClosed)).toEqual([true]);
+    });
+
+    it('QA 2026-12-04 BUG 1, FR-019: without BroadcastChannel a follower could not ask, so every tab leads', () => {
+        const locks = new FakeLocks();
+        expect(watch(configure({ locks }, null))).toEqual([true]);
+        expect(locks.requests).toHaveLength(0);
     });
 });
