@@ -6,7 +6,7 @@ owner: '@reddnick'
 created: 2026-12-04
 updated: 2026-12-05
 plan: ./plan.md
-related-adrs: []
+related-adrs: [ADR-0013]
 supersedes: null
 ---
 
@@ -533,7 +533,8 @@ Each blocks `Approved`; the owner answers, the answer goes to `HANDOFF.md`
 ## Related
 
 - Plan: [./plan.md](./plan.md) (Draft) · Tasks: [./tasks.md](./tasks.md) (Open)
-- ADRs: none yet
+- ADRs: [ADR-0013](../../../adr/0013-build-time-prerender-with-hydration.md)
+  (build-time prerender with hydration)
 - Wraps: [`search/typeahead-results`](../../search/typeahead-results/spec.md)
   (FR-001, FR-003, FR-004, FR-018, FR-025, FR-026, SC-007),
   [`search/query-history`](../../search/query-history/spec.md) (User

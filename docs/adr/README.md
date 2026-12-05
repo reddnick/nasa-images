@@ -17,3 +17,4 @@ Create one with `/new-adr <kebab-title>`.
 | [ADR-0007](0007-opaque-session-cookie-over-jwt.md)                     | Opaque session cookie over JWT                         | Accepted               | 2026-12-03 |
 | [ADR-0008](0008-scrypt-from-node-crypto-for-passwords.md)              | scrypt from node:crypto for passwords                  | Accepted               | 2026-12-03 |
 | [ADR-0009](0009-per-item-sync-with-server-rebased-change-times.md)     | Per-item sync with server-rebased change times         | Accepted               | 2026-12-04 |
+| [ADR-0013](0013-build-time-prerender-with-hydration.md)                | Build-time prerender with hydration                    | Proposed               | 2026-12-05 |
