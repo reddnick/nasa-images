@@ -86,7 +86,22 @@ async function openEditor(page: Page, polygons?: number): Promise<Locator> {
             polygons === 1 ? '1 polygon' : `${polygons} polygons`,
         );
     }
-    return canvas(page);
+    // Clicks are placed from the canvas box: wait until the dialog's layout stops moving it (under the
+    // load of a full run the picture can still shift after the count is drawn, 2026-12-05).
+    const surface = canvas(page);
+    let last = '';
+    await expect
+        .poll(
+            async () => {
+                const box = JSON.stringify(await surface.boundingBox());
+                const isSame = box === last;
+                last = box;
+                return isSame;
+            },
+            { intervals: [100] },
+        )
+        .toBe(true);
+    return surface;
 }
 
 /** Clicks land on whole or half screen pixels, so a point comes back within a fraction of an image pixel. */

@@ -15,8 +15,8 @@ export const SyncErrorCode = {
 export type SyncErrorCode = (typeof SyncErrorCode)[keyof typeof SyncErrorCode];
 
 export const SyncErrors = {
-    // FR-026 (owner 2026-12-05): times later than the server's clock plus a day of skew — a 422 like the
-    // shape's own, with the path of each.
+    // FR-026 (owner 2026-12-05, QA re-test 2): changes made, rebased onto the server's clock, more than a day
+    // ahead of it — a 422 like the shape's own, with the path of each.
     timesAhead: (paths: readonly PushPath[]): AppException =>
         new AppException(
             HttpStatus.UNPROCESSABLE_ENTITY,
@@ -25,7 +25,7 @@ export const SyncErrors = {
             {
                 details: paths.map(path => ({
                     path: path.join('.'),
-                    message: "A time may be at most one day ahead of the server's clock",
+                    message: "A change may be at most one day ahead of the server's clock once rebased onto it",
                 })),
             },
         ),

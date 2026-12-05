@@ -346,9 +346,10 @@ export class SyncService implements OnModuleInit, OnModuleDestroy {
      * a batch of changes in one transaction and answers each of them.
      */
     async push(accountId: string, input: PushChanges): Promise<PushResult> {
-        // FR-026 (owner 2026-12-05): a time further ahead than a day of clock skew is refused like any
-        // other invalid field — before the push counts against the account's rate.
-        const ahead = timesAhead(input, this.clock.now().getTime());
+        // FR-014, FR-026 (owner 2026-12-05, QA re-test 2): a change still more than a day ahead once rebased onto
+        // the server's clock is refused like any other invalid field — before the push counts against the
+        // account's rate. A device's clock itself may be off by any amount.
+        const ahead = timesAhead(input);
         if (ahead.length > 0) throw SyncErrors.timesAhead(ahead);
         const gate = this.limiter.take(accountId);
         if (!gate.allowed) {

@@ -10,7 +10,7 @@ import tseslint from 'typescript-eslint';
 export default defineConfig(
     { ignores: ['dist/**', '.angular/**', 'coverage/**'] },
     {
-        files: ['**/*.ts'],
+        files: ['**/*.ts', '**/*.mts'],
         extends: [
             js.configs.recommended,
             tseslint.configs.recommendedTypeChecked,
@@ -127,6 +127,11 @@ export default defineConfig(
         // NgRx rules (ADR-0002), scoped to TypeScript so the plugin's parser never touches templates.
         files: ['**/*.ts'],
         extends: [...ngrx.configs.allTypeChecked],
+    },
+    {
+        // Build scripts' tests run on node:test, whose describe/it return promises the runner awaits itself.
+        files: ['scripts/**/*.spec.mts'],
+        rules: { '@typescript-eslint/no-floating-promises': 'off' },
     },
     {
         files: ['**/*.spec.ts'],

@@ -8,7 +8,8 @@ export const routes: Routes = [
         // annotations live here, with sync keeping them in step, because a sign-out on /account must
         // remove the account's copy too (sync FR-021, FR-022). The viewer opens over the search page, so
         // the search and annotations domains load together and neither imports the other's routes.
-        // Lazy: nothing of the three reaches the initial bundle.
+        // Lazy: nothing of the three reaches the initial bundle. The built index.html preloads them and the
+        // search page (`scripts/preload-first-page.mts`, perf item 1) — keep its entry list in step.
         loadChildren: () =>
             Promise.all([
                 import('./features/search'),
