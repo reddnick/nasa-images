@@ -35,7 +35,11 @@ import { accountActions, SessionEndedElsewhere } from './account.actions';
 import { AbsentReason } from './account.reducer';
 import { selectSession } from './account.selectors';
 
-/** The one value written to the browser profile (FR-010, cross-tab): a timestamp, never a secret. */
+/**
+ * The one value written to the browser profile (FR-010, cross-tab), never a secret: a timestamp, and — when
+ * this tab found the session ended or deleted the account — why, one of a fixed set
+ * (`SessionEndedElsewhere`, changed 2026-12-05). It only picks the words of an absence the server confirms.
+ */
 export const SESSION_CHANGED_KEY = 'account.session-changed';
 
 /** Where a signed-out user is sent from the account page (plan «Web › Edge cases»). */
