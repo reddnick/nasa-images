@@ -4,3 +4,4 @@ export {
     openConfirm,
     type ConfirmDialogData,
 } from './ui/confirm-dialog/confirm-dialog.component';
+export { PreconnectOnFocusDirective } from './directives/preconnect-on-focus.directive';

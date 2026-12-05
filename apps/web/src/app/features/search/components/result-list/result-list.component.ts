@@ -1,3 +1,4 @@
+import { ListRange } from '@angular/cdk/collections';
 import { CdkVirtualScrollViewport, ScrollingModule } from '@angular/cdk/scrolling';
 import {
     afterNextRender,
@@ -14,10 +15,14 @@ import {
 } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 
+import { DEFAULT_SEARCH_CONFIG } from '../../../../core/config/search-config.token';
 import { SearchResult } from '../../data/search.models';
 import { Tail } from '../../state/search.reducer';
 import { ListTailComponent } from '../list-tail/list-tail.component';
 import { ResultRowComponent } from '../result-row/result-row.component';
+
+import { VirtualRowDirective } from './virtual-row.directive';
+import { VirtualRowsDirective } from './virtual-rows.directive';
 
 const ROW_ID_PREFIX = 'result-';
 
@@ -35,7 +40,7 @@ export function shouldLoadMore(lastVisibleIndex: number, loaded: number, prefetc
  */
 @Component({
     selector: 'app-result-list',
-    imports: [ScrollingModule, ResultRowComponent, ListTailComponent],
+    imports: [ScrollingModule, ResultRowComponent, ListTailComponent, VirtualRowsDirective, VirtualRowDirective],
     templateUrl: './result-list.component.html',
     styleUrl: './result-list.component.scss',
 })
@@ -43,7 +48,7 @@ export class ResultListComponent {
     readonly results = input.required<readonly SearchResult[]>();
     readonly counts = input.required<{ loaded: number; total: number } | null>();
     readonly tail = input.required<Tail>();
-    readonly prefetchRows = input(10);
+    readonly prefetchRows = input(DEFAULT_SEARCH_CONFIG.prefetchRows);
     readonly rowHeight = input(88);
     /** FR-021: where the user was when they left. */
     readonly initialScrollIndex = input(0);
@@ -59,6 +64,8 @@ export class ResultListComponent {
     /** One request per loaded length — a rendered-range echo must not ask twice. */
     private lastRequestedAt = -1;
 
+    /** FR-013: the CDK's rendered range, which places the rows (`VirtualRowsDirective`). */
+    protected readonly renderedRange = signal<ListRange>({ start: 0, end: 0 });
     protected readonly activeIndex = signal(-1);
     protected readonly activeResultId = computed(() => this.results()[this.activeIndex()]?.id ?? null);
     protected readonly activeDescendant = computed(() => {
@@ -71,9 +78,12 @@ export class ResultListComponent {
             const viewport = this.viewport();
             if (!viewport) return;
             if (this.initialScrollIndex() > 0) viewport.scrollToIndex(this.initialScrollIndex());
-            viewport.renderedRangeStream
-                .pipe(takeUntilDestroyed(this.destroyRef))
-                .subscribe(() => this.checkPrefetch());
+            // The first range was set before this hook ran, so start from it.
+            this.renderedRange.set(viewport.getRenderedRange());
+            viewport.renderedRangeStream.pipe(takeUntilDestroyed(this.destroyRef)).subscribe(range => {
+                this.renderedRange.set(range);
+                this.checkPrefetch();
+            });
             this.checkPrefetch();
         });
         // New rows or a tail back to idle without a scroll (a short list) must be checked too.

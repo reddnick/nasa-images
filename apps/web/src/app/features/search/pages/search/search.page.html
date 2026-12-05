@@ -3,6 +3,7 @@
     <div class="flex items-center gap-2">
         <app-search-box
             class="min-w-0 flex-1"
+            [appPreconnectOnFocus]="nasaApiOrigin"
             [value]="input()"
             [maxLength]="maxLength"
             [suggestions]="suggestions()"
