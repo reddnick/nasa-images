@@ -1032,7 +1032,11 @@ words, the last success time and the action; its label is announced
 politely on change (FR-020, SC-008). Text only — no colour-only state. As built (T424): **Sign in again** links
 to `/account/sign-in?returnUrl=<this page>`; **Reload** calls the new
 `PAGE_RELOAD` token (`core/lifecycle/page-reload.token.ts`); Escape closes
-the panel. The dialogs are `components/sync-dialogs.ts` (T423).
+the panel. Below Tailwind's `sm` the panel spans the screen under the
+header (`fixed inset-x-4 top-15`), from `sm` up it hangs from the button's
+right edge (`w-72`): on a narrow screen the button sits left of the account,
+and a panel aligned to it ran 67 px past the left edge (QA re-test 2
+2026-12-05 BUG 3). The dialogs are `components/sync-dialogs.ts` (T423).
 
 ## File structure
 

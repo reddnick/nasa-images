@@ -446,6 +446,27 @@ test.describe('sync of history between devices', () => {
         await tab.close();
     });
 
+    for (const width of [360, 500]) {
+        test(`QA 2026-12-05 re-test 2 BUG 3, FR-020: at ${width} px the sync panel opens whole inside the screen`, async ({
+            page,
+            account,
+        }) => {
+            // As long as the QA account's: the header gives the account the room the panel then lacks.
+            signedIn(account, 'qa-sync-y6-mxaerl4skzslh6@example.test');
+            await page.setViewportSize({ width, height: 740 });
+            await openSearch(page);
+            await expect(indicator(page)).toHaveAccessibleName(UP_TO_DATE);
+            await indicator(page).click();
+            const panel = page.getByRole('region', { name: 'Sync' });
+            await expect(panel).toContainText('Up to date');
+            const box = await panel.boundingBox();
+            expect(box).not.toBeNull();
+            expect(box?.x).toBeGreaterThanOrEqual(0);
+            expect((box?.x ?? 0) + (box?.width ?? 0)).toBeLessThanOrEqual(width);
+            expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
+        });
+    }
+
     test('FR-024, User Story 6: an account deleted elsewhere — the device says why and removes its data', async ({
         page,
         account,
