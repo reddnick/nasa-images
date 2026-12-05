@@ -92,12 +92,15 @@ marked _(Qn)_.
 
 ## Browser checks on the built output
 
-- [x] T820 `playwright.prebuilt.config.ts`: built output on :4401 through `serve-dist`; Chromium and Pixel 7, plus Firefox and WebKit for T824; `test:e2e:prebuilt` script, run by the root `verify` after `build` — plan «Verification» · `apps/web/playwright.prebuilt.config.ts`, `apps/web/package.json`, `package.json` — COMMIT (Firefox and WebKit run only `no-scripts`; `npx playwright install firefox webkit` was needed on this machine; proved by T821 8/8)
-- [ ] T821 First page with the app's scripts blocked — FR-001–FR-004, US1 · `apps/web/e2e/prebuilt/first-page.prebuilt-spec.ts`:
+- [x] T820 `playwright.prebuilt.config.ts`: built output on :4401 through `serve-dist`; Chromium and Pixel 7, plus Firefox and WebKit for T824; `test:e2e:prebuilt` script, run by the root `verify` after `build` — plan «Verification» · `apps/web/playwright.prebuilt.config.ts`, `apps/web/package.json`, `package.json` — edd4d88 (Firefox and WebKit run only `no-scripts`; `npx playwright install firefox webkit` was needed on this machine; proved by T821 8/8)
+- [x] T821 First page with the app's scripts blocked — FR-001–FR-004, US1 · `apps/web/e2e/prebuilt/first-page.prebuilt-spec.ts`:
   - header, focused field and hint are shown;
   - `/` and `/search` give the same page in one document request with no redirect;
   - `/privacy` shows its full text;
   - `/account/sign-in` loads as before.
+
+  Done in COMMIT (prebuilt e2e 8/8, chromium and mobile; the app's scripts arrive empty so the FR-018 reload stays out of it).
+
 - [ ] T822 Takeover with `main` held back, then released — FR-008–FR-011, US2 · `apps/web/e2e/prebuilt/takeover.prebuilt-spec.ts`:
   - title, field and hint boxes are identical before and after;
   - typed "moon" is kept with its caret, one NASA request;
