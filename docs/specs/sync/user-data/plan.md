@@ -137,7 +137,7 @@ An hourly sweep deletes receipts older than 90 days (ADR-0009); an
 | `PULL_DEFAULT_LIMIT` / `MAX` | `500` / `1000`               | —                        |
 | `RECEIPT_TTL_MS`             | 90 days                      | FR-015                   |
 | `RECEIPT_SWEEP_INTERVAL_MS`  | 1 hour                       | FR-015                   |
-| `MAX_CLOCK_AHEAD_MS`         | 1 day (contracts)            | FR-026 (T503)            |
+| `MAX_CLOCK_AHEAD_MS`         | 1 day (contracts)            | FR-026 (T503, T504)      |
 
 The wire limits — `MIN_POLYGON_VERTICES` / `MAX_POLYGON_VERTICES`,
 `MAX_IMAGE_TITLE_LENGTH`, `PUSH_MAX_CHANGES`, `PULL_DEFAULT_LIMIT` /
@@ -264,18 +264,38 @@ record outside them in a pull page is skipped by the device (T494).
 | `vertices`                                 | finite, within the frame grown by its diagonal on each side (x ∈ [−d, w + d], y ∈ [−d, h + d], d = √(w² + h²)): vertices are stored unrotated around a centre the editor keeps in the frame, and no vertex of an in-frame polygon is further than d from it, so every rotation fits. Checked with the image a `polygon.put` carries, and on a pull page against an image record on the same page |
 
 **Times (T503, owner 2026-12-05 on the QA re-test SPEC-GAP: "Bound the times
-and clarify the text").** Every synced time — `firstUsedAt`, `lastUsedAt`,
-`createdAt`, `changedAt`, `madeAt`, `sentAt`, and `serverTime` in answers —
-is a whole number of milliseconds ≥ 0 (`epochMsSchema`), and a polygon's
-`createdAt ≤ changedAt` (path `createdAt`). None may be later than the
-server's clock plus `MAX_CLOCK_AHEAD_MS` (one day of clock skew,
-`limits.ts`): only the server knows its clock, so the API checks that after
-the shape (`timesAhead` in `packages/contracts`, called by
-`SyncService.push` before the push counts against the rate limit) and
-answers the same `422 validation.failed` with the path of each time. A
-device whose clock runs ahead by up to a day is never refused; one further
-ahead is, until its clock is right. What each side does so its own data
-always passes:
+and clarify the text"; the limit changed by T504, owner 2026-12-05 on QA re-test 2
+BUG 2 and SPEC-CONFLICT FR-014 / FR-026: "Limit after rebasing + queue").**
+Every synced time — `firstUsedAt`, `lastUsedAt`, `createdAt`, `changedAt`,
+`madeAt`, `sentAt`, and `serverTime` in answers — is a whole number of
+milliseconds ≥ 0 (`epochMsSchema`), and a polygon's `createdAt ≤ changedAt`
+(path `createdAt`). Those are the only rules on the raw device times. The
+one-day limit (`MAX_CLOCK_AHEAD_MS`, `limits.ts`) is on a change's time
+**after** the server rebases it onto its own clock (ADR-0009): `madeAt +
+(receivedAt − sentAt)` may be at most `receivedAt + MAX_CLOCK_AHEAD_MS`, which
+is `madeAt − sentAt ≤ MAX_CLOCK_AHEAD_MS` — a change made more than a day after
+its push was sent on the same device clock, i.e. a clock set back by more than
+a day between making and sending it. `timesAhead` (`packages/contracts`,
+called by `SyncService.push` before the push counts against the rate limit)
+names each such `changes.<i>.madeAt`, answered `422 validation.failed`; the
+device then drops those changes (§ Effects, T505). What each time gets:
+
+- **`sentAt`** — shape only. It is the measure of the device's offset, so
+  rebased it is `receivedAt` by definition: any device clock, however far
+  off, syncs (FR-014).
+- **`madeAt`** — shape, plus the rebased limit above. Within it, the
+  effective time is capped at `receivedAt` as before.
+- **The item's own times** (`firstUsedAt`, `lastUsedAt`, `createdAt`) —
+  shape only, then rebased and kept within `[0, receivedAt]` (`rebase`).
+  They are not refused for their lead: they may be the account's own
+  times, pulled or combined into the device copy, which the device's
+  offset cannot place — a device three days slow re-sending a phrase whose
+  `lastUsedAt` it pulled would otherwise be refused. `changedAt` is
+  replaced by the effective time.
+
+Before T504 the limit was on the raw times, against the server's clock, so a
+device more than a day fast could not push at all (QA re-test 2 BUG 2). What
+each side does so its own data always passes:
 
 - **Device.** `toPolygonRecord` sends `createdAt` no later than `changedAt`
   — a polygon pulled from a device whose clock ran ahead, then moved here,
