@@ -11,8 +11,8 @@ changelog; git already has one. When a section passes ~300 lines, move it to
 
 ## Now
 
-- `main`: tier 1 (`search/typeahead-results`, `search/query-history`, `annotations/polygon-editor`) and `auth/accounts` are Implemented and merged, with perf items 2, 3, 5 and 6 (item 7 dropped: "Keep the router"). Next on main after sync: perf items 1 and 4, then the owner's decision on item 8 (prerender `/search`).
-- `feat/sync-user-data`: API and web built, reviewed and fixed (T400–T464); the QA fixes (T470–T474) and the re-review fixes are in, and `main` is merged in again (`677de41`). Now: the `/qa` re-test (T443) is running against this branch. Then: merge to `main`, then perf items 1 and 4, then the prerender decision.
+- `main`: tier 1 (`search/typeahead-results`, `search/query-history`, `annotations/polygon-editor`), `auth/accounts` and `sync/user-data` are Implemented and merged, with perf items 2, 3, 5 and 6 (item 7 dropped: "Keep the router"). Next: merge `perf/lcp-waterfall` (items 1 and 4, idle dialog prefetch), then `platform/pwa` and `platform/prerender` (plans Approved on their branches) start from main.
+- `sync/user-data`: Implemented and merged into `main` 2026-12-05 after QA re-test 3 (one Low, fixed in `75cc2fa`) and a final `/review` of `903a431..` (six findings fixed, T442).
 - `platform/pwa`: spec Approved (installation out of scope); its plan waits for tier 2, by the owner's decision.
 - Journal size: this file is past 64 KB; move «Decisions» to `handoff/decisions.md` once `sync` is merged.
 

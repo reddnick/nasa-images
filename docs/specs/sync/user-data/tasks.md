@@ -1,7 +1,7 @@
 ---
 spec: ./spec.md
 plan: ./plan.md
-status: In progress
+status: Done
 owner: '@reddnick'
 created: 2026-12-04
 updated: 2026-12-05
@@ -169,7 +169,7 @@ BUG 2 and SPEC-CONFLICT FR-014 / FR-026: "Limit after rebasing + queue". SPEC-CO
 - [x] T440 Targeted tests of the touched files — `sync`, `history`, `annotations`, `account` (N/N) — sync 233/233, search (history) 243/243, annotations 221/221, account 251/251
 - [x] T441 `pnpm verify` once at the end — web N/N, api unit N/N, api e2e N/N — green at 8a46383: web unit 1081/1081, web e2e 196/196 (desktop + Pixel 7), live 2/2, api unit 204/204, api e2e 83/83, contracts 36/36; initial bundle 487.38 kB raw (128.78 kB transfer)
 - [x] T442 `/review` — findings fixed or answered — the final review covered 903a431..HEAD with typescript-reviewer, silent-failure-hunter and security-reviewer; security clean; one TypeScript MEDIUM (no e2e for the visible-tab notice) answered as already covered by `e2e/sync.e2e-spec.ts:495`; the six findings fixed (owner: fix all before the merge): a cursor-ahead pull keeps a failed push in view 43b7413, a notice the browser refuses to store and unreadable notices are logged 8a741da, replaced changes leave the queue after a refusal 5ac8561, the cross-tab key's comment 3b7f412, a push refused as a day ahead does not count against the rate limit (test) ed4fd23 — web unit 1229/1229, api e2e 116/116; each new test red first (the rate-limit test against the limiter moved first)
-- [ ] T443 `/qa docs/specs/sync/user-data/spec.md` — report path, BUGs fixed and re-tested
+- [x] T443 `/qa docs/specs/sync/user-data/spec.md` — report path, BUGs fixed and re-tested — `.qa/reports/2026-12-04-2033-sync-user-data.md`, re-tests `2026-12-05-1330`, `-1507` (re-test 2), `-1700` (re-test 3: 1 Low, fixed in `75cc2fa`; FR-020 visible-tab check left to a manual two-window check, HANDOFF Known issues)
 
 ## Open
 
