@@ -4,7 +4,7 @@ plan: ./plan.md
 status: In progress
 owner: '@reddnick'
 created: 2026-12-04
-updated: 2026-12-04
+updated: 2026-12-05
 branch: feat/sync-user-data
 ---
 
@@ -117,6 +117,12 @@ The spec text and the Decisions row are the orchestrator's; these tasks change t
 - [x] T481 Bounds of synced items by the tier 1 rules ("Yes, from the tier 1 rules"), on the server and on the device reading pulls; 422 with field paths — FR-026 · `packages/contracts`, `apps/api/test/`, `features/sync/data/` — 3526947 (contracts 44/44; api unit 210/210, api e2e 108/108 incl. the 422 paths and the edges; web sync + annotations geometry + config 347/347; convergence 16/16 on seeds 20261204, 1, 2, 3, 7, 42, 99, 1204)
 - [x] T482 First sign-in combine keeps a device polygon's colour and puts the device's polygons above the account's in their own order ("Keep the colour; the order — after the account") — FR-006 · `features/sync/data/combine.ts` — 99819c7 (web sync 271/271; combine 23/23, the new test failed first)
 - [x] T483 Convergence with several seeds, then `pnpm verify` (run in parts) — convergence 16/16 on seeds 20261204, 1, 2, 3, 7, 42, 99, 1204; at 41690b8's tree: format, lint, typecheck green; web unit 1154/1154, web e2e 210/210 (105 desktop + 105 Pixel 7), live 2/2, api unit 210/210, api e2e 108/108, contracts 44/44; build green, initial 445.26 kB raw (118.00 kB transfer)
+
+## A busy leader tab (owner 2026-12-04)
+
+"Pause only for the tab with the action" — the spec text (FR-010) and the Decisions row are the orchestrator's; this task changes the plan, code and tests.
+
+- [ ] T490 A leader with the suggestions open or a gesture under way stores incoming records and moves the cursor at once; only its own display waits, and other tabs show them within 5 s — FR-010, FR-019 · `features/sync/state/`, `features/search/state/history.*`, `features/annotations/state/annotations.*`, `e2e/sync.e2e-spec.ts`
 
 ## Verification
 

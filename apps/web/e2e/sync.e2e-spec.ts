@@ -135,6 +135,46 @@ test.describe('sync of history between devices', () => {
         await follower.close();
     });
 
+    test("FR-010 (changed 2026-12-04), FR-019: a leading page with its suggestions open holds back only its own list; the other pages show other devices' changes within 5 s", async ({
+        page,
+        account,
+        syncServer,
+    }) => {
+        signedIn(account);
+        syncServer.seedPhrase(EMAIL, 'venus');
+        // The first page leads; its user opened the suggestions and left them open.
+        await openSearch(page);
+        await expect(indicator(page)).toHaveAccessibleName(UP_TO_DATE);
+        const follower = await page.context().newPage();
+        await openSearch(follower);
+        await expect(indicator(follower)).toHaveAccessibleName(UP_TO_DATE);
+        await field(page).click();
+        await expect(suggestions(page)).toHaveText(['venus']);
+        const shown = async (on: typeof page): Promise<string[]> =>
+            (await suggestions(on).allTextContents()).map(text => text.trim()).sort();
+        const suggested = async (): Promise<string[]> => {
+            await field(follower).click();
+            const listed = await shown(follower);
+            await field(follower).press('Escape');
+            return listed;
+        };
+
+        // Another device of the account sends a phrase; the follower returns and asks the leader to sync.
+        syncServer.seedPhrase(EMAIL, 'mars');
+        const returned = Date.now();
+        await returnTo(follower);
+        await expect.poll(suggested, { timeout: 5_000 }).toEqual(['mars', 'venus']);
+        expect(Date.now() - returned).toBeLessThan(5_000);
+
+        // The leader's open list did not change under its user; it shows the phrase once it closes.
+        expect(await shown(page)).toEqual(['venus']);
+        await field(page).press('Escape');
+        await expect(suggestions(page)).toHaveCount(0);
+        await field(page).click();
+        await expect.poll(() => shown(page)).toEqual(['mars', 'venus']);
+        await follower.close();
+    });
+
     test('QA 2026-12-04 BUG 3, FR-027: the first image that does not fit the quota is told once, on the page the user works on', async ({
         page,
         account,

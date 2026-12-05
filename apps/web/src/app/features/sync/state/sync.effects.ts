@@ -95,8 +95,10 @@ const HISTORY_CLEARED: TrackedCause = { kind: 'history-cleared' };
 const UNTRACKED_TYPES: ReadonlySet<string> = new Set([
     historyActions.hydrated.type,
     historyActions.remoteApplied.type,
+    historyActions.remoteHeld.type,
     annotationsActions.hydrated.type,
     annotationsActions.remoteApplied.type,
+    annotationsActions.remoteHeld.type,
 ]);
 
 function isImageCleared(action: Action): action is ReturnType<typeof annotationsActions.imageCleared> {
@@ -507,11 +509,14 @@ const pull = createEffect(
 );
 
 /**
- * FR-009, FR-010, FR-011 (plan «Effects» applyInbox): records waiting in the
- * inbox reach the stores once the user is not in the middle of something —
- * the newest version of each item, except items with a change of this device
- * still waiting (the push decides those). A gesture's end is dispatched
- * before its fact, so this runs first and the user's action stays the newer.
+ * FR-009, FR-010, FR-011, FR-019 (plan «Effects» applyInbox): records in the
+ * inbox reach the stores — the newest version of each item, except items
+ * with a change of this device still waiting (the push decides those). While
+ * the user is in the middle of something here they are stored at once, and
+ * the cursor moves past them, so the other tabs show them (FR-010, changed
+ * 2026-12-04); this tab shows them when the action ends. A gesture's end is
+ * dispatched before its fact, so they land first and the user's action stays
+ * the newer. A change made meanwhile takes its item out of what is stored.
  */
 const applyInbox = createEffect(
     (
@@ -519,30 +524,41 @@ const applyInbox = createEffect(
         store: Store = inject<Store>(Store),
         storage: SyncStorage = inject(SyncStorage),
     ) => {
+        // Which store holds records back from its display: it is told again when they change or are shown.
+        let isHistoryHeld = false;
+        let isAnnotationsHeld = false;
         return actions$.pipe(
             ofType(
                 syncActions.pageReceived,
                 syncActions.pushSucceeded,
+                syncActions.changesQueued,
+                syncActions.outboxChanged,
                 annotationsActions.gestureChanged,
                 historyActions.suggestionsToggled,
             ),
             concatLatestFrom(() => store.select(selectInboxView)),
-            filter(([, view]) => view.inbox.length > 0 && !view.isBusy && view.owner !== null),
+            filter(([, view]) => view.inbox.length > 0 && view.owner !== null),
             mergeMap(([, view]) => {
                 const { history, annotations } = applyRemote(
                     view.inbox,
                     pendingItemKeys(storage.loadOutbox(), view.owner),
                 );
+                const hasHistory = history.upserts.length > 0 || history.removals.length > 0;
+                const hasAnnotations =
+                    annotations.images.length + annotations.polygons.length + annotations.removedPolygonIds.length > 0;
                 const actions: Action[] = [];
-                if (history.upserts.length > 0 || history.removals.length > 0) {
-                    actions.push(historyActions.remoteApplied(history));
+                if (view.isBusy) {
+                    if (hasHistory || isHistoryHeld) actions.push(historyActions.remoteHeld(history));
+                    if (hasAnnotations || isAnnotationsHeld) actions.push(annotationsActions.remoteHeld(annotations));
+                    isHistoryHeld = hasHistory;
+                    isAnnotationsHeld = hasAnnotations;
+                    actions.push(syncActions.inboxStored({ cursor: view.cursor }));
+                    return from(actions);
                 }
-                if (
-                    annotations.images.length + annotations.polygons.length + annotations.removedPolygonIds.length >
-                    0
-                ) {
-                    actions.push(annotationsActions.remoteApplied(annotations));
-                }
+                if (hasHistory || isHistoryHeld) actions.push(historyActions.remoteApplied(history));
+                if (hasAnnotations || isAnnotationsHeld) actions.push(annotationsActions.remoteApplied(annotations));
+                isHistoryHeld = false;
+                isAnnotationsHeld = false;
                 actions.push(syncActions.inboxApplied({ cursor: view.cursor }));
                 return from(actions);
             }),

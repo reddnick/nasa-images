@@ -45,6 +45,11 @@ export const syncActions = createActionGroup({
             quota: SyncQuota;
             at: number;
         }>(),
+        /**
+         * FR-010 (changed 2026-12-04), FR-019: the user is in the middle of something here — the inbox is
+         * stored for the other tabs and the device copy is applied up to `cursor`; this tab shows it later.
+         */
+        'Inbox Stored': props<{ cursor: number }>(),
         /** FR-010: the inbox reached the stores; the device copy is applied up to `cursor`. */
         'Inbox Applied': props<{ cursor: number }>(),
         'Pull Failed': props<{ error: SyncError; retryAt: number | null }>(),

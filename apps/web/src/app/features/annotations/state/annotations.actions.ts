@@ -10,6 +10,13 @@ export interface NewPolygon {
     readonly createdAt: number;
 }
 
+/** Sync FR-009, FR-011: records from the account, as the stores take them. */
+export interface RemoteAnnotations {
+    readonly images: readonly AnnotatedImage[];
+    readonly polygons: readonly Polygon[];
+    readonly removedPolygonIds: readonly string[];
+}
+
 /** Events of the polygon editor (ADR-0002, polygon-editor plan § Actions) — one per finished gesture. */
 export const annotationsActions = createActionGroup({
     source: 'Annotations',
@@ -42,11 +49,13 @@ export const annotationsActions = createActionGroup({
          * Sync FR-009, FR-011: records from the account, applied as given — the account already applied
          * the limits. Persisted like a gesture, never tracked as a change of this device.
          */
-        'Remote Applied': props<{
-            images: readonly AnnotatedImage[];
-            polygons: readonly Polygon[];
-            removedPolygonIds: readonly string[];
-        }>(),
+        'Remote Applied': props<RemoteAnnotations>(),
+        /**
+         * Sync FR-010 (changed 2026-12-04): records from the account that this tab does not show yet — the
+         * user is in the middle of something — but stores at once, so the other tabs show them. Each
+         * replaces the last; `remoteApplied` shows them and ends the hold. Never tracked.
+         */
+        'Remote Held': props<RemoteAnnotations>(),
         /**
          * Sync FR-010: a gesture on the canvas (a draft, a drag, a rotation, a nudge) started or ended;
          * the end is dispatched before the gesture's fact, so held records land first.

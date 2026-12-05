@@ -28,7 +28,7 @@ import { HistoryStorage } from '../data/history-storage';
 import { normalisePhrase } from '../data/phrase';
 
 import { historyActions } from './history.actions';
-import { selectAllEntries, selectSuggestionsOpen } from './history.selectors';
+import { selectAllEntries, selectStoredEntries, selectSuggestionsOpen } from './history.selectors';
 import { searchActions } from './search.actions';
 import { selectPhrase } from './search.selectors';
 
@@ -140,11 +140,13 @@ const persist = createEffect(
                 historyActions.removed,
                 historyActions.cleared,
                 historyActions.remoteApplied,
+                historyActions.remoteHeld,
             ),
             // A burst is written once, after the pause — or at once when the page is left, so a remove or
             // a clear right before a reload or a tab close is not lost (QA re-test BUG-1, FR-021).
             debounce(() => merge(timer(config.persistDebounceMs), leave$)),
-            concatLatestFrom(() => store.select(selectAllEntries)),
+            // Sync FR-010 (changed 2026-12-04): phrases held back from this tab's display are stored with it.
+            concatLatestFrom(() => store.select(selectStoredEntries)),
             tap(([, entries]) => {
                 const wasSaved = isSaved;
                 isSaved = storage.save(entries);

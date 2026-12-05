@@ -1,8 +1,8 @@
 import { createSelector, MemoizedSelector } from '@ngrx/store';
 
 import { selectSession } from '../../account';
-import { selectGestureActive, selectPersistable } from '../../annotations';
-import { selectAllEntries, selectSuggestionsOpen } from '../../search';
+import { selectGestureActive, selectPersistable, selectStoredAnnotations } from '../../annotations';
+import { selectAllEntries, selectStoredEntries, selectSuggestionsOpen } from '../../search';
 import type { ShownCopy } from '../data/device-copy';
 import { SYNC_MESSAGES } from '../data/sync-messages';
 import { SyncPhase, TrackedSnapshot } from '../data/sync.models';
@@ -146,10 +146,13 @@ export const selectTrackedSnapshot = createSelector(
     }),
 );
 
-/** FR-017: what the two stores show, as their storages write it — kept when the copy is hidden. */
+/**
+ * FR-017: what the two stores hold, as their storages write it — kept when the copy is hidden. Records held
+ * back from the display (FR-010) are in it: they are the copy's, and its cursor is past them.
+ */
 export const selectShownCopy = createSelector(
-    selectAllEntries,
-    selectPersistable,
+    selectStoredEntries,
+    selectStoredAnnotations,
     (phrases, annotations): ShownCopy => ({ phrases, annotations }),
 );
 

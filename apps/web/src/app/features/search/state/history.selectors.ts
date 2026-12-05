@@ -2,7 +2,7 @@ import { createFeatureSelector, createSelector } from '@ngrx/store';
 
 import { IndexEntry, RememberedQuery } from '../data/history.models';
 
-import { HISTORY_FEATURE_KEY, historyAdapter, HistoryState } from './history.reducer';
+import { HISTORY_FEATURE_KEY, historyAdapter, HistoryState, withRemote } from './history.reducer';
 
 export const selectHistoryState = createFeatureSelector<HistoryState>(HISTORY_FEATURE_KEY);
 
@@ -14,6 +14,14 @@ export const selectHistoryHydrated = createSelector(selectHistoryState, state =>
 export const selectSuggestionsOpen = createSelector(selectHistoryState, state => state.suggestionsOpen);
 
 export const selectAllEntries = createSelector(selectHistoryState, selectAll);
+
+/**
+ * FR-021, sync FR-010 (changed 2026-12-04): what the storage keeps — the entries shown, with the phrases from
+ * the account this tab holds back from its display, so the other tabs see them at once.
+ */
+export const selectStoredEntries = createSelector(selectHistoryState, (state): RememberedQuery[] =>
+    selectAll(state.heldRemote === null ? state : withRemote(state, state.heldRemote)),
+);
 
 export const selectHistoryCount = createSelector(selectHistoryState, state => state.ids.length);
 

@@ -4,6 +4,7 @@ import { RememberedQuery } from '../data/history.models';
 
 import { historyActions } from './history.actions';
 import { createHistoryReducer, HistoryState, initialHistoryState } from './history.reducer';
+import { selectStoredEntries } from './history.selectors';
 
 const T0 = 1_700_000_000_000;
 
@@ -247,6 +248,26 @@ describe('history reducer', () => {
                 remember('moon', T0 + 1_000),
             );
             expect(state.lastRemembered).toEqual({ phrase: 'moon', at: T0 + 1_000 });
+        });
+
+        it('FR-010 (changed 2026-12-04): held phrases are stored at once but shown only when applied; a whole copy ends the hold', () => {
+            const held = reduce(
+                remember('moon', T0),
+                historyActions.suggestionsToggled({ open: true }),
+                historyActions.remoteHeld({ upserts: [record('venus')], removals: ['moon'] }),
+            );
+            expect(phrases(held)).toEqual(['moon']);
+            const stored = (state: HistoryState): string[] => selectStoredEntries.projector(state).map(e => e.phrase);
+            expect(stored(held)).toEqual(['venus']);
+
+            // Each hold replaces the last: what is held is always the whole of what waits.
+            const again = reducer(held, historyActions.remoteHeld({ upserts: [record('mars')], removals: [] }));
+            expect(stored(again)).toEqual(['moon', 'mars']);
+
+            const shown = reducer(again, historyActions.remoteApplied({ upserts: [record('mars')], removals: [] }));
+            expect(phrases(shown)).toEqual(['moon', 'mars']);
+            expect(shown.heldRemote).toBeNull();
+            expect(reducer(held, historyActions.hydrated({ entries: [] })).heldRemote).toBeNull();
         });
 
         it('the suggestion panel is open from its opening to its closing, whatever is restored meanwhile', () => {

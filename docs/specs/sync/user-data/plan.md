@@ -4,7 +4,7 @@ tasks: ./tasks.md
 status: Approved
 owner: '@reddnick'
 created: 2026-12-04
-updated: 2026-12-04
+updated: 2026-12-05
 related-adrs: [ADR-0002, ADR-0006, ADR-0007, ADR-0009]
 ---
 
@@ -516,8 +516,8 @@ interface SyncState {
   readonly cursor: number; // applied up to this seq
   readonly pending: number; // outbox entries of the owner, held ones included
   readonly held: number; // waiting for the quota (FR-027)
-  readonly inbox: readonly SyncRecord[]; // pulled or answered, waiting for the user's action to end (FR-010)
-  readonly inboxCursor: number | null; // cursor of the last page in the inbox; applying moves `cursor` there
+  readonly inbox: readonly SyncRecord[]; // pulled or answered, not shown here until the user's action ends (FR-010)
+  readonly inboxCursor: number | null; // cursor of the last page not stored yet; storing or applying moves `cursor` there
   readonly online: boolean; // the browser's last word on the network (FR-015, FR-020)
   readonly lastSuccessAt: number | null;
   readonly phase: SyncPhase;
@@ -578,7 +578,8 @@ shapes.
 `outboxChanged({ outbox })`, `pushStarted`, `pushSucceeded({ results,
 trimmed, quota, at, outbox })`, `pushFailed({ error, retryAt })`,
 `pullRequested`, `pullStarted`, `pageReceived({ records, cursor,
-hasMore, quota, at })`, `inboxApplied({ cursor })`, `pullFailed({ error,
+hasMore, quota, at })`, `inboxStored({ cursor })` (T490), `inboxApplied({
+cursor })`, `pullFailed({ error,
 retryAt })`, `connectivityChanged({ online })`, `deviceCopyRemoved({
 reason })` (`signed-out` \| `account-deleted` \| `other-account`),
 `ownerReleased` (deleted here by email: outbox and meta go, the copy
@@ -593,27 +594,29 @@ the paths without a new change. `pullRequested` is the push's "then pull"
 New tier 1 actions, handled by their own reducers and persisted by their
 own `persist` effects, **never tracked** as local changes:
 `historyActions.remoteApplied({ upserts, removals })`,
+`historyActions.remoteHeld({ upserts, removals })` (T490),
 `historyActions.suggestionsToggled({ open })`,
 `annotationsActions.remoteApplied({ images, polygons, removedPolygonIds
-})`, `annotationsActions.gestureChanged({ active })`. `hydrated` (both)
+})`, `annotationsActions.remoteHeld(…)` (T490),
+`annotationsActions.gestureChanged({ active })`. `hydrated` (both)
 stays the way a whole copy is replaced (combine, sign-out, another tab).
 
 ### Effects (`sync.effects.ts`, functional)
 
-| Effect         | On                                                                                                                                                                    | Does                                                                                                                                                                                                                                                                                                                                 | FR                                     |
-| -------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | -------------------------------------- |
-| `start`        | effects start (deferred one-shot)                                                                                                                                     | reads `SyncMeta` and the outbox count; a `phase: 'combining'` meta re-copies `staged` → `started`                                                                                                                                                                                                                                    | FR-005, FR-015                         |
-| `reconcile`    | `selectSession` (distinct), `started`                                                                                                                                 | applies the table in «Session reconcile»                                                                                                                                                                                                                                                                                             | FR-017, FR-018, FR-021, FR-024         |
-| `track`        | every action, with `concatLatestFrom` of the two persistable snapshots                                                                                                | when `owner` is set: `diffSnapshots(previous, next)` → outbox entries (`madeAt = clock()`, `baseCursor = cursor`); `cleared` → one `history.clear`, `imageCleared` → one `image.clear`; untracked actions (`hydrated`, `remoteApplied`) only move the baseline; without an owner nothing is recorded (FR-001)                        | FR-001, FR-008, FR-013                 |
-| `push`         | `changesQueued` debounced `pushDelayMs` (1 s), `started`, `connectivityChanged(true)`, page return, quota freed, retry timer — leader tab only                        | batches of ≤ 100, newest entry per item only (older ones of the same item are deleted unsent — the later state wins whole, ADR-0009); `sentAt = clock()` at send; results applied as remote records unless a newer entry for that item waits; acknowledged entries deleted; `over-quota` entries marked `held`; then `pullRequested` | FR-008, FR-009, FR-015, FR-016, FR-027 |
-| `pull`         | `started`, page return (`visibilitychange` → visible), `connectivityChanged(true)`, after each push, retry timer — leader tab only; a follower asks the leader (T470) | pages until `hasMore` is false; every page validated (FR-026); records go to `inbox`; `exhaustMap` with one re-run if asked again while running                                                                                                                                                                                      | FR-009, FR-026                         |
-| `applyInbox`   | `inbox` non-empty and `selectUserBusy` false                                                                                                                          | `applyRemote(inbox, pendingItemKeys)` → `historyActions.remoteApplied` + `annotationsActions.remoteApplied` → `inboxApplied({ cursor })`, cursor saved; items with a waiting local change are skipped — the push decides them                                                                                                        | FR-009, FR-010, FR-011                 |
-| `retry`        | `pushFailed`, `pullFailed` with a retryable error                                                                                                                     | `backoff(attempt)`: 5 s, 10 s, 20 s … at most 5 min; reset on success; an `online` event retries at once — FR-015's 10 s count from the device's own connection returning, an account back while the device stayed online is found by the back-off (owner 2026-12-04, T480)                                                          | FR-015, FR-016                         |
-| `combine`      | `combineStarted`                                                                                                                                                      | full pull (from 0) kept in memory → `combine(local, account, offset)` → `staged` written in one `setItem` → tier 1 keys + outbox entries written → `hydrated` (both) → `owner` set, `phase: 'ready'` → `combineFinished({ summary })` → push                                                                                         | FR-005, FR-006, FR-007                 |
-| `notify`       | `combineFinished`, first `held` > 0, `pushSucceeded` with `trimmed`, `deviceCopyRemoved({ reason: 'account-deleted' })`                                               | one `MatSnackBar` message each, polite live region: "Added 12 phrases and 3 images to your account" + "Kept the 20 most recently changed polygons on: Gale crater, …" (FR-007); "An image did not fit in your account (500 images); its polygons wait on this device" — once until the quota frees (FR-027); the FR-024 notice       | FR-007, FR-024, FR-027                 |
-| `status`       | `online`/`offline` events, every sync action                                                                                                                          | `connectivityChanged`; the leader writes `status` and `lastSuccessAt` into `SyncMeta`; other tabs follow through `metaChangedElsewhere` (storage event) — the same state in every tab within 1 s                                                                                                                                     | FR-019, FR-020                         |
-| `signOutCheck` | registered with `SignOutChecks` when effects start                                                                                                                    | `pending > 0` → dialog "N changes have not reached your account yet. Signing out now loses them." with **Wait for them** (default, `cdkFocusInitial`) and **Sign out anyway**; Wait resolves `false` and pushes at once                                                                                                              | FR-022                                 |
-| `otherAccount` | `reconcile` meeting another account's copy                                                                                                                            | dialog "This device holds another account's data; its N unsent changes will be lost." — **Continue** → `deviceCopyRemoved`, then adopt (full pull); **Cancel** (default) → `accountActions.signOutRequested` for the new session, the old copy stays                                                                                 | FR-018                                 |
+| Effect         | On                                                                                                                                                                    | Does                                                                                                                                                                                                                                                                                                                                                                                                                                               | FR                                     |
+| -------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------- |
+| `start`        | effects start (deferred one-shot)                                                                                                                                     | reads `SyncMeta` and the outbox count; a `phase: 'combining'` meta re-copies `staged` → `started`                                                                                                                                                                                                                                                                                                                                                  | FR-005, FR-015                         |
+| `reconcile`    | `selectSession` (distinct), `started`                                                                                                                                 | applies the table in «Session reconcile»                                                                                                                                                                                                                                                                                                                                                                                                           | FR-017, FR-018, FR-021, FR-024         |
+| `track`        | every action, with `concatLatestFrom` of the two persistable snapshots                                                                                                | when `owner` is set: `diffSnapshots(previous, next)` → outbox entries (`madeAt = clock()`, `baseCursor = cursor`); `cleared` → one `history.clear`, `imageCleared` → one `image.clear`; untracked actions (`hydrated`, `remoteApplied`, `remoteHeld`) only move the baseline; without an owner nothing is recorded (FR-001)                                                                                                                        | FR-001, FR-008, FR-013                 |
+| `push`         | `changesQueued` debounced `pushDelayMs` (1 s), `started`, `connectivityChanged(true)`, page return, quota freed, retry timer — leader tab only                        | batches of ≤ 100, newest entry per item only (older ones of the same item are deleted unsent — the later state wins whole, ADR-0009); `sentAt = clock()` at send; results applied as remote records unless a newer entry for that item waits; acknowledged entries deleted; `over-quota` entries marked `held`; then `pullRequested`                                                                                                               | FR-008, FR-009, FR-015, FR-016, FR-027 |
+| `pull`         | `started`, page return (`visibilitychange` → visible), `connectivityChanged(true)`, after each push, retry timer — leader tab only; a follower asks the leader (T470) | pages until `hasMore` is false; every page validated (FR-026); records go to `inbox`; `exhaustMap` with one re-run if asked again while running                                                                                                                                                                                                                                                                                                    | FR-009, FR-026                         |
+| `applyInbox`   | `inbox` non-empty — on a page, a push answer, a queued change, the gesture or the panel toggling                                                                      | user not busy: `applyRemote(inbox, pendingItemKeys)` → `historyActions.remoteApplied` + `annotationsActions.remoteApplied` → `inboxApplied({ cursor })`, cursor saved; user busy (`selectUserBusy`): the same result as `remoteHeld` (stored, not shown) → `inboxStored({ cursor })`, cursor saved, the inbox kept until the action ends (FR-010, changed 2026-12-04, T490); items with a waiting local change are skipped — the push decides them | FR-009, FR-010, FR-011, FR-019         |
+| `retry`        | `pushFailed`, `pullFailed` with a retryable error                                                                                                                     | `backoff(attempt)`: 5 s, 10 s, 20 s … at most 5 min; reset on success; an `online` event retries at once — FR-015's 10 s count from the device's own connection returning, an account back while the device stayed online is found by the back-off (owner 2026-12-04, T480)                                                                                                                                                                        | FR-015, FR-016                         |
+| `combine`      | `combineStarted`                                                                                                                                                      | full pull (from 0) kept in memory → `combine(local, account, offset)` → `staged` written in one `setItem` → tier 1 keys + outbox entries written → `hydrated` (both) → `owner` set, `phase: 'ready'` → `combineFinished({ summary })` → push                                                                                                                                                                                                       | FR-005, FR-006, FR-007                 |
+| `notify`       | `combineFinished`, first `held` > 0, `pushSucceeded` with `trimmed`, `deviceCopyRemoved({ reason: 'account-deleted' })`                                               | one `MatSnackBar` message each, polite live region: "Added 12 phrases and 3 images to your account" + "Kept the 20 most recently changed polygons on: Gale crater, …" (FR-007); "An image did not fit in your account (500 images); its polygons wait on this device" — once until the quota frees (FR-027); the FR-024 notice                                                                                                                     | FR-007, FR-024, FR-027                 |
+| `status`       | `online`/`offline` events, every sync action                                                                                                                          | `connectivityChanged`; the leader writes `status` and `lastSuccessAt` into `SyncMeta`; other tabs follow through `metaChangedElsewhere` (storage event) — the same state in every tab within 1 s                                                                                                                                                                                                                                                   | FR-019, FR-020                         |
+| `signOutCheck` | registered with `SignOutChecks` when effects start                                                                                                                    | `pending > 0` → dialog "N changes have not reached your account yet. Signing out now loses them." with **Wait for them** (default, `cdkFocusInitial`) and **Sign out anyway**; Wait resolves `false` and pushes at once                                                                                                                                                                                                                            | FR-022                                 |
+| `otherAccount` | `reconcile` meeting another account's copy                                                                                                                            | dialog "This device holds another account's data; its N unsent changes will be lost." — **Continue** → `deviceCopyRemoved`, then adopt (full pull); **Cancel** (default) → `accountActions.signOutRequested` for the new session, the old copy stays                                                                                                                                                                                               | FR-018                                 |
 
 **As built (T422).** A tab pushes and pulls only while its copy belongs
 to the account signed in on it (`selectCanSync`: `owner` = the session's
@@ -685,6 +688,30 @@ cursor has one writer. A browser with Web Locks but no `BroadcastChannel`
 could not ask, so there every tab leads. A connection returning and the
 tab's own changes need nothing new: every tab sees the `online` event,
 and the leader pushes what a follower queued, then pulls.
+
+**As built (T490, FR-010 changed 2026-12-04: "Pause only for the tab with
+the action").** A busy leader no longer holds the other tabs back. When the user
+is mid-action in the leading tab, `applyInbox` hands what the inbox would
+apply to the two tier 1 stores as `remoteHeld` and moves the cursor at once
+(`inboxStored`, saved by `status`); each store keeps it in `heldRemote`,
+which its display does not read, and its `persist` writes the stored view
+(`selectStoredEntries`, `selectStoredAnnotations`: the shown collections
+with the held records applied), so the other tabs re-hydrate from storage
+as for any other write. The inbox stays; when the action ends `applyInbox`
+applies it (`remoteApplied`, which ends the hold) and `inboxApplied`. A
+store is told only when it holds something or did (each `remoteHeld`
+replaces the last), and a queued change recomputes the hold, so an item the
+user changes meanwhile is left to the push. The hold lives in the store, not
+in a write of sync's own, so a write of this tab meanwhile — a phrase
+remembered while typing — carries the held records instead of overwriting
+them after the cursor passed them; a whole copy (`hydrated`) ends a hold,
+since the stored copy already has it. `track` compares the shown
+collections and treats `remoteHeld` as untracked, so nothing held is sent
+back; a change made meanwhile carries the advanced cursor and so counts as
+newer than the held version of its item, as a gesture's end already does.
+The FR-017 hide keeps the stored view (`selectShownCopy`), held records
+included. A follower's display waits through its own cross-tab `sync`
+effects, as before.
 
 ### Session reconcile (`reconcile`) — FR-005, FR-017, FR-018, FR-021, FR-024
 
@@ -819,7 +846,8 @@ drawing, dragging, rotating, nudging) and the dialog dispatches
 **before** its fact (`polygonMoved` …), so held records land first and the
 user's action is the newer change (spec Edge Cases, FR-011). The tier 1
 cross-tab `sync` effects wait for the same gate, so another tab's write
-never moves a polygon under the pointer either.
+never moves a polygon under the pointer either. The gate pauses only this
+tab's display: what it holds back is stored at once (T490, «Effects»).
 
 ### Combining — `data/combine.ts` (pure) — FR-005, FR-006, FR-007
 

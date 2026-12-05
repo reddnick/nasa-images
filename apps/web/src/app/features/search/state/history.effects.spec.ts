@@ -13,7 +13,7 @@ import { RememberedQuery } from '../data/history.models';
 
 import { historyActions } from './history.actions';
 import { historyEffects } from './history.effects';
-import { selectAllEntries } from './history.selectors';
+import { selectAllEntries, selectStoredEntries } from './history.selectors';
 import { searchActions } from './search.actions';
 import { selectPhrase } from './search.selectors';
 
@@ -62,6 +62,7 @@ describe('history effects', () => {
         const seen = vi.fn();
         historyEffects.hydrate(storage, gate).subscribe(seen);
         store.overrideSelector(selectAllEntries, [entry('mars')]);
+        store.overrideSelector(selectStoredEntries, [entry('mars')]);
         scheduler.run(({ hot, flush }) => {
             const actions$ = hot('r', { r: historyActions.removed({ phrase: 'moon' }) });
             historyEffects
@@ -84,6 +85,7 @@ describe('history effects', () => {
         const warn = vi.fn();
         const logger = { warn, error: vi.fn() } as unknown as AppLogger;
         store.overrideSelector(selectAllEntries, [entry('moon')]);
+        store.overrideSelector(selectStoredEntries, [entry('moon')]);
         scheduler.run(({ hot, flush }) => {
             const actions$ = hot('r 1s r 1s r 1s r', { r: historyActions.removed({ phrase: 'mars' }) });
             historyEffects
@@ -135,6 +137,7 @@ describe('history effects', () => {
 
     it('sync FR-009: phrases applied from the account are written to storage; the panel is not', () => {
         store.overrideSelector(selectAllEntries, [entry('moon')]);
+        store.overrideSelector(selectStoredEntries, [entry('moon')]);
         const storage = { save: vi.fn(() => true) } as unknown as HistoryStorage;
         scheduler.run(({ hot, flush }) => {
             const actions$ = hot('o-r', {
@@ -147,6 +150,23 @@ describe('history effects', () => {
             flush();
         });
         expect(storage.save).toHaveBeenCalledTimes(1);
+    });
+
+    it('sync FR-010 (changed 2026-12-04): phrases held back from the open panel are written at once, with the entries shown', () => {
+        store.overrideSelector(selectAllEntries, [entry('mars')]);
+        store.overrideSelector(selectStoredEntries, [entry('mars'), entry('moon')]);
+        const storage = { save: vi.fn(() => true) } as unknown as HistoryStorage;
+        scheduler.run(({ hot, flush }) => {
+            const actions$ = hot('o-h', {
+                o: historyActions.suggestionsToggled({ open: true }),
+                h: historyActions.remoteHeld({ upserts: [], removals: [] }),
+            });
+            historyEffects
+                .persist(actions$, store as Store, storage, DEFAULT_HISTORY_CONFIG, NEVER, OPEN, LOGGER)
+                .subscribe();
+            flush();
+        });
+        expect(storage.save).toHaveBeenCalledExactlyOnceWith([entry('mars'), entry('moon')]);
     });
 
     it('FR-001: a search that succeeded is remembered; empty and failed searches are not', () => {
@@ -169,6 +189,7 @@ describe('history effects', () => {
     it('FR-006: opening an image weighs the current phrase when it is remembered', () => {
         store.overrideSelector(selectPhrase, 'moon');
         store.overrideSelector(selectAllEntries, [entry('moon')]);
+        store.overrideSelector(selectStoredEntries, [entry('moon')]);
         scheduler.run(({ hot, expectObservable }) => {
             const actions$ = hot('a', { a: searchActions.resultActivated({ id: 'PIA1' }) });
             expectObservable(historyEffects.weigh(actions$, store as Store, () => T0 + 7)).toBe('o', {
@@ -180,6 +201,7 @@ describe('history effects', () => {
     it('FR-006: opening an image from a phrase that is not remembered weighs nothing', () => {
         store.overrideSelector(selectPhrase, 'xqzv');
         store.overrideSelector(selectAllEntries, [entry('moon')]);
+        store.overrideSelector(selectStoredEntries, [entry('moon')]);
         scheduler.run(({ hot, expectObservable }) => {
             const actions$ = hot('a', { a: searchActions.resultActivated({ id: 'PIA1' }) });
             expectObservable(historyEffects.weigh(actions$, store as Store, () => T0)).toBe('');
@@ -188,6 +210,7 @@ describe('history effects', () => {
 
     it('QA BUG-3 (Edge Cases): an empty search for a remembered phrase zeroes its match count; other empty searches do nothing', () => {
         store.overrideSelector(selectAllEntries, [entry('zzqx frumble')]);
+        store.overrideSelector(selectStoredEntries, [entry('zzqx frumble')]);
         scheduler.run(({ hot, expectObservable }) => {
             const actions$ = hot('a-b', {
                 a: searchActions.searchEmpty({ phrase: 'zzqx frumble', at: T0 }),
@@ -201,6 +224,7 @@ describe('history effects', () => {
 
     it('FR-014 (changed 2026-12-03): the empty search of a phrase the user just chose is a use; a typed one, or a later one, is not', () => {
         store.overrideSelector(selectAllEntries, [entry('zzqx frumble')]);
+        store.overrideSelector(selectStoredEntries, [entry('zzqx frumble')]);
         scheduler.run(({ hot, expectObservable }) => {
             const actions$ = hot('-p-e-t-f', {
                 p: searchActions.inputChanged({ raw: '  ZZQX  frumble ', immediate: true }),
@@ -217,6 +241,7 @@ describe('history effects', () => {
 
     it('QA BUG-3: a zeroed match count is written to storage like any other change', () => {
         store.overrideSelector(selectAllEntries, [entry('moon')]);
+        store.overrideSelector(selectStoredEntries, [entry('moon')]);
         const storage = { load: vi.fn(() => []), save: vi.fn() } as unknown as HistoryStorage;
         scheduler.run(({ hot, flush }) => {
             const actions$ = hot('a', { a: historyActions.matchesLost({ phrase: 'moon', at: T0, used: false }) });
@@ -230,6 +255,7 @@ describe('history effects', () => {
 
     it('FR-021: a burst of history changes is written once, after the debounce, with the current entries', () => {
         store.overrideSelector(selectAllEntries, [entry('moon'), entry('mars')]);
+        store.overrideSelector(selectStoredEntries, [entry('moon'), entry('mars')]);
         const storage = { load: vi.fn(() => []), save: vi.fn() } as unknown as HistoryStorage;
         scheduler.run(({ hot, expectObservable, flush }) => {
             const actions$ = hot('a 10ms b 10ms c', {
@@ -256,6 +282,7 @@ describe('history effects', () => {
 
     it('QA re-test BUG-1 (FR-021): a change still waiting for the debounce is written the moment the page is left', () => {
         store.overrideSelector(selectAllEntries, [entry('nebula')]);
+        store.overrideSelector(selectStoredEntries, [entry('nebula')]);
         const storage = { load: vi.fn(() => []), save: vi.fn() } as unknown as HistoryStorage;
         scheduler.run(({ hot, expectObservable, flush }) => {
             const actions$ = hot('r', { r: historyActions.removed({ phrase: 'comet tail' }) });
@@ -270,6 +297,7 @@ describe('history effects', () => {
 
     it('QA re-test BUG-1 (FR-021): leaving with nothing pending writes nothing', () => {
         store.overrideSelector(selectAllEntries, [entry('nebula')]);
+        store.overrideSelector(selectStoredEntries, [entry('nebula')]);
         const storage = { load: vi.fn(() => []), save: vi.fn() } as unknown as HistoryStorage;
         scheduler.run(({ hot, flush }) => {
             const actions$ = hot('r', { r: historyActions.removed({ phrase: 'comet tail' }) });
@@ -315,6 +343,7 @@ describe('history effects', () => {
 
     it('FR-021: hydration itself is not written back', () => {
         store.overrideSelector(selectAllEntries, []);
+        store.overrideSelector(selectStoredEntries, []);
         const storage = { load: vi.fn(() => []), save: vi.fn() } as unknown as HistoryStorage;
         scheduler.run(({ hot, expectObservable, flush }) => {
             const actions$ = hot('h', { h: historyActions.hydrated({ entries: [] }) });

@@ -37,7 +37,7 @@ import { AnnotationsStorage } from '../data/annotations-storage';
 import { toImageTitle } from '../data/image-title';
 
 import { annotationsActions } from './annotations.actions';
-import { selectGestureActive, selectPersistable } from './annotations.selectors';
+import { selectGestureActive, selectStoredAnnotations } from './annotations.selectors';
 
 /**
  * FR-016: the polygons are restored once, the moment the effects start —
@@ -102,9 +102,11 @@ const persist = createEffect(
                 annotationsActions.imageCleared,
                 annotationsActions.frameMeasured,
                 annotationsActions.remoteApplied,
+                annotationsActions.remoteHeld,
             ),
             debounce(() => merge(timer(config.persistDebounceMs), leave$)),
-            concatLatestFrom(() => store.select(selectPersistable)),
+            // Sync FR-010 (changed 2026-12-04): records held back from this page's display are stored with it.
+            concatLatestFrom(() => store.select(selectStoredAnnotations)),
             tap(([, snapshot]) => {
                 const wasSaved = isSaved;
                 isSaved = storage.save(snapshot);

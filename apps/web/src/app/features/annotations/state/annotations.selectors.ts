@@ -3,7 +3,13 @@ import { createFeatureSelector, createSelector, MemoizedSelector } from '@ngrx/s
 import { AnnotatedImage, Polygon } from '../data/annotation.models';
 import { AnnotationsSnapshot } from '../data/annotations-storage';
 
-import { ANNOTATIONS_FEATURE_KEY, AnnotationsState, imagesAdapter, polygonsAdapter } from './annotations.reducer';
+import {
+    ANNOTATIONS_FEATURE_KEY,
+    AnnotationsState,
+    imagesAdapter,
+    polygonsAdapter,
+    withRemote,
+} from './annotations.reducer';
 
 export const selectAnnotationsState = createFeatureSelector<AnnotationsState>(ANNOTATIONS_FEATURE_KEY);
 
@@ -47,9 +53,18 @@ export function selectPolygonCount(imageId: string): MemoizedSelector<object, nu
     return createSelector(selectPolygonsForImage(imageId), list => list.length);
 }
 
-/** FR-016: everything the storage keeps. */
+/** FR-016: everything the page shows — what sync compares to find this device's changes. */
 export const selectPersistable = createSelector(
     selectImagesState,
     selectAllPolygons,
     (imageState, all): AnnotationsSnapshot => ({ images: images.selectAll(imageState), polygons: all }),
 );
+
+/**
+ * FR-016, sync FR-010 (changed 2026-12-04): everything the storage keeps — what the page shows, with the
+ * records from the account this tab holds back from its display, so the other tabs see them at once.
+ */
+export const selectStoredAnnotations = createSelector(selectAnnotationsState, (state): AnnotationsSnapshot => {
+    const stored = state.heldRemote === null ? state : withRemote(state, state.heldRemote);
+    return { images: images.selectAll(stored.images), polygons: polygons.selectAll(stored.polygons) };
+});

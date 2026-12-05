@@ -17,8 +17,8 @@ import { PAGE_RETURN } from '../../../core/lifecycle/page-return.token';
 import { PAGE_VISIBLE } from '../../../core/lifecycle/page-visible.token';
 import { AppLogger } from '../../../core/logging/app-logger';
 import { Account, accountActions, ACCOUNT_PROVIDERS } from '../../account';
-import { annotationsActions, ANNOTATIONS_PROVIDERS } from '../../annotations';
-import { HISTORY_PROVIDERS, historyActions, selectAllEntries } from '../../search';
+import { annotationsActions, ANNOTATIONS_PROVIDERS, AnnotationsStorage, selectPersistable } from '../../annotations';
+import { HISTORY_PROVIDERS, historyActions, HistoryStorage, selectAllEntries } from '../../search';
 import { SyncDeviceCopy } from '../data/device-copy';
 import { outboxCount } from '../data/outbox';
 import { SyncLeader } from '../data/sync-leader';
@@ -207,6 +207,14 @@ function own(h: Harness, cursor = 7): void {
 
 function remember(phrase: string): Action {
     return historyActions.remembered({ phrase, matchCount: 5, at: Date.now() });
+}
+
+/** The phrases the history storage holds — what the other tabs of the profile read (FR-019). */
+function storedPhrases(): string[] {
+    return TestBed.inject(HistoryStorage)
+        .load()
+        .map(entry => entry.phrase)
+        .sort();
 }
 
 async function phrases(h: Harness): Promise<string[]> {
@@ -580,8 +588,91 @@ describe('sync effects', () => {
             h.dispatch(annotationsActions.gestureChanged({ active: false }));
             expect(await phrases(h)).toEqual(['moon']);
             expect(h.emitted.map(action => action.type)).toEqual([
+                historyActions.remoteHeld.type,
+                syncActions.inboxStored.type,
                 historyActions.remoteApplied.type,
                 syncActions.inboxApplied.type,
+            ]);
+        });
+
+        it('FR-010 (changed 2026-12-04), FR-019: a busy leader stores the records for the other tabs and moves the cursor at once; only what it shows waits', async () => {
+            setUp();
+            own(h, 7);
+            h.run(() => syncEffects.applyInbox());
+            h.dispatch(
+                historyActions.suggestionsToggled({ open: true }),
+                syncActions.pageReceived({ records: [moon], cursor: 9, hasMore: false, quota: QUOTA, at: T0 }),
+            );
+            vi.advanceTimersByTime(1_000);
+            expect(storedPhrases()).toEqual(['moon']);
+            expect(await h.state()).toMatchObject({ cursor: 9, inbox: [moon] });
+            expect(await phrases(h)).toEqual([]);
+
+            // A change the user makes meanwhile is stored with the held records, never over them.
+            h.dispatch(remember('mars'));
+            vi.advanceTimersByTime(1_000);
+            expect(storedPhrases()).toEqual(['mars', 'moon']);
+            expect(await phrases(h)).toEqual(['mars']);
+
+            h.dispatch(historyActions.suggestionsToggled({ open: false }));
+            expect(await phrases(h)).toEqual(['mars', 'moon']);
+            expect(await h.state()).toMatchObject({ cursor: 9, inbox: [] });
+            vi.advanceTimersByTime(1_000);
+            expect(storedPhrases()).toEqual(['mars', 'moon']);
+        });
+
+        it('FR-010 (changed 2026-12-04): a polygon from the account is stored during a gesture and shown as it ends', async () => {
+            setUp();
+            own(h, 7);
+            h.run(() => syncEffects.applyInbox());
+            const image: SyncRecord = {
+                seq: 8,
+                kind: 'image',
+                key: 'img-1',
+                image: { id: 'img-1', frameWidth: 640, frameHeight: 480 },
+            };
+            const polygon: SyncRecord = {
+                seq: 9,
+                kind: 'polygon',
+                key: 'p-1',
+                removed: false,
+                polygon: {
+                    id: 'p-1',
+                    imageId: 'img-1',
+                    vertices: [
+                        { x: 0, y: 0 },
+                        { x: 10, y: 0 },
+                        { x: 0, y: 10 },
+                    ],
+                    rotation: 0,
+                    colorIndex: 0,
+                    order: 0,
+                    createdAt: T0,
+                    changedAt: T0,
+                },
+            };
+            h.dispatch(
+                annotationsActions.gestureChanged({ active: true }),
+                syncActions.pageReceived({
+                    records: [image, polygon],
+                    cursor: 9,
+                    hasMore: false,
+                    quota: QUOTA,
+                    at: T0,
+                }),
+            );
+            vi.advanceTimersByTime(1_000);
+            expect(
+                TestBed.inject(AnnotationsStorage)
+                    .load()
+                    .polygons.map(stored => stored.id),
+            ).toEqual(['p-1']);
+            expect((await firstValueFrom(h.store.select(selectPersistable))).polygons).toEqual([]);
+            expect((await h.state()).cursor).toBe(9);
+
+            h.dispatch(annotationsActions.gestureChanged({ active: false }));
+            expect((await firstValueFrom(h.store.select(selectPersistable))).polygons.map(shown => shown.id)).toEqual([
+                'p-1',
             ]);
         });
 

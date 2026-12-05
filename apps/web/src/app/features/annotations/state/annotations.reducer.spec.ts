@@ -5,6 +5,7 @@ import { AnnotatedImage, Polygon, Vertex } from '../data/annotation.models';
 
 import { annotationsActions, NewPolygon } from './annotations.actions';
 import { AnnotationsState, createAnnotationsReducer, initialAnnotationsState } from './annotations.reducer';
+import { selectStoredAnnotations } from './annotations.selectors';
 
 const reducer = createAnnotationsReducer({ ...DEFAULT_ANNOTATIONS_CONFIG, maxPolygonsPerImage: 3, maxVertices: 5 });
 const reduce = (...actions: Action[]): AnnotationsState =>
@@ -236,6 +237,27 @@ describe('annotations reducer', () => {
                 annotationsActions.remoteApplied({ images: [IMAGE], polygons: many, removedPolygonIds: [] }),
             );
             expect(state.polygons.ids).toHaveLength(4);
+        });
+
+        it('sync FR-010 (changed 2026-12-04): held records are stored at once but shown only when applied; a whole copy ends the hold', () => {
+            const held = reduce(
+                open(),
+                add('a'),
+                annotationsActions.gestureChanged({ active: true }),
+                annotationsActions.remoteHeld({ images: [], polygons: [remote()], removedPolygonIds: ['a'] }),
+            );
+            expect(held.polygons.ids).toEqual(['a']);
+            const stored = selectStoredAnnotations.projector(held);
+            expect(stored.polygons.map(p => p.id)).toEqual(['r1']);
+            expect(stored.images.map(image => image.id)).toEqual(['PIA1']);
+
+            const shown = reducer(
+                held,
+                annotationsActions.remoteApplied({ images: [], polygons: [remote()], removedPolygonIds: ['a'] }),
+            );
+            expect(shown.polygons.ids).toEqual(['r1']);
+            expect(shown.heldRemote).toBeNull();
+            expect(reducer(held, annotationsActions.hydrated({ images: [], polygons: [] })).heldRemote).toBeNull();
         });
 
         it('a gesture is in progress from its start to its end, whatever is restored meanwhile', () => {

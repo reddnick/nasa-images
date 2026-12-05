@@ -5,7 +5,7 @@ import { AnnotationsConfig, DEFAULT_ANNOTATIONS_CONFIG } from '../../../core/con
 import { AnnotatedImage, MIN_POLYGON_VERTICES, Polygon } from '../data/annotation.models';
 import { normaliseAngle } from '../data/geometry';
 
-import { annotationsActions } from './annotations.actions';
+import { annotationsActions, RemoteAnnotations } from './annotations.actions';
 
 export const ANNOTATIONS_FEATURE_KEY = 'annotations';
 
@@ -26,6 +26,11 @@ export interface AnnotationsState {
     readonly hydrated: boolean;
     /** A gesture is under way on the canvas: records from the account and other tabs wait (sync FR-010). */
     readonly gestureActive: boolean;
+    /**
+     * Sync FR-010 (changed 2026-12-04): records from the account stored but not shown yet — the storage
+     * holds the collections with these applied (`selectStoredAnnotations`), so the other tabs are never held back.
+     */
+    readonly heldRemote: RemoteAnnotations | null;
 }
 
 export const initialAnnotationsState: AnnotationsState = {
@@ -33,7 +38,28 @@ export const initialAnnotationsState: AnnotationsState = {
     polygons: polygonsAdapter.getInitialState(),
     hydrated: false,
     gestureActive: false,
+    heldRemote: null,
 };
+
+/**
+ * Sync FR-009, FR-011: as given — no cap, no stack rule; the account applied them. An image whose last
+ * polygon a remote removal takes keeps its frame, as after `polygonRemoved` and `imageCleared`: the next
+ * polygon drawn on it needs the frame, and an image without polygons is never sent (sync plan «Tracking»),
+ * so keeping it costs one small entry on this device only.
+ */
+export function withRemote(
+    state: AnnotationsState,
+    { images, polygons, removedPolygonIds }: RemoteAnnotations,
+): AnnotationsState {
+    return {
+        ...state,
+        images: imagesAdapter.upsertMany([...images], state.images),
+        polygons: polygonsAdapter.removeMany(
+            [...removedPolygonIds],
+            polygonsAdapter.upsertMany([...polygons], state.polygons),
+        ),
+    };
+}
 
 function polygonsOf(state: AnnotationsState, imageId: string): Polygon[] {
     const all: Polygon[] = [];
@@ -56,20 +82,16 @@ export function createAnnotationsReducer(
             images: imagesAdapter.setAll([...images], state.images),
             polygons: polygonsAdapter.setAll([...polygons], state.polygons),
             hydrated: true,
+            // A whole copy replaces what was held: a stored one already holds it, a new one is not its.
+            heldRemote: null,
         })),
 
-        // Sync FR-009, FR-011: as given — no cap, no stack rule; the account applied them.
-        // An image whose last polygon a remote removal takes keeps its frame, as after `polygonRemoved` and
-        // `imageCleared`: the next polygon drawn on it needs the frame, and an image without polygons is
-        // never sent (sync plan «Tracking»), so keeping it costs one small entry on this device only.
-        on(annotationsActions.remoteApplied, (state, { images, polygons, removedPolygonIds }): AnnotationsState => ({
-            ...state,
-            images: imagesAdapter.upsertMany([...images], state.images),
-            polygons: polygonsAdapter.removeMany(
-                [...removedPolygonIds],
-                polygonsAdapter.upsertMany([...polygons], state.polygons),
-            ),
+        // Sync FR-009, FR-011: shown as given; what was held is shown with them (FR-010).
+        on(annotationsActions.remoteApplied, (state, remote): AnnotationsState => ({
+            ...withRemote(state, remote),
+            heldRemote: null,
         })),
+        on(annotationsActions.remoteHeld, (state, remote): AnnotationsState => ({ ...state, heldRemote: remote })),
 
         on(annotationsActions.gestureChanged, (state, { active }): AnnotationsState =>
             state.gestureActive === active ? state : { ...state, gestureActive: active },

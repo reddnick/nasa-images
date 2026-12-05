@@ -10,4 +10,4 @@ export { historyActions } from './state/history.actions';
 export { HISTORY_PROVIDERS } from './history.providers';
 export { HistoryStorage } from './data/history-storage';
 export { keepMostRecentlyUsed } from './data/history-cap';
-export { selectAllEntries, selectSuggestionsOpen } from './state/history.selectors';
+export { selectAllEntries, selectStoredEntries, selectSuggestionsOpen } from './state/history.selectors';

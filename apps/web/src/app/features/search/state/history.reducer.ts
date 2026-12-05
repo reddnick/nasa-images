@@ -6,7 +6,7 @@ import { keepMostRecentlyUsed } from '../data/history-cap';
 import { RememberedQuery } from '../data/history.models';
 import { splitWords } from '../data/words';
 
-import { historyActions } from './history.actions';
+import { historyActions, RemoteHistory } from './history.actions';
 
 export const HISTORY_FEATURE_KEY = 'history';
 
@@ -23,13 +23,28 @@ export interface HistoryState extends EntityState<RememberedQuery> {
     readonly lastRemembered: { readonly phrase: string; readonly at: number } | null;
     /** The suggestion panel is open: phrases from the account and other tabs wait (sync FR-010). */
     readonly suggestionsOpen: boolean;
+    /**
+     * Sync FR-010 (changed 2026-12-04): phrases from the account stored but not shown yet — the storage
+     * holds the entries with these applied (`selectStoredEntries`), so the other tabs are never held back.
+     */
+    readonly heldRemote: RemoteHistory | null;
 }
 
 export const initialHistoryState: HistoryState = historyAdapter.getInitialState({
     hydrated: false,
     lastRemembered: null,
     suggestionsOpen: false,
+    heldRemote: null,
 });
+
+/** Sync FR-009, FR-011: phrases from the account, as given — no cap, no prefix rule; the account applied them. */
+export function withRemote(state: HistoryState, { upserts, removals }: RemoteHistory): HistoryState {
+    const entries = upserts.map((entry): RememberedQuery => ({ ...entry, words: splitWords(entry.phrase) }));
+    const removed = new Set(removals);
+    const lastRemembered =
+        state.lastRemembered && removed.has(state.lastRemembered.phrase) ? null : state.lastRemembered;
+    return historyAdapter.removeMany([...removals], historyAdapter.upsertMany(entries, { ...state, lastRemembered }));
+}
 
 /** A reducer cannot inject; the two limits arrive through this factory (plan § Reducer rules). */
 export function createHistoryReducer(
@@ -54,6 +69,8 @@ export function createHistoryReducer(
                 ...state,
                 hydrated: true,
                 lastRemembered: null,
+                // A whole copy replaces what was held: a stored one already holds it, a new one is not its.
+                heldRemote: null,
             }),
         ),
 
@@ -135,17 +152,12 @@ export function createHistoryReducer(
             historyAdapter.removeAll({ ...state, lastRemembered: null }),
         ),
 
-        // Sync FR-009, FR-011: as given — no cap, no prefix rule; the account applied them.
-        on(historyActions.remoteApplied, (state, { upserts, removals }): HistoryState => {
-            const entries = upserts.map((entry): RememberedQuery => ({ ...entry, words: splitWords(entry.phrase) }));
-            const removed = new Set(removals);
-            const lastRemembered =
-                state.lastRemembered && removed.has(state.lastRemembered.phrase) ? null : state.lastRemembered;
-            return historyAdapter.removeMany(
-                [...removals],
-                historyAdapter.upsertMany(entries, { ...state, lastRemembered }),
-            );
-        }),
+        // Sync FR-009, FR-011: shown as given; what was held is shown with them (FR-010).
+        on(historyActions.remoteApplied, (state, remote): HistoryState => ({
+            ...withRemote(state, remote),
+            heldRemote: null,
+        })),
+        on(historyActions.remoteHeld, (state, remote): HistoryState => ({ ...state, heldRemote: remote })),
 
         on(historyActions.suggestionsToggled, (state, { open }): HistoryState =>
             state.suggestionsOpen === open ? state : { ...state, suggestionsOpen: open },

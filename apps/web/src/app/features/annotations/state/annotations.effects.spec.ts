@@ -15,7 +15,7 @@ import { AnnotationsSnapshot, AnnotationsStorage } from '../data/annotations-sto
 
 import { annotationsActions } from './annotations.actions';
 import { annotationsEffects } from './annotations.effects';
-import { selectPersistable } from './annotations.selectors';
+import { selectStoredAnnotations } from './annotations.selectors';
 
 const IMAGE: AnnotatedImage = { id: 'PIA1', frameWidth: 400, frameHeight: 300 };
 const POLYGON: Polygon = {
@@ -102,7 +102,7 @@ describe('annotations effects', () => {
         gate.hold();
         const seen = vi.fn();
         annotationsEffects.hydrate(storage, gate).subscribe(seen);
-        store.overrideSelector(selectPersistable, SNAPSHOT);
+        store.overrideSelector(selectStoredAnnotations, SNAPSHOT);
         scheduler.run(({ hot, flush }) => {
             const actions$ = hot('r', { r: annotationsActions.polygonRemoved({ id: 'p1' }) });
             annotationsEffects
@@ -124,7 +124,7 @@ describe('annotations effects', () => {
         } as unknown as AnnotationsStorage;
         const warn = vi.fn();
         const logger = { warn, error: vi.fn() } as unknown as AppLogger;
-        store.overrideSelector(selectPersistable, SNAPSHOT);
+        store.overrideSelector(selectStoredAnnotations, SNAPSHOT);
         scheduler.run(({ hot, flush }) => {
             const actions$ = hot('r 1s r 1s r 1s r', { r: annotationsActions.polygonRemoved({ id: 'p1' }) });
             annotationsEffects
@@ -167,7 +167,7 @@ describe('annotations effects', () => {
     });
 
     it('sync FR-009: records applied from the account are written to the browser profile; the gate is not', () => {
-        store.overrideSelector(selectPersistable, SNAPSHOT);
+        store.overrideSelector(selectStoredAnnotations, SNAPSHOT);
         const storage = { save: vi.fn(() => true) } as unknown as AnnotationsStorage;
         scheduler.run(({ hot, flush }) => {
             const actions$ = hot('g-r', {
@@ -182,8 +182,24 @@ describe('annotations effects', () => {
         expect(storage.save).toHaveBeenCalledTimes(1);
     });
 
+    it('sync FR-010 (changed 2026-12-04): records held back from the display during a gesture are written at once', () => {
+        store.overrideSelector(selectStoredAnnotations, SNAPSHOT);
+        const storage = { save: vi.fn(() => true) } as unknown as AnnotationsStorage;
+        scheduler.run(({ hot, flush }) => {
+            const actions$ = hot('g-h', {
+                g: annotationsActions.gestureChanged({ active: true }),
+                h: annotationsActions.remoteHeld({ images: [IMAGE], polygons: [POLYGON], removedPolygonIds: [] }),
+            });
+            annotationsEffects
+                .persist(actions$, store as Store, storage, DEFAULT_ANNOTATIONS_CONFIG, NEVER, OPEN, LOGGER)
+                .subscribe();
+            flush();
+        });
+        expect(storage.save).toHaveBeenCalledExactlyOnceWith(SNAPSHOT);
+    });
+
     it('FR-016: a burst of finished gestures is written once, after the pause, with everything there is', () => {
-        store.overrideSelector(selectPersistable, SNAPSHOT);
+        store.overrideSelector(selectStoredAnnotations, SNAPSHOT);
         const storage = { save: vi.fn(() => true) } as unknown as AnnotationsStorage;
         scheduler.run(({ hot, flush }) => {
             const actions$ = hot('a 10ms b 10ms c', {
@@ -201,7 +217,7 @@ describe('annotations effects', () => {
     });
 
     it('FR-016: a change waiting for the pause is written at once when the page is left', () => {
-        store.overrideSelector(selectPersistable, SNAPSHOT);
+        store.overrideSelector(selectStoredAnnotations, SNAPSHOT);
         const storage = { save: vi.fn(() => true) } as unknown as AnnotationsStorage;
         scheduler.run(({ hot, expectObservable }) => {
             const actions$ = hot('a', { a: annotationsActions.polygonRemoved({ id: 'p1' }) });
@@ -221,7 +237,7 @@ describe('annotations effects', () => {
     });
 
     it('FR-016: hydration and opening the viewer alone are not written back', () => {
-        store.overrideSelector(selectPersistable, SNAPSHOT);
+        store.overrideSelector(selectStoredAnnotations, SNAPSHOT);
         const storage = { save: vi.fn(() => true) } as unknown as AnnotationsStorage;
         scheduler.run(({ hot, flush }) => {
             const actions$ = hot('h-o', {

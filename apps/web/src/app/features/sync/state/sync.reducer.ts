@@ -20,9 +20,12 @@ export interface SyncState {
     readonly pending: number;
     /** Queued changes waiting for the quota (FR-027). */
     readonly held: number;
-    /** Records from the account waiting for the user's action to end (FR-010). */
+    /**
+     * Records from the account this tab has not shown yet: the user's action has not ended (FR-010).
+     * Stored at once for the other tabs (`inboxStored`, changed 2026-12-04), shown by `inboxApplied`.
+     */
     readonly inbox: readonly SyncRecord[];
-    /** The cursor of the last page in the inbox; applying the inbox moves `cursor` there. */
+    /** The cursor of the last page in the inbox not stored yet; storing or applying it moves `cursor` there. */
     readonly inboxCursor: number | null;
     /** What the browser last said about the network (FR-015, FR-020). */
     readonly online: boolean;
@@ -210,6 +213,8 @@ export const syncFeature = createFeature({
                 ? { ...next, phase: keepingStorageFull(state, SENDING) }
                 : { ...next, lastSuccessAt: at, phase: keepingStorageFull(state, settled(next)) };
         }),
+        // FR-010 (changed 2026-12-04): stored, not shown — the records stay in the inbox until the action ends.
+        on(syncActions.inboxStored, (state, { cursor }): SyncState => ({ ...state, cursor, inboxCursor: null })),
         on(syncActions.inboxApplied, (state, { cursor }): SyncState => ({
             ...state,
             cursor,
