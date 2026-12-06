@@ -900,6 +900,30 @@ describe('account effects', () => {
             });
         });
 
+        it('FR-024: the start-up check and the connection both settle the debt, with one request in flight, not two', () => {
+            scheduler.run(({ hot, cold, expectObservable }) => {
+                const pending = owed();
+                const signOutOwed = vi.fn(() => cold('---x|', { x: undefined }));
+                const me = vi.fn(() => cold('-#', {}, apiError(401, 'auth.not-signed-in')));
+                const api = stubApi({ signOutOwed, me });
+                expectObservable(
+                    accountEffects.checkSession(
+                        hot('a', { a: accountActions.sessionCheckRequested() }),
+                        api,
+                        logger(),
+                        pending,
+                    ),
+                ).toBe('----r', { r: accountActions.sessionAbsent({ reason: 'none' }) });
+                expectObservable(
+                    accountEffects.settlePendingSignOut(hot('t', { t: true }), api, logger(), pending, ONLINE, 60_000),
+                    '^ 10ms !',
+                ).toBe('');
+                scheduler.flush();
+                expect(signOutOwed).toHaveBeenCalledTimes(1);
+                expect(pending.settle).toHaveBeenCalledTimes(1);
+            });
+        });
+
         it('FR-024: with nothing owed, nothing is sent', () => {
             scheduler.run(({ hot, expectObservable }) => {
                 const signOutOwed = vi.fn();

@@ -8,12 +8,14 @@ import {
     defer,
     exhaustMap,
     filter,
+    finalize,
     interval,
     map,
     merge,
     mergeMap,
     Observable,
     of,
+    shareReplay,
     switchMap,
     ignoreElements,
     takeUntil,
@@ -113,10 +115,15 @@ type Owed = Pick<PendingSignOut, 'isOwed' | 'mark' | 'settle'>;
  * `true` once nothing is owed: nothing was, or the server answered `204` or `401` (the session is gone
  * either way). Anything else keeps it owed for the next connection — `false`.
  */
+/** The settlement in flight per debt holder: two callers at start share one `DELETE /sessions/current`. */
+const settlementsInFlight = new WeakMap<Owed, Observable<boolean>>();
+
 function settleOwed(pending: Owed, api: AccountApi, logger: AppLogger): Observable<boolean> {
     return defer(() => {
         if (!pending.isOwed()) return of(true);
-        return api.signOutOwed().pipe(
+        const inFlight = settlementsInFlight.get(pending);
+        if (inFlight) return inFlight;
+        const settlement = api.signOutOwed().pipe(
             map(() => true),
             catchError((error: unknown) => {
                 if (isUnauthorised(error)) return of(true);
@@ -128,7 +135,11 @@ function settleOwed(pending: Owed, api: AccountApi, logger: AppLogger): Observab
             tap(isSettled => {
                 if (isSettled) pending.settle();
             }),
+            finalize(() => settlementsInFlight.delete(pending)),
+            shareReplay({ bufferSize: 1, refCount: false }),
         );
+        settlementsInFlight.set(pending, settlement);
+        return settlement;
     });
 }
 
