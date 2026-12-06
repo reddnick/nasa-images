@@ -176,6 +176,12 @@ batches and NASA images only.
 | `nasa-search.account.pending-sign-out.v1` | `{ at }` — a server sign-out still owed     | FR-024 |
 | `nasa-search.offline.clear-owed.v1`       | `{ at }` — a clear of saved content owed    | FR-025 |
 
+One tab key, in `sessionStorage` (`SwitchGuard`, QA 2026-12-06 BUG 3):
+`nasa-search.app.switched-from` — `[{ from, toward }]`, the switches this
+tab made on its own (from build id, toward a build id, `switch` or
+`unrecoverable`), at most 20. A switch already recorded in an earlier load
+of the tab, from the build it runs now, is not made again.
+
 The existing keys (`nasa-search.history.v1`, `nasa-search.annotations.v1`,
 `nasa-search.sync.v1` and its outbox) are untouched (FR-017, FR-027).
 
@@ -697,7 +703,19 @@ export interface PlatformState {
     `announce(APP_VERSION)`. A newer `builtAt` heard from another tab →
     `BrowserStorage.freeze()` at once, then `switching('other-tab')`.
     This is also how old tabs follow a new tab that the worker started
-    on the new version (FR-014, changed 2026-12-05).
+    on the new version (FR-014, changed 2026-12-05). _QA 2026-12-06 BUG 3:_
+    a tab reloads on its own at most once for the same build or reason
+    from the same build (`SwitchGuard`; `followOtherTabs` too). A newer
+    build it already reloaded for and was not given — the worker serves an
+    older one now, as after a release withdrawn — is not followed: the tab
+    logs it, records its own build as the newest
+    (`TabChannel.recordAsNewest()`), and stays unfrozen. Without it a
+    newest-build record older than the served build reloaded the tab
+    without end.
+  - `versionServed` _(QA 2026-12-06 BUG 3)_ — `AppUpdates.served$`
+    (`NO_NEW_VERSION_DETECTED`'s hash) → `versionServed({ version })`; a
+    notice for another version goes (`available` → `current`): its release
+    was withdrawn or replaced by one the device already holds.
   - `openRegistrationGate` (FR-003) — see Registration.
   - Also: `start` (`started({ isSupported })`), `connection`
     (`NETWORK_ONLINE` → `connectionChanged`), `dismissedElsewhere`,
@@ -861,7 +879,14 @@ Every new or changed `.ts` file with logic has its `.spec.ts` beside it.
   checked in the PWA e2e (search FR-005).
 - **Two versions published before acceptance** — the worker reports only
   the newest ready hash, and the dismissal is keyed by hash, so a newer
-  version shows the notice again.
+  version shows the notice again. _QA 2026-12-06 BUG 3:_ when the later
+  release is a version the device already holds (a withdrawn release, A
+  again after B), the worker finds nothing new and keeps B as its newest;
+  the notice for B goes (`versionServed`), so the tab stays on A. A tab
+  opened meanwhile still starts on B (ngsw `assignVersion`, FR-014) and
+  the others follow it; once no tab runs A the worker drops it, the next
+  check downloads A again as new, and the notice offers it. Making the
+  worker take A back at once would need a different worker (ADR-0010).
 - **Update download fails** — `VERSION_INSTALLATION_FAILED` is logged and
   the old version keeps running. The next check tries again.
 - **Broken cached version** (`unrecoverable`) — switch when idle, with the

@@ -1,5 +1,5 @@
 import { inject, Injectable } from '@angular/core';
-import { SwUpdate, VersionEvent, VersionReadyEvent } from '@angular/service-worker';
+import { NoNewVersionDetectedEvent, SwUpdate, VersionEvent, VersionReadyEvent } from '@angular/service-worker';
 import { EMPTY, filter, map, Observable, tap } from 'rxjs';
 
 import { AppLogger } from '../../../core/logging/app-logger';
@@ -7,6 +7,10 @@ import { describeError } from '../../../core/logging/describe-error';
 
 function isReady(event: VersionEvent): event is VersionReadyEvent {
     return event.type === 'VERSION_READY';
+}
+
+function isNothingNew(event: VersionEvent): event is NoNewVersionDetectedEvent {
+    return event.type === 'NO_NEW_VERSION_DETECTED';
 }
 
 /**
@@ -39,6 +43,17 @@ export class AppUpdates {
             }),
             filter(isReady),
             map(event => event.latestVersion.hash),
+        ),
+    );
+
+    /**
+     * QA 2026-12-06 BUG 3: the hash of the version the server serves, each time a check finds nothing new to
+     * download — a version the device already holds, which may not be the one a notice offers.
+     */
+    readonly served$: Observable<string> = this.whenEnabled(sw =>
+        sw.versionUpdates.pipe(
+            filter(isNothingNew),
+            map(event => event.version.hash),
         ),
     );
 

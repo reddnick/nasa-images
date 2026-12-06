@@ -13,6 +13,8 @@ export const platformActions = createActionGroup({
         'Connection Changed': props<{ online: boolean }>(),
         /** FR-014: a new version is downloaded and ready; `version` is the worker's hash. */
         'Version Ready': props<{ version: string }>(),
+        /** QA 2026-12-06 BUG 3: a check found nothing new — the server serves `version`, already on the device. */
+        'Version Served': props<{ version: string }>(),
         /** FR-014: the ready version is one whose notice was dismissed before — no notice. */
         'Version Already Dismissed': props<{ version: string }>(),
         /** FR-014: the user closed the notice. */

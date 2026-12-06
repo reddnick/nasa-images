@@ -11,6 +11,7 @@ import { BrowserStorage } from '../../../core/storage/browser-storage';
 import { accountActions } from '../../account';
 import { AppUpdates } from '../data/app-updates';
 import { PlatformStorage } from '../data/platform-storage';
+import { SwitchGuard } from '../data/switch-guard';
 import { TabChannel } from '../data/tab-channel';
 
 import { platformActions } from './platform.actions';
@@ -18,6 +19,15 @@ import { platformEffects, UPDATE_CHECK_INTERVAL_MS } from './platform.effects';
 import { selectIsOnline, selectUpdateBlocked, selectUpdateState } from './platform.selectors';
 
 const NEW: AppBuild = { id: 'b2', builtAt: '2026-12-06T10:00:00Z' };
+
+/** A tab that never switched on its own before this load: every switch goes ahead, and is recorded. */
+function freshGuard(): SwitchGuard & { leaving: ReturnType<typeof vi.fn> } {
+    return { hasLeftFor: vi.fn(() => false), leaving: vi.fn() } as unknown as SwitchGuard & {
+        leaving: ReturnType<typeof vi.fn>;
+    };
+}
+
+const QUIET_LOGGER = { warn: vi.fn(), error: vi.fn() } as unknown as AppLogger;
 
 describe('platform effects', () => {
     let scheduler: TestScheduler;
@@ -108,12 +118,31 @@ describe('platform effects', () => {
             const updates = { unrecoverable$: hot('--u', { u: undefined }) } as unknown as AppUpdates;
             const actions$ = hot('r', { r: platformActions.reloadClicked() });
             expectObservable(platformEffects.passOnReload(actions$, channel)).toBe('');
-            expectObservable(platformEffects.followOtherTabs(channel, updates)).toBe('-ou', {
+            const guard = freshGuard();
+            expectObservable(platformEffects.followOtherTabs(channel, updates, guard, QUIET_LOGGER)).toBe('-ou', {
                 o: platformActions.switchRequested({ reason: 'other-tab' }),
                 u: platformActions.switchRequested({ reason: 'unrecoverable' }),
             });
             scheduler.flush();
             expect(requestSwitch).toHaveBeenCalledTimes(1);
+            expect(guard.leaving.mock.calls).toEqual([['switch'], ['unrecoverable']]);
+        });
+    });
+
+    it('QA 2026-12-06 BUG 3: a switch this tab already made on its own, which brought it back, is not made again', () => {
+        scheduler.run(({ hot, expectObservable }) => {
+            const channel = {
+                requestSwitch: vi.fn(),
+                switchRequested$: hot('-s', { s: undefined }),
+            } as unknown as TabChannel;
+            const updates = { unrecoverable$: hot('--u', { u: undefined }) } as unknown as AppUpdates;
+            const guard = { hasLeftFor: vi.fn(() => true), leaving: vi.fn() } as unknown as SwitchGuard;
+            const logger = { warn: vi.fn(), error: vi.fn() };
+            expectObservable(
+                platformEffects.followOtherTabs(channel, updates, guard, logger as unknown as AppLogger),
+            ).toBe('');
+            scheduler.flush();
+            expect(logger.warn).toHaveBeenCalledTimes(2);
         });
     });
 
@@ -148,12 +177,49 @@ describe('platform effects', () => {
         scheduler.run(({ hot, expectObservable }) => {
             const freeze = vi.fn();
             const channel = { newerBuild$: hot('-n', { n: NEW }) } as unknown as TabChannel;
-            expectObservable(platformEffects.freezeOnNewerBuild(channel, { freeze } as unknown as BrowserStorage)).toBe(
-                '-s',
-                { s: platformActions.switchRequested({ reason: 'other-tab' }) },
-            );
+            const guard = freshGuard();
+            expectObservable(
+                platformEffects.freezeOnNewerBuild(
+                    channel,
+                    { freeze } as unknown as BrowserStorage,
+                    guard,
+                    QUIET_LOGGER,
+                ),
+            ).toBe('-s', { s: platformActions.switchRequested({ reason: 'other-tab' }) });
             scheduler.flush();
             expect(freeze).toHaveBeenCalledTimes(1);
+            expect(guard.leaving).toHaveBeenCalledWith('b2');
+        });
+    });
+
+    it('QA 2026-12-06 BUG 3: a newer build this tab already reloaded for, and was not given, is not followed again — no loop', () => {
+        scheduler.run(({ hot, expectObservable }) => {
+            const freeze = vi.fn();
+            const recordAsNewest = vi.fn();
+            const channel = { newerBuild$: hot('-n', { n: NEW }), recordAsNewest } as unknown as TabChannel;
+            const guard = { hasLeftFor: vi.fn(() => true), leaving: vi.fn() } as unknown as SwitchGuard;
+            const logger = { warn: vi.fn(), error: vi.fn() };
+            expectObservable(
+                platformEffects.freezeOnNewerBuild(
+                    channel,
+                    { freeze } as unknown as BrowserStorage,
+                    guard,
+                    logger as unknown as AppLogger,
+                ),
+            ).toBe('');
+            scheduler.flush();
+            expect(freeze).not.toHaveBeenCalled();
+            expect(recordAsNewest).toHaveBeenCalledTimes(1);
+            expect(logger.warn).toHaveBeenCalledWith(expect.stringMatching(/cannot be reached/i), { build: 'b2' });
+        });
+    });
+
+    it('QA 2026-12-06 BUG 3: the version the server serves is told to the notice', () => {
+        scheduler.run(({ hot, expectObservable }) => {
+            const updates = { served$: hot('-a', { a: 'v1' }) } as unknown as AppUpdates;
+            expectObservable(platformEffects.versionServed(updates)).toBe('-s', {
+                s: platformActions.versionServed({ version: 'v1' }),
+            });
         });
     });
 

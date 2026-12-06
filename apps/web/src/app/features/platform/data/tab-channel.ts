@@ -70,6 +70,15 @@ export class TabChannel {
         this.channel?.postMessage({ kind: 'build', build: this.own });
     }
 
+    /**
+     * QA 2026-12-06 BUG 3: the newer build recorded on the device cannot be reached — this tab reloaded for
+     * it and the worker gave it this build again. This build is the newest the device runs, so it is
+     * recorded as such, and the tabs that start after it do not try in turn.
+     */
+    recordAsNewest(): void {
+        this.storage.set(NEWEST_BUILD_KEY, JSON.stringify(this.own));
+    }
+
     /** FR-014, FR-016: Reload here — every other tab switches as soon as it is idle. */
     requestSwitch(): void {
         this.channel?.postMessage({ kind: 'switch' });

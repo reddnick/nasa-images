@@ -83,6 +83,15 @@ describe('TabChannel', () => {
         expect(localStorage.getItem(NEWEST_BUILD_KEY)).toBe(JSON.stringify(NEW));
     });
 
+    it('QA 2026-12-06 BUG 3: a tab whose newer build cannot be reached records its own build as the newest', () => {
+        tab(NEW).announce();
+        tab(OLD).recordAsNewest();
+        expect(localStorage.getItem(NEWEST_BUILD_KEY)).toBe(JSON.stringify(OLD));
+        const heard: AppBuild[] = [];
+        tab(OLD).newerBuild$.subscribe(build => heard.push(build));
+        expect(heard).toEqual([]);
+    });
+
     it('FR-014, FR-016: Reload in one tab asks every other tab to switch', () => {
         const other = tab(OLD);
         let requests = 0;

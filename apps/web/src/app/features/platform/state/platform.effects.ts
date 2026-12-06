@@ -33,6 +33,7 @@ import { BrowserStorage } from '../../../core/storage/browser-storage';
 import { accountActions } from '../../account';
 import { AppUpdates } from '../data/app-updates';
 import { PlatformStorage } from '../data/platform-storage';
+import { SwitchGuard } from '../data/switch-guard';
 import { TabChannel } from '../data/tab-channel';
 
 import { platformActions } from './platform.actions';
@@ -93,6 +94,14 @@ const versionReady = createEffect(
     { functional: true },
 );
 
+/** QA 2026-12-06 BUG 3: the version the server serves, as each check finds it — a notice may be out of date. */
+const versionServed = createEffect(
+    (updates: AppUpdates = inject(AppUpdates)) => {
+        return updates.served$.pipe(map(version => platformActions.versionServed({ version })));
+    },
+    { functional: true },
+);
+
 /** FR-014: a dismissed notice does not come back for that version, in this tab or a later one. */
 const dismiss = createEffect(
     (actions$ = inject(Actions), store = inject(Store), storage: PlatformStorage = inject(PlatformStorage)) => {
@@ -128,12 +137,47 @@ const passOnReload = createEffect(
     { functional: true, dispatch: false },
 );
 
+/**
+ * QA 2026-12-06 BUG 3: a switch this tab already made on its own for `toward`, from this very build, brought
+ * it back to the same build — the worker has nothing newer for it, and reloading again would never end. Said
+ * once and not made; otherwise recorded, then made.
+ */
+function guarded<T>(
+    guard: SwitchGuard,
+    logger: AppLogger,
+    toward: (value: T) => string,
+): (source: Observable<T>) => Observable<T> {
+    return source =>
+        source.pipe(
+            filter(value => {
+                const target = toward(value);
+                if (!guard.hasLeftFor(target)) return true;
+                logger.warn('A switch of version this tab already made brought it back; it is not made again', {
+                    toward: target,
+                });
+                return false;
+            }),
+            tap(value => guard.leaving(toward(value))),
+        );
+}
+
 /** FR-016, spec Edge Cases: another tab's Reload, or a broken version on the device, switches this tab. */
 const followOtherTabs = createEffect(
-    (channel: TabChannel = inject(TabChannel), updates: AppUpdates = inject(AppUpdates)) => {
+    (
+        channel: TabChannel = inject(TabChannel),
+        updates: AppUpdates = inject(AppUpdates),
+        guard: SwitchGuard = inject(SwitchGuard),
+        logger: AppLogger = inject(AppLogger),
+    ) => {
         return merge(
-            channel.switchRequested$.pipe(map(() => platformActions.switchRequested({ reason: 'other-tab' }))),
-            updates.unrecoverable$.pipe(map(() => platformActions.switchRequested({ reason: 'unrecoverable' }))),
+            channel.switchRequested$.pipe(
+                guarded(guard, logger, () => 'switch'),
+                map(() => platformActions.switchRequested({ reason: 'other-tab' })),
+            ),
+            updates.unrecoverable$.pipe(
+                guarded(guard, logger, () => 'unrecoverable'),
+                map(() => platformActions.switchRequested({ reason: 'unrecoverable' })),
+            ),
         );
     },
     { functional: true },
@@ -178,12 +222,30 @@ const announceBuild = createEffect(
 /**
  * FR-016: a newer build runs in another tab — this tab stops writing what that build stores at once,
  * then switches when idle. This is also how old tabs follow a new tab the worker started on the newest
- * version (FR-014, changed 2026-12-05).
+ * version (FR-014, changed 2026-12-05). QA 2026-12-06 BUG 3: a newer build this tab already reloaded for,
+ * and was not given, cannot be reached — the worker serves an older one now, as after a release withdrawn.
+ * This tab is then the newest the device runs: it says so and goes on, unfrozen, instead of reloading again.
  */
 const freezeOnNewerBuild = createEffect(
-    (channel: TabChannel = inject(TabChannel), storage: BrowserStorage = inject(BrowserStorage)) => {
+    (
+        channel: TabChannel = inject(TabChannel),
+        storage: BrowserStorage = inject(BrowserStorage),
+        guard: SwitchGuard = inject(SwitchGuard),
+        logger: AppLogger = inject(AppLogger),
+    ) => {
         return channel.newerBuild$.pipe(
-            tap(() => storage.freeze()),
+            filter(build => {
+                if (!guard.hasLeftFor(build.id)) return true;
+                logger.warn('A newer build seen on this device cannot be reached; this tab stays on its own', {
+                    build: build.id,
+                });
+                channel.recordAsNewest();
+                return false;
+            }),
+            tap(build => {
+                guard.leaving(build.id);
+                storage.freeze();
+            }),
             map(() => platformActions.switchRequested({ reason: 'other-tab' })),
         );
     },
@@ -312,6 +374,7 @@ export const platformEffects = {
     connection,
     checkForUpdates,
     versionReady,
+    versionServed,
     dismiss,
     dismissedElsewhere,
     passOnReload,

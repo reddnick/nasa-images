@@ -32,6 +32,13 @@ export const platformReducer = createReducer<PlatformState>(
     on(platformActions.versionReady, (state, { version }): PlatformState =>
         state.update.status === 'switching' ? state : { ...state, update: { status: 'available', version } },
     ),
+    // QA 2026-12-06 BUG 3 (spec Edge Cases: never an intermediate version): the version the notice offers is no
+    // longer the one the server serves — a release withdrawn, or replaced by one the device already holds.
+    on(platformActions.versionServed, (state, { version }): PlatformState =>
+        state.update.status === 'available' && state.update.version !== version
+            ? { ...state, update: { status: 'current' } }
+            : state,
+    ),
     on(platformActions.versionAlreadyDismissed, (state, { version }): PlatformState =>
         state.update.status === 'switching' ? state : { ...state, update: { status: 'dismissed', version } },
     ),

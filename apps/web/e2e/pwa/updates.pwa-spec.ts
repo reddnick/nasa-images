@@ -222,7 +222,12 @@ test.describe('platform/pwa: a new version arrives without breaking work', () =>
         });
         await page.reload();
         await page.waitForTimeout(3_000);
-        expect(navigations).toBe(1);
+        // At most one reload of its own — the worker gives the same build back — and then never again.
+        expect(navigations).toBeLessThanOrEqual(2);
         await expect(page.locator(APP_READY)).toHaveCount(1);
+        const settled = navigations;
+        await page.reload();
+        await page.waitForTimeout(2_000);
+        expect(navigations).toBe(settled + 1);
     });
 });

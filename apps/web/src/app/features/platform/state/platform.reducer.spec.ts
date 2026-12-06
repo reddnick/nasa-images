@@ -36,6 +36,16 @@ describe('platform reducer', () => {
         ).toEqual({ status: 'available', version: 'b' });
     });
 
+    it('QA 2026-12-06 BUG 3: a check that finds the server serving another version takes the notice away', () => {
+        const shown = reduce(platformActions.versionReady({ version: 'b' }));
+        expect(platformReducer(shown, platformActions.versionServed({ version: 'a' })).update).toEqual({
+            status: 'current',
+        });
+        expect(platformReducer(shown, platformActions.versionServed({ version: 'b' }))).toBe(shown);
+        const switching = reduce(platformActions.versionReady({ version: 'b' }), platformActions.reloadClicked());
+        expect(platformReducer(switching, platformActions.versionServed({ version: 'a' }))).toBe(switching);
+    });
+
     it('FR-014: a version dismissed before never shows the notice again', () => {
         expect(reduce(platformActions.versionAlreadyDismissed({ version: 'a' })).update).toEqual({
             status: 'dismissed',

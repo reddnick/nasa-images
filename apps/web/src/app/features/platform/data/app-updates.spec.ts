@@ -43,6 +43,17 @@ describe('AppUpdates', () => {
         expect(ready).toEqual(['b']);
     });
 
+    it('QA 2026-12-06 BUG 3: reports the version the server serves when a check finds nothing new', () => {
+        const updates = configure(enabled());
+        const served: string[] = [];
+        updates.served$.subscribe(hash => served.push(hash));
+
+        versionUpdates.next({ type: 'VERSION_READY', currentVersion: { hash: 'a' }, latestVersion: { hash: 'b' } });
+        versionUpdates.next({ type: 'NO_NEW_VERSION_DETECTED', version: { hash: 'a' } });
+
+        expect(served).toEqual(['a']);
+    });
+
     it('spec Edge Cases: a download that fails is logged, and the old version keeps running', () => {
         const updates = configure(enabled());
         const ready: string[] = [];
