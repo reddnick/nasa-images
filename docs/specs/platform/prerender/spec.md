@@ -430,10 +430,13 @@ written out here, so a black-box measurement uses the same one)_:
   phrases, "Not signed in", "Sign in", "Sign up", "Sign out", the account
   being unavailable, and every sync status word. Two texts are not
   states and are expected: the neutral "checking sign-in" that FR-014
-  requires, and the privacy policy's own text that FR-002 requires.
+  requires, and the privacy policy's own text that FR-002 requires. The
+  source of the inline start-up script is not searched either: it is the
+  same for every visitor and carries no visitor's state (its fallback
+  wording for FR-013/FR-014 is not a state until the 10 s have passed).
   _(changed 2026-12-06: the "checking" state and the policy text are
   excluded, which the earlier "any sign-in or sync wording" did not
-  allow)_
+  allow; the inline script source is excluded, owner: "Clarify SC-005")_
 - **SC-006**: In 20 attempts of typing "moon" as soon as the field is
   shown, 100 % keep "moon" in the field after takeover and make exactly
   one search for it; 0 attempts move focus away from where the user put
