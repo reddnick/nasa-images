@@ -1,6 +1,6 @@
 import { deflateSync } from 'node:zlib';
 
-import { Page, Route } from '@playwright/test';
+import { BrowserContext, Page, Route } from '@playwright/test';
 
 /** Mirrors the plan's API contract: the fields the app reads from a NASA search answer. */
 interface NasaItem {
@@ -70,9 +70,12 @@ function item(phrase: string, index: number, fixture: PhraseFixture): NasaItem {
 
 /**
  * Routes every NASA call of the page to deterministic answers. Phrases not
- * listed answer zero matches, so the empty state is the default.
+ * listed answer zero matches, so the empty state is the default. A browser
+ * context may be given instead of a page: under a service worker the
+ * worker makes the requests, and only the context's routes see them
+ * (platform/pwa).
  */
-export async function mockNasa(page: Page, phrases: Record<string, PhraseFixture>): Promise<NasaMock> {
+export async function mockNasa(page: Page | BrowserContext, phrases: Record<string, PhraseFixture>): Promise<NasaMock> {
     const fixtures = new Map(Object.entries(phrases));
     /** The picture size each phrase promises, looked up by the asset URL's id (`<phrase>-<n>`). */
     const sizeOf = (url: string): { width: number; height: number } => {

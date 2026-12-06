@@ -900,9 +900,17 @@ Every new or changed `.ts` file with logic has its `.spec.ts` beside it.
     hold no `/api` URL and the store is empty.
   - User Story 6 with a 1 MB limit.
   - FR-030: after the page closes, the mocks see no request.
-  - First step (T680): confirm that Playwright's `context.route`
-    intercepts requests made by the worker. If it does not, the static
-    server mocks `/api` itself.
+  - First step (T680), answered: in **Chromium** `context.route` sees the
+    worker's requests (NASA, `/api`) and `context.setOffline` cuts the
+    worker's network too, so the whole suite runs there. In **Firefox**
+    neither holds — routes miss the worker's requests (a search reached
+    the real NASA API) and offline emulation refuses even a navigation the
+    worker would answer — so Firefox runs only the offline start, with the
+    server's `/__build/down` dropping every request; the rest of Firefox
+    is the manual matrix (T698). `e2e/pwa/serve-builds.mts` serves
+    `dist/pwa/{a,b}` over plain HTTP on `localhost:4500` (a secure context,
+    no certificate), switched by `/__build/{a,b,down}`;
+    `e2e/pwa/build-pair.mts` makes both builds _(T680, 2026-12-06)_.
 - **Measurements** (`pnpm --filter web perf`): SC-001 (1 s, throttled
   mobile), SC-002 (score ≥ 90, time to typing within +5 %, compared with
   `main`), SC-003 timing.

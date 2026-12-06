@@ -15,6 +15,7 @@
     "../playwright.perf.config.ts",
     "../playwright.live.config.ts",
     "../playwright.first-page.config.ts",
-    "../playwright.prebuilt.config.ts"
+    "../playwright.prebuilt.config.ts",
+    "../playwright.pwa.config.ts"
   ]
 }
