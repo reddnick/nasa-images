@@ -420,9 +420,10 @@ Free tiers, deployed from GitHub on every push to `main`: the web app on **Netli
 (`netlify.toml`), the API on a **Render** free web service (`render.yaml`), the database on
 **Turso** (libSQL, [ADR-0014](docs/adr/0014-libsql-through-drizzle-for-a-hosted-database.md)).
 Netlify proxies `/api/*` to Render, so the app and its API share one origin and the session
-cookie stays host-only. The build writes Netlify's routing, cache headers and a hash-based CSP
-from the real build output (`scripts/deploy/netlify-files.mjs`), and `pnpm check:deploy` checks
-them. Step by step — accounts, secrets, first deploy, updates, backups, rollback:
+cookie stays host-only; the proxy is signed, and the API trusts the visitor's address only on
+signed requests. The redirects are in `netlify.toml`; the build writes the cache headers and a
+hash-based CSP from the real build output and fails the deploy when the build breaks a rule
+(`scripts/deploy/netlify-build.mjs`; `pnpm check:deploy` runs the same check in CI). Step by step — accounts, secrets, first deploy, updates, backups, rollback:
 [`docs/deploy.md`](docs/deploy.md).
 
 ## Testing and quality
