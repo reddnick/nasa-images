@@ -79,6 +79,18 @@ describe('netlify-files (deploy 2026-12-06)', () => {
         assert.ok(!/script-src[^;]*unsafe-inline/.test(csp));
     });
 
+    it('production 2026-12-07: every HTML file is no-cache with a max-age the service worker reads; addresses and the worker files stay no-cache', () => {
+        const rules = parseHeaders(netlifyFiles(root, REDIRECTS).headers);
+        const cacheOf = path => headersForPath(path, rules)['cache-control'];
+        for (const file of ['/index.html', '/index.csr.html', '/search/index.html', '/privacy/index.html']) {
+            assert.equal(cacheOf(file), 'no-cache, max-age=31536000', file);
+        }
+        for (const path of ['/', '/search', '/privacy/', '/ngsw.json', '/ngsw-worker.js', '/favicon.ico']) {
+            assert.equal(cacheOf(path), 'no-cache', path);
+        }
+        assert.equal(cacheOf('/main-ABCD1234.js'), 'public, max-age=31536000, immutable');
+    });
+
     it('the repository netlify.toml proxies /api/* to Render, signed', () => {
         const got = resolvePath('/api/v1/sync/changes', { files: new Set(), redirects: REDIRECTS });
         assert.deepEqual(got, { status: 200, proxy: 'https://nasa-images-api-131p.onrender.com/api/v1/sync/changes' });

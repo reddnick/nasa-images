@@ -10,7 +10,14 @@ import { existsSync, readFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-import { HASHED_FILE, inlineScriptHashes, listFiles, netlifyFiles, prebuiltPages } from './netlify-files.mjs';
+import {
+    HASHED_FILE,
+    inlineScriptHashes,
+    listFiles,
+    netlifyFiles,
+    PAGE_CACHE,
+    prebuiltPages,
+} from './netlify-files.mjs';
 import { headersForPath, parseHeaders, parseTomlRedirects, resolvePath } from './netlify-rules.mjs';
 
 const REPO = resolve(import.meta.dirname, '../..');
@@ -116,17 +123,15 @@ export function checkBuild(root, routeSources, redirects) {
             `route ${route}: expected 200 with a page, got ${got.status} ${got.file}`,
         );
     }
-    // Caching: a year for hashed files, revalidated for everything a new version replaces.
+    // Caching: a year for hashed files, revalidated for everything a new version replaces; the HTML
+    // files with the max-age that keeps each worker version's pages its own (PAGE_CACHE).
     for (const file of hashed) cache(file, IMMUTABLE);
+    for (const file of files.filter(path => path.endsWith('.html'))) cache(file, PAGE_CACHE);
     for (const path of [
         '/',
-        '/index.html',
-        '/index.csr.html',
         '/search',
         '/search/',
-        '/search/index.html',
         '/privacy',
-        '/privacy/index.html',
         '/account/sign-in',
         '/ngsw.json',
         '/ngsw-worker.js',
