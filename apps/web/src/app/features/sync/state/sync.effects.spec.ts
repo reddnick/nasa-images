@@ -1649,6 +1649,22 @@ describe('sync effects', () => {
                 expect(await check()).toBe(true);
             });
 
+            it("QA 2026-12-06 BUG 1 (PWA FR-024): after a start that could not reach the account, the owner's waiting changes are warned about first", async () => {
+                setUpWithDialogs();
+                h.watch(() => syncEffects.signOutCheck());
+                h.dispatch(
+                    syncActions.started({ meta: META, outbox: { pending: 3, held: 0 } }),
+                    accountActions.sessionCheckFailed({
+                        error: { reason: 'unavailable', message: 'x', fieldIssues: [], retryAfterSeconds: null },
+                    }),
+                );
+                answers.push(false);
+                expect(await check()).toBe(false);
+                expect(dialogs[0]).toMatchObject({
+                    message: '3 changes have not reached your account yet. Signing out now loses them.',
+                });
+            });
+
             it('FR-022: with nothing waiting, sign-out asks nothing', async () => {
                 setUpWithDialogs();
                 h.watch(() => syncEffects.signOutCheck());

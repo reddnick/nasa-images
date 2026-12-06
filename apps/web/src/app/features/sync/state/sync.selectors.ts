@@ -193,8 +193,18 @@ export const selectInboxView = createSelector(
     (inbox, inboxCursor, cursor, owner, isBusy) => ({ inbox, cursor: inboxCursor ?? cursor, owner, isBusy }),
 );
 
-/** FR-022: what a sign-out of the signed-in owner would lose now. */
-export const selectSignOutView = createSelector(selectPending, selectCanSync, (pending, canSync) => ({
-    pending,
-    canSync,
-}));
+/**
+ * FR-022: what a sign-out of the owner would lose now. PWA FR-024 (QA 2026-12-06 BUG 1): after a start
+ * that could not reach the account (offline, the session unavailable), the copy on the device is still the
+ * owner's — its waiting changes are warned about as well.
+ */
+export const selectSignOutView = createSelector(
+    selectPending,
+    selectCanSync,
+    selectOwner,
+    selectSession,
+    (pending, canSync, owner, session) => ({
+        pending,
+        isOwnersCopy: canSync || (owner !== null && session.status === 'unavailable'),
+    }),
+);

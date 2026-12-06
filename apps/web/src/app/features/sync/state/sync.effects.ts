@@ -1378,8 +1378,8 @@ const signOutCheck = createEffect(
             const unregister = checks.register(() =>
                 store.select(selectSignOutView).pipe(
                     take(1),
-                    switchMap(({ pending, canSync }) => {
-                        if (!canSync || pending === 0) return of(true);
+                    switchMap(({ pending, isOwnersCopy }) => {
+                        if (!isOwnersCopy || pending === 0) return of(true);
                         return confirmSignOut(dialog, pending).pipe(
                             tap(signsOut => {
                                 if (!signsOut) store.dispatch(syncActions.syncRequested());
