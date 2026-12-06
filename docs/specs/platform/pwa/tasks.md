@@ -69,8 +69,8 @@ were written the same day (owner: "ADR for PWA (T600–T602)").
 ## Account and sync seams
 
 - [x] T640 `PendingSignOut` + tests — FR-024 · `features/account/data/pending-sign-out.ts` — a4f3a18 (pending-sign-out 5/5)
-- [ ] T641 Offline sign-out, `settlePendingSignOut`, session check, sign-in and sign-up wait for it — marble tests first — FR-024 · `features/account/state/account.effects.ts`
-- [ ] T642 Offline sign-in and sign-up say they need a connection, no request — tests first — FR-022 · `account.effects.ts`, `data/account-messages.ts`
+- [x] T641 Offline sign-out, `settlePendingSignOut`, session check, sign-in and sign-up wait for it — marble tests first — FR-024 · `features/account/state/account.effects.ts` — 1c77afc (account.effects +7, account.api +1; account 284/284; shared commit with T642)
+- [x] T642 Offline sign-in and sign-up say they need a connection, no request — tests first — FR-022 · `account.effects.ts`, `data/account-messages.ts` — 1c77afc (account.effects +2; shared commit with T641)
 - [ ] T643 `selectIsSubmitting` (account), `selectInboxWaiting` and `selectIsIndicatorShown` (sync) exported + selector tests — FR-015, FR-019 · `features/account/index.ts`, `features/sync/index.ts`
 
 ## Platform

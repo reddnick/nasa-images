@@ -16,6 +16,18 @@ export const {
     selectDeleteAccount,
 } = accountFeature;
 
+/**
+ * PWA FR-015: an account form is being submitted — sign-in, sign-up, a password change or the deletion;
+ * a new version waits for its answer.
+ */
+export const selectIsSubmitting = createSelector(
+    selectSignIn,
+    selectSignUp,
+    selectChangePassword,
+    selectDeleteAccount,
+    (...operations: Operation[]): boolean => operations.some(operation => operation.status === 'pending'),
+);
+
 export const selectAccount = createSelector(selectSession, (session): Account | null =>
     session.status === 'signed-in' ? session.account : null,
 );

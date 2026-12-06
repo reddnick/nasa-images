@@ -32,3 +32,4 @@ export const SYNC_GATE_PROVIDERS: EnvironmentProviders[] = [
 export const SYNC_PROVIDERS: EnvironmentProviders[] = [provideState(syncFeature), provideEffects(syncEffects)];
 
 export { SyncIndicatorComponent } from './components/sync-indicator/sync-indicator.component';
+export { selectInboxWaiting, selectIsIndicatorShown } from './state/sync.selectors';

@@ -89,13 +89,20 @@ function isSyncState(value: unknown): value is SyncState {
  * before the lazy route registers sync, so a state without sync reads as
  * off — no feature-selector warning, no crash.
  */
-export const selectIndicatorView = createSelector(
-    (state: object): SyncState | null => {
-        const sync: unknown = Reflect.get(state, SYNC_FEATURE_KEY);
-        return isSyncState(sync) ? sync : null;
-    },
-    (sync): SyncView => (sync ? toSyncView(sync.phase, sync.pending, sync.held, sync.lastSuccessAt) : OFF_VIEW),
+const selectSyncOrNull = (state: object): SyncState | null => {
+    const sync: unknown = Reflect.get(state, SYNC_FEATURE_KEY);
+    return isSyncState(sync) ? sync : null;
+};
+
+export const selectIndicatorView = createSelector(selectSyncOrNull, (sync): SyncView =>
+    sync ? toSyncView(sync.phase, sync.pending, sync.held, sync.lastSuccessAt) : OFF_VIEW,
 );
+
+/** PWA FR-019: sync shows a state — signed in, its "Waiting — offline" is the only offline indicator. */
+export const selectIsIndicatorShown = createSelector(selectIndicatorView, view => view.isVisible);
+
+/** PWA FR-015: records from the account wait for the user to be idle; an update waits for them too. */
+export const selectInboxWaiting = createSelector(selectSyncOrNull, sync => sync !== null && sync.inbox.length > 0);
 
 function actionFor(reason: Extract<SyncPhase, { status: 'failed' }>['reason']): SyncAction | null {
     switch (reason) {

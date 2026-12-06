@@ -28,4 +28,10 @@ export type { Account } from './data/account.models';
 export { accountActions } from './state/account.actions';
 export type { DeletionWay, Session, SignedOutReason } from './state/account.reducer';
 export type { AccountHeader } from './state/account.selectors';
-export { selectAccount, selectAccountHeader, selectIsSignedIn, selectSession } from './state/account.selectors';
+export {
+    selectAccount,
+    selectAccountHeader,
+    selectIsSignedIn,
+    selectIsSubmitting,
+    selectSession,
+} from './state/account.selectors';
