@@ -6,7 +6,7 @@ import { selectUpdateNotice } from '../../state/platform.selectors';
 import { UpdateNoticeComponent } from '../update-notice/update-notice.component';
 
 /**
- * FR-014: the update notice as the shell places it, below the header — inside `@defer`, reading the store
+ * FR-014: the update notice as the shell places it, at the bottom of the window over the page — inside `@defer`, reading the store
  * itself, so none of the platform domain reaches the initial bundle.
  */
 @Component({

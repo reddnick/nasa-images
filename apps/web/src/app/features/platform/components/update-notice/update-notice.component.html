@@ -1,28 +1,30 @@
 @if (notice(); as notice) {
     <div
         role="status"
-        class="mx-auto flex max-w-5xl flex-wrap items-center gap-x-3 gap-y-1 px-4 py-2 text-sm text-on-surface"
+        class="border-t border-outline-variant bg-surface pb-[env(safe-area-inset-bottom)] shadow-[0_-2px_8px_rgb(0_0_0/0.12)]"
     >
-        @if (notice.kind === 'available') {
-            <span class="min-w-0 flex-1">New version available.</span>
-            <button matButton="filled" type="button" (click)="reload.emit()">Reload</button>
-            <button matIconButton type="button" aria-label="Dismiss" (click)="dismiss.emit()">
-                <svg
-                    class="h-5 w-5"
-                    viewBox="0 0 24 24"
-                    fill="none"
-                    stroke="currentColor"
-                    stroke-width="2"
-                    stroke-linecap="round"
-                    stroke-linejoin="round"
-                    aria-hidden="true"
-                >
-                    <path d="M18 6 6 18" />
-                    <path d="m6 6 12 12" />
-                </svg>
-            </button>
-        } @else {
-            <span>Updating when you finish…</span>
-        }
+        <div class="mx-auto flex max-w-5xl flex-wrap items-center gap-x-3 gap-y-1 px-4 py-2 text-sm text-on-surface">
+            @if (notice.kind === 'available') {
+                <span class="min-w-0 flex-1">New version available.</span>
+                <button matButton="filled" type="button" (click)="reload.emit()">Reload</button>
+                <button matIconButton type="button" aria-label="Dismiss" (click)="dismiss.emit()">
+                    <svg
+                        class="h-5 w-5"
+                        viewBox="0 0 24 24"
+                        fill="none"
+                        stroke="currentColor"
+                        stroke-width="2"
+                        stroke-linecap="round"
+                        stroke-linejoin="round"
+                        aria-hidden="true"
+                    >
+                        <path d="M18 6 6 18" />
+                        <path d="m6 6 12 12" />
+                    </svg>
+                </button>
+            } @else {
+                <span>Updating when you finish…</span>
+            }
+        </div>
     </div>
 }

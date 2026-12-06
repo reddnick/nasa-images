@@ -30,10 +30,6 @@
             />
         </div>
     </div>
-    <!-- platform/pwa FR-014: the non-modal update notice, under the header; empty unless a version is ready. -->
-    @defer (when accountHeader().status !== 'checking') {
-        <app-update-bar />
-    }
 </header>
 
 <main class="mx-auto w-full max-w-5xl px-4 py-4">
@@ -51,3 +47,13 @@
         <p class="text-xs" aria-hidden="true">&nbsp;</p>
     }
 </footer>
+
+<!--
+    platform/pwa FR-014: the non-modal update notice; empty unless a version is ready. It floats at the bottom of
+    the window, over the page (QA 2026-12-06 re-test BUG 2): appearing moves nothing — no layout shift
+    (platform/prerender FR-009) — so the search field stays under the suggestions that opened with it. It stays
+    under the viewer's layer (FR-015, changed 2026-12-06).
+-->
+@defer (when accountHeader().status !== 'checking') {
+    <app-update-bar class="fixed inset-x-0 bottom-0 z-(--z-sticky)" />
+}
