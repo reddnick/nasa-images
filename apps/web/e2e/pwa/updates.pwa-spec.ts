@@ -313,4 +313,29 @@ test.describe('platform/pwa: a new version arrives without breaking work', () =>
         await expect(field).toHaveValue('');
         expect(searched).toEqual([]);
     });
+
+    for (const width of [1280, 360]) {
+        test(`QA 2026-12-06 re-test 2 BUG 1, FR-018: with the notice up, the footer's version text can still be scrolled into view and read (${width} px)`, async ({
+            page,
+        }) => {
+            await page.setViewportSize({ width, height: 800 });
+            await openTab(page);
+            await completeOneVisit(page);
+            await serveBuild(page, 'b');
+            await page.goto('/');
+            await expect(page.locator(APP_READY)).toHaveCount(1);
+            await expect(notice(page)).toBeVisible({ timeout: 20_000 });
+            await page.keyboard.press('Escape');
+
+            const version = page.locator('footer').getByText(/Version /);
+            await expect(version).toBeVisible();
+            const isOnTop = await version.evaluate(element => {
+                element.scrollIntoView({ block: 'end' });
+                const box = element.getBoundingClientRect();
+                const top = document.elementFromPoint(box.left + 10, box.top + box.height / 2);
+                return top === element || element.contains(top);
+            });
+            expect(isOnTop).toBe(true);
+        });
+    }
 });
