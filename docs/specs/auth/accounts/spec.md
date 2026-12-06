@@ -4,7 +4,7 @@ domain: auth
 status: Implemented
 owner: '@reddnick'
 created: 2026-12-03
-updated: 2026-12-05
+updated: 2026-12-06
 plan: ./plan.md
 related-adrs: [ADR-0006, ADR-0007, ADR-0008]
 supersedes: null
@@ -290,15 +290,16 @@ up with the same email creates a new, empty account.
 - **FR-002**: An email MUST be trimmed and compared without regard to
   letter case; at most one account per email. The email MUST look like an
   address (something@something.something) and be at most 254 characters.
-- **FR-003** _(changed 2026-12-04)_: A password MUST be 8 to 128
+- **FR-003** _(changed 2026-12-06)_: A password MUST be 8 to 128
   characters long, any characters allowed, with no rules about character
   kinds; a common password, compared without regard to letter case, MUST
   be refused. "Common" means it appears in either of two published lists:
   the 100 000 passwords seen most often in data breaches, published by the
   UK National Cyber Security Centre from Have I Been Pwned's Pwned
   Passwords, or the 10 000 most common passwords of SecLists — together
-  about 47 000 passwords long enough to be allowed at all. The form MUST
-  name the rule that failed.
+  about 47 000 passwords long enough to be allowed at all. A password
+  typed in Cyrillic is common when the same keys on a Latin keyboard give a
+  common password. The form MUST name the rule that failed.
 - **FR-004**: Signing up with a registered email MUST NOT create an
   account or change the existing one, and MUST end with the same generic
   message as every other refused sign-up that is not about the password

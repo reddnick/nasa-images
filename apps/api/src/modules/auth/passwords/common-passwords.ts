@@ -7,7 +7,8 @@
 // Have I Been Pwned's Pwned Passwords (Troy Hunt).
 //   10k.txt: 10001 entries, sha256 68782d6a4a19a4768d5f15dd66bd534e7a33055cc755411e33f16d18c50fdcce
 //   ncsc.txt: 99839 entries, sha256 c2e5696882c603b76bb67a47ee970897e5a76fc4c3f5547abe3d0ca340c576e0
-// Kept: the 46862 distinct entries of 8 to 128 characters, NFKC-normalised, lower-cased.
+// Kept: the 46832 distinct entries of 8 to 128 characters, NFKC-normalised, lower-cased;
+// a Cyrillic entry as its keys on a Latin layout, a mis-decoded one dropped.
 //
 // MIT License
 //

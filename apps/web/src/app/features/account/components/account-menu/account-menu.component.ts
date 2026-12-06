@@ -19,7 +19,7 @@ export class AccountMenuComponent {
     readonly header = input.required<AccountHeader>();
     /**
      * PWA FR-024 (changed 2026-12-06): the device reports itself offline — an unavailable session may then
-     * be signed out on the device (owner: "«Sign out» only offline").
+     * be signed out on the device (owner: "Sign out only when offline").
      */
     readonly offline = input(false);
     readonly signOut = output<void>();

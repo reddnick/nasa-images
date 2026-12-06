@@ -126,8 +126,8 @@ were written the same day (owner: "ADR for PWA (T600–T602)").
 ## Open
 
 - The plan is Approved (owner, 2026-12-05: "Approved, implementation after the sync merge"); implementation starts once sync is on main.
-- Owner, 2026-12-05: "PWA: the image proxy in the API", "Prerender first, then PWA" — the API image proxy (T670–T678) is built now on `feat/platform-pwa`, in parallel with prerender, as the only part that does not touch the web build; every other task waits for prerender on `main`.
-- Owner, 2026-12-06: "PWA: the IndexedDB wrapper" — the PWA core (T605–T612) is built now on `feat/platform-pwa`, in parallel with prerender's review fixes, without touching the web build, app config, routes or pages.
+- Owner, 2026-12-05: "PWA: image proxy in the API", "Prerender first, then PWA" — the API image proxy (T670–T678) is built now on `feat/platform-pwa`, in parallel with prerender, as the only part that does not touch the web build; every other task waits for prerender on `main`.
+- Owner, 2026-12-06: "PWA: IndexedDB wrapper" — the PWA core (T605–T612) is built now on `feat/platform-pwa`, in parallel with prerender's review fixes, without touching the web build, app config, routes or pages.
 - When implementation starts is the owner's call; the account and sync
   seams (T640–T643) build on `feat/sync-user-data`.
 - 2026-12-06: prerender reached `main` and everything else was built after it. Owner on T658: "A: index.csr.html for every address" — the worker answers every navigation with `index.csr.html` (prerender FR-019, User Story 5 scenario 1, SC-009 changed 2026-12-06).
