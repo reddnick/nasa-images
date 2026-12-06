@@ -88,6 +88,19 @@ export default defineConfig(
                             except: ['./sync', './search/index.ts', './annotations/index.ts', './account/index.ts'],
                             message: 'Another domain is imported only through its index.ts.',
                         },
+                        {
+                            // Platform reads the busy gate and the sign-out of the other domains (PWA plan «Platform»).
+                            target: './features/platform',
+                            from: './features',
+                            except: [
+                                './platform',
+                                './account/index.ts',
+                                './search/index.ts',
+                                './annotations/index.ts',
+                                './sync/index.ts',
+                            ],
+                            message: 'Another domain is imported only through its index.ts.',
+                        },
                     ],
                 },
             ],
@@ -102,6 +115,20 @@ export default defineConfig(
             '@typescript-eslint/no-shadow': 'error',
             eqeqeq: ['error', 'always'],
             'no-console': ['error', { allow: ['warn', 'error'] }],
+            // PWA FR-029: the browser may clear stored data under pressure; the app never asks it not to
+            // (fixture: scripts/eslint-rules.spec.mts). `persist` on anything named `storage` — the
+            // history and annotations effects of that name stay allowed.
+            'no-restricted-syntax': [
+                'error',
+                {
+                    selector: "CallExpression[callee.property.name='persist'][callee.object.property.name='storage']",
+                    message: 'FR-029: never ask the browser to persist storage',
+                },
+                {
+                    selector: "CallExpression[callee.property.name='persist'][callee.object.name='storage']",
+                    message: 'FR-029: never ask the browser to persist storage',
+                },
+            ],
         },
     },
     {

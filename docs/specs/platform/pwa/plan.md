@@ -392,8 +392,14 @@ hasPolygons = false)` (the last for a viewer image, FR-028) maps the
   tabs write. It is logged once, and called only by the platform effect
   that sees a newer build.
 - **Lint rule** (FR-029) — `eslint.config.mjs`: `no-restricted-syntax` on
-  `CallExpression[callee.property.name='persist']`, with the message
-  "FR-029: never ask the browser to persist storage". It also gets the
+  a `persist()` call on anything named `storage`
+  (`CallExpression[callee.property.name='persist']` with
+  `[callee.object.property.name='storage']` or
+  `[callee.object.name='storage']`), with the message "FR-029: never ask
+  the browser to persist storage" — the history and annotations effects
+  named `persist` stay allowed. Its failing fixtures live in
+  `scripts/eslint-rules.spec.mts` (`ESLint.lintText` with the real config,
+  run by `pnpm test`). It also gets the
   `features/platform` zone in `import-x/no-restricted-paths`, which may
   import `account`, `search`, `annotations` and `sync` through their
   `index.ts` only.
@@ -640,6 +646,7 @@ apps/web/
 ├── package.json                                       # @angular/service-worker, fake-indexeddb (dev), build → scripts/build.mjs, test:e2e:pwa
 ├── scripts/build.mjs                                  # new — ng build --define APP_BUILD (FR-018)
 ├── eslint.config.mjs                                  # platform zone; FR-029 rule
+├── scripts/eslint-rules.spec.mts                      # new — FR-029 and platform-zone fixtures (node:test)
 ├── playwright.pwa.config.ts                           # new — two production builds, chromium + firefox (+ webkit if it runs workers)
 ├── e2e/pwa/serve-builds.mjs                           # new — node:http static server, switch build A → B
 ├── e2e/pwa/*.pwa-spec.ts                              # new — see Verification
