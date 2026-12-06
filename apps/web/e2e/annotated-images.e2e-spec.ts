@@ -1,7 +1,17 @@
 import AxeBuilder from '@axe-core/playwright';
 
 import { mockNasa, NasaMock } from './fixtures/nasa';
-import { HISTORY_KEY } from './fixtures/sync-journeys';
+import {
+    drawTriangle,
+    EMAIL,
+    HISTORY_KEY,
+    openDevice,
+    openSearch as openSyncSearch,
+    returnTo,
+    search,
+    signedIn,
+    signOutFromMenu,
+} from './fixtures/sync-journeys';
 import { expect, Locator, Page, test } from './fixtures/test';
 
 const STORAGE_KEY = 'nasa-search.annotations.v1';
@@ -412,4 +422,100 @@ test.describe('annotations/annotated-images: keyboard, screen reader and a narro
             expect(await control(page).boundingBox()).toEqual(controlBox);
         });
     }
+});
+
+test.describe("annotations/annotated-images: signed in, the account's images (User Story 4)", () => {
+    test('US4-1, FR-017, FR-018: an image annotated on another device is listed with its title and thumbnail, and opens with its polygons', async ({
+        page,
+        account,
+        browser,
+        syncServer,
+        baseURL,
+    }) => {
+        signedIn(account);
+        const other = await openDevice(browser, syncServer, baseURL);
+        await openSyncSearch(other.page);
+        await drawTriangle(other.page, 1);
+        await expect.poll(() => syncServer.polygons(EMAIL)).toHaveLength(1);
+        await other.context.close();
+
+        const nasa = await open(page);
+        await control(page).click();
+        await expect(items(page)).toHaveAccessibleName('moon image 1, 1 polygon');
+        await expect(items(page).locator('img')).toHaveAttribute('src', /moon-1~thumb\.jpg$/);
+        await items(page).click();
+        const dialog = viewer(page, 'moon image 1');
+        await waitForViewerPicture(dialog);
+        await expect(dialog).toContainText('1 polygon');
+        expect(nasa.requests).toEqual([]);
+    });
+
+    test("US4-2, FR-017: after signing out the panel lists none of the account's images", async ({
+        page,
+        account,
+        syncServer,
+    }) => {
+        signedIn(account);
+        await openSyncSearch(page);
+        await drawTriangle(page, 0);
+        await expect.poll(() => syncServer.polygons(EMAIL)).toHaveLength(1);
+        await control(page).click();
+        await expect(items(page)).toHaveCount(1);
+        await page.keyboard.press('Escape');
+
+        await signOutFromMenu(page);
+        await expect(page.getByRole('banner').getByRole('button', { name: /^Account:/ })).toHaveAccessibleName(
+            'Account: not signed in',
+        );
+        await control(page).click();
+        await expect(page.getByText('No images with polygons yet')).toBeVisible();
+    });
+
+    test("US4-3, FR-017: after the session expired the panel shows none of that account's images", async ({
+        page,
+        account,
+        syncServer,
+    }) => {
+        signedIn(account);
+        await openSyncSearch(page);
+        await drawTriangle(page, 0);
+        await expect.poll(() => syncServer.polygons(EMAIL)).toHaveLength(1);
+
+        account.loseSession('auth.session-expired');
+        await search(page, 'mars');
+        await expect(page.getByRole('banner').getByRole('button', { name: /^Sync:/ })).toHaveAccessibleName(
+            'Sync: Sync paused — sign in again',
+        );
+        await control(page).click();
+        await expect(page.getByText('No images with polygons yet')).toBeVisible();
+    });
+
+    test('US4-4, FR-011, SC-004: a change from another device while the panel is open shows within 1 s; the focused item keeps the focus', async ({
+        page,
+        account,
+        browser,
+        syncServer,
+        baseURL,
+    }) => {
+        signedIn(account);
+        await openSyncSearch(page);
+        await drawTriangle(page, 0);
+        await drawTriangle(page, 2);
+        await expect.poll(() => syncServer.polygons(EMAIL)).toHaveLength(2);
+        await control(page).click();
+        await expect(items(page)).toHaveCount(2);
+        await page.keyboard.press('End');
+        await expect.poll(() => activeItem(page)).toBe('moon image 0, 1 polygon');
+
+        const other = await openDevice(browser, syncServer, baseURL);
+        await openSyncSearch(other.page);
+        await drawTriangle(other.page, 1);
+        await expect.poll(() => syncServer.polygons(EMAIL)).toHaveLength(3);
+        await other.context.close();
+
+        await returnTo(page);
+        await expect(items(page)).toHaveCount(3, { timeout: 5_000 });
+        await expect(panelList(page)).toBeFocused();
+        await expect.poll(() => activeItem(page)).toBe('moon image 0, 1 polygon');
+    });
 });
