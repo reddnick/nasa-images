@@ -358,16 +358,19 @@ the first search (SC-002).
     thumbnails no remaining batch lists, and `removed` (an `Observable` of
     keys) tells this tab what went once the transaction commits, so
     `OfflineImages` can revoke object URLs.
-  - `offline-images.ts` — `OfflineImages`: `save(kind, key, assetUrl)`
-    maps the asset URL `https://images-assets.nasa.gov/image/<id>/<file>`
+  - `offline-images.ts` — `OfflineImages`: `save(kind, key, assetUrl,
+hasPolygons = false)` (the last for a viewer image, FR-028) maps the
+    asset URL `https://images-assets.nasa.gov/image/<id>/<file>`
     to `<imageProxyBase>/<id>/<file>` (any other URL is not saved),
-    downloads it same-origin (Q2) and `put`s the blob; any error answer
-    means "not saved" (FR-027). It runs at most 2 downloads at once and
+    downloads it same-origin (Q2) and `put`s the blob; any error answer,
+    or a body that is not `image/*`, means "not saved" (FR-027), logged
+    once per session. It runs at most 2 downloads at once and
     queues the rest, below the API's `IMAGE_ASSETS_MAX_IN_FLIGHT_PER_IP`
     (4), so thumbnails shown together are not refused with
     `image-assets.too-many-in-flight` _(review, 2026-12-05)_.
     `source(key)` returns an object URL for the session, created once and
-    revoked when the entry goes or on `clear()`.
+    revoked when the entry goes or on `clear()` (it listens to
+    `OfflineStore.removed`).
   - `offline.models.ts` — `OfflineEntry` (a union by `kind`),
     `OfflineKind`, `OfflineRecord`, `offlineKey` (the one place that spells
     the keys) and `isOfflineEntry`, a hand-written check of a row read back
