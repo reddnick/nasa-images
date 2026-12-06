@@ -25,7 +25,7 @@ export interface Metafile {
 const MAIN_ENTRY = 'src/main.ts';
 
 /**
- * What every page loads before it can paint, in `app.routes.ts` order: the lazy parent's three domains.
+ * What every page loads before it can paint, in `app.routes.ts` order: the lazy parent's four domains.
  * Keep in step with `app.routes.ts` — a missing entry fails the build; a new one left out here only
  * loses its preload.
  */
@@ -33,6 +33,9 @@ const LAZY_PARENT = [
     'src/app/features/search/index.ts',
     'src/app/features/annotations/index.ts',
     'src/app/features/sync/index.ts',
+    // platform/pwa: the fourth import of the lazy parent (`app.routes.ts`); without its preload the first
+    // page waited one more round trip for it (SC-002, T697).
+    'src/app/features/platform/index.ts',
 ] as const;
 
 /** `/` and `/search` (`search.routes.ts`). */
@@ -50,7 +53,7 @@ const PRIVACY_PAGE = [
  * what their own address draws; `index.csr.html` (every other address, FR-004) keeps what the client
  * index preloaded before prerender, and so does `index.html` in a build without prerender (the `csr`
  * baseline). Angular adds `modulepreload` links for a prerendered route's own lazy chunks, but never
- * for the lazy parent's three imports.
+ * for the lazy parent's four imports.
  */
 export const PAGE_ENTRIES: Readonly<Record<string, readonly string[]>> = {
     'index.html': SEARCH_PAGE,
