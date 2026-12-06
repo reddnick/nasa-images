@@ -4,7 +4,7 @@ plan: ./plan.md
 status: Done
 owner: '@reddnick'
 created: 2026-12-03
-updated: 2026-12-05
+updated: 2026-12-06
 branch: feat/auth-accounts
 ---
 
@@ -138,6 +138,12 @@ after the FR it proves.
 "Text about the deletion, data as is" — a deletion in another tab read "You were signed out in another tab." (open point after T346). Built on `fix/account-deleted-wording`.
 
 - [x] T347 After a deletion in another tab, every other tab says what the deleting tab says, "Your account is deleted. This device is signed out."; what happens to the device's synced data stays the deleting tab's decision (sync handles the new reason as a sign-out elsewhere, as before) — FR-010, FR-016 (changed 2026-12-05) · `features/account/state/account.effects.ts`, `features/account/state/account.reducer.ts`, `features/account/state/account.selectors.ts`, `features/sync/state/sync.effects.ts`, `e2e/account.e2e-spec.ts` — 738e8e7 (web account + sync unit 572/572; the broadcast ×2, re-check, reducer and selector tests failed on the old behaviour; e2e "FR-010, FR-016 (owner 2026-12-05 …)" 2/2 desktop + Pixel 7, red without the broadcast: the other tab never said it; the sync reconcile test shows `deleted-elsewhere` handled as `signed-out-elsewhere`)
+
+## Owner's decision on Cyrillic text in the repository (2026-12-06)
+
+"There must be no Ukrainian either", and for Cyrillic test data, "Replace with another script." The common-password list carried 30 Cyrillic entries. Built on `chore/repo-cleanup`.
+
+- [x] T348 A Cyrillic entry ships as its keys on a Latin keyboard with the Russian layout, a mis-decoded one is dropped (46 832 entries); a Cyrillic password is looked up the same way, so it is still refused — FR-003 (changed 2026-12-06) · `modules/auth/passwords/latin-keys.ts`, `password-policy.ts`, `common-passwords.ts`, `scripts/build-common-passwords.mjs` — 52c2824 (api passwords unit 24/24; the size, no-Cyrillic and Cyrillic-lookup tests failed on the old list and policy)
 
 ## Open
 
