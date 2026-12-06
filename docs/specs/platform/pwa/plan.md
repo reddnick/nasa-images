@@ -316,13 +316,21 @@ which gains `...platform.PLATFORM_PROVIDERS` after `SYNC_PROVIDERS`.
   `angular.json` production configuration gets
   `"serviceWorker": "ngsw-config.json"`. Development and `ng test` have no
   worker (`enabled: !isDevMode()`).
-- `apps/web/ngsw-config.json`: one asset group `app`, with `installMode`
-  and `updateMode` `prefetch`, `/index.html`, `/favicon.ico`, `/*.css`,
-  `/*.js` and `/media/**`. Every lazy chunk is included, so each screen is
-  on the device after one complete visit (FR-002). `navigationUrls`:
-  `/**` minus `/api/**`, files with an extension, and `__` paths.
-  `navigationRequestStrategy: 'performance'` means a navigation never
-  waits for the network (FR-001, SC-001). There are **no `dataGroups`**:
+- `apps/web/ngsw-config.json`: `index` is `/index.csr.html` — every
+  navigation the worker answers draws the app from the device; the
+  prebuilt pages (`/index.html`, `/search/index.html`,
+  `/privacy/index.html`) serve only pages that come from the network
+  (owner, 2026-12-06: "A: index.csr.html for every address"; prerender
+  FR-019 changed 2026-12-06). One asset group `app`, with `installMode`
+  and `updateMode` `prefetch`, the four HTML files, `/favicon.ico`,
+  `/*.css`, `/*.js` and `/media/**`. Every lazy chunk is included, so each
+  screen is on the device after one complete visit (FR-002).
+  `navigationUrls`: `/**` minus `/api/**`, files with an extension, and
+  `__` paths. `navigationRequestStrategy: 'performance'` means a
+  navigation never waits for the network (FR-001, SC-001). The
+  production `index` option sets `preloadInitial: true`: with
+  `serviceWorker` on it defaults to `false` and would drop the prebuilt
+  pages' `modulepreload` links (prerender hand-off). There are **no `dataGroups`**:
   the worker passes NASA and `/api` requests straight to the network and
   stores none of them (FR-004, FR-010, FR-023).
 - There is no `manifest.webmanifest` and no install prompt handling (spec
@@ -829,9 +837,10 @@ Every new or changed `.ts` file with logic has its `.spec.ts` beside it.
 - **Interplay with other branches** — `perf/lcp-waterfall` (not merged
   here) changes how the viewer dialog is opened (`LazyDialog`). The
   annotations tasks rebase onto it if it lands first. Prerendering
-  `/search` (perf item 8, undecided) would add a prerendered
-  `search/index.html` that `ngsw-config.json` must list. Both are
-  re-checked at T690.
+  `/search` (perf item 8, decided and shipped first) adds prebuilt
+  `index.html`, `search/index.html` and `privacy/index.html`, which
+  `ngsw-config.json` lists while answering navigations with
+  `index.csr.html` (see Service worker). Both are re-checked at T690.
 
 ## Verification
 

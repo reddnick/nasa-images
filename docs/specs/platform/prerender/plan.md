@@ -4,7 +4,7 @@ tasks: ./tasks.md
 status: Implemented
 owner: '@reddnick'
 created: 2026-12-05
-updated: 2026-12-05
+updated: 2026-12-06
 related-adrs: [ADR-0002, ADR-0005, ADR-0007, ADR-0013]
 ---
 
@@ -84,17 +84,17 @@ records Q1 and Q2.
 
 ## Summary
 
-| FRs                    | Code area                                                                                          |
-| ---------------------- | -------------------------------------------------------------------------------------------------- |
-| FR-001–FR-004          | Build-time prerender (Q1) of `/`, `/search` (Q4) and `/privacy`; every other route client-only     |
-| FR-005, FR-014         | Server-only providers (Q3); HTTP transfer cache off; a post-build check of the delivered HTML      |
-| FR-006, FR-007         | Unchanged CSS colour scheme, critical CSS inlined by the builder, no web font                      |
-| FR-008–FR-011          | Hydration (Q2); the search field adopts what the user typed; focus guards; clear-history slot (Q5) |
-| FR-012, FR-016         | Preloads revisited for the prebuilt pages; start-up order unchanged; measured against a CSR build  |
-| FR-013, FR-017, FR-018 | An inline start-up script in `index.html` (watchdog, one reload); `<noscript>` in the list area    |
-| FR-015                 | Suggestions stay a CDK overlay; the sync indicator stays a deferred block in the account area      |
-| FR-019                 | Constraints handed to `platform/pwa` (it is not built); see «Interaction with platform/pwa»        |
-| FR-020                 | Existing unit and e2e suites run unchanged, now through server rendering and hydration             |
+| FRs                    | Code area                                                                                                          |
+| ---------------------- | ------------------------------------------------------------------------------------------------------------------ |
+| FR-001–FR-004          | Build-time prerender (Q1) of `/`, `/search` (Q4) and `/privacy`; every other route client-only                     |
+| FR-005, FR-014         | Server-only providers (Q3); HTTP transfer cache off; a post-build check of the delivered HTML                      |
+| FR-006, FR-007         | Unchanged CSS colour scheme, critical CSS inlined by the builder, no web font                                      |
+| FR-008–FR-011          | Hydration (Q2); the search field adopts what the user typed; focus guards; clear-history slot (Q5)                 |
+| FR-012, FR-016         | Preloads revisited for the prebuilt pages; start-up order unchanged; measured against a CSR build                  |
+| FR-013, FR-017, FR-018 | An inline start-up script in `index.html` (watchdog, one reload); `<noscript>` in the list area                    |
+| FR-015                 | Suggestions stay a CDK overlay; the sync indicator stays a deferred block in the account area                      |
+| FR-019                 | Built by `platform/pwa`: the worker answers navigations with `index.csr.html`; see «Interaction with platform/pwa» |
+| FR-020                 | Existing unit and e2e suites run unchanged, now through server rendering and hydration                             |
 
 The build stays static: `pnpm build` writes HTML files and the same hashed
 scripts as today. There is no server at run time, no API change and no
@@ -466,10 +466,11 @@ first, then PWA"), so the PWA change builds on these outputs:
    every navigation from a single `index` file. If that file is the
    prebuilt search page, then `/privacy` or `/account/sign-in` started
    from the worker would hydrate the wrong DOM (hydration mismatch). The
-   builder's own comment points workers at `index.csr.html` instead. That
-   gives an offline start without a prebuilt page, against FR-019, unless
-   the worker maps each prebuilt address to its file. This is a decision
-   for when the second feature ships. → tasks «Open».
+   builder's own comment points workers at `index.csr.html` instead.
+   Owner, 2026-12-06: "A: index.csr.html for every address" — the worker
+   answers every navigation with `index.csr.html`, so a start from the
+   device draws the app; prebuilt pages serve pages that come from the
+   network (FR-019 changed 2026-12-06).
 3. **Initial preloads.** `index.preloadInitial` defaults to `false` when
    `serviceWorker` is set (`@angular/build` schema). Turning the worker on
    would silently drop the initial `modulepreload` links and regress
