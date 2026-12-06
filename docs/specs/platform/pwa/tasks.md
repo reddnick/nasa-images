@@ -109,16 +109,16 @@ were written the same day (owner: "ADR for PWA (T600–T602)").
 
 ## Docs
 
-- [x] T690 Plan matches the code (names, routes); `perf/lcp-waterfall` and prerender re-checked — plan «Edge cases» — this commit (plan: file structure, Service worker, Registration, Verification, Interplay re-checked against perf and prerender on main; plan → Implemented)
-- [x] T691 Spec matches the code; FR numbers unchanged (the FR-011, FR-013, FR-014 and Out of Scope changes of 2026-12-05 are already in) — spec — this commit (spec unchanged, FR numbers unchanged; prerender FR-019, US5-1, SC-009 changed 2026-12-06 in 5e314dc)
-- [x] T692 `HANDOFF.md`: deviations and known issues found while building — this commit (HANDOFF Known issues: sign-out after an offline start, idle tab with suggestions open, SC-002 score, T698; four Environment traps)
-- [x] T693 `docs/specs/README.md` row and statuses — this commit (README row: plan Implemented, tasks In progress; prerender tasks Done)
+- [x] T690 Plan matches the code (names, routes); `perf/lcp-waterfall` and prerender re-checked — plan «Edge cases» — 24cc57b (plan: file structure, Service worker, Registration, Verification, Interplay re-checked against perf and prerender on main; plan → Implemented)
+- [x] T691 Spec matches the code; FR numbers unchanged (the FR-011, FR-013, FR-014 and Out of Scope changes of 2026-12-05 are already in) — spec — 24cc57b (spec unchanged, FR numbers unchanged; prerender FR-019, US5-1, SC-009 changed 2026-12-06 in 5e314dc)
+- [x] T692 `HANDOFF.md`: deviations and known issues found while building — 24cc57b (HANDOFF Known issues: sign-out after an offline start, idle tab with suggestions open, SC-002 score, T698; four Environment traps)
+- [x] T693 `docs/specs/README.md` row and statuses — 24cc57b (README row: plan Implemented, tasks In progress; prerender tasks Done)
 
 ## Verification
 
 - [ ] T695 Targeted tests of the touched files — `offline|saved|platform|search|annotations|account` (N/N)
 - [ ] T696 `pnpm verify` once at the end — web N/N, api unit N/N, api e2e N/N, web e2e N/N
-- [x] T697 Measurements: SC-001, SC-002 (vs `main`), SC-003 — `pnpm --filter web perf`, numbers in README — 164b608 + this commit (throttled mobile: SC-001 repeat visit median 336 ms ≤ 1 s; SC-003 offline start median 325 ms ≤ 2 s; SC-002 usable 2797 vs 2679 ms on main b3b7427, +4.4 % ≤ 5 % after the platform preload fix (was 3333 ms, +24 %); SC-002 score not measured — owner's Lighthouse run; numbers in README)
+- [x] T697 Measurements: SC-001, SC-002 (vs `main`), SC-003 — `pnpm --filter web perf`, numbers in README — 164b608 + 24cc57b (throttled mobile: SC-001 repeat visit median 336 ms ≤ 1 s; SC-003 offline start median 325 ms ≤ 2 s; SC-002 usable 2797 vs 2679 ms on main b3b7427, +4.4 % ≤ 5 % after the platform preload fix (was 3333 ms, +24 %); SC-002 score not measured — owner's Lighthouse run; numbers in README)
 - [ ] T698 Manual matrix FR-020: Chrome, Edge, Firefox, Safari — desktop and mobile — offline start and update notice
 - [ ] T699 `/review` — findings fixed or answered
 - [ ] T700 `/qa docs/specs/platform/pwa/spec.md` — report path, BUGs fixed and re-tested

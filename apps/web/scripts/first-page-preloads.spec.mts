@@ -234,7 +234,7 @@ describe('preloadsByPage (platform/prerender FR-012)', () => {
         assert.throws(() => preloadsByPage(BUILD, ['index.html', 'account/index.html']), /account\/index\.html/);
     });
 
-    it('platform/pwa SC-002: every page preloads the lazy parent\'s four entries, the platform domain included', () => {
+    it("platform/pwa SC-002: every page preloads the lazy parent's four entries, the platform domain included", () => {
         for (const entries of Object.values(PAGE_ENTRIES)) {
             for (const entry of ['search', 'annotations', 'sync', 'platform']) {
                 assert.ok(entries.includes(`src/app/features/${entry}/index.ts`), `${entry} missing`);
