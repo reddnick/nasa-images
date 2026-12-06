@@ -180,6 +180,16 @@ describe('OfflineStore', () => {
         expect(await savedKeys()).toEqual(['image:a', 'image:b']);
     });
 
+    it('FR-011: saving an item again announces that its old body is gone', async () => {
+        configure();
+        await putImage('a', 10);
+
+        await putImage('a', 20);
+
+        expect(removed).toEqual(['image:a']);
+        expect((await store.read(offlineKey.image('a')))?.entry.bytes).toBe(20);
+    });
+
     it('FR-011, FR-028: a removed result batch takes the thumbnails no other saved batch lists', async () => {
         configure({ limitBytes: 400 });
         await putResults('mars', ['t1', 't2'], 'x'.repeat(100));

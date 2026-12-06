@@ -26,7 +26,8 @@ const BOTH_STORES = ['entries', 'payloads'] as const;
  * A save that would pass the limit first removes the least recently used content, images with
  * polygons last; a removed batch takes the thumbnails no other batch lists (FR-011). No method
  * throws: a refusal answers `false` or `null`, and the app goes on without the content (FR-027).
- * `removed` tells this tab which keys went, so object URLs made from them can be revoked.
+ * `removed` tells this tab which bodies went (replaced ones too), so object URLs made from them
+ * can be revoked.
  */
 @Injectable({ providedIn: 'root' })
 export class OfflineStore {
@@ -34,7 +35,10 @@ export class OfflineStore {
     private readonly config = inject(OFFLINE_CONFIG);
     private readonly removedKeys = new Subject<readonly string[]>();
 
-    /** Keys removed by this tab — evicted, pruned, unreadable or cleared — once each transaction commits. */
+    /**
+     * Keys whose stored body this tab removed — evicted, pruned, unreadable, cleared, or replaced
+     * by a new save under the same key — once each transaction commits.
+     */
     readonly removed: Observable<readonly string[]> = this.removedKeys.asObservable();
 
     /** FR-026, FR-028: saves the item, making room by the eviction order; `false` when it was not saved. */
@@ -58,7 +62,9 @@ export class OfflineStore {
                 await deleteAll(tx, keys);
                 await idbRequest(tx.objectStore('entries').put(incoming));
                 await idbRequest(tx.objectStore('payloads').put(payload, incoming.key));
-                return keys;
+                // A replaced body is gone too: an object URL made from it must not outlive it.
+                const isReplaced = valid.length > others.length;
+                return isReplaced ? [...keys, incoming.key] : keys;
             },
             null,
         );

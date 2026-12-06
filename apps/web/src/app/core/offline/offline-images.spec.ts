@@ -166,6 +166,21 @@ describe('OfflineImages', () => {
         expect(urls.createObjectURL).toHaveBeenCalledTimes(1);
     });
 
+    it('FR-006, FR-011: an image saved again is shown from its new body, and the old object URL is revoked', async () => {
+        const first = images.save('thumbnail', offlineKey.thumbnail(ASSET), ASSET);
+        (await nextRequest()).flush(jpeg(10));
+        await first;
+        expect(await images.source(offlineKey.thumbnail(ASSET))).toBe('blob:saved-1');
+
+        const again = images.save('thumbnail', offlineKey.thumbnail(ASSET), ASSET);
+        (await nextRequest()).flush(jpeg(20));
+        await again;
+
+        await vi.waitFor(() => expect(urls.revokeObjectURL).toHaveBeenCalledWith('blob:saved-1'));
+        expect(await images.source(offlineKey.thumbnail(ASSET))).toBe('blob:saved-2');
+        expect(urls.createObjectURL).toHaveBeenLastCalledWith(expect.objectContaining({ size: 20 }));
+    });
+
     it('FR-012: an image that is not saved has no source', async () => {
         expect(await images.source(offlineKey.image('nothing'))).toBeNull();
         expect(urls.createObjectURL).not.toHaveBeenCalled();

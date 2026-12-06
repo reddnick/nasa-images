@@ -360,8 +360,9 @@ the first search (SC-002).
     entries — eviction, `remove`, `keepResults`, an unreadable entry on
     `read`, a batch saved again without some of its rows — also removes the
     thumbnails no remaining batch lists, and `removed` (an `Observable` of
-    keys) tells this tab what went once the transaction commits, so
-    `OfflineImages` can revoke object URLs.
+    keys) tells this tab what went once the transaction commits — a body
+    replaced by a new save under the same key too _(review, 2026-12-06)_ —
+    so `OfflineImages` can revoke object URLs and read the new body next.
   - `offline-images.ts` — `OfflineImages`: `save(kind, key, assetUrl,
 hasPolygons = false)` (the last for a viewer image, FR-028) maps the
     asset URL `https://images-assets.nasa.gov/image/<id>/<file>`
