@@ -64,7 +64,7 @@ and [`platform/prerender/tasks.md`](../../platform/prerender/tasks.md).
 
 ## Web — prebuilt page
 
-- [ ] T940 `checkSearchPage` requires the "Images with polygons" button + node:test cases — FR-024, prerender FR-001 · `apps/web/scripts/prebuilt-pages{,.spec}.mts`
+- [x] T940 `checkSearchPage` requires the "Images with polygons" button + node:test cases — FR-024, prerender FR-001 · `apps/web/scripts/prebuilt-pages{,.spec}.mts` — ad7a4d5 (node:test 42/42; the real build's check ok)
 - [ ] T941 Prebuilt e2e: the control's box is identical before and after takeover with and without annotated images; the delivered pages carry no image title and no polygon count for a signed-in device with a polygon — FR-024, FR-025, SC-005 · `apps/web/e2e/prebuilt/{takeover,no-personal-data}.prebuilt-spec.ts`
 
 ## e2e

@@ -111,6 +111,19 @@ describe('AnnotatedImagesControlComponent', () => {
         expect(panel()?.open()).toBe(true);
     });
 
+    it('FR-025: a press made before the app took over, replayed by hydration afterwards, opens nothing', async () => {
+        const early = new MouseEvent('click', { bubbles: true, cancelable: true });
+        await new Promise(resolve => setTimeout(resolve, 5));
+        await render(hydrated('A'));
+        button()?.dispatchEvent(early);
+        await settle();
+        expect(dispatched).toEqual([]);
+        expect(panel()).toBeNull();
+        button()?.click();
+        await settle();
+        expect(dispatched).toEqual([OPEN]);
+    });
+
     it('FR-001, FR-004, FR-021: open, the button says so and names its panel; activated again, it closes and keeps the focus', async () => {
         await render(hydrated('A'));
         button()?.click();

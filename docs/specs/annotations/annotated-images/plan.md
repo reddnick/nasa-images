@@ -223,8 +223,9 @@ image"); the panel has no failed state of its own (FR-009).
 
 - The control is the same static `<button>` on the server and the client
   (no count, `aria-expanded="false"`), so hydration matches. Before
-  takeover it has no listener (the app replays no events), so it opens
-  nothing (FR-025); after takeover it opens the panel, which shows its
+  takeover it has no listener, and the press hydration's event replay
+  hands in afterwards is ignored (its `timeStamp` is older than the
+  control), so it opens nothing (FR-025); after takeover it opens the panel, which shows its
   loading state until the store is hydrated (FR-009 and its edge case
   "just after takeover") — the panel's code loads on that first use or
   when the browser is idle, never on the first page.

@@ -73,6 +73,8 @@ export class AnnotatedImagesControlComponent {
     /** FR-005: the search field's row (`data-search-row`, ADR-0015), which the panel drops down from. */
     protected readonly row = signal<Element | null>(null);
     protected readonly rowWidth = signal<number | null>(null);
+    /** FR-025: when this control came to life, read off an event made now — the clock of every `timeStamp`. */
+    private readonly createdAt = this.document.createEvent('Event').timeStamp;
     /** FR-011: the focus is being moved to the control by the rule — the panel's "focus left" is not a close. */
     private isMovingFocus = false;
 
@@ -93,8 +95,12 @@ export class AnnotatedImagesControlComponent {
         this.focusControlWhenEmptied();
     }
 
-    /** FR-004: the button opens the panel, and closes it again with the focus on itself. */
-    protected toggle(): void {
+    /**
+     * FR-004: the button opens the panel, and closes it again with the focus on itself. FR-025: a press made
+     * before the app took over — which hydration's event replay hands in afterwards — opens nothing.
+     */
+    protected toggle(event: Event): void {
+        if (event.timeStamp < this.createdAt) return;
         if (this.isOpen()) {
             this.close({ refocus: true });
             return;

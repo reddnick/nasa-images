@@ -9,7 +9,7 @@
     [attr.aria-expanded]="isOpen()"
     [attr.aria-controls]="isOpen() ? panelId : null"
     (mousedown)="onMouseDown($event)"
-    (click)="toggle()"
+    (click)="toggle($event)"
 >
     <svg
         class="h-5 w-5"
