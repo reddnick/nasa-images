@@ -23,4 +23,8 @@ describe('OFFLINE_CONFIG', () => {
     it('FR-027: saved content never waits more than 3 s for IndexedDB to open', () => {
         expect(DEFAULT_OFFLINE_CONFIG.openTimeoutMs).toBe(3000);
     });
+
+    it("FR-027: one image download never takes longer than 20 s, past the proxy's own 15 s upstream timeout", () => {
+        expect(DEFAULT_OFFLINE_CONFIG.downloadTimeoutMs).toBe(20_000);
+    });
 });

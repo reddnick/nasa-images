@@ -19,6 +19,8 @@ export interface OfflineConfig {
      * it answers "nothing saved"; a later open is still used.
      */
     readonly openTimeoutMs: number;
+    /** FR-027: one image download for saving gives up after this long and frees its slot (ADR-0012). */
+    readonly downloadTimeoutMs: number;
 }
 
 export const DEFAULT_OFFLINE_CONFIG: OfflineConfig = {
@@ -27,6 +29,7 @@ export const DEFAULT_OFFLINE_CONFIG: OfflineConfig = {
     resultsMaxAgeMs: 7 * 24 * 60 * 60 * 1000,
     imageProxyBase: '/api/v1/image-assets',
     openTimeoutMs: 3000,
+    downloadTimeoutMs: 20_000,
 };
 
 export const OFFLINE_CONFIG = new InjectionToken<OfflineConfig>('OFFLINE_CONFIG', {

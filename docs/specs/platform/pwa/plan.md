@@ -371,7 +371,10 @@ hasPolygons = false)` (the last for a viewer image, FR-028) maps the
     once per session. It runs at most 2 downloads at once and
     queues the rest, below the API's `IMAGE_ASSETS_MAX_IN_FLIGHT_PER_IP`
     (4), so thumbnails shown together are not refused with
-    `image-assets.too-many-in-flight` _(review, 2026-12-05)_.
+    `image-assets.too-many-in-flight` _(review, 2026-12-05)_. A download
+    gives up after `downloadTimeoutMs` (20 s, above the proxy's 15 s
+    upstream timeout), so a stalled one frees its slot _(review,
+    2026-12-06)_.
     `source(key)` returns an object URL for the session, created once and
     revoked when the entry goes or on `clear()` (it listens to
     `OfflineStore.removed`).
@@ -382,7 +385,7 @@ hasPolygons = false)` (the last for a viewer image, FR-028) maps the
     removed, never used (FR-017).
 - **Config** — `core/config/offline-config.token.ts`, `OFFLINE_CONFIG`:
   `limitBytes` 50 MB, `resultsKept` 20, `resultsMaxAgeMs` 7 days,
-  `imageProxyBase` `/api/v1/image-assets`, `openTimeoutMs` 3 s. Tests
+  `imageProxyBase` `/api/v1/image-assets`, `openTimeoutMs` 3 s, `downloadTimeoutMs` 20 s. Tests
   shrink the limit (User Story 6, Independent Test).
 - **Connection** — `core/lifecycle/online.token.ts` gains
   `NETWORK_ONLINE_NOW: () => boolean` (`navigator.onLine`; no window means
@@ -704,15 +707,15 @@ Every new or changed `.ts` file with logic has its `.spec.ts` beside it.
 
 ## Configuration
 
-| Variable / setting                  | App | Description                                                                                                                                                  | Required | Default                                     |
-| ----------------------------------- | --- | ------------------------------------------------------------------------------------------------------------------------------------------------------------ | -------- | ------------------------------------------- |
-| `OFFLINE_CONFIG`                    | web | limit, phrases kept, max age, proxy base, IndexedDB open wait (token)                                                                                        | —        | 50 MB, 20, 7 d, `/api/v1/image-assets`, 3 s |
-| `APP_BUILD` (`--define`)            | web | build id and time, set by `scripts/build.mjs`                                                                                                                | no       | `dev`                                       |
-| `IMAGE_ASSETS_TIMEOUT_MS`           | api | upstream timeout for one image (1–60 000 ms)                                                                                                                 | no       | `15000`                                     |
-| `IMAGE_ASSETS_MAX_BYTES`            | api | largest image passed through (1 KB–50 MB)                                                                                                                    | no       | `20971520` (20 MB)                          |
-| `IMAGE_ASSETS_PER_MINUTE`           | api | image saves one IP may make per minute (1–100 000)                                                                                                           | no       | `120`                                       |
-| `IMAGE_ASSETS_MAX_IN_FLIGHT`        | api | image fetches in flight from all IPs (1–256): with the 20 MB cap, at most 320 MB buffered and 16 upstream sockets                                            | no       | `16`                                        |
-| `IMAGE_ASSETS_MAX_IN_FLIGHT_PER_IP` | api | image fetches in flight for one IP (1–32): one device saving thumbnails as they show, with room for a second tab; four IPs are needed to fill the global cap | no       | `4`                                         |
+| Variable / setting                  | App | Description                                                                                                                                                  | Required | Default                                           |
+| ----------------------------------- | --- | ------------------------------------------------------------------------------------------------------------------------------------------------------------ | -------- | ------------------------------------------------- |
+| `OFFLINE_CONFIG`                    | web | limit, phrases kept, max age, proxy base, IndexedDB open wait, image download timeout (token)                                                                | —        | 50 MB, 20, 7 d, `/api/v1/image-assets`, 3 s, 20 s |
+| `APP_BUILD` (`--define`)            | web | build id and time, set by `scripts/build.mjs`                                                                                                                | no       | `dev`                                             |
+| `IMAGE_ASSETS_TIMEOUT_MS`           | api | upstream timeout for one image (1–60 000 ms)                                                                                                                 | no       | `15000`                                           |
+| `IMAGE_ASSETS_MAX_BYTES`            | api | largest image passed through (1 KB–50 MB)                                                                                                                    | no       | `20971520` (20 MB)                                |
+| `IMAGE_ASSETS_PER_MINUTE`           | api | image saves one IP may make per minute (1–100 000)                                                                                                           | no       | `120`                                             |
+| `IMAGE_ASSETS_MAX_IN_FLIGHT`        | api | image fetches in flight from all IPs (1–256): with the 20 MB cap, at most 320 MB buffered and 16 upstream sockets                                            | no       | `16`                                              |
+| `IMAGE_ASSETS_MAX_IN_FLIGHT_PER_IP` | api | image fetches in flight for one IP (1–32): one device saving thumbnails as they show, with room for a second tab; four IPs are needed to fill the global cap | no       | `4`                                               |
 
 ## Edge cases & security
 

@@ -3,6 +3,7 @@ import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting, TestRequest } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
 
+import { DEFAULT_OFFLINE_CONFIG, OFFLINE_CONFIG } from '../config/offline-config.token';
 import { AppLogger } from '../logging/app-logger';
 
 import { OfflineImages } from './offline-images';
@@ -17,16 +18,19 @@ describe('OfflineImages', () => {
     let store: OfflineStore;
     let backend: HttpTestingController;
     let urls: { createObjectURL: ReturnType<typeof vi.fn>; revokeObjectURL: ReturnType<typeof vi.fn> };
+    let logger: { warn: ReturnType<typeof vi.fn>; error: ReturnType<typeof vi.fn> };
 
     beforeEach(() => {
         let made = 0;
         urls = { createObjectURL: vi.fn(() => `blob:saved-${++made}`), revokeObjectURL: vi.fn() };
+        logger = { warn: vi.fn(), error: vi.fn() };
         TestBed.configureTestingModule({
             providers: [
                 provideHttpClient(),
                 provideHttpClientTesting(),
                 { provide: DOCUMENT, useValue: { defaultView: { indexedDB: new IDBFactory(), URL: urls } } },
-                { provide: AppLogger, useValue: { warn: vi.fn(), error: vi.fn() } },
+                { provide: AppLogger, useValue: logger },
+                { provide: OFFLINE_CONFIG, useValue: { ...DEFAULT_OFFLINE_CONFIG, downloadTimeoutMs: 50 } },
             ],
         });
         images = TestBed.inject(OfflineImages);
@@ -129,6 +133,22 @@ describe('OfflineImages', () => {
         rest.forEach(request => request.flush(jpeg()));
 
         expect(await Promise.all(saves)).toEqual([true, false, true, true]);
+    });
+
+    it('FR-027: a download that never answers gives up after the timeout and frees its slot', async () => {
+        const stalled = ['A', 'B'].map(id => `https://images-assets.nasa.gov/image/${id}/${id}~thumb.jpg`);
+        const stalledSaves = stalled.map(asset => images.save('thumbnail', offlineKey.thumbnail(asset), asset));
+        await settle();
+        const unanswered = proxied();
+        expect(unanswered).toHaveLength(2);
+
+        const queued = images.save('thumbnail', offlineKey.thumbnail(ASSET), ASSET);
+        expect(await Promise.all(stalledSaves)).toEqual([false, false]);
+        expect(unanswered.every(request => request.cancelled)).toBe(true);
+        (await nextRequest()).flush(jpeg());
+
+        expect(await queued).toBe(true);
+        expect(logger.warn).toHaveBeenCalledWith(expect.stringMatching(/could not be downloaded/i), expect.anything());
     });
 
     it('FR-006, FR-011: a saved image is shown through one object URL for the session', async () => {

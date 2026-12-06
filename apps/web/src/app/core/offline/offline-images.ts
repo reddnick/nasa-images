@@ -2,7 +2,7 @@ import { DOCUMENT } from '@angular/common';
 import { HttpClient } from '@angular/common/http';
 import { DestroyRef, inject, Injectable } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
-import { firstValueFrom } from 'rxjs';
+import { firstValueFrom, timeout } from 'rxjs';
 
 import { OFFLINE_CONFIG } from '../config/offline-config.token';
 import { AppLogger } from '../logging/app-logger';
@@ -19,7 +19,8 @@ const MAX_DOWNLOADS_AT_ONCE = 2;
  * Saves NASA images for offline use and shows saved ones (FR-006, FR-011, FR-012; ADR-0012).
  *
  * `save` maps an asset URL to the API's same-origin proxy, downloads it — at most two at once,
- * the rest queued — and puts the blob in the Offline Store. Any other URL, an error answer or a
+ * the rest queued, each given up after `downloadTimeoutMs` so a stalled one never holds its
+ * slot — and puts the blob in the Offline Store. Any other URL, an error answer or a
  * body that is not an image means "not saved" (FR-027); the first such failure is logged once.
  *
  * `source` gives a saved image's object URL, made once for the session and revoked as soon as
@@ -108,7 +109,9 @@ export class OfflineImages {
 
     private async download(path: string): Promise<Blob | null> {
         try {
-            const body = await firstValueFrom(this.http.get(path, { responseType: 'blob' }));
+            const body = await firstValueFrom(
+                this.http.get(path, { responseType: 'blob' }).pipe(timeout({ first: this.config.downloadTimeoutMs })),
+            );
             if (body.type.startsWith('image/')) return body;
             this.warnOnce('Saved content: the image proxy answered with something other than an image', {
                 type: body.type,
