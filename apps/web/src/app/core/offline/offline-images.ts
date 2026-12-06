@@ -44,7 +44,9 @@ export class OfflineImages {
 
     /**
      * Downloads `assetUrl` through the proxy and saves it under `key`; `hasPolygons` marks a
-     * viewer image whose Annotated Image has polygons (FR-028). `false` when it was not saved.
+     * viewer image whose Annotated Image has polygons (FR-028). `false` when it was not saved —
+     * not a NASA asset, a failed download, or the store's `too-large` / `unavailable`, each
+     * already logged where it happened.
      */
     async save(kind: 'thumbnail' | 'image', key: string, assetUrl: string, hasPolygons = false): Promise<boolean> {
         const path = this.proxyPath(assetUrl);
@@ -60,9 +62,11 @@ export class OfflineImages {
         if (!body) return false;
 
         const savedAt = Date.now();
-        return kind === 'thumbnail'
-            ? this.store.put({ kind, key, savedAt, url: assetUrl }, body)
-            : this.store.put({ kind, key, savedAt, url: assetUrl, hasPolygons }, body);
+        const result =
+            kind === 'thumbnail'
+                ? await this.store.put({ kind, key, savedAt, url: assetUrl }, body)
+                : await this.store.put({ kind, key, savedAt, url: assetUrl, hasPolygons }, body);
+        return result === 'saved';
     }
 
     /** The saved image under `key` as an object URL for this session, or `null` when none is saved. */

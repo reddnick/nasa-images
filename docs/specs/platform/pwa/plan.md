@@ -147,7 +147,8 @@ transaction over both stores. It sums `bytes` over `entries` (at most about
 `thumbnail` and `image` entries with `hasPolygons === false`, by
 `lastUsedAt` ascending; then images with polygons, by `lastUsedAt`. Each
 removed `results` entry also removes the thumbnails no other `results`
-entry still lists. An item larger than the limit on its own is not saved.
+entry still lists. An item larger than the limit on its own is not saved
+(`too-large`, logged once per session).
 A `QuotaExceededError`, or any IndexedDB failure, aborts the transaction:
 the item is simply not saved, and each kind of failure is logged once per
 session (a later, different failure is logged too — review, 2026-12-06)
@@ -353,11 +354,12 @@ the first search (SC-002).
     every call; if it succeeds later, the calls from then on use it
     _(review, 2026-12-06)_.
   - `offline-store.ts` — `OfflineStore`: `put(entry, payload)` (budget
-    above), `read(key)` (touches `lastUsedAt`), `remove(keys)`,
+    above; answers `'saved' | 'too-large' | 'unavailable'` —
+    `OfflinePutResult`, _review, 2026-12-06_), `read(key)` (touches `lastUsedAt`), `remove(keys)`,
     `keepResults(phrases)` (FR-008: removes `results:*` not listed or
     older than `resultsMaxAgeMs`, then orphan thumbnails),
     `setPolygons(resultIds)` (FR-028), `clear()` (FR-025). No method
-    throws: failures resolve to `false` / `null`. Every call that removes
+    throws: failures resolve to `'unavailable'`, `false` or `null`. Every call that removes
     entries — eviction, `remove`, `keepResults`, an unreadable entry on
     `read`, a batch saved again without some of its rows — also removes the
     thumbnails no remaining batch lists, and `removed` (an `Observable` of
@@ -368,7 +370,9 @@ the first search (SC-002).
 hasPolygons = false)` (the last for a viewer image, FR-028) maps the
     asset URL `https://images-assets.nasa.gov/image/<id>/<file>`
     to `<imageProxyBase>/<id>/<file>` (any other URL is not saved),
-    downloads it same-origin (Q2) and `put`s the blob; any error answer,
+    downloads it same-origin (Q2) and `put`s the blob (`save` answers
+    `true` only for `'saved'`; every other outcome is logged where it
+    happens); any error answer,
     or a body that is not `image/*`, means "not saved" (FR-027), logged
     once per session. It runs at most 2 downloads at once and
     queues the rest, below the API's `IMAGE_ASSETS_MAX_IN_FLIGHT_PER_IP`

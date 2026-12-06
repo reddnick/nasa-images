@@ -42,6 +42,12 @@ export type OfflineRecord =
     | { readonly entry: ResultsEntry; readonly payload: string }
     | { readonly entry: ThumbnailEntry | ImageEntry; readonly payload: Blob };
 
+/**
+ * What became of a save (FR-026, FR-027): kept, refused because it alone is larger than the
+ * whole limit, or not kept because IndexedDB is unavailable or refused it.
+ */
+export type OfflinePutResult = 'saved' | 'too-large' | 'unavailable';
+
 /** What a caller saves; the store adds `bytes` and `lastUsedAt`. */
 export type NewOfflineEntry<E extends OfflineEntry = OfflineEntry> = E extends OfflineEntry
     ? Omit<E, 'bytes' | 'lastUsedAt'>

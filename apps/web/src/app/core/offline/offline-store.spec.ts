@@ -6,7 +6,7 @@ import { AppLogger } from '../logging/app-logger';
 
 import { idbRequest, OfflineDb } from './offline-db';
 import { OfflineStore } from './offline-store';
-import { offlineKey } from './offline.models';
+import { OfflinePutResult, offlineKey } from './offline.models';
 
 const DAY = 24 * 60 * 60 * 1000;
 const T0 = Date.UTC(2026, 11, 6, 12, 0, 0);
@@ -14,12 +14,14 @@ const T0 = Date.UTC(2026, 11, 6, 12, 0, 0);
 describe('OfflineStore', () => {
     let store: OfflineStore;
     let removed: string[];
+    let logger: { warn: ReturnType<typeof vi.fn>; error: ReturnType<typeof vi.fn> };
 
     function configure(options: { limitBytes?: number; view?: unknown } = {}): void {
+        logger = { warn: vi.fn(), error: vi.fn() };
         TestBed.configureTestingModule({
             providers: [
                 { provide: DOCUMENT, useValue: { defaultView: options.view ?? { indexedDB: new IDBFactory() } } },
-                { provide: AppLogger, useValue: { warn: vi.fn(), error: vi.fn() } },
+                { provide: AppLogger, useValue: logger },
                 {
                     provide: OFFLINE_CONFIG,
                     useValue: {
@@ -48,15 +50,15 @@ describe('OfflineStore', () => {
         thumbnails: readonly string[],
         payload = '{}',
         savedAt = Date.now(),
-    ): Promise<boolean> {
+    ): Promise<OfflinePutResult> {
         return store.put({ kind: 'results', key: offlineKey.results(phrase), savedAt, thumbnails }, payload);
     }
 
-    function putThumbnail(url: string, bytes: number): Promise<boolean> {
+    function putThumbnail(url: string, bytes: number): Promise<OfflinePutResult> {
         return store.put({ kind: 'thumbnail', key: offlineKey.thumbnail(url), savedAt: Date.now(), url }, blob(bytes));
     }
 
-    function putImage(id: string, bytes: number, hasPolygons = false): Promise<boolean> {
+    function putImage(id: string, bytes: number, hasPolygons = false): Promise<OfflinePutResult> {
         const url = `https://images-assets.nasa.gov/image/${id}/${id}~medium.jpg`;
         return store.put(
             { kind: 'image', key: offlineKey.image(id), savedAt: Date.now(), url, hasPolygons },
@@ -81,8 +83,8 @@ describe('OfflineStore', () => {
         configure();
         const batch = JSON.stringify({ phrase: 'mars', total: 1, results: [] });
 
-        expect(await putResults('mars', [], batch, T0 - 1000)).toBe(true);
-        expect(await putImage('a', 120)).toBe(true);
+        expect(await putResults('mars', [], batch, T0 - 1000)).toBe('saved');
+        expect(await putImage('a', 120)).toBe('saved');
 
         const results = await store.read(offlineKey.results('mars'));
         expect(results?.payload).toBe(batch);
@@ -112,7 +114,7 @@ describe('OfflineStore', () => {
         await putImage('c', 100);
 
         at(T0 + 3);
-        expect(await putImage('d', 150)).toBe(true);
+        expect(await putImage('d', 150)).toBe('saved');
 
         expect(await savedKeys()).toEqual(['image:c', 'image:d']);
         expect(removed).toEqual(['image:a', 'image:b']);
@@ -158,14 +160,21 @@ describe('OfflineStore', () => {
         expect(await savedKeys()).toEqual(['image:b', 'image:c']);
     });
 
-    it('FR-026: an item larger than the whole limit is not saved, and nothing is removed for it', async () => {
+    it('FR-026: an item larger than the whole limit is not saved, says so, and nothing is removed for it', async () => {
         configure({ limitBytes: 200 });
         await putImage('a', 100);
 
-        expect(await putImage('huge', 201)).toBe(false);
+        expect(await putImage('huge', 201)).toBe('too-large');
+        expect(await putImage('huger', 202)).toBe('too-large');
 
         expect(await savedKeys()).toEqual(['image:a']);
         expect(removed).toEqual([]);
+        expect(logger.warn).toHaveBeenCalledTimes(1);
+        expect(logger.warn).toHaveBeenCalledWith(expect.stringMatching(/larger than the whole limit/i), {
+            key: 'image:huge',
+            bytes: 201,
+            limitBytes: 200,
+        });
     });
 
     it('FR-026: saving an item again replaces it and counts its bytes once', async () => {
@@ -175,7 +184,7 @@ describe('OfflineStore', () => {
         await putImage('b', 100);
 
         at(T0 + 2);
-        expect(await putImage('b', 100)).toBe(true);
+        expect(await putImage('b', 100)).toBe('saved');
 
         expect(await savedKeys()).toEqual(['image:a', 'image:b']);
     });
@@ -311,10 +320,10 @@ describe('OfflineStore', () => {
         expect(removed).toEqual(['image:a']);
     });
 
-    it('FR-027: without IndexedDB nothing is saved, nothing reads back, and nothing throws', async () => {
+    it('FR-027: without IndexedDB nothing is saved ("unavailable"), nothing reads back, and nothing throws', async () => {
         configure({ view: {} });
 
-        expect(await putImage('a', 10)).toBe(false);
+        expect(await putImage('a', 10)).toBe('unavailable');
         expect(await store.read(offlineKey.image('a'))).toBeNull();
         expect(await store.remove(['image:a'])).toBe(false);
         expect(await store.keepResults([])).toBe(false);

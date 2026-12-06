@@ -2,6 +2,7 @@ import { inject, Injectable } from '@angular/core';
 import { Observable, Subject } from 'rxjs';
 
 import { OFFLINE_CONFIG } from '../config/offline-config.token';
+import { AppLogger } from '../logging/app-logger';
 
 import { idbRequest, OfflineDb } from './offline-db';
 import {
@@ -9,6 +10,7 @@ import {
     isOfflineEntry,
     NewOfflineEntry,
     OfflineEntry,
+    OfflinePutResult,
     offlineKey,
     OfflineRecord,
     ResultsEntry,
@@ -33,6 +35,8 @@ const BOTH_STORES = ['entries', 'payloads'] as const;
 export class OfflineStore {
     private readonly db = inject(OfflineDb);
     private readonly config = inject(OFFLINE_CONFIG);
+    private readonly logger = inject(AppLogger);
+    private isTooLargeReported = false;
     private readonly removedKeys = new Subject<readonly string[]>();
 
     /**
@@ -41,12 +45,18 @@ export class OfflineStore {
      */
     readonly removed: Observable<readonly string[]> = this.removedKeys.asObservable();
 
-    /** FR-026, FR-028: saves the item, making room by the eviction order; `false` when it was not saved. */
-    put(entry: NewOfflineEntry<ResultsEntry>, payload: string): Promise<boolean>;
-    put(entry: NewOfflineEntry<ThumbnailEntry | ImageEntry>, payload: Blob): Promise<boolean>;
-    async put(entry: NewOfflineEntry, payload: string | Blob): Promise<boolean> {
+    /**
+     * FR-026, FR-028: saves the item, making room by the eviction order. `too-large`: it alone
+     * passes the limit (logged once); `unavailable`: IndexedDB refused (logged by `OfflineDb`).
+     */
+    put(entry: NewOfflineEntry<ResultsEntry>, payload: string): Promise<OfflinePutResult>;
+    put(entry: NewOfflineEntry<ThumbnailEntry | ImageEntry>, payload: Blob): Promise<OfflinePutResult>;
+    async put(entry: NewOfflineEntry, payload: string | Blob): Promise<OfflinePutResult> {
         const bytes = typeof payload === 'string' ? new TextEncoder().encode(payload).length : payload.size;
-        if (bytes > this.config.limitBytes) return false;
+        if (bytes > this.config.limitBytes) {
+            this.reportTooLarge(entry.key, bytes);
+            return 'too-large';
+        }
         const incoming: OfflineEntry = { ...entry, bytes, lastUsedAt: Date.now() };
 
         const gone = await this.db.transact(
@@ -68,9 +78,9 @@ export class OfflineStore {
             },
             null,
         );
-        if (gone === null) return false;
+        if (gone === null) return 'unavailable';
         this.announce(gone);
-        return true;
+        return 'saved';
     }
 
     /**
@@ -172,6 +182,17 @@ export class OfflineStore {
         if (gone === null) return false;
         this.announce(gone);
         return true;
+    }
+
+    /** One line per session: an item that can never fit is a sign the limit or the content changed. */
+    private reportTooLarge(key: string, bytes: number): void {
+        if (this.isTooLargeReported) return;
+        this.isTooLargeReported = true;
+        this.logger.warn('Saved content: an item larger than the whole limit was not saved', {
+            key,
+            bytes,
+            limitBytes: this.config.limitBytes,
+        });
     }
 
     private announce(keys: readonly string[]): void {
