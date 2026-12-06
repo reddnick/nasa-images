@@ -163,9 +163,13 @@ desc, then display title `localeCompare(…, 'en')`), `selectImagesPanelView`
 
 Effects:
 
-- `lookUpVisible` — `imagesVisible` → ids without a lookup or with a
-  `failed` one → `mergeMap(…, LOOKUP_CONCURRENCY = 4)` over
-  `NasaImagesApi.lookup`; offline: nothing (FR-019, PWA FR-012) (D3).
+- `lookUpVisible` — `imagesVisible`, once the list rests
+  (`debounceTime(lookupPauseMs)`) → ids without a lookup or with a
+  `failed` one, not already queued → `mergeMap(…, lookupConcurrency = 4)`
+  over `NasaImagesApi.lookup`; an id scrolled away before its turn is
+  dropped; offline: nothing (FR-019, PWA FR-012) (D3).
+  `selectAnnotatedImageItems` keeps the object of an item whose fields did
+  not change, so an answered lookup re-renders that item only (SC-003).
 - `keepFetchedTitle` — `imageLookedUp` for an image without a stored title
   → `frameMeasured`-style title write (`toImageTitle`), so persistence and
   sync carry it as today (D2).
@@ -274,7 +278,9 @@ apps/web/e2e/
 ## Configuration
 
 No environment variable. `ANNOTATED_IMAGES_CONFIG` (core/config):
-`lookupConcurrency: 4`, `itemHeightPx: 72`, `overscanItems: 5`. The
+`lookupConcurrency: 4`, `itemHeightPx: 72`, `overscanItems: 5`,
+`lookupPauseMs: 150` (the list rests this long before its visible items
+are looked up — none mid-scroll, SC-003). The
 lookup reuses `SEARCH_CONFIG.cacheTtlMs` and `retryDelaysMs`.
 
 ## Edge cases & security
@@ -321,7 +327,9 @@ lookup reuses `SEARCH_CONFIG.cacheTtlMs` and `retryDelaysMs`.
   PWA suite: user story 5; prebuilt suite: user story 6 and the hint.
 - Performance: SC-003 with 500 seeded images (panel open → first item,
   frame times while scrolling) in a Playwright measurement spec on the
-  built output, as the prerender measurements do.
+  built output, as the prerender measurements do:
+  `e2e/perf/annotated-images.perf-spec.ts`, `pnpm --filter web
+perf:annotated-images` after a build, desktop and CPU ×4.
 - QA: `/qa docs/specs/annotations/annotated-images/spec.md`.
 
 ## FR coverage

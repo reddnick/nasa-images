@@ -15,4 +15,8 @@ describe('ANNOTATED_IMAGES_CONFIG', () => {
         expect(DEFAULT_ANNOTATED_IMAGES_CONFIG.itemHeightPx).toBe(72);
         expect(DEFAULT_ANNOTATED_IMAGES_CONFIG.overscanItems).toBe(5);
     });
+
+    it('FR-010, SC-003: the visible items are looked up once the list rests for 150 ms, not mid-scroll', () => {
+        expect(DEFAULT_ANNOTATED_IMAGES_CONFIG.lookupPauseMs).toBe(150);
+    });
 });

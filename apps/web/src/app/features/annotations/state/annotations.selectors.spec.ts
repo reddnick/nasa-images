@@ -251,6 +251,24 @@ describe('annotated-images selectors', () => {
         expect(selectImagesPanelOffline(online)).toBe(false);
     });
 
+    it("SC-003: a lookup answered for one image keeps the other items' objects, so only that item re-renders", () => {
+        const state = reduce(
+            annotationsActions.hydrated({
+                images: [image('A', 'A'), image('B', 'B')],
+                polygons: [polygon('a', 'A', 2), polygon('b', 'B', 1)],
+            }),
+        );
+        const before = selectAnnotatedImageItems(root(state));
+        const result = { id: 'B', title: 'B', dateCreated: '', center: null, thumbnailUrl: 'thumb-B', image: null };
+        const after = selectAnnotatedImageItems(
+            root(reducer(state, annotationsActions.imageLookedUp({ imageId: 'B', result }))),
+        );
+        expect(after).not.toBe(before);
+        expect(after[0]).toBe(before[0]);
+        expect(after[1]).not.toBe(before[1]);
+        expect(after[1]?.thumbnailUrl).toBe('thumb-B');
+    });
+
     it('FR-011: the list is memoised — an unrelated change keeps the same items', () => {
         const state = reduce(
             annotationsActions.hydrated({ images: [image('A', 'A')], polygons: [polygon('a', 'A', 1)] }),

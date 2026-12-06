@@ -12,12 +12,15 @@ export interface AnnotatedImagesConfig {
     readonly itemHeightPx: number;
     /** FR-010: items rendered beyond the visible part on each side, so a short scroll shows no gap. */
     readonly overscanItems: number;
+    /** FR-010, SC-003: the list rests this long before its visible items are looked up — none mid-scroll. */
+    readonly lookupPauseMs: number;
 }
 
 export const DEFAULT_ANNOTATED_IMAGES_CONFIG: AnnotatedImagesConfig = {
     lookupConcurrency: 4,
     itemHeightPx: 72,
     overscanItems: 5,
+    lookupPauseMs: 150,
 };
 
 export const ANNOTATED_IMAGES_CONFIG = new InjectionToken<AnnotatedImagesConfig>('ANNOTATED_IMAGES_CONFIG', {

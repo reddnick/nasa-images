@@ -10,6 +10,7 @@ import {
     combineLatest,
     concat,
     debounce,
+    debounceTime,
     EMPTY,
     defer,
     distinctUntilChanged,
@@ -451,7 +452,8 @@ function needsLookup(lookup: Lookup | undefined): boolean {
 }
 
 /**
- * Annotated-images FR-010, D3: the library is asked about the panel's visible items only — never for an
+ * Annotated-images FR-010, D3: the library is asked about the panel's visible items only, once the list
+ * rests (`lookupPauseMs`, SC-003) — never for an
  * item already looked up, loading, or queued — at most `lookupConcurrency` at once. An id whose turn comes
  * after it was scrolled away is dropped, so a fast scroll through 500 images asks for the ones it stops
  * on. Offline nothing is asked (FR-019, PWA FR-012).
@@ -469,6 +471,8 @@ const lookUpVisible = createEffect(
             const queued = new Set<string>();
             return actions$.pipe(
                 ofType(annotationsActions.imagesVisible),
+                // SC-003: nothing is asked while the list scrolls; the items it rests on are.
+                debounceTime(config.lookupPauseMs),
                 concatLatestFrom(() => store.select(selectLookups)),
                 mergeMap(([{ ids }, lookups]) => {
                     visible = new Set(ids);

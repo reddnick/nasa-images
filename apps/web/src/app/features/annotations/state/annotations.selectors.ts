@@ -102,6 +102,12 @@ export function selectLookup(imageId: string): MemoizedSelector<object, Lookup |
 }
 
 /**
+ * SC-003: an item whose fields did not change keeps its object, so a lookup answered for one image while
+ * the list scrolls re-renders that item only, not every item on screen.
+ */
+let previousItems = new Map<string, AnnotatedImageItem>();
+
+/**
  * Annotated-images FR-006–FR-008, FR-017, FR-019: every image the page shows with at least one polygon,
  * the one changed most recently first — its time is its current polygons' latest `changedAt`, so deleting
  * a polygon never moves an image up — then by title, A to Z. Memoised on the collections it reads.
@@ -124,10 +130,11 @@ export const selectAnnotatedImageItems = createSelector(
         }
         const saved = savedIds === null ? null : new Set(savedIds);
         const items: AnnotatedImageItem[] = [];
+        const next = new Map<string, AnnotatedImageItem>();
         for (const [id, { count, changedAt }] of groups) {
             const lookup = lookups[id];
             const found = lookup?.status === 'found' ? lookup.result : null;
-            items.push({
+            const item = sameAsBefore({
                 id,
                 title:
                     imageState.entities[id]?.title ??
@@ -138,10 +145,25 @@ export const selectAnnotatedImageItems = createSelector(
                 thumbnailUrl: found?.thumbnailUrl ?? null,
                 needsConnection: saved !== null && !saved.has(id),
             });
+            next.set(id, item);
+            items.push(item);
         }
+        previousItems = next;
         return items.sort(byRecentChange);
     },
 );
+
+function sameAsBefore(item: AnnotatedImageItem): AnnotatedImageItem {
+    const before = previousItems.get(item.id);
+    return before !== undefined &&
+        before.title === item.title &&
+        before.polygonCount === item.polygonCount &&
+        before.changedAt === item.changedAt &&
+        before.thumbnailUrl === item.thumbnailUrl &&
+        before.needsConnection === item.needsConnection
+        ? before
+        : item;
+}
 
 function byRecentChange(a: AnnotatedImageItem, b: AnnotatedImageItem): number {
     if (a.changedAt !== b.changedAt) return b.changedAt - a.changedAt;

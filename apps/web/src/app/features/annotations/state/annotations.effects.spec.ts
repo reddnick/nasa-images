@@ -591,7 +591,7 @@ describe('annotations effects', () => {
     describe('annotated-images: lookups of the visible items (D1, D3)', () => {
         const ONLINE = (): boolean => true;
         const OFFLINE = (): boolean => false;
-        const CONFIG = { ...DEFAULT_ANNOTATED_IMAGES_CONFIG, lookupConcurrency: 2 };
+        const CONFIG = { ...DEFAULT_ANNOTATED_IMAGES_CONFIG, lookupConcurrency: 2, lookupPauseMs: 0 };
         const found = (id: string): SearchResult => ({ ...result(id, 400, 300), thumbnailUrl: `thumb-${id}` });
         const visible = (...ids: string[]): Action => annotationsActions.imagesVisible({ ids });
 
@@ -737,6 +737,18 @@ describe('annotations effects', () => {
                     '7 Image Looked Up C',
                 ]);
                 expect(api.lookup.mock.calls.map(([id]) => id)).toEqual(['A', 'C']);
+            });
+        });
+
+        it('SC-003: while the list scrolls nothing is asked; the items it rests on are, once', () => {
+            store.overrideSelector(selectLookups, {});
+            scheduler.run(({ hot, cold, flush }) => {
+                const api = { lookup: vi.fn((id: string) => cold('f|', { f: found(id) })) };
+                const resting = { ...CONFIG, lookupPauseMs: 5 };
+                const actions$ = hot('abc', { a: visible('A'), b: visible('B'), c: visible('C') });
+                const seen = timeline(annotationsEffects.lookUpVisible(actions$, store as Store, api, ONLINE, resting));
+                flush();
+                expect(seen).toEqual(['7 Image Lookup Started C', '7 Image Looked Up C']);
             });
         });
 
