@@ -581,8 +581,10 @@ export type SearchState =
   `PendingSignOut.mark()` → `signedOut()` with no request (FR-024). Online,
   it behaves as today, and a failure keeps the device signed in
   (auth/accounts FR-010).
-- New effect `settlePendingSignOut` — at start and on every return of the
-  connection, if a sign-out is owed: `AccountApi.signOutOwed()` (the same
+- New effect `settlePendingSignOut` — at start, on every return of the
+  connection and every minute while online (`OWED_SIGN_OUT_RETRY_MS`;
+  review 2026-12-06: a debt the browser refused to store — `mark()` answers
+  `false`, logged — lives only as long as the tab), if a sign-out is owed: `AccountApi.signOutOwed()` (the same
   `DELETE /sessions/current`, with `REPORTS_SESSION_LOSS` off, so its `401`
   never reads as a lost session). `204` or `401` settles it; anything else
   keeps it for the next connection. `checkSession`, `signIn` and `signUp`

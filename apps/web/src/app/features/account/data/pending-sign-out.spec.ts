@@ -46,4 +46,33 @@ describe('PendingSignOut', () => {
     it('uses the versioned key of the plan', () => {
         expect(PENDING_SIGN_OUT_KEY).toBe('nasa-search.account.pending-sign-out.v1');
     });
+
+    it('FR-024: says whether the debt reached the browser profile; refused, it is held for this session', () => {
+        TestBed.configureTestingModule({
+            providers: [
+                {
+                    provide: DOCUMENT,
+                    useValue: {
+                        defaultView: {
+                            localStorage: {
+                                getItem: (): null => null,
+                                setItem: (): void => {
+                                    throw new Error('QuotaExceededError');
+                                },
+                                removeItem: (): void => undefined,
+                            },
+                        },
+                    },
+                },
+                { provide: AppLogger, useValue: { warn: vi.fn(), error: vi.fn() } },
+            ],
+        });
+        const pending = TestBed.inject(PendingSignOut);
+        expect(pending.mark(1_000)).toBe(false);
+        expect(pending.isOwed()).toBe(true);
+    });
+
+    it('FR-024: a debt stored in the profile says so', () => {
+        expect(configure().mark(1_000)).toBe(true);
+    });
 });

@@ -15,8 +15,12 @@ export const PENDING_SIGN_OUT_KEY = 'nasa-search.account.pending-sign-out.v1';
 export class PendingSignOut {
     private readonly storage = inject(BrowserStorage);
 
-    mark(at: number = Date.now()): void {
-        this.storage.set(PENDING_SIGN_OUT_KEY, JSON.stringify({ at }));
+    /**
+     * `false` when the browser refused to store it: the debt is then held for this session only, and the
+     * caller must say so — a restart would forget it.
+     */
+    mark(at: number = Date.now()): boolean {
+        return this.storage.set(PENDING_SIGN_OUT_KEY, JSON.stringify({ at }));
     }
 
     isOwed(): boolean {

@@ -792,7 +792,7 @@ describe('account effects', () => {
         it('FR-024: offline, a confirmed sign-out completes on the device at once, with no request, and the server sign-out is owed', () => {
             scheduler.run(({ hot, expectObservable }) => {
                 const signOut = vi.fn();
-                const pending = { ...NOTHING_OWED, mark: vi.fn() };
+                const pending = { ...NOTHING_OWED, mark: vi.fn(() => true) };
                 const actions$ = hot('a', { a: accountActions.signOutRequested() });
                 expectObservable(
                     accountEffects.signOut(actions$, stubApi({ signOut }), logger(), AGREED, OFFLINE, pending),
@@ -825,12 +825,78 @@ describe('account effects', () => {
                     .mockReturnValueOnce(cold('-#', {}, apiError(401, 'auth.not-signed-in')));
                 const online$ = hot('t-f-t', { t: true, f: false });
                 expectObservable(
-                    accountEffects.settlePendingSignOut(online$, stubApi({ signOutOwed }), logger(), pending),
+                    accountEffects.settlePendingSignOut(
+                        online$,
+                        stubApi({ signOutOwed }),
+                        logger(),
+                        pending,
+                        ONLINE,
+                        60_000,
+                    ),
+                    '^ 10ms !',
                 ).toBe('');
                 scheduler.flush();
                 expect(signOutOwed).toHaveBeenCalledTimes(2);
                 expect(pending.settle).toHaveBeenCalledTimes(1);
                 expect(pending.isOwed()).toBe(false);
+            });
+        });
+
+        it('FR-024: a sign-out owed but not stored (the browser refused) is logged, and the device still signs out', () => {
+            scheduler.run(({ hot, expectObservable }) => {
+                const log = logger();
+                const pending = { ...NOTHING_OWED, mark: vi.fn(() => false) };
+                const actions$ = hot('a', { a: accountActions.signOutRequested() });
+                expectObservable(accountEffects.signOut(actions$, stubApi({}), log, AGREED, OFFLINE, pending)).toBe(
+                    'a',
+                    { a: accountActions.signedOut() },
+                );
+                scheduler.flush();
+                expect(log.warn).toHaveBeenCalledWith(expect.stringMatching(/could not be stored/i), {});
+            });
+        });
+
+        it('FR-024: while online, an owed sign-out is retried every minute for the rest of the session until it is settled', () => {
+            scheduler.run(({ hot, cold, expectObservable }) => {
+                const pending = owed();
+                const signOutOwed = vi
+                    .fn()
+                    .mockReturnValueOnce(cold('-#', {}, apiError(503)))
+                    .mockReturnValueOnce(cold('-#', {}, apiError(503)))
+                    .mockReturnValueOnce(cold('-x|', { x: undefined }));
+                expectObservable(
+                    accountEffects.settlePendingSignOut(
+                        hot('t', { t: true }),
+                        stubApi({ signOutOwed }),
+                        logger(),
+                        pending,
+                        ONLINE,
+                        60_000,
+                    ),
+                    '^ 200s !',
+                ).toBe('');
+                scheduler.flush();
+                expect(signOutOwed).toHaveBeenCalledTimes(3);
+                expect(pending.isOwed()).toBe(false);
+            });
+        });
+
+        it('FR-024: offline, the minute retries send nothing', () => {
+            scheduler.run(({ hot, expectObservable }) => {
+                const signOutOwed = vi.fn();
+                expectObservable(
+                    accountEffects.settlePendingSignOut(
+                        hot('f', { f: false }),
+                        stubApi({ signOutOwed }),
+                        logger(),
+                        owed(),
+                        OFFLINE,
+                        60_000,
+                    ),
+                    '^ 200s !',
+                ).toBe('');
+                scheduler.flush();
+                expect(signOutOwed).not.toHaveBeenCalled();
             });
         });
 
@@ -843,7 +909,10 @@ describe('account effects', () => {
                         stubApi({ signOutOwed }),
                         logger(),
                         NOTHING_OWED,
+                        ONLINE,
+                        60_000,
                     ),
+                    '^ 200s !',
                 ).toBe('');
                 scheduler.flush();
                 expect(signOutOwed).not.toHaveBeenCalled();

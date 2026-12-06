@@ -8,6 +8,7 @@ import {
     defer,
     exhaustMap,
     filter,
+    interval,
     map,
     merge,
     mergeMap,
@@ -325,7 +326,12 @@ const signOut = createEffect(
                         if (!isAgreed) return of(accountActions.signOutCancelled());
                         // PWA FR-024: offline, the device signs out at once; the server's part waits.
                         if (!isOnlineNow()) {
-                            pending.mark();
+                            if (!pending.mark()) {
+                                logger.warn(
+                                    'The server sign-out owed from offline could not be stored; it is retried until this tab closes',
+                                    {},
+                                );
+                            }
                             return of(accountActions.signedOut());
                         }
                         return api.signOut().pipe(
@@ -342,16 +348,25 @@ const signOut = createEffect(
     { functional: true },
 );
 
-/** PWA FR-024: an owed server sign-out is sent when the app starts online and whenever the connection returns. */
+/** PWA FR-024: how often an owed sign-out is tried again while online, for the rest of the session. */
+export const OWED_SIGN_OUT_RETRY_MS = 60_000;
+
+/**
+ * PWA FR-024: an owed server sign-out is sent when the app starts online, whenever the connection returns,
+ * and every minute while online until it is settled — a debt the browser refused to store lives only as
+ * long as this tab, so it must not wait for the next start.
+ */
 const settlePendingSignOut = createEffect(
     (
         online$: Observable<boolean> = inject(NETWORK_ONLINE),
         api: AccountApi = inject(AccountApi),
         logger: AppLogger = inject(AppLogger),
         pending: Owed = inject(PendingSignOut),
+        isOnlineNow: () => boolean = inject(NETWORK_ONLINE_NOW),
+        retryMs: number = OWED_SIGN_OUT_RETRY_MS,
     ) => {
-        return online$.pipe(
-            filter(Boolean),
+        return merge(online$.pipe(filter(Boolean)), interval(retryMs).pipe(filter(() => isOnlineNow()))).pipe(
+            filter(() => pending.isOwed()),
             exhaustMap(() => settleOwed(pending, api, logger)),
             ignoreElements(),
         );
