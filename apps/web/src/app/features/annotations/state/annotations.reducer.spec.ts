@@ -1,6 +1,8 @@
 import { Action } from '@ngrx/store';
 
 import { DEFAULT_ANNOTATIONS_CONFIG } from '../../../core/config/annotations-config.token';
+import { createAppError } from '../../../core/error/app-error';
+import { SearchResult } from '../../search';
 import { AnnotatedImage, Polygon, Vertex } from '../data/annotation.models';
 
 import { annotationsActions, NewPolygon } from './annotations.actions';
@@ -308,5 +310,87 @@ describe('annotations reducer', () => {
         expect(selectViewerOpen.projector(reduce(open()))).toBe(true);
         expect(selectViewerOpen.projector(reduce(open(), annotationsActions.viewerClosed()))).toBe(false);
         expect(selectViewerOpen.projector(initialAnnotationsState)).toBe(false);
+    });
+    describe('annotated-images: lookups, the panel and the saved ids', () => {
+        const found: SearchResult = {
+            id: 'PIA1',
+            title: 'Nearside of the Moon',
+            dateCreated: '2009-09-24T18:00:22Z',
+            center: null,
+            thumbnailUrl: 'https://images-assets.nasa.gov/image/PIA1/PIA1~thumb.jpg',
+            image: null,
+        };
+        const error = createAppError('network.unavailable', { status: 503 });
+
+        it('starts with no lookups, the panel closed and no saved ids known', () => {
+            expect(reduce()).toMatchObject({ lookups: {}, imagesPanel: { isOpen: false, savedOfflineIds: null } });
+        });
+
+        it('FR-004: the panel opens and closes; the same state again changes nothing', () => {
+            const opened = reduce(annotationsActions.imagesPanelToggled({ open: true }));
+            expect(opened.imagesPanel.isOpen).toBe(true);
+            expect(reducer(opened, annotationsActions.imagesPanelToggled({ open: true }))).toBe(opened);
+            expect(reducer(opened, annotationsActions.imagesPanelToggled({ open: false })).imagesPanel.isOpen).toBe(
+                false,
+            );
+        });
+
+        it('FR-010: items becoming visible are a request, not a state change', () => {
+            const state = reduce();
+            expect(reducer(state, annotationsActions.imagesVisible({ ids: ['PIA1'] }))).toBe(state);
+        });
+
+        it('FR-007, FR-008: a lookup is loading, then found with its result or missing', () => {
+            const started = reduce(annotationsActions.imageLookupStarted({ imageId: 'PIA1' }));
+            expect(started.lookups['PIA1']).toEqual({ status: 'loading' });
+            const done = reducer(started, annotationsActions.imageLookedUp({ imageId: 'PIA1', result: found }));
+            expect(done.lookups['PIA1']).toEqual({ status: 'found', result: found });
+            const gone = reducer(started, annotationsActions.imageLookedUp({ imageId: 'PIA1', result: null }));
+            expect(gone.lookups['PIA1']).toEqual({ status: 'missing' });
+        });
+
+        it('FR-016, D3: a failed lookup keeps its error, so it is tried again the next time it is shown', () => {
+            const state = reduce(
+                annotationsActions.imageLookupStarted({ imageId: 'PIA1' }),
+                annotationsActions.imageLookupFailed({ imageId: 'PIA1', error }),
+            );
+            expect(state.lookups['PIA1']).toEqual({ status: 'failed', error });
+        });
+
+        it("FR-017: a new copy of the polygons drops the lookups of images it no longer holds (an account's, after sign-out)", () => {
+            const state = reduce(
+                annotationsActions.imageLookedUp({ imageId: 'PIA1', result: found }),
+                annotationsActions.imageLookedUp({ imageId: 'PIA2', result: null }),
+                annotationsActions.hydrated({ images: [IMAGE], polygons: [] }),
+            );
+            expect(Object.keys(state.lookups)).toEqual(['PIA1']);
+        });
+
+        it('FR-019: the ids saved for offline use are known while offline and forgotten online', () => {
+            const offline = reduce(annotationsActions.savedOfflineKnown({ ids: ['PIA1'] }));
+            expect(offline.imagesPanel.savedOfflineIds).toEqual(['PIA1']);
+            expect(
+                reducer(offline, annotationsActions.savedOfflineKnown({ ids: null })).imagesPanel.savedOfflineIds,
+            ).toBe(null);
+        });
+
+        it('FR-013: choosing an image is a request for the viewer, not a state change', () => {
+            const state = reduce();
+            expect(reducer(state, annotationsActions.annotatedImageChosen({ imageId: 'PIA1' }))).toBe(state);
+        });
+
+        it("D2: a measured frame fills a known image's missing title, and never replaces a title it has", () => {
+            const untitled = reduce(open());
+            const titled = reducer(
+                untitled,
+                annotationsActions.frameMeasured({ imageId: 'PIA1', width: 400, height: 300, title: 'Moon' }),
+            );
+            expect(titled.images.entities['PIA1']).toEqual({ ...IMAGE, title: 'Moon' });
+            const again = reducer(
+                titled,
+                annotationsActions.frameMeasured({ imageId: 'PIA1', width: 400, height: 300, title: 'Other' }),
+            );
+            expect(again).toBe(titled);
+        });
     });
 });

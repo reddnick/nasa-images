@@ -43,7 +43,7 @@ and [`platform/prerender/tasks.md`](../../platform/prerender/tasks.md).
 ## Web — data and state
 
 - [x] T910 `NasaImagesApi.lookup(id)` + tests: params (`nasa_id`, `media_type=image`), exact-id match, `null` when absent, schema failure, cache and retry policies; exported through the search index — FR-007, FR-018 (D1) · `apps/web/src/app/features/search/data/nasa-images.api{,.spec}.ts`, `features/search/index.ts` — d3b66a7 (nasa-images.api 12/12; one cache group `nasa_id`, deviation)
-- [ ] T911 `AnnotatedImageItem`, `ImagesPanelView`, `Lookup` models; `ANNOTATED_IMAGES_CONFIG` token — plan «Data model», «Configuration» · `features/annotations/data/annotated-images.models.ts`, `core/config/annotated-images-config.token{,.spec}.ts`
+- [x] T911 `AnnotatedImageItem`, `ImagesPanelView`, `Lookup` models; `ANNOTATED_IMAGES_CONFIG` token — plan «Data model», «Configuration» · `features/annotations/data/annotated-images.models.ts`, `core/config/annotated-images-config.token{,.spec}.ts` — 6bf69ec (config token 3/3)
 - [ ] T912 Actions + reducer (lookups, panel open, saved-offline ids) + tests for every action — FR-004, FR-007, FR-019 · `features/annotations/state/annotations.{actions,reducer,reducer.spec}.ts`
 - [ ] T913 Selectors + tests: grouping by image, order by latest `changedAt` (deleting a polygon does not move an image up), ties by title A–Z, "Untitled image", the loading / empty / ready union, the count — FR-006, FR-008, FR-009, FR-017 · `features/annotations/state/annotations.selectors{,.spec}.ts`
 - [ ] T914 `lookUpVisible` effect + tests: only visible ids, at most 4 at once, once per session unless failed, none offline — FR-010, FR-019 (D3) · `features/annotations/state/annotations.effects{,.spec}.ts`

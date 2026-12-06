@@ -147,9 +147,14 @@ app.routes.ts     providers: { provide: SEARCH_ROW_EXTRA, useValue: AnnotatedIma
 | virtual list                      | `CdkVirtualScrollViewport`, fixed item height | Bounded rows; `scrolledIndexChange` → visible ids for lookups                                                                                                          | FR-010                         |
 
 Actions (`annotationsActions`, events): `imagesPanelToggled { open }`,
-`imagesVisible { ids }`, `imageLookedUp { imageId, result | null }`,
-`imageLookupFailed { imageId, error }`, `annotatedImageChosen { imageId }`,
-`savedOfflineKnown { ids }`.
+`imagesVisible { ids }`, `imageLookupStarted { imageId }` (the lookup's
+`loading`, dispatched when its request starts), `imageLookedUp { imageId,
+result | null }`, `imageLookupFailed { imageId, error }`,
+`annotatedImageChosen { imageId }`, `savedOfflineKnown { ids | null }`
+(`null`: online again). `viewerOpened` gains `isFromPanel?`, so the
+viewer's picture is resolved from a lookup. `hydrated` keeps only the
+lookups of the images it holds (FR-017). `frameMeasured` with a `title`
+fills a known image's missing title and never replaces one (D2).
 
 Selectors: `selectAnnotatedImageItems` (grouping, FR-006 order: `changedAt`
 desc, then display title `localeCompare(…, 'en')`), `selectImagesPanelView`

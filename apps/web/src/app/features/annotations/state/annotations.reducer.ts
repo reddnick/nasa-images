@@ -2,6 +2,7 @@ import { createEntityAdapter, EntityState } from '@ngrx/entity';
 import { Action, ActionReducer, createReducer, on } from '@ngrx/store';
 
 import { AnnotationsConfig, DEFAULT_ANNOTATIONS_CONFIG } from '../../../core/config/annotations-config.token';
+import { Lookup } from '../data/annotated-images.models';
 import { AnnotatedImage, MIN_POLYGON_VERTICES, Polygon } from '../data/annotation.models';
 import { normaliseAngle } from '../data/geometry';
 
@@ -35,6 +36,17 @@ export interface AnnotationsState {
     readonly viewerImage: { readonly imageId: string; readonly source: ViewerImageSource } | null;
     /** PWA FR-015 (QA 2026-12-06 SPEC-GAP): the viewer is open — focused work an update waits for. */
     readonly isViewerOpen: boolean;
+    /** Annotated-images D1, D3: what the library said about each image looked up this session. */
+    readonly lookups: Readonly<Record<string, Lookup>>;
+    readonly imagesPanel: ImagesPanelState;
+}
+
+/** Annotated-images plan «Data model» › `imagesPanel`. */
+export interface ImagesPanelState {
+    /** FR-004. */
+    readonly isOpen: boolean;
+    /** FR-019: offline, the ids of the images saved on the device; `null` online or not known yet. */
+    readonly savedOfflineIds: readonly string[] | null;
 }
 
 export const initialAnnotationsState: AnnotationsState = {
@@ -45,7 +57,22 @@ export const initialAnnotationsState: AnnotationsState = {
     heldRemote: null,
     viewerImage: null,
     isViewerOpen: false,
+    lookups: {},
+    imagesPanel: { isOpen: false, savedOfflineIds: null },
 };
+
+/** Annotated-images FR-017: a new copy of the polygons keeps only the lookups of the images it holds. */
+function lookupsOf(
+    images: readonly AnnotatedImage[],
+    lookups: Readonly<Record<string, Lookup>>,
+): Record<string, Lookup> {
+    const kept: Record<string, Lookup> = {};
+    for (const { id } of images) {
+        const lookup = lookups[id];
+        if (lookup) kept[id] = lookup;
+    }
+    return kept;
+}
 
 /**
  * Sync FR-009, FR-011: as given — no cap, no stack rule; the account applied them. An image whose last
@@ -90,6 +117,7 @@ export function createAnnotationsReducer(
             hydrated: true,
             // A whole copy replaces what was held: a stored one already holds it, a new one is not its.
             heldRemote: null,
+            lookups: lookupsOf(images, state.lookups),
         })),
 
         // Sync FR-009, FR-011: shown as given; what was held is shown with them (FR-010).
@@ -138,8 +166,12 @@ export function createAnnotationsReducer(
                 };
                 return { ...state, images: imagesAdapter.addOne(added, state.images) };
             }
-            if (known.frameWidth === width && known.frameHeight === height) return state;
-            const frame: AnnotatedImage = { ...known, frameWidth: width, frameHeight: height };
+            // Annotated-images D2: a title from the library fills a known image's missing one, never replaces it.
+            const named = known.title === undefined && title !== undefined ? { ...known, title } : known;
+            if (known.frameWidth === width && known.frameHeight === height) {
+                return named === known ? state : { ...state, images: imagesAdapter.upsertOne(named, state.images) };
+            }
+            const frame: AnnotatedImage = { ...named, frameWidth: width, frameHeight: height };
             const sx = width / known.frameWidth;
             const sy = height / known.frameHeight;
             const rescaled = polygonsOf(state, imageId).map(polygon => ({
@@ -186,6 +218,31 @@ export function createAnnotationsReducer(
         on(annotationsActions.polygonRemoved, (state, { id }): AnnotationsState => ({
             ...state,
             polygons: polygonsAdapter.removeOne(id, state.polygons),
+        })),
+
+        on(annotationsActions.imagesPanelToggled, (state, { open }): AnnotationsState =>
+            state.imagesPanel.isOpen === open
+                ? state
+                : { ...state, imagesPanel: { ...state.imagesPanel, isOpen: open } },
+        ),
+        on(annotationsActions.imageLookupStarted, (state, { imageId }): AnnotationsState => ({
+            ...state,
+            lookups: { ...state.lookups, [imageId]: { status: 'loading' } },
+        })),
+        on(annotationsActions.imageLookedUp, (state, { imageId, result }): AnnotationsState => ({
+            ...state,
+            lookups: {
+                ...state.lookups,
+                [imageId]: result === null ? { status: 'missing' } : { status: 'found', result },
+            },
+        })),
+        on(annotationsActions.imageLookupFailed, (state, { imageId, error }): AnnotationsState => ({
+            ...state,
+            lookups: { ...state.lookups, [imageId]: { status: 'failed', error } },
+        })),
+        on(annotationsActions.savedOfflineKnown, (state, { ids }): AnnotationsState => ({
+            ...state,
+            imagesPanel: { ...state.imagesPanel, savedOfflineIds: ids },
         })),
 
         // The frame stays: it is cheap and the next polygon of the image needs it.
