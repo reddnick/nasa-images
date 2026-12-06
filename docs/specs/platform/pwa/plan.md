@@ -728,8 +728,8 @@ export interface PlatformState {
   from the search box's `panelUsed` on typing, `optionActivated` or a pointer
   over an option; changed 2026-12-06) ∨ `selectViewerOpen` (annotations:
   `viewerOpened` → `viewerClosed`, dispatched by `openViewer` when the
-  dialog closes; QA 2026-12-06 SPEC-GAP, owner "Waits until the viewer
-  is closed") ∨ `selectIsSubmitting` (account) ∨
+  dialog closes; QA 2026-12-06 SPEC-GAP, owner "Waits until the viewer is
+  closed") ∨ `selectIsSubmitting` (account) ∨
   `selectInboxWaiting` (sync), each read through its domain's `index.ts`.
   The selectors the shell reads (`selectIsOfflineIndicatorShown`,
   `selectUpdateNotice`, sync's two) tolerate an absent feature state;
