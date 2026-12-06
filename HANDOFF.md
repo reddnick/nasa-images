@@ -1,6 +1,6 @@
 # Handoff
 
-Last updated: 2026-12-06
+Last updated: 2026-12-07
 
 The work journal. `docs/` says what the product must do; this file says what
 was built, **why** it was built that way, and what is still wrong. Update it
@@ -30,6 +30,8 @@ In [`handoff/deviations.md`](handoff/deviations.md) (moved 2026-12-05 when the s
 ## Known issues & debts
 
 What is knowingly not done or not right, and what it would take.
+
+- Production, the service worker never installed (found 2026-12-07 on https://nasa-image-search-web.netlify.app) — Netlify's free plan appends its "Powered by Netlify" badge (a comment and `<script src="/.netlify/scripts/hud?variant=public">`) after `</html>` to every HTML answer; the four pages never matched `ngsw.json` (35 files matched, the 4 HTML did not), so every install failed with "Hash mismatch" → `EXISTING_CLIENTS_ONLY`, and `recoverDegradedWorker` reinstalled in a loop — impact: no offline start and no instant repeat visit in production (platform/pwa FR-001, FR-005, SC-001, SC-003; prerender FR-019) — fix on `fix/sw-netlify-injection`: the pages leave the hash table but stay prefetched (`apps/web/scripts/ngsw-unhashed-pages.mts`), HTML is served `no-cache, max-age=31536000` so the worker never revalidates a page into an older version; the PWA suite now runs with a Netlify-like badge (`injected-html.pwa-spec.ts`). Still to check after the deploy: `docs/deploy.md` → «Checking a deploy» (`ngsw.json` has no page hash, HTML carries the `max-age`, `/ngsw/state` is `NORMAL`, offline reload opens the app). Remaining cost: a page is no longer content-checked (ADR-0010 Consequences)
 
 - Git initialised but empty (2026-12-03) — impact: `simple-git-hooks` / commitlint are inactive until the first `pnpm install` after bootstrap — fix: T001 makes the first commit; hooks install with `prepare`
 - No public deploy yet (owner: "not now", 2026-12-03; then "Netlify + Render" with Turso, 2026-12-06) — the setup exists on `chore/deploy`: `netlify.toml` (redirects, signed API proxy) + `scripts/deploy/` (generated `_headers`; the Netlify build and `pnpm check:deploy` check the build against every rule), `render.yaml`, the API on libSQL (ADR-0014), and [`docs/deploy.md`](docs/deploy.md) — impact: the deploy itself is pending the owner's Turso, Render and Netlify accounts — fix: follow `docs/deploy.md` (Turso → Render → Netlify), then its «Checking a deploy»

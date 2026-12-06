@@ -153,12 +153,25 @@ file would run before it):
 The headers (`_headers`, generated):
 
 - `Cache-Control: public, max-age=31536000, immutable` for each hashed file,
-  `no-cache` for every other file (HTML, `ngsw.json`, `ngsw-worker.js`, `favicon.ico`) and
-  page address; on every path HSTS (one year), `X-Content-Type-Options: nosniff`,
+  `no-cache, max-age=31536000` for each HTML file (browsers still revalidate it every time; the
+  `max-age` is read only by the service worker, which keeps each version's pages as installed —
+  `platform/pwa` plan «Service worker»), `no-cache` for every other file (`ngsw.json`,
+  `ngsw-worker.js`, `favicon.ico`) and page address; on every path HSTS (one year), `X-Content-Type-Options: nosniff`,
   `Referrer-Policy: strict-origin-when-cross-origin`, `X-Frame-Options: DENY`,
   `Permissions-Policy` and the **Content-Security-Policy**.
 
 Netlify compresses (brotli/gzip) and serves over HTTP/2 itself.
+
+**The "Powered by Netlify" badge** (free plan, sites created from 2026-08-19; it can be turned
+off only on a paid plan, Project configuration → General → Powered by Netlify badge). Netlify
+appends a comment and `<script async src="/.netlify/scripts/hud?variant=public" …>` after
+`</html>` to every HTML answer, at its edge. So the HTML the browser and the service worker get
+is never the file the build wrote: `ngsw.json` therefore lists the pages without a hash
+(`apps/web/scripts/ngsw-unhashed-pages.mts`) — with hashes, every worker install failed. The
+badge itself does not render here: Netlify's page says a CSP whose `script-src` lacks
+`'unsafe-inline'` (ours) keeps it from rendering, and nothing else is affected. Observed 2026-12-07, not
+documented by Netlify: the snippet is added only when the request's `Accept` allows
+`text/html` (or `*/*`); nothing here relies on that.
 
 ### The Content-Security-Policy
 
@@ -190,11 +203,14 @@ curl -s $SITE/api/v1/health                                  # {"data":{"status"
 curl -sI $SITE/ | grep -iE 'content-security|cache-control'  # the CSP; cache-control: no-cache
 curl -sI $SITE/main-XXXXXXXX.js | head -1                    # HTTP/2 404 — a missing file
 curl -sI $SITE/account/sign-in | head -1                     # HTTP/2 200
+curl -sI $SITE/index.csr.html | grep -i cache-control         # no-cache, max-age=31536000
+curl -s $SITE/ngsw.json | grep -c '\.html": "'               # 0 — no page in the hash table
 ```
 
 In the browser: sign up, reload — still signed in (the cookie survived the proxy); sign in on a
 second browser and see the history and polygons sync; DevTools → Application → Service workers
-shows `ngsw-worker.js` active; go offline and reload — the app still opens. The footer names
+shows `ngsw-worker.js` active; `$SITE/ngsw/state` says `Driver state: NORMAL ((nominal))`
+(not `EXISTING_CLIENTS_ONLY`); go offline and reload — the app still opens. The footer names
 the commit it was built from.
 
 **The visitor's address.** The API's per-IP limits must see the visitor, not Netlify or Render.

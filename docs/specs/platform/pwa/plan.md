@@ -4,7 +4,7 @@ tasks: ./tasks.md
 status: Implemented
 owner: '@reddnick'
 created: 2026-12-05
-updated: 2026-12-06
+updated: 2026-12-07
 related-adrs: [ADR-0002, ADR-0003, ADR-0010, ADR-0011, ADR-0012]
 ---
 
@@ -343,6 +343,30 @@ which gains `...platform.PLATFORM_PROVIDERS` after `SYNC_PROVIDERS`.
   `preload-first-page.mts` rewrites every HTML file after `ng build`, so
   the `ngsw.json` the builder wrote would hash the old files and the worker
   would refuse its own version; regenerating it last keeps every hash true.
+- **The pages carry no hash** _(production 2026-12-07)_: `pnpm build`
+  ends with `scripts/ngsw-unhashed-pages.mts`, which drops the four HTML
+  files from `ngsw.json`'s `hashTable` and leaves them in the `app`
+  group's `urls`. Netlify's free plan appends its badge (a comment and a
+  `<script>` after `</html>`) to every HTML answer, so no page ever
+  matched its hash and the worker refused every version
+  (`EXISTING_CLIENTS_ONLY`, "Hash mismatch"). A URL without a hash is
+  still prefetched at install, in the same all-or-nothing step as the
+  scripts, into that version's cache; the worker just stores it as
+  served (`cacheBustedFetchFromNetwork` checks only hashed URLs). Scripts,
+  styles and media keep their hashes. The step fails the build if a page
+  or the `index` would not be prefetched. The version still changes with
+  every build (`ngsw.json`'s `timestamp`).
+- **HTML is `no-cache, max-age=31536000`** (`_headers`, written by
+  `scripts/deploy/netlify-files.mjs`; the PWA test server the same). The
+  worker revalidates an unhashed file its `Cache-Control` calls stale
+  (`needToRevalidate` reads only `max-age`), into the version that holds
+  it: with `no-cache` alone, every start downloaded the page again, and
+  a newer deployment's page landed in the old version's cache, over
+  scripts that version does not hold — a broken offline start if the new
+  version then failed to install. The `max-age` keeps each version's
+  pages as installed; `no-cache` still makes browsers revalidate on every
+  use. Page addresses (`/`, `/search`…) stay `no-cache`: the worker never
+  stores them.
   The builder also forces `index` to `index.csr.html` with prerender on,
   the same file the config names. The prebuilt-page suite blocks workers
   (`serviceWorkers: 'block'`): it checks the pages, and its self-signed
@@ -834,7 +858,8 @@ apps/web/
 ├── scripts/eslint-rules.spec.mts                      # new — FR-029 and platform-zone fixtures (node:test)
 ├── playwright.pwa.config.ts                           # new — Chromium suite; Firefox and WebKit: offline start
 ├── playwright.prebuilt.config.ts                      # serviceWorkers: 'block'
-├── e2e/pwa/{build-pair,serve-builds}.mts              # new — builds A and B; node:http on localhost:4500
+├── scripts/ngsw-unhashed-pages.mts                    # last build step — the pages leave ngsw.json's hash table (2026-12-07)
+├── e2e/pwa/{build-pair,serve-builds}.mts              # new — builds A and B; node:http on localhost:4500; /__html/netlify
 ├── e2e/pwa/pwa.ts                                     # new — helpers (one complete visit, proxy mock, store reads)
 ├── e2e/pwa/*.pwa-spec.ts                              # new — see Verification
 ├── e2e/fixtures/nasa.ts                               # mockNasa takes a page or a context
@@ -1025,6 +1050,12 @@ Every new or changed `.ts` file with logic has its `.spec.ts` beside it.
   - User Story 6 against the real 50 MB budget, with 9 MB images through
     the mocked proxy (no test hook in a production build) _(T684)_.
   - FR-030: after the page closes, the mocks see no request.
+  - Production 2026-12-07 (`injected-html.pwa-spec.ts`), with every HTML
+    answer ending in a Netlify-like badge that changes per answer
+    (`/__html/netlify`): the worker is `NORMAL` after one visit and the
+    app starts with the server down (Chromium, Firefox, WebKit); build B
+    installs and an offline tab starts on B; a repeat visit makes the
+    worker fetch no page, and B's arrival leaves A's cached page A's.
   - First step (T680), answered: in **Chromium** `context.route` sees the
     worker's requests (NASA, `/api`), so the whole suite runs there; but
     `context.setOffline` does not stop a request a route answers, so a

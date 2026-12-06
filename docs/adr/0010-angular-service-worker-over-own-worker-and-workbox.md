@@ -26,7 +26,8 @@ cannot meet them to the letter. Owner, 2026-12-05: "Angular SW
 `apps/web` uses the Angular service worker, `@angular/service-worker`
 22.3.2, enabled only in production builds through `ngsw-config.json`.
 
-`ng build` writes `ngsw.json` with a content hash of every built file.
+`ng build` writes `ngsw.json` with a content hash of every built file
+(since 2026-12-07 every file but the HTML pages — see Consequences).
 One `prefetch` asset group holds every JS and CSS file, `index.html`,
 `favicon.ico` and `/media/**`. There are no `dataGroups`, so NASA and
 `/api` responses are never cached by the worker (FR-004, FR-010, FR-023).
@@ -49,7 +50,9 @@ spec instead of being worked around, both marked "changed 2026-12-05":
 
 - ✅ No build step of our own: the CLI hashes the files, writes the
   manifest and copies the worker. The list of cached files cannot drift
-  from the build.
+  from the build. _(2026-12-07: one small step now follows it —
+  `scripts/ngsw-unhashed-pages.mts` drops the pages' hashes; the file
+  list is still the CLI's.)_
 - ✅ The worker keeps the previous version's files for tabs still running
   it, so a lazy chunk of the old version never 404s after a deployment.
 - ✅ `SwUpdate` gives typed events (`VERSION_READY`,
@@ -94,6 +97,17 @@ spec instead of being worked around, both marked "changed 2026-12-05":
   instance — the worker's code stays untouched. Until the app is next
   opened online, a new tab offline can still be blank; the spec's edge
   cases say so (changed 2026-12-06).
+- ⚠️ The host may append to HTML _(production 2026-12-07)_: Netlify's
+  free plan adds its badge after `</html>` on every HTML answer, so the
+  pages never matched `ngsw.json` and every install failed ("Hash
+  mismatch", `EXISTING_CLIENTS_ONLY`). The worker is still Angular's,
+  untouched; the build's last step takes the pages out of the hash table
+  (they stay prefetched with the version), and HTML is served
+  `no-cache, max-age=31536000` so the worker never revalidates a page
+  into an older version (plan «Service worker»). Cost: a page is no
+  longer checked, so a deployment caught half-way can pair a page with
+  another build's scripts in one version (rare; the next version fixes
+  it); and the build step below is now ours.
 - ⚠️ A rollback to a version the device still holds is not taken at once
   _(QA 2026-12-06 BUG 3; owner: "Accept into the edge case")_: the
   worker's check finds nothing new and keeps the withdrawn version as its
