@@ -329,10 +329,19 @@ version.
   message appears in the list area, where the scripts-disabled message of
   FR-017 sits, so nothing else moves; if the app becomes usable after it
   appeared, it goes away by itself (changed 2026-12-05).
+  The message is required on the search page only; the privacy policy
+  stays fully readable without the app and shows none. On both prebuilt
+  pages, after the same 10 s, the account area stops showing "checking":
+  its spinner stops and it reads "Account unavailable" — the app's own
+  words for an account state it cannot learn — in its text and its
+  accessible name, in the same space; once the app arrives, the account
+  area shows what the app learns. (changed 2026-12-06)
 - **FR-014**: Until the sign-in state is known, the account area MUST
   show a neutral "checking" state of fixed size — the space reserved by
   FR-009 — as it does today: never "not signed in" or the sign-in offer,
-  never an email. (resolved 2026-12-05, Q1 A)
+  never an email. (resolved 2026-12-05, Q1 A) When the app has not
+  arrived 10 s after the page was shown, "checking" gives way to "Account
+  unavailable" (FR-013). (changed 2026-12-06)
 
 **Personal state**
 
