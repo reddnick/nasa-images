@@ -55,7 +55,7 @@ were written the same day (owner: "ADR for PWA (T600–T602)").
 - [x] T620 `SavedResults` + Zod schema + tests (round trip, unreadable, 7 days) — FR-007, FR-008 · `features/search/data/saved-results{,.schemas}.ts` — 1c829be (saved-results 7/7)
 - [x] T621 `NasaImagesApi.search` returns `fetchedAt` (`Date` header) + api spec — FR-007 · `features/search/data/nasa-images.api.ts` — 7f31bff (nasa-images.api 7/7, search 278/278)
 - [x] T622 Reducer and selectors: `offline` state, `savedAt`, `savedThumbnails`, `needs-connection` tail — tests first — FR-009 · `features/search/state/search.{actions,reducer,selectors}.ts` — 12ab58e (search reducer + selectors 88/88 within search 288/288)
-- [ ] T623 Effects: offline branch of `loadFirstPage`, `saveFirstBatch`, `pruneSavedResults`, `connectionReturned` — marble tests first — FR-007–FR-010 · `features/search/state/search.effects.ts`
+- [x] T623 Effects: offline branch of `loadFirstPage`, `saveFirstBatch`, `pruneSavedResults`, `connectionReturned` — marble tests first — FR-007–FR-010 · `features/search/state/search.effects.ts` — 37f0647 (search.effects 31/31, search 295/295)
 - [ ] T624 History remembers `savedBatchLoaded`, never `savedBatchMissing` + tests — FR-005, FR-009 · `features/search/state/history.effects.ts`
 - [ ] T625 Thumbnails: `result-row` three branches + `shown`; `saveThumbnail`, `resolveSavedThumbnails` — tests first; a row never shown is never downloaded — FR-011, FR-012 · `features/search/components/result-row/`, `search.effects.ts`
 - [ ] T626 Page and tail UI: offline state, "Saved …" line, "More results need a connection" + page spec — FR-009 · `features/search/pages/search/`, `components/list-tail/`
