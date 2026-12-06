@@ -21,3 +21,4 @@ Create one with `/new-adr <kebab-title>`.
 | [ADR-0011](0011-saved-content-in-indexeddb-through-own-wrapper.md)     | Saved content in IndexedDB through our own wrapper     | Accepted               | 2026-12-05 |
 | [ADR-0012](0012-same-origin-image-proxy-for-saving-nasa-assets.md)     | Same-origin image proxy for saving NASA assets         | Accepted               | 2026-12-05 |
 | [ADR-0013](0013-build-time-prerender-with-hydration.md)                | Build-time prerender with hydration                    | Accepted               | 2026-12-05 |
+| [ADR-0014](0014-libsql-through-drizzle-for-a-hosted-database.md)       | libSQL through Drizzle for a hosted database           | Proposed               | 2026-12-06 |
