@@ -80,7 +80,7 @@ were written the same day (owner: "ADR for PWA (T600–T602)").
 - [x] T652 `TabChannel` (`BroadcastChannel` + storage fallback) and `PlatformStorage` + tests — FR-014, FR-016 · `features/platform/data/` — ee45a40 (tab-channel 6/6, platform-storage 2/2)
 - [x] T653 Effects: `checkForUpdates`, `versionReady`, `dismiss`, `switchWhenIdle`, `announceBuild`, `freezeOnNewerBuild` — marble tests first — FR-013–FR-016 · `features/platform/state/platform.effects.ts` — f3acf01 (platform.effects 10/10)
 - [x] T654 Effect `clearSavedContent` on sign-out and account removal + tests — FR-025 · `platform.effects.ts` — 1cf0e98 (platform.effects clearSavedContent 1/1)
-- [ ] T655 `SwRegistrationGate` + `openRegistrationGate` + tests — FR-003 · `core/pwa/sw-registration-gate.ts`, `platform.effects.ts`
+- [x] T655 `SwRegistrationGate` + `openRegistrationGate` + tests — FR-003 · `core/pwa/sw-registration-gate.ts`, `platform.effects.ts` — acefe00 (sw-registration-gate 1/1, platform.effects openRegistrationGate 2/2 + gate-first check 1/1)
 - [ ] T656 Components `offline-indicator`, `update-notice`, `app-version` + specs (roles, 360 px) — FR-014, FR-018, FR-019 · `features/platform/components/`
 - [ ] T657 Wiring: `PLATFORM_PROVIDERS` in the lazy parent; shell `@defer` blocks and footer — plan «Web» · `app.routes.ts`, `app.component.{ts,html}`, `features/platform/index.ts`
 - [ ] T658 Service worker: `ngsw-config.json`, `angular.json` production `serviceWorker`, `provideServiceWorker` + `SwRegistrationOptions` factory, no manifest — FR-001, FR-002, FR-004, FR-020, FR-023, FR-030 · `apps/web/ngsw-config.json`, `angular.json`, `app.config.ts`
