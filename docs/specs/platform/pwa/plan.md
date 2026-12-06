@@ -534,8 +534,10 @@ export type SearchState =
   - `saveViewerImage` — `imageLoaded({ resultId, url })` (dispatched from
     the existing `(load)`) while online → `OfflineImages.save('image', …)`,
     with `hasPolygons` taken from the store.
-  - `markPolygons` — `selectStoredAnnotations` changes →
-    `OfflineStore.setPolygons(ids with ≥ 1 polygon)` (FR-028).
+  - `markPolygons` — once `selectAnnotationsHydrated`, `selectStoredAnnotations`
+    changes → `OfflineStore.setPolygons(ids with ≥ 1 polygon)` (FR-028); not
+    before, or the empty state would unmark every saved image _(T631,
+    2026-12-06)_.
 - The editor itself is unchanged: it already works from the device
   (FR-006).
 

@@ -70,6 +70,8 @@ export const annotationsActions = createActionGroup({
         'Gesture Changed': props<{ active: boolean }>(),
         /** PWA FR-006, FR-012: the viewer's picture source is known. */
         'Viewer Image Resolved': props<{ imageId: string; source: ViewerImageSource }>(),
+        /** PWA FR-011: the viewer's picture loaded from the network; `url` is the search result's, without a retry query. */
+        'Image Loaded': props<{ resultId: string; url: string }>(),
         /** PWA User Story 2 scenario 5: "Try again" on the viewer's picture. */
         'Viewer Retried': props<{ imageId: string }>(),
     },
