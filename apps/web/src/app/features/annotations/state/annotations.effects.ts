@@ -4,7 +4,7 @@ import { inject, Type } from '@angular/core';
 import type { MatDialogConfig } from '@angular/material/dialog';
 import { Actions, createEffect, ofType } from '@ngrx/effects';
 import { concatLatestFrom } from '@ngrx/operators';
-import { Store } from '@ngrx/store';
+import { Action, Store } from '@ngrx/store';
 import {
     catchError,
     combineLatest,
@@ -166,10 +166,62 @@ function imageOf(result: SearchResult): AnnotatedImage | { readonly id: string; 
 }
 
 /**
+ * The viewer's dialog, the same from the results and from the images panel: as wide as the window allows
+ * (the picture is capped by the height, QA BUG-4), focus back where it was on close (`restoreFocus`,
+ * FR-004; annotated-images FR-015), and with reduced motion no animation in or out (plan § Styling).
+ */
+function editorConfig(result: SearchResult, reducedMotion: boolean): MatDialogConfig<{ result: SearchResult }> {
+    return {
+        data: { result },
+        width: '96vw',
+        maxWidth: '96vw',
+        panelClass: 'app-polygon-editor',
+        restoreFocus: true,
+        autoFocus: 'first-tabbable',
+        // Anchored to the top: a change of the toolbar's height never moves the picture.
+        position: { top: '24px' },
+        ...(reducedMotion ? { enterAnimationDuration: 0, exitAnimationDuration: 0 } : {}),
+    };
+}
+
+/** What opening the editor needs besides the result and what to say once it is open. */
+interface EditorOpening {
+    readonly dialog: Pick<LazyDialog, 'open'>;
+    readonly load: () => Promise<Type<unknown>> | Observable<Type<unknown>>;
+    readonly reducedMotion: boolean;
+    readonly logger: AppLogger;
+    readonly announcer: Pick<LiveAnnouncer, 'announce'>;
+}
+
+/**
+ * Opens the editor and says `opened`, then `viewerClosed` when it closes. The editor and Material's dialog
+ * code load together on the first open (perf item 4). A chunk that will not load (a new deploy, offline)
+ * or a dialog that throws must not end the effect: the choice is answered, logged, and the next one tries
+ * again (review).
+ */
+function openEditor(result: SearchResult, opened: Action, opening: EditorOpening): Observable<Action> {
+    const { dialog, load, reducedMotion, logger, announcer } = opening;
+    return defer(() => dialog.open(from(load()), editorConfig(result, reducedMotion))).pipe(
+        switchMap(ref =>
+            concat(
+                of(opened),
+                // PWA FR-015: an update waiting for the viewer goes ahead once it closes.
+                ref.afterClosed().pipe(map(() => annotationsActions.viewerClosed())),
+            ),
+        ),
+        catchError((error: unknown) => {
+            logger.warn('The image editor could not open', { id: result.id, error });
+            announcer
+                .announce('The image editor could not open. Try again.')
+                .catch((announceError: unknown) => logger.warn('Announcement failed', { announceError }));
+            return EMPTY;
+        }),
+    );
+}
+
+/**
  * FR-001: an activated result opens the editor over the page — one at a
- * time (`exhaustMap` waits for it to close). Focus goes back to the row on
- * close (`restoreFocus`, FR-004); with reduced motion it neither animates in
- * nor out (plan § Styling).
+ * time (`exhaustMap` waits for it to close).
  */
 const openViewer = createEffect(
     (
@@ -186,38 +238,54 @@ const openViewer = createEffect(
             concatLatestFrom(({ id }) => findResult(id).pipe(take(1))),
             map(([, result]) => result),
             filter((result): result is SearchResult => result !== null),
-            exhaustMap(result => {
-                const config: MatDialogConfig<{ result: SearchResult }> = {
-                    data: { result },
-                    // As wide as the window allows; the picture is capped by the height (QA BUG-4).
-                    width: '96vw',
-                    maxWidth: '96vw',
-                    panelClass: 'app-polygon-editor',
-                    restoreFocus: true,
-                    autoFocus: 'first-tabbable',
-                    // Anchored to the top: a change of the toolbar's height never moves the picture.
-                    position: { top: '24px' },
-                    ...(reducedMotion ? { enterAnimationDuration: 0, exitAnimationDuration: 0 } : {}),
-                };
-                // The editor and Material's dialog code load together on the first open (perf item 4).
-                return defer(() => dialog.open(from(load()), config)).pipe(
-                    switchMap(ref =>
-                        concat(
-                            of(annotationsActions.viewerOpened({ image: imageOf(result) })),
-                            // PWA FR-015: an update waiting for the viewer goes ahead once it closes.
-                            ref.afterClosed().pipe(map(() => annotationsActions.viewerClosed())),
-                        ),
-                    ),
-                    // A chunk that will not load (a new deploy, offline) or a dialog that throws must not end
-                    // the effect: the click is answered, logged, and the next one tries again (review).
-                    catchError((error: unknown) => {
-                        logger.warn('The image editor could not open', { id: result.id, error });
-                        announcer
-                            .announce('The image editor could not open. Try again.')
-                            .catch((announceError: unknown) => logger.warn('Announcement failed', { announceError }));
-                        return EMPTY;
-                    }),
-                );
+            exhaustMap(result =>
+                openEditor(result, annotationsActions.viewerOpened({ image: imageOf(result) }), {
+                    dialog,
+                    load,
+                    reducedMotion,
+                    logger,
+                    announcer,
+                }),
+            ),
+        );
+    },
+    { functional: true },
+);
+
+/**
+ * Annotated-images FR-012: what the viewer gets for an image chosen in the panel — the library's item when
+ * the lookup found it, else a stand-in from the stored image (no picture yet: `resolveViewerImage` looks
+ * it up). A stand-in's blank title is no title (the viewer reads "Untitled image").
+ */
+function chosenResult(imageId: string, stored: AnnotatedImage | undefined, lookup: Lookup | undefined): SearchResult {
+    if (lookup?.status === 'found') return lookup.result;
+    return { id: imageId, title: stored?.title ?? '', dateCreated: '', center: null, thumbnailUrl: null, image: null };
+}
+
+/**
+ * Annotated-images FR-012–FR-015: an image chosen in the panel opens the same viewer at once, with its
+ * stored frame (its area reserved at its proportions), whether or not it is among the results. It never
+ * goes through `searchActions.resultActivated`, so no search starts and no phrase gains a use
+ * (query-history FR-006). Focus returns to the chosen item on close; the panel stays open beneath.
+ */
+const openChosenImage = createEffect(
+    (
+        actions$ = inject(Actions),
+        store = inject(Store),
+        dialog: Pick<LazyDialog, 'open'> = inject(LazyDialog),
+        load: () => Promise<Type<unknown>> | Observable<Type<unknown>> = loadEditor,
+        reducedMotion: boolean = prefersReducedMotion(),
+        logger: AppLogger = inject(AppLogger),
+        announcer: Pick<LiveAnnouncer, 'announce'> = inject(LiveAnnouncer),
+    ) => {
+        return actions$.pipe(
+            ofType(annotationsActions.annotatedImageChosen),
+            concatLatestFrom(() => [store.select(selectImageEntities), store.select(selectLookups)]),
+            exhaustMap(([{ imageId }, images, lookups]) => {
+                const stored = images[imageId];
+                const result = chosenResult(imageId, stored, lookups[imageId]);
+                const opened = annotationsActions.viewerOpened({ image: stored ?? { id: imageId }, isFromPanel: true });
+                return openEditor(result, opened, { dialog, load, reducedMotion, logger, announcer });
             }),
         );
     },
@@ -440,6 +508,7 @@ export const annotationsEffects = {
     sync,
     persist,
     openViewer,
+    openChosenImage,
     confirmClear,
     resolveViewerImage,
     saveViewerImage,

@@ -833,4 +833,108 @@ describe('annotations effects', () => {
             });
         });
     });
+    describe('annotated-images: opening an image from the panel (FR-012–FR-015)', () => {
+        const STORED: AnnotatedImage = { id: 'PIA1', frameWidth: 640, frameHeight: 480, title: 'Moon' };
+        const chosen = (imageId = 'PIA1'): Action => annotationsActions.annotatedImageChosen({ imageId });
+
+        function open(
+            actions$: Observable<Action>,
+            dialog: Pick<LazyDialog, 'open'>,
+            logger: AppLogger = QUIET,
+        ): Observable<Action> {
+            return annotationsEffects.openChosenImage(
+                actions$,
+                store as Store,
+                dialog,
+                () => of(FakeEditorComponent),
+                false,
+                logger,
+                SILENT,
+            );
+        }
+
+        it('FR-012, FR-015: the viewer opens as from the results, with the looked-up image and focus restored on close', () => {
+            const moon = result('PIA1', 640, 480);
+            store.overrideSelector(selectImageEntities, { PIA1: STORED });
+            store.overrideSelector(selectLookups, { PIA1: { status: 'found', result: moon } });
+            const { dialog, calls } = fakeDialog(() => NEVER);
+            scheduler.run(({ hot, expectObservable }) => {
+                expectObservable(open(hot('-c', { c: chosen() }), dialog)).toBe('-v', {
+                    v: annotationsActions.viewerOpened({ image: STORED, isFromPanel: true }),
+                });
+            });
+            expect(calls).toHaveLength(1);
+            expect(calls[0]?.config).toMatchObject({
+                data: { result: moon },
+                width: '96vw',
+                panelClass: 'app-polygon-editor',
+                restoreFocus: true,
+                autoFocus: 'first-tabbable',
+                position: { top: '24px' },
+            });
+        });
+
+        it('FR-012: without a found lookup the viewer opens at once from the stored image; its picture is looked up there', () => {
+            store.overrideSelector(selectImageEntities, { PIA1: STORED });
+            store.overrideSelector(selectLookups, { PIA1: { status: 'loading' } });
+            const { dialog, calls } = fakeDialog(() => NEVER);
+            scheduler.run(({ hot, expectObservable }) => {
+                expectObservable(open(hot('c', { c: chosen() }), dialog)).toBe('v', {
+                    v: annotationsActions.viewerOpened({ image: STORED, isFromPanel: true }),
+                });
+            });
+            expect(calls[0]?.config.data).toEqual({
+                result: { id: 'PIA1', title: 'Moon', dateCreated: '', center: null, thumbnailUrl: null, image: null },
+            });
+        });
+
+        it('FR-018: an image known only by its polygons (from another device) still opens', () => {
+            store.overrideSelector(selectImageEntities, {});
+            store.overrideSelector(selectLookups, {});
+            const { dialog, calls } = fakeDialog(() => NEVER);
+            scheduler.run(({ hot, expectObservable }) => {
+                expectObservable(open(hot('c', { c: chosen('PIA7') }), dialog)).toBe('v', {
+                    v: annotationsActions.viewerOpened({ image: { id: 'PIA7' }, isFromPanel: true }),
+                });
+            });
+            expect(calls[0]?.config.data?.result).toMatchObject({ id: 'PIA7', title: '', image: null });
+        });
+
+        it('FR-013: no phrase gains a use — the effect says only that the viewer opened and closed, never resultActivated', () => {
+            store.overrideSelector(selectImageEntities, { PIA1: STORED });
+            store.overrideSelector(selectLookups, {});
+            scheduler.run(({ hot, cold, expectObservable }) => {
+                const { dialog } = fakeDialog(() => cold('--c|', { c: undefined }));
+                expectObservable(open(hot('c', { c: chosen() }), dialog)).toBe('v-x', {
+                    v: annotationsActions.viewerOpened({ image: STORED, isFromPanel: true }),
+                    x: annotationsActions.viewerClosed(),
+                });
+            });
+        });
+
+        it('FR-012 (review): an editor that cannot open is logged and the next choice still opens it', () => {
+            store.overrideSelector(selectImageEntities, { PIA1: STORED });
+            store.overrideSelector(selectLookups, {});
+            const warn = vi.fn();
+            let attempt = 0;
+            const dialog: Pick<LazyDialog, 'open'> = {
+                open: <T, _D, R>(): Observable<MatDialogRef<T, R>> => {
+                    attempt += 1;
+                    return attempt === 1
+                        ? throwError(() => new Error('chunk failed'))
+                        : of({ afterClosed: () => NEVER } as unknown as MatDialogRef<T, R>);
+                },
+            };
+            scheduler.run(({ hot, expectObservable }) => {
+                expectObservable(open(hot('a-b', { a: chosen(), b: chosen() }), dialog, { warn, error: vi.fn() })).toBe(
+                    '--v',
+                    { v: annotationsActions.viewerOpened({ image: STORED, isFromPanel: true }) },
+                );
+            });
+            expect(warn).toHaveBeenCalledWith(
+                'The image editor could not open',
+                expect.objectContaining({ id: 'PIA1' }),
+            );
+        });
+    });
 });
