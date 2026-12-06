@@ -4,7 +4,7 @@ tasks: ./tasks.md
 status: Approved
 owner: '@reddnick'
 created: 2026-12-05
-updated: 2026-12-05
+updated: 2026-12-06
 related-adrs: [ADR-0002, ADR-0003, ADR-0010, ADR-0011, ADR-0012]
 ---
 
@@ -373,9 +373,12 @@ the first search (SC-002).
   online), for the checks that need the value now.
 - **Retry** (FR-012, FR-009) — `retry.interceptor.ts` rethrows at once,
   without waiting, when `NETWORK_ONLINE_NOW()` is `false`.
-- **Freeze** (FR-016) — `BrowserStorage.freeze()`: from then on `set`,
-  `trySet` and `remove` keep values in memory only and return `false`. It
-  is called only by the platform effect that sees a newer build.
+- **Freeze** (FR-016) — `BrowserStorage.freeze()`: from then on `set`
+  keeps values in memory only and returns `false`, `remove` hides the key
+  in this tab only, and `trySet` changes nothing and returns `false` (its
+  whole-or-nothing promise to sync FR-017). Reads still see what other
+  tabs write. It is logged once, and called only by the platform effect
+  that sees a newer build.
 - **Lint rule** (FR-029) — `eslint.config.mjs`: `no-restricted-syntax` on
   `CallExpression[callee.property.name='persist']`, with the message
   "FR-029: never ask the browser to persist storage". It also gets the

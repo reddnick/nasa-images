@@ -21,8 +21,12 @@ export class BrowserStorage {
     private warned = false;
     private readonly view = inject(DOCUMENT).defaultView;
     private readonly storage = this.resolve(inject(DOCUMENT));
-    /** What the storage refused or could not hold — valid for this session only. */
-    private readonly memory = new Map<string, string>();
+    /**
+     * What the storage refused or could not hold — valid for this session only. `null`: removed
+     * in this tab after the freeze, while the profile still holds it.
+     */
+    private readonly memory = new Map<string, string | null>();
+    private frozen = false;
 
     /** `true` when writes reach the browser profile; `false` means in-memory only. */
     get isAvailable(): boolean {
@@ -42,6 +46,10 @@ export class BrowserStorage {
 
     /** Returns `false` when the value lives only in memory. */
     set(key: string, value: string): boolean {
+        if (this.frozen) {
+            this.memory.set(key, value);
+            return false;
+        }
         try {
             if (this.storage) {
                 this.storage.setItem(key, value);
@@ -59,8 +67,10 @@ export class BrowserStorage {
      * Sync FR-005, FR-017: a write that must land whole or not at all — the profile holds `value`
      * afterwards, or nothing changed, not even in memory (`false`; the refusal is reported once, like
      * `set`'s). Without any storage the whole app lives in memory, and so does this value (`true`).
+     * After `freeze` nothing lands, so nothing changes (`false`).
      */
     trySet(key: string, value: string): boolean {
+        if (this.frozen) return false;
         if (!this.storage) {
             this.memory.set(key, value);
             return true;
@@ -75,7 +85,12 @@ export class BrowserStorage {
         }
     }
 
+    /** After `freeze` the key is hidden in this tab only; the profile keeps it. */
     remove(key: string): void {
+        if (this.frozen) {
+            this.memory.set(key, null);
+            return;
+        }
         this.memory.delete(key);
         try {
             this.storage?.removeItem(key);
@@ -100,10 +115,24 @@ export class BrowserStorage {
         } catch (error: unknown) {
             this.warnOnce('Browser storage refused to list its keys; treating them as absent', { prefix, error });
         }
-        for (const key of this.memory.keys()) {
-            if (key.startsWith(prefix)) found.add(key);
+        for (const [key, value] of this.memory) {
+            if (!key.startsWith(prefix)) continue;
+            if (value === null) found.delete(key);
+            else found.add(key);
         }
         return [...found].sort();
+    }
+
+    /**
+     * PWA FR-016: a newer build runs in another tab, and this tab must not overwrite what it
+     * stores. From now until the tab reloads, `set` and `remove` act in memory only (`set` answers
+     * `false`), `trySet` changes nothing (`false`, its whole-or-nothing promise), and reads still
+     * see what other tabs write. Called only by the platform effect that hears of the newer build.
+     */
+    freeze(): void {
+        if (this.frozen) return;
+        this.frozen = true;
+        this.logger.warn('A newer build runs in another tab; this tab keeps its writes in memory until it reloads');
     }
 
     /**

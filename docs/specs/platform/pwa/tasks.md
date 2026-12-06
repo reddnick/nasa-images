@@ -43,7 +43,7 @@ were written the same day (owner: "ADR for PWA (T600–T602)").
 - [x] T605 Dependencies: `@angular/service-worker@22.3.2`, `fake-indexeddb` (dev) — plan «Service worker», «Core» · `apps/web/package.json`, `src/test-setup.ts` — dc5e3ef (`fake-indexeddb` 6.2.9; core 142/142 unchanged)
 - [x] T606 `OFFLINE_CONFIG`, `APP_VERSION` tokens + tests — FR-018, FR-026, FR-008 · `core/config/{offline-config,app-version}.token.ts` — 3d0e148 (offline-config + app-version 5/5)
 - [x] T607 `NETWORK_ONLINE_NOW` + tests — plan «Core › Connection» · `core/lifecycle/online.token.ts` — 9d9e4fa (online.token 5/5)
-- [ ] T608 Retry interceptor: no retry offline, tests first — FR-012, FR-009 · `core/http/retry.interceptor.ts`
+- [x] T608 Retry interceptor: no retry offline, tests first — FR-012, FR-009 · `core/http/retry.interceptor.ts` — 2e2d966 (retry.interceptor 9/9, core/http 63/63)
 - [ ] T609 `BrowserStorage.freeze()`, tests first — FR-016 · `core/storage/browser-storage.ts`
 - [ ] T610 `OfflineDb` (open, upgrade, `versionchange`, unavailable) + tests — FR-017, FR-027 · `core/offline/offline-db.ts`
 - [ ] T611 `OfflineStore` budget, eviction order, orphan thumbnails, `keepResults`, `setPolygons`, `clear` — tests first — FR-008, FR-011, FR-025–FR-028 · `core/offline/offline-store.ts`

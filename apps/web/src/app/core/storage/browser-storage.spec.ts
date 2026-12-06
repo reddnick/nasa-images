@@ -222,4 +222,59 @@ describe('BrowserStorage', () => {
         expect(refusing.keys('outbox.')).toEqual([]);
         expect(logger.warn).toHaveBeenCalledTimes(1);
     });
+
+    describe('freeze (PWA FR-016: a tab that heard of a newer build)', () => {
+        it('PWA FR-016: a write after the freeze stays in this tab and never overwrites what the newer build stored', () => {
+            const storage = configure(window);
+            storage.freeze();
+            localStorage.setItem('k', 'newer');
+
+            expect(storage.set('k', 'older')).toBe(false);
+
+            expect(localStorage.getItem('k')).toBe('newer');
+            expect(storage.get('k')).toBe('older');
+        });
+
+        it('PWA FR-016: a write that must land whole changes nothing after the freeze, not even in memory', () => {
+            const storage = configure(window);
+            localStorage.setItem('k', 'newer');
+            storage.freeze();
+
+            expect(storage.trySet('k', 'older')).toBe(false);
+
+            expect(localStorage.getItem('k')).toBe('newer');
+            expect(storage.get('k')).toBe('newer');
+        });
+
+        it('PWA FR-016: a removal after the freeze hides the key in this tab only', () => {
+            const storage = configure(window);
+            localStorage.setItem('p.a', 'kept');
+            localStorage.setItem('p.b', 'kept');
+            storage.freeze();
+
+            storage.remove('p.a');
+
+            expect(localStorage.getItem('p.a')).toBe('kept');
+            expect(storage.get('p.a')).toBeNull();
+            expect(storage.keys('p.')).toEqual(['p.b']);
+            storage.set('p.a', 'again');
+            expect(storage.keys('p.')).toEqual(['p.a', 'p.b']);
+        });
+
+        it('PWA FR-016: what another tab writes after the freeze is still read', () => {
+            const storage = configure(window);
+            storage.freeze();
+            localStorage.setItem('k', 'newer');
+            expect(storage.get('k')).toBe('newer');
+        });
+
+        it('PWA FR-016: the freeze is reported once, not silently', () => {
+            const storage = configure(window);
+            storage.freeze();
+            storage.freeze();
+            const logger = TestBed.inject(AppLogger);
+            expect(logger.warn).toHaveBeenCalledTimes(1);
+            expect(logger.warn).toHaveBeenCalledWith(expect.stringMatching(/newer build/i));
+        });
+    });
 });
