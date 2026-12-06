@@ -87,6 +87,31 @@ test.describe('platform/pwa: accounts offline and bounded saved content', () => 
         expect(notSignedIn).toEqual([]);
     });
 
+    test('FR-024 (changed 2026-12-06): after an offline start the account shows as unavailable, and offline it can still be signed out', async ({
+        page,
+        context,
+        account,
+        sync,
+    }) => {
+        signedIn(account);
+        await mockNasa(context, {});
+        await completeOneVisit(page);
+        await setOnline(context, false);
+        account.failAll(0);
+        sync.failAll(0);
+        await page.reload();
+        await expect(page.locator(APP_READY)).toHaveCount(1);
+        await expect(accountButton(page)).toHaveAccessibleName('Account: unavailable');
+
+        await signOutFromMenu(page);
+        await expect(accountButton(page)).toHaveAccessibleName('Account: not signed in');
+        expect(account.requestsTo('DELETE', '/sessions/current')).toBe(0);
+
+        account.failAll(null);
+        await setOnline(context, true);
+        await expect.poll(() => account.signedInAs).toBeNull();
+    });
+
     test('FR-022: offline, signing in says it needs a connection and sends nothing', async ({
         page,
         context,
