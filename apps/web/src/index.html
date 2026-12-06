@@ -20,9 +20,9 @@
             and goes away again if the app arrives; its Reload button reloads. FR-018 — a same-origin script
             or modulepreload that fails (an old page naming files a newer version removed) reloads once per
             main script; a second failure, or no sessionStorage, does not reload, so the message shows.
-            FR-013, FR-014 (changed 2026-12-06) — at the same 10 s the account area's "Checking sign-in"
-            stops: no spinner, "Account unavailable" in its text and name; only attributes and the text's
-            value change, so the app can still take the page over. ES2017, plain DOM, kept short by hand
+            FR-013, FR-014 (changed 2026-12-06) — at the same 10 s the account area's checking state ends:
+            no spinner, and the control reads as when the account service cannot be reached; only
+            attributes and the text's value change, so the app can still take the page over. ES2017, plain DOM, kept short by hand
             (the build does not minify it). index.csr.html has neither: there it does nothing visible.
         -->
         <!-- prettier-ignore -->
