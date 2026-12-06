@@ -128,4 +128,57 @@ describe('NasaImagesApi', () => {
         await expect(call).resolves.toMatchObject({ fetchedAt: Date.UTC(2026, 11, 6, 12, 0, 0) });
         vi.useRealTimers();
     });
+    describe('lookup (annotations/annotated-images D1)', () => {
+        const item = (id: string, title = `Title ${id}`): (typeof VALID_BODY.collection.items)[number] => ({
+            data: [{ nasa_id: id, title, date_created: '2009-09-24T18:00:22Z' }],
+            links: [{ href: `https://images-assets.nasa.gov/image/${id}/${id}~thumb.jpg`, rel: 'preview' }],
+        });
+        const answer = (...items: (typeof VALID_BODY.collection.items)[number][]): typeof VALID_BODY => ({
+            collection: { metadata: { total_hits: items.length }, items },
+        });
+
+        it('FR-007, FR-018: asks the library for the still image with that nasa_id', async () => {
+            const call = firstValueFrom(api.lookup('PIA 12235&x'));
+            const request = backend.expectOne(isSearch);
+            expect(request.request.params.get('nasa_id')).toBe('PIA 12235&x');
+            expect(request.request.params.get('media_type')).toBe('image');
+            expect(request.request.params.has('q')).toBe(false);
+            // The id travels as one encoded query parameter, never as part of the path.
+            expect(request.request.urlWithParams).toContain('nasa_id=PIA%2012235%26x');
+            request.flush(answer());
+            await call;
+        });
+
+        it('FR-007: the item whose nasa_id is exactly the id becomes a result, even when another comes first', async () => {
+            const call = firstValueFrom(api.lookup('PIA12235'));
+            backend.expectOne(isSearch).flush(answer(item('PIA12235-B', 'Other'), item('PIA12235', 'Nearside')));
+            await expect(call).resolves.toMatchObject({
+                id: 'PIA12235',
+                title: 'Nearside',
+                thumbnailUrl: 'https://images-assets.nasa.gov/image/PIA12235/PIA12235~thumb.jpg',
+            });
+        });
+
+        it('FR-016: no item with that exact id means the library no longer has the image: null', async () => {
+            const call = firstValueFrom(api.lookup('PIA12235'));
+            backend.expectOne(isSearch).flush(answer(item('PIA12235-B')));
+            await expect(call).resolves.toBeNull();
+        });
+
+        it('FR-016: an answer that does not match the schema fails as response.invalid', async () => {
+            const call = firstValueFrom(api.lookup('PIA12235'));
+            backend.expectOne(isSearch).flush({ reason: 'nope' });
+            const error: unknown = await call.catch((e: unknown) => e);
+            expect(isAppError(error) && error.code).toBe('response.invalid');
+        });
+
+        it('D3, typeahead FR-014, FR-017: lookups share one cache group, so they never evict a phrase, and retry like a search', async () => {
+            const call = firstValueFrom(api.lookup('PIA12235'));
+            const request = backend.expectOne(isSearch);
+            expect(request.request.context.get(CACHE_POLICY)).toEqual({ group: 'nasa_id', ttlMs: 4_000 });
+            expect(request.request.context.get(RETRY_POLICY)).toEqual({ delaysMs: [100, 200] });
+            request.flush(answer(item('PIA12235')));
+            await call;
+        });
+    });
 });

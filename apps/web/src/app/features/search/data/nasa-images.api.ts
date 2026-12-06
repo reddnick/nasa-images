@@ -8,14 +8,20 @@ import { createAppError } from '../../../core/error/app-error';
 import { CACHE_POLICY, RETRY_POLICY } from '../../../core/http/http-context.tokens';
 import { AppLogger } from '../../../core/logging/app-logger';
 
-import { toSearchBatch } from './nasa-images.mapper';
-import { nasaSearchResponseSchema } from './nasa-images.schemas';
-import { FetchedBatch, SearchBatch } from './search.models';
+import { toSearchBatch, toSearchResult } from './nasa-images.mapper';
+import { nasaItemSchema, nasaSearchResponseSchema } from './nasa-images.schemas';
+import { FetchedBatch, SearchBatch, SearchResult } from './search.models';
+
+/**
+ * annotations/annotated-images D3: every lookup by id shares one cache group, so scrolling a long list of
+ * annotated images never evicts the phrases the search keeps (typeahead FR-014 caps the groups at 50).
+ */
+const LOOKUP_CACHE_GROUP = 'nasa_id';
 
 /**
  * The only place that talks to the NASA Image Library (ADR-0003, plan § API
- * contract). One method, one endpoint: a page of still images for a
- * normalised phrase. The request opts into the response cache, grouped by
+ * contract). One endpoint: a page of still images for a normalised phrase,
+ * or one image by its id (annotations/annotated-images D1). The request opts into the response cache, grouped by
  * phrase (FR-014), and into retries of transient failures (FR-017); the
  * answer is validated before it becomes a batch.
  */
@@ -53,6 +59,33 @@ export class NasaImagesApi {
                     ),
                 ),
             );
+    }
+
+    /**
+     * annotations/annotated-images D1: the library's item for an image id — its title, thumbnail and
+     * larger picture — or `null` when the library no longer has it (FR-016). The search by `nasa_id` is
+     * a text search, so only an exact id counts.
+     */
+    lookup(id: string): Observable<SearchResult | null> {
+        const params = new HttpParams({ fromObject: { nasa_id: id, media_type: 'image' } });
+        const context = new HttpContext()
+            .set(CACHE_POLICY, { group: LOOKUP_CACHE_GROUP, ttlMs: this.config.cacheTtlMs })
+            .set(RETRY_POLICY, { delaysMs: this.config.retryDelaysMs });
+
+        return this.http.get<unknown>(`${this.baseUrl}/search`, { params, context }).pipe(
+            mergeMap(body => {
+                const parsed = nasaSearchResponseSchema.safeParse(body);
+                if (!parsed.success) {
+                    return throwError(() => createAppError('response.invalid', { cause: parsed.error }));
+                }
+                for (const raw of parsed.data.collection.items) {
+                    const item = nasaItemSchema.safeParse(raw);
+                    const result = item.success ? toSearchResult(item.data) : null;
+                    if (result?.id === id) return of(result);
+                }
+                return of(null);
+            }),
+        );
     }
 
     /** AppError stays a plain object (it lives in NgRx state), so it is raised as a notification, never thrown. */

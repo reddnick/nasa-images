@@ -203,7 +203,7 @@ page has no hint sentence and shows the control at its final size, the same
 for every visitor. The work is done on the `annotations/annotated-images`
 branch.
 
-- [ ] T874 The hint sentence is gone from the prebuilt page; `checkSearchPage` refuses it; the first-page and takeover e2e pass without it — FR-001, FR-008 · done as [`annotations/annotated-images`](../../annotations/annotated-images/tasks.md) T900–T902
+- [x] T874 The hint sentence is gone from the prebuilt page; `checkSearchPage` refuses it; the first-page and takeover e2e pass without it — FR-001, FR-008 · done as [`annotations/annotated-images`](../../annotations/annotated-images/tasks.md) T900–T902 — 94378f8, fff9cd3, 0f8d8e1 (node:test 40/40, prebuilt first-page + takeover 18/18)
 - [ ] T875 The prebuilt page carries the "Images with polygons" control; `checkSearchPage` requires it; its box does not move at takeover; no image title or polygon count in the delivered pages — FR-001, FR-005, FR-008, SC-003, SC-005 · done as `annotations/annotated-images` T940–T941
 
 ## Open

@@ -122,8 +122,10 @@ it directly), added to the search domain's existing client:
 - Validated with `nasaSearchResponseSchema`, mapped with `toSearchResult`;
   the first item whose `nasa_id` equals `id` → `SearchResult`; no such
   item → `null` (`missing`).
-- `CACHE_POLICY { group: 'nasa_id:<id>', ttlMs: cacheTtlMs }` and the
-  search's `RETRY_POLICY` (typeahead FR-014, FR-017).
+- `CACHE_POLICY { group: 'nasa_id', ttlMs: cacheTtlMs }` — one group for
+  every lookup, so a long panel never evicts the search's phrases (the
+  cache keeps 50 groups) — and the search's `RETRY_POLICY` (typeahead
+  FR-014, FR-017).
 - Exported through `features/search/index.ts`.
 - Errors: as every NASA call, `AppError` from `error.interceptor.ts`.
 

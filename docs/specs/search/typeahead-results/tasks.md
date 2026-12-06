@@ -133,8 +133,8 @@ is unchanged. Changed in the spec: FR-018 and User Story 1 scenario 8. The
 work is done on the `annotations/annotated-images` branch, as its task group
 «Hint sentence».
 
-- [ ] T094 The idle hint has no sentence; the page spec asserts the title and the absence of the sentence — FR-018 · done as [`annotations/annotated-images`](../../annotations/annotated-images/tasks.md) T900–T901
-- [ ] T095 The prebuilt first page carries the title only, and the build check refuses the sentence — FR-018 (prerender FR-001) · done as `annotations/annotated-images` T900–T902
+- [x] T094 The idle hint has no sentence; the page spec asserts the title and the absence of the sentence — FR-018 · done as [`annotations/annotated-images`](../../annotations/annotated-images/tasks.md) T900–T901 — 94378f8, fff9cd3 (page spec 37/37)
+- [x] T095 The prebuilt first page carries the title only, and the build check refuses the sentence — FR-018 (prerender FR-001) · done as `annotations/annotated-images` T900–T902 — fff9cd3, 0f8d8e1 (node:test 40/40, prebuilt 18/18)
 
 ## Open
 

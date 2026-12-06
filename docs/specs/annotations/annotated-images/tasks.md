@@ -34,7 +34,7 @@ and [`platform/prerender/tasks.md`](../../platform/prerender/tasks.md).
 
 - [x] T900 Tests first: `search.page.spec.ts` "FR-018: idle shows a hint and no list" asserts the title "Search the NASA image library" and the absence of "Results appear as you type"; `scripts/prebuilt-pages.spec.mts` fixture without the sentence, plus a case that `checkSearchPage` refuses a page carrying it — typeahead FR-018, prerender FR-001 · `apps/web/src/app/features/search/pages/search/search.page.spec.ts`, `apps/web/scripts/prebuilt-pages.spec.mts` — 94378f8 (red: page spec 1 failed / 37, node:test 1 failed / 40)
 - [x] T901 `hintMessage` is `''` in the idle state; `checkSearchPage` refuses the sentence — typeahead FR-018, prerender FR-001 · `apps/web/src/app/features/search/pages/search/search.page.ts`, `apps/web/scripts/prebuilt-pages.mts` — fff9cd3 (page spec 37/37, node:test 40/40; `hintMessage` removed instead of `''`, deviation)
-- [ ] T902 Prebuilt e2e: `first-page` asserts the sentence is absent; `takeover` re-run (the hint's box is shorter and must still not move) — prerender FR-001, FR-008 · `apps/web/e2e/prebuilt/first-page.prebuilt-spec.ts`, `apps/web/e2e/prebuilt/takeover.prebuilt-spec.ts`
+- [x] T902 Prebuilt e2e: `first-page` asserts the sentence is absent; `takeover` re-run (the hint's box is shorter and must still not move) — prerender FR-001, FR-008 · `apps/web/e2e/prebuilt/first-page.prebuilt-spec.ts`, `apps/web/e2e/prebuilt/takeover.prebuilt-spec.ts` — 0f8d8e1 (prebuilt first-page + takeover 18/18, Chromium and Pixel 7)
 
 ## Decisions
 
