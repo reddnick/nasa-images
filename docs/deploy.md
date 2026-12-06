@@ -4,7 +4,7 @@ The public deploy runs on three free tiers (owner, 2026-12-06: "Netlify + Render
 Turso — `handoff/decisions.md`), all deployed from GitHub `reddnick/nasa-images`:
 
 ```
-browser ──► Netlify  https://nasa-image-search.netlify.app
+browser ──► Netlify  https://nasa-image-search-web.netlify.app
              │  static web app (apps/web/dist/web/browser), routing, cache and security headers
              └─ /api/*  proxied, same origin ──► Render  https://nasa-images-api.onrender.com
                                                   │  apps/api (NestJS), free web service
@@ -45,7 +45,7 @@ else was run locally on 2026-12-06 (see [What was verified](#what-was-verified))
    the `/api/*` rule in `netlify.toml` and push.
 3. **Netlify** — create the site from the repository, give it the edge secret
    (`API_SIGNATURE_TOKEN`, scope including **Runtime**).
-4. If the Netlify site is not `nasa-image-search.netlify.app` (or you add a custom domain), set
+4. If the Netlify site is not `nasa-image-search-web.netlify.app` (or you add a custom domain), set
    `CORS_ORIGINS` on Render to the real address.
 
 The free tiers' limits change; **check the current terms** of each service before relying on
@@ -124,7 +124,7 @@ every deploy and wake-up — which is why the data lives in Turso.
 
 1. Sign up at <https://netlify.com> with GitHub.
 2. **Add new site → Import an existing project → GitHub →** `reddnick/nasa-images`.
-3. Site name: `nasa-image-search` (→ `https://nasa-image-search.netlify.app`; another name works too —
+3. Site name: `nasa-image-search-web` (→ `https://nasa-image-search-web.netlify.app`; another name works too —
    then do step 4 of the order above).
 4. Build settings: leave them as Netlify reads them from `netlify.toml` (base directory empty,
    build command and publish directory from the file).
@@ -178,14 +178,14 @@ through the proxy, the not-found page, and with the service worker in control.
 The browser never makes a cross-origin call to the API (the proxy keeps it on one origin), so
 `CORS_ORIGINS` only says which other origins may call it with credentials — but production
 requires it to be set, and it should name the site. `render.yaml` sets
-`https://nasa-image-search.netlify.app`. For another site name or a custom domain, set
+`https://nasa-image-search-web.netlify.app`. For another site name or a custom domain, set
 `CORS_ORIGINS` on Render (Environment) to the address the app is opened at — several,
 comma-separated, if both are used — and let Render redeploy.
 
 ## Checking a deploy
 
 ```bash
-SITE=https://nasa-image-search.netlify.app
+SITE=https://nasa-image-search-web.netlify.app
 curl -s $SITE/api/v1/health                                  # {"data":{"status":"ok"}} — through the proxy
 curl -sI $SITE/ | grep -iE 'content-security|cache-control'  # the CSP; cache-control: no-cache
 curl -sI $SITE/main-XXXXXXXX.js | head -1                    # HTTP/2 404 — a missing file
