@@ -251,7 +251,13 @@ polygon is still there.
 - **Never visited, or the first visit did not finish** before going
   offline → the app cannot start offline; the browser's own offline page
   is shown. The app is offline-ready only after one complete visit
-  (FR-003).
+  (FR-003). _(changed 2026-12-06, QA BUG 9, owner: "Accept into the
+  spec")_: when the first visit stopped part-way through putting the app
+  on the device, the page shown offline can be a blank one instead of the
+  browser's offline page — the app's offline layer (the Angular service
+  worker) holds an unfinished copy and cannot hand the request to the
+  browser. A later complete visit, or the browser restarting that layer,
+  ends it.
 - **The connection is present but useless** (captive portal, a request
   that never ends) → the app itself still starts from the device within
   SC-001; searches follow the existing timeout and retry rules
@@ -282,10 +288,22 @@ polygon is still there.
   `sync/user-data` FR-026 already requires for synced data); a tab still on
   the old version does not overwrite data it cannot read (FR-016).
 - **Two versions are published before the user accepts the first** → the
-  user gets the latest one; never an intermediate version.
+  user gets the latest one; never an intermediate version. _(changed
+  2026-12-06, QA BUG 3, owner: "Accept into the edge case")_: when the
+  later one is a version the device still holds (a rollback to the
+  previous release), the notice for the withdrawn version goes and open
+  tabs stay where they are, but a tab opened meanwhile can still start on
+  the withdrawn version, and the rollback takes effect only after the
+  device downloads it again, at a later check. To roll back in
+  production, publish a new build of the old code.
 - **The update itself fails half-way** (connection lost while downloading
   the new version) → the old version keeps running and starts next time;
-  the update is tried again at the next check.
+  the update is tried again at the next check. _(changed 2026-12-06, QA
+  BUG 8, owner: "Accept into the spec")_: until the browser restarts the
+  app's offline layer (the Angular service worker) or a later update
+  installs, a new tab opened offline can be blank; the tabs already open
+  keep working, and after a browser restart the old version starts
+  offline again.
 - **The browser clears the app's storage** (low space, the user clears
   site data) → if the history and polygons survive, saved content is
   simply rebuilt; if everything is gone, the app starts like a first
