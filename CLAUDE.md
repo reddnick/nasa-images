@@ -46,9 +46,9 @@ Node version: `.nvmrc`. Package manager: **pnpm only** — never npm or yarn.
 pnpm install              # all workspaces
 pnpm dev:web              # Angular dev server (http://localhost:4200)
 pnpm dev:api              # Nest in watch mode (http://localhost:3000, Swagger on /docs)
-pnpm lint                 # ESLint, every workspace
+pnpm lint                 # ESLint, every workspace, + no Cyrillic in tracked files
 pnpm typecheck            # tsc --noEmit, every workspace
-pnpm test                 # unit tests, every workspace
+pnpm test                 # unit tests, every workspace, + scripts/*.spec.mjs
 pnpm build                # production builds
 pnpm format               # Prettier write
 pnpm verify               # format check + lint + typecheck + unit + e2e + build — the gate before "done"
@@ -60,8 +60,9 @@ Every feature goes through these steps, each step's file committed on the
 feature's branch. Do them without being asked when the owner describes a
 feature:
 
-1. **Decision** — the owner's words, dated, into `handoff/decisions.md`.
-   A real choice between options goes to the owner as a question first.
+1. **Decision** — the owner's words, dated, into `handoff/decisions.md`,
+   translated into English when the owner wrote in another language. A real
+   choice between options goes to the owner as a question first.
 2. **Spec** — `/new-spec <domain>/<feature>`: WHAT and WHY, technology-agnostic.
 3. **Plan** — `/new-plan <spec>`: HOW — API contract, data, file structure,
    edge cases. Required when the feature touches the API or persisted data.
@@ -184,4 +185,9 @@ Its long, append-only lists live in `handoff/`: `decisions.md`,
 
 ## Language
 
-All files — code, comments, docs, commits — are in **English**.
+All files — code, comments, docs, commits — are in **English**. The owner's
+words are recorded translated into English. No Cyrillic text belongs in the
+repo, test data included: a test that needs non-Latin letters uses another
+script (Greek, e.g. "φεγγάρι"), or builds the text from code points when it
+must be Cyrillic. `pnpm lint` fails on a Cyrillic character in any tracked
+text file (`scripts/check-no-cyrillic.mjs`).
