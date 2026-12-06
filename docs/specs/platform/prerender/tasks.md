@@ -4,7 +4,7 @@ plan: ./plan.md
 status: In progress
 owner: '@reddnick'
 created: 2026-12-05
-updated: 2026-12-05
+updated: 2026-12-06
 branch: feat/platform-prerender
 ---
 
@@ -179,7 +179,7 @@ marked _(Qn)_.
 
 - [x] T860 Targeted tests of the touched files — search box, search page, privacy page, takeover, server guards, `scripts/*.spec.mts`, `test:e2e:prebuilt` (N/N) — run with each task above; together in T861
 - [x] T861 `pnpm verify` once at the end — web 1274/1274, scripts 55/55, e2e 240/240, prebuilt e2e 64/64, build with the page checks green — run on 8664f99 plus the journal of 567ef36 (also api 211/211 + e2e 116/116, contracts 50/50, live 2/2; format, lint, typecheck green; 4 min 37 s, one run, no retry)
-- [ ] T862 `/review` — findings fixed or answered
+- [x] T862 `/review` — findings fixed or answered — no CRITICAL/HIGH; owner 2026-12-06 (`handoff/decisions.md`): MEDIUM a privacy page without a header is now a page-check problem — 89aa5d9 (node:test 56/56); MEDIUM the merged server config tested as one, a real request stops the render — 884b04f (red with the interceptor's report removed); LOW a throwing `destroy()` no longer hides the render error — 6202278 (server error handler 5/5); `serve-dist` 404 for a missing asset, 127.0.0.1 only, security headers left to the real host — b905109 (prebuilt e2e 73/73). Event replay's console error accepted into Known issues — 6da4427. `pnpm build` with the page checks green
 - [ ] T863 `/qa docs/specs/platform/prerender/spec.md` — report path, BUGs fixed and re-tested
 
 ## Open
