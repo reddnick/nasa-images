@@ -39,9 +39,14 @@
     <router-outlet />
 </main>
 
-<!-- platform/pwa FR-018: which build of the app runs. -->
+<!--
+    platform/pwa FR-018: which build of the app runs. The placeholder holds the line's height from the first
+    (prebuilt) paint, so the version arriving later moves nothing (platform/prerender FR-009, FR-011).
+-->
 <footer class="mx-auto w-full max-w-5xl px-4 pb-4">
     @defer (when accountHeader().status !== 'checking') {
         <app-app-version [build]="build" />
+    } @placeholder {
+        <p class="text-xs" aria-hidden="true">&nbsp;</p>
     }
 </footer>
