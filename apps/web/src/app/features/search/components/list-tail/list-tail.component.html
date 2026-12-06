@@ -12,6 +12,9 @@
                     Loading more…
                 </span>
             }
+            @case ('needs-connection') {
+                <span role="status">More results need a connection</span>
+            }
             @case ('end') {
                 <span>End of results</span>
             }

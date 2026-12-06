@@ -84,10 +84,12 @@ describe('NasaImagesApi', () => {
         const call = firstValueFrom(api.search('moon', 2));
         backend.expectOne(isSearch).flush(VALID_BODY);
         await expect(call).resolves.toMatchObject({
-            phrase: 'moon',
-            page: 2,
-            total: 20_299,
-            results: [{ id: 'PIA12235', title: 'Nearside of the Moon' }],
+            batch: {
+                phrase: 'moon',
+                page: 2,
+                total: 20_299,
+                results: [{ id: 'PIA12235', title: 'Nearside of the Moon' }],
+            },
         });
     });
 
@@ -97,7 +99,7 @@ describe('NasaImagesApi', () => {
         backend.expectOne(isSearch).flush({
             collection: { metadata: { total_hits: 2 }, items: [VALID_BODY.collection.items[0], { nonsense: true }] },
         });
-        await expect(call).resolves.toMatchObject({ results: [{ id: 'PIA12235' }] });
+        await expect(call).resolves.toMatchObject({ batch: { results: [{ id: 'PIA12235' }] } });
         expect(logger.warn).toHaveBeenCalledWith(expect.stringMatching(/could not read/), {
             phrase: 'moon',
             page: 2,
@@ -111,5 +113,19 @@ describe('NasaImagesApi', () => {
         const error: unknown = await call.catch((e: unknown) => e);
         expect(isAppError(error) && error.code).toBe('response.invalid');
         expect(isAppError(error) && error.retryable).toBe(false);
+    });
+
+    it("PWA FR-007: a batch carries the time it was fetched, from the answer's Date header", async () => {
+        const call = firstValueFrom(api.search('moon', 1));
+        backend.expectOne(isSearch).flush(VALID_BODY, { headers: { Date: 'Sun, 06 Dec 2026 11:00:00 GMT' } });
+        await expect(call).resolves.toMatchObject({ fetchedAt: Date.UTC(2026, 11, 6, 11, 0, 0) });
+    });
+
+    it('PWA FR-007: without a readable Date header the batch carries the time it was received', async () => {
+        vi.setSystemTime(Date.UTC(2026, 11, 6, 12, 0, 0));
+        const call = firstValueFrom(api.search('moon', 1));
+        backend.expectOne(isSearch).flush(VALID_BODY, { headers: { Date: 'not a date' } });
+        await expect(call).resolves.toMatchObject({ fetchedAt: Date.UTC(2026, 11, 6, 12, 0, 0) });
+        vi.useRealTimers();
     });
 });

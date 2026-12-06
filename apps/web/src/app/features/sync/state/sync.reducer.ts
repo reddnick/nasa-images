@@ -134,15 +134,26 @@ export const syncFeature = createFeature({
     reducer: createReducer<SyncState>(
         initialSyncState,
 
-        on(syncActions.started, (state, { meta, outbox }): SyncState => ({
-            ...state,
-            owner: meta?.owner ?? null,
-            cursor: meta?.cursor ?? 0,
-            lastSuccessAt: meta?.lastSuccessAt ?? null,
-            pending: outbox.pending,
-            held: outbox.held,
-            phase: meta ? fromMeta(meta) : OFF,
-        })),
+        on(syncActions.started, (state, { meta, outbox }): SyncState => {
+            const phase = meta ? fromMeta(meta) : OFF;
+            // PWA FR-022 (QA 2026-12-06 BUG 4): the connection was known before the meta — a start offline says
+            // so, as a connection lost later would; a failure the user must act on stays.
+            const isOfflineNow =
+                !state.online &&
+                meta !== null &&
+                meta.owner !== null &&
+                phase.status !== 'combining' &&
+                !needsTheUser(phase);
+            return {
+                ...state,
+                owner: meta?.owner ?? null,
+                cursor: meta?.cursor ?? 0,
+                lastSuccessAt: meta?.lastSuccessAt ?? null,
+                pending: outbox.pending,
+                held: outbox.held,
+                phase: isOfflineNow ? OFFLINE : phase,
+            };
+        }),
 
         on(
             accountActions.sessionConfirmed,

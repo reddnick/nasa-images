@@ -52,12 +52,18 @@ export class ResultListComponent {
     readonly rowHeight = input(88);
     /** FR-021: where the user was when they left. */
     readonly initialScrollIndex = input(0);
+    /** PWA FR-011: saved thumbnails — asset URL → object URL. */
+    readonly savedThumbnails = input<Readonly<Record<string, string>>>({});
+    /** PWA FR-012: the device reports itself offline. */
+    readonly offline = input(false);
 
     readonly loadMore = output<void>();
     readonly activate = output<string>();
     readonly retryTail = output<void>();
     readonly scrollIndex = output<number>();
     readonly escape = output<void>();
+    /** PWA FR-011: a row's network thumbnail was shown on screen. */
+    readonly thumbnailShown = output<string>();
 
     private readonly viewport = viewChild(CdkVirtualScrollViewport);
     private readonly destroyRef = inject(DestroyRef);
@@ -67,6 +73,16 @@ export class ResultListComponent {
     /** FR-013: the CDK's rendered range, which places the rows (`VirtualRowsDirective`). */
     protected readonly renderedRange = signal<ListRange>({ start: 0, end: 0 });
     protected readonly activeIndex = signal(-1);
+    /** PWA FR-011: each row's saved thumbnail by result id — derived here, not in the template. */
+    protected readonly savedSources = computed((): Readonly<Record<string, string | null>> => {
+        const saved = this.savedThumbnails();
+        return Object.fromEntries(
+            this.results().map(result => [
+                result.id,
+                result.thumbnailUrl === null ? null : (saved[result.thumbnailUrl] ?? null),
+            ]),
+        );
+    });
     protected readonly activeResultId = computed(() => this.results()[this.activeIndex()]?.id ?? null);
     protected readonly activeDescendant = computed(() => {
         const id = this.activeResultId();
@@ -89,8 +105,13 @@ export class ResultListComponent {
         // New rows or a tail back to idle without a scroll (a short list) must be checked too.
         effect(() => {
             this.results();
-            this.tail();
-            untracked(() => this.checkPrefetch());
+            const tail = this.tail();
+            untracked(() => {
+                // PWA FR-009 (QA 2026-12-06 BUG 7): the batch asked for at this length never came — it needed the
+                // connection, or failed — so once the tail is idle again it is asked for again.
+                if (tail.kind === 'needs-connection' || tail.kind === 'error') this.lastRequestedAt = -1;
+                this.checkPrefetch();
+            });
         });
     }
 

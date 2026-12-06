@@ -76,6 +76,23 @@ describe('syncReducer', () => {
             });
         });
 
+        it('QA 2026-12-06 BUG 4 (PWA FR-022): a start offline is "waiting — offline", whatever the leader last wrote', () => {
+            const offline = reduce(initialSyncState, syncActions.connectivityChanged({ online: false }));
+            const upToDate = reduce(offline, syncActions.started({ meta: META, outbox: { pending: 0, held: 0 } }));
+            expect(upToDate.phase).toEqual({ status: 'waiting', reason: 'offline' });
+            const failed: SyncMeta = { ...META, status: { status: 'failed', reason: 'unavailable', retryAt: null } };
+            const waiting = reduce(offline, syncActions.started({ meta: failed, outbox: { pending: 2, held: 0 } }));
+            expect(waiting.phase).toEqual({ status: 'waiting', reason: 'offline' });
+            // A failure the user must act on stays (FR-020), offline or not.
+            const expired: SyncMeta = {
+                ...META,
+                status: { status: 'failed', reason: 'session-expired', retryAt: null },
+            };
+            expect(
+                reduce(offline, syncActions.started({ meta: expired, outbox: { pending: 0, held: 0 } })).phase,
+            ).toEqual({ status: 'failed', reason: 'session-expired', retryAt: null });
+        });
+
         it('FR-005: a combine a reload interrupted is still combining', () => {
             const meta: SyncMeta = { ...META, owner: null, phase: 'combining', status: { status: 'combining' } };
             expect(

@@ -272,6 +272,42 @@ describe('SearchBoxComponent with suggestions (query history)', () => {
         expect(picked).not.toHaveBeenCalled();
         expect(field.value).toBe('mo');
     });
+
+    describe('PWA FR-015 (changed 2026-12-06): using the open list', () => {
+        let used: number;
+
+        async function renderOpen(): Promise<void> {
+            await render(SUGGESTIONS);
+            used = 0;
+            fixture.componentInstance.panelUsed.subscribe(() => used++);
+        }
+
+        it('a list opened by the focus alone is not reported as used', async () => {
+            await renderOpen();
+            expect(optionTexts()).toEqual(['moon landing', 'mars rover']);
+            expect(used).toBe(0);
+        });
+
+        it('typing while it is open uses it', async () => {
+            await renderOpen();
+            field.value = 'm';
+            field.dispatchEvent(new Event('input'));
+            expect(used).toBeGreaterThan(0);
+        });
+
+        it('moving the highlight with the arrow keys uses it', async () => {
+            await renderOpen();
+            press('ArrowDown', 40);
+            await settle();
+            expect(used).toBeGreaterThan(0);
+        });
+
+        it('the pointer over a suggestion uses it', async () => {
+            await renderOpen();
+            options()[0]?.dispatchEvent(new PointerEvent('pointerenter'));
+            expect(used).toBeGreaterThan(0);
+        });
+    });
 });
 
 /**

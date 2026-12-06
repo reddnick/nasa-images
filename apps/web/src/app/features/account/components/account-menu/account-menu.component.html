@@ -6,6 +6,7 @@
 @defer (when isRequested()) {
     <app-account-menu-panel
         [header]="state"
+        [offline]="offline()"
         [label]="label()"
         [text]="text()"
         (signOut)="signOut.emit()"

@@ -3,6 +3,7 @@ import { createFeatureSelector, createSelector, MemoizedSelector } from '@ngrx/s
 import { AnnotatedImage, Polygon } from '../data/annotation.models';
 import { AnnotationsSnapshot } from '../data/annotations-storage';
 
+import { ViewerImageSource } from './annotations.actions';
 import {
     ANNOTATIONS_FEATURE_KEY,
     AnnotationsState,
@@ -24,6 +25,9 @@ export const selectAnnotationsHydrated = createSelector(selectAnnotationsState, 
 
 /** Sync FR-010: a gesture is under way on the canvas; records from elsewhere wait for its end. */
 export const selectGestureActive = createSelector(selectAnnotationsState, state => state.gestureActive);
+
+/** PWA FR-015 (QA 2026-12-06 SPEC-GAP, owner: "Waits until the viewer is closed"): the viewer is open. */
+export const selectViewerOpen = createSelector(selectAnnotationsState, state => state.isViewerOpen);
 
 /** The frame of one image, or `null` while it is not known (FR-002, FR-023). Create once per viewer. */
 export function selectImage(imageId: string): MemoizedSelector<object, AnnotatedImage | null> {
@@ -68,3 +72,10 @@ export const selectStoredAnnotations = createSelector(selectAnnotationsState, (s
     const stored = state.heldRemote === null ? state : withRemote(state, state.heldRemote);
     return { images: images.selectAll(stored.images), polygons: polygons.selectAll(stored.polygons) };
 });
+
+/** PWA FR-006, FR-012: the open viewer's picture source for `imageId`; `null` while pending. Create once per viewer. */
+export function selectViewerImage(imageId: string): MemoizedSelector<object, ViewerImageSource | null> {
+    return createSelector(selectAnnotationsState, state =>
+        state.viewerImage?.imageId === imageId ? state.viewerImage.source : null,
+    );
+}

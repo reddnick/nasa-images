@@ -14,6 +14,7 @@ import { accountError } from '../data/account-errors';
 import { ACCOUNT_MESSAGES } from '../data/account-messages';
 import { AccountApi } from '../data/account.api';
 import { Account } from '../data/account.models';
+import { PendingSignOut } from '../data/pending-sign-out';
 
 import { AccountNotices } from './account-notices';
 import { accountActions } from './account.actions';
@@ -38,6 +39,18 @@ const logger = (): AppLogger => ({ warn: vi.fn(), error: vi.fn() });
 
 type ApiStub = Partial<Record<keyof AccountApi, unknown>>;
 const stubApi = (methods: ApiStub): AccountApi => methods as unknown as AccountApi;
+const ONLINE = (): boolean => true;
+const OFFLINE = (): boolean => false;
+/** PWA FR-024: no server sign-out is owed. */
+const NOTHING_OWED: Pick<PendingSignOut, 'isOwed' | 'mark' | 'settle'> = {
+    isOwed: () => false,
+    mark: vi.fn(),
+    settle: vi.fn(),
+};
+const owed = (): Pick<PendingSignOut, 'isOwed' | 'mark' | 'settle'> => {
+    let isOwed = true;
+    return { isOwed: () => isOwed, mark: vi.fn(() => (isOwed = true)), settle: vi.fn(() => (isOwed = false)) };
+};
 /** Nothing registered asks anything: every sign-out goes ahead. */
 const AGREED: Pick<SignOutChecks, 'confirm'> = { confirm: () => of(true) };
 
@@ -57,7 +70,9 @@ describe('account effects', () => {
             scheduler.run(({ hot, cold, expectObservable }) => {
                 const api = stubApi({ me: vi.fn(() => answer(cold)) });
                 const actions$ = hot('a', { a: trigger });
-                expectObservable(accountEffects.checkSession(actions$, api, logger())).toBe('--r', { r: expected });
+                expectObservable(accountEffects.checkSession(actions$, api, logger(), NOTHING_OWED)).toBe('--r', {
+                    r: expected,
+                });
             });
         };
         const init: Action = { type: ROOT_EFFECTS_INIT };
@@ -82,7 +97,7 @@ describe('account effects', () => {
             scheduler.run(({ hot, cold, expectObservable }) => {
                 const api = stubApi({ me: vi.fn(() => cold('--#', {}, error)) });
                 const actions$ = hot('a', { a: init });
-                expectObservable(accountEffects.checkSession(actions$, api, logger())).toBe('--r', {
+                expectObservable(accountEffects.checkSession(actions$, api, logger(), NOTHING_OWED)).toBe('--r', {
                     r: accountActions.sessionCheckFailed({
                         error: accountError(
                             error.code === 'response.invalid' ? 'unknown' : 'unavailable',
@@ -133,9 +148,12 @@ describe('account effects', () => {
                     a: { type: ROOT_EFFECTS_INIT },
                     b: accountActions.sessionCheckRequested(),
                 });
-                expectObservable(accountEffects.checkSession(actions$, stubApi({ me }), logger())).toBe('----r', {
-                    r: accountActions.sessionConfirmed({ account: ANN }),
-                });
+                expectObservable(accountEffects.checkSession(actions$, stubApi({ me }), logger(), NOTHING_OWED)).toBe(
+                    '----r',
+                    {
+                        r: accountActions.sessionConfirmed({ account: ANN }),
+                    },
+                );
                 expectSubscriptions(first.subscriptions).toBe('^-!');
             });
         });
@@ -155,7 +173,7 @@ describe('account effects', () => {
                     me: vi.fn(() => cold('-a|', { a: ANN })),
                 });
                 const actions$ = hot('s', { s: submitted });
-                expectObservable(accountEffects.signIn(actions$, api, logger())).toBe('--r', {
+                expectObservable(accountEffects.signIn(actions$, api, logger(), ONLINE, NOTHING_OWED)).toBe('--r', {
                     r: accountActions.signInSucceeded({ account: ANN, returnUrl: '/account' }),
                 });
                 scheduler.flush();
@@ -170,7 +188,7 @@ describe('account effects', () => {
                     me: vi.fn(() => cold('-#', {}, apiError(401, 'auth.not-signed-in'))),
                 });
                 const actions$ = hot('s', { s: submitted });
-                expectObservable(accountEffects.signIn(actions$, api, logger())).toBe('--r', {
+                expectObservable(accountEffects.signIn(actions$, api, logger(), ONLINE, NOTHING_OWED)).toBe('--r', {
                     r: accountActions.signInFailed({
                         error: accountError('cookies-blocked', ACCOUNT_MESSAGES.cookiesBlocked),
                     }),
@@ -191,7 +209,7 @@ describe('account effects', () => {
                         returnUrl: null,
                     }),
                 });
-                expectObservable(accountEffects.signUp(actions$, api, logger())).toBe('--r', {
+                expectObservable(accountEffects.signUp(actions$, api, logger(), ONLINE, NOTHING_OWED)).toBe('--r', {
                     r: accountActions.signUpFailed({
                         error: accountError('cookies-blocked', ACCOUNT_MESSAGES.createdCookiesBlocked),
                     }),
@@ -207,7 +225,7 @@ describe('account effects', () => {
                     me: vi.fn(() => cold('-#', {}, apiError(503))),
                 });
                 const actions$ = hot('s', { s: submitted });
-                expectObservable(accountEffects.signIn(actions$, api, log)).toBe('--r', {
+                expectObservable(accountEffects.signIn(actions$, api, log, ONLINE, NOTHING_OWED)).toBe('--r', {
                     r: accountActions.signInSucceeded({ account: ANN, returnUrl: '/account' }),
                 });
                 scheduler.flush();
@@ -225,7 +243,7 @@ describe('account effects', () => {
             scheduler.run(({ hot, cold, expectObservable }) => {
                 const api = stubApi({ signIn: vi.fn(() => cold('-#', {}, apiError(401, 'auth.invalid-credentials'))) });
                 const actions$ = hot('s', { s: submitted });
-                expectObservable(accountEffects.signIn(actions$, api, logger())).toBe('-r', {
+                expectObservable(accountEffects.signIn(actions$, api, logger(), ONLINE, NOTHING_OWED)).toBe('-r', {
                     r: accountActions.signInFailed({
                         error: accountError('invalid-credentials', ACCOUNT_MESSAGES.invalidCredentials),
                     }),
@@ -238,7 +256,7 @@ describe('account effects', () => {
                 const signIn = vi.fn(() => cold('---a|', { a: ANN }));
                 const api = stubApi({ signIn, me: vi.fn(() => cold('a|', { a: ANN })) });
                 const actions$ = hot('s-s', { s: submitted });
-                expectObservable(accountEffects.signIn(actions$, api, logger())).toBe('---r', {
+                expectObservable(accountEffects.signIn(actions$, api, logger(), ONLINE, NOTHING_OWED)).toBe('---r', {
                     r: accountActions.signInSucceeded({ account: ANN, returnUrl: '/account' }),
                 });
                 scheduler.flush();
@@ -258,7 +276,7 @@ describe('account effects', () => {
                     }),
                     c: accountActions.signUpCancelled(),
                 });
-                expectObservable(accountEffects.signUp(actions$, api, logger())).toBe('');
+                expectObservable(accountEffects.signUp(actions$, api, logger(), ONLINE, NOTHING_OWED)).toBe('');
                 expectSubscriptions(request.subscriptions).toBe('^-!');
             });
         });
@@ -285,7 +303,7 @@ describe('account effects', () => {
                         returnUrl: null,
                     }),
                 });
-                expectObservable(accountEffects.signUp(actions$, api, logger())).toBe('-r', {
+                expectObservable(accountEffects.signUp(actions$, api, logger(), ONLINE, NOTHING_OWED)).toBe('-r', {
                     r: accountActions.signUpFailed({
                         error: accountError('sign-up-refused', ACCOUNT_MESSAGES.signUpRefused),
                     }),
@@ -301,7 +319,7 @@ describe('account effects', () => {
                 const api = stubApi({ me: vi.fn(() => cold('-#', {}, apiError(0))) });
                 const actions$ = hot('c', { c: accountActions.signInCancelled() });
                 const rechecks = accountEffects.recheckAfterCancel(actions$);
-                expectObservable(accountEffects.checkSession(rechecks, api, log)).toBe('-f', {
+                expectObservable(accountEffects.checkSession(rechecks, api, log, NOTHING_OWED)).toBe('-f', {
                     f: accountActions.sessionCheckFailed({
                         error: accountError('unavailable', ACCOUNT_MESSAGES.unavailable),
                     }),
@@ -364,7 +382,7 @@ describe('account effects', () => {
                         returnUrl: null,
                     }),
                 });
-                expectObservable(accountEffects.signIn(actions$, api, log)).toBe('-r', {
+                expectObservable(accountEffects.signIn(actions$, api, log, ONLINE, NOTHING_OWED)).toBe('-r', {
                     r: accountActions.signInFailed({
                         error: accountError('invalid-credentials', ACCOUNT_MESSAGES.invalidCredentials),
                     }),
@@ -390,7 +408,7 @@ describe('account effects', () => {
                 const failing = vi.fn(() => cold('-#', {}, apiError(503)));
                 const api = stubApi({ signOut: failing, signOutOthers: failing });
                 accountEffects
-                    .signOut(hot('a', { a: accountActions.signOutRequested() }), api, log, AGREED)
+                    .signOut(hot('a', { a: accountActions.signOutRequested() }), api, log, AGREED, ONLINE, NOTHING_OWED)
                     .subscribe();
                 accountEffects
                     .signOutOthers(hot('a', { a: accountActions.signOutOthersRequested() }), api, log)
@@ -419,15 +437,14 @@ describe('account effects', () => {
                     a: accountActions.signOutRequested(),
                     b: accountActions.signOutRequested(),
                 });
-                expectObservable(accountEffects.signOut(actions$, stubApi({ signOut }), logger(), AGREED)).toBe(
-                    '-a---b',
-                    {
-                        a: accountActions.signedOut(),
-                        b: accountActions.signOutFailed({
-                            error: accountError('unavailable', ACCOUNT_MESSAGES.unavailable),
-                        }),
-                    },
-                );
+                expectObservable(
+                    accountEffects.signOut(actions$, stubApi({ signOut }), logger(), AGREED, ONLINE, NOTHING_OWED),
+                ).toBe('-a---b', {
+                    a: accountActions.signedOut(),
+                    b: accountActions.signOutFailed({
+                        error: accountError('unavailable', ACCOUNT_MESSAGES.unavailable),
+                    }),
+                });
             });
         });
 
@@ -440,10 +457,9 @@ describe('account effects', () => {
                     a: accountActions.signOutRequested(),
                     b: accountActions.signOutRequested(),
                 });
-                expectObservable(accountEffects.signOut(actions$, stubApi({ signOut }), logger(), checks)).toBe(
-                    '--c------s',
-                    { c: accountActions.signOutCancelled(), s: accountActions.signedOut() },
-                );
+                expectObservable(
+                    accountEffects.signOut(actions$, stubApi({ signOut }), logger(), checks, ONLINE, NOTHING_OWED),
+                ).toBe('--c------s', { c: accountActions.signOutCancelled(), s: accountActions.signedOut() });
                 scheduler.flush();
                 expect(signOut).toHaveBeenCalledTimes(1);
             });
@@ -768,6 +784,291 @@ describe('account effects', () => {
                     .subscribe();
                 scheduler.flush();
                 expect(notices.show).not.toHaveBeenCalled();
+            });
+        });
+    });
+
+    describe('PWA: signing out offline (FR-024)', () => {
+        it('FR-024: offline, a confirmed sign-out completes on the device at once, with no request, and the server sign-out is owed', () => {
+            scheduler.run(({ hot, expectObservable }) => {
+                const signOut = vi.fn();
+                const pending = { ...NOTHING_OWED, mark: vi.fn(() => true) };
+                const actions$ = hot('a', { a: accountActions.signOutRequested() });
+                expectObservable(
+                    accountEffects.signOut(actions$, stubApi({ signOut }), logger(), AGREED, OFFLINE, pending),
+                ).toBe('a', { a: accountActions.signedOut() });
+                scheduler.flush();
+                expect(signOut).not.toHaveBeenCalled();
+                expect(pending.mark).toHaveBeenCalledTimes(1);
+            });
+        });
+
+        it('FR-024, sync FR-022: offline too, the warning about changes not sent comes first; a refusal cancels', () => {
+            scheduler.run(({ hot, expectObservable }) => {
+                const pending = { ...NOTHING_OWED, mark: vi.fn() };
+                const actions$ = hot('a', { a: accountActions.signOutRequested() });
+                const refused: Pick<SignOutChecks, 'confirm'> = { confirm: () => of(false) };
+                expectObservable(
+                    accountEffects.signOut(actions$, stubApi({}), logger(), refused, OFFLINE, pending),
+                ).toBe('c', { c: accountActions.signOutCancelled() });
+                scheduler.flush();
+                expect(pending.mark).not.toHaveBeenCalled();
+            });
+        });
+
+        it('FR-024: an owed sign-out is sent when the app starts online and whenever the connection returns; 204 or 401 settles it', () => {
+            scheduler.run(({ hot, cold, expectObservable }) => {
+                const pending = owed();
+                const signOutOwed = vi
+                    .fn()
+                    .mockReturnValueOnce(cold('-#', {}, apiError(0)))
+                    .mockReturnValueOnce(cold('-#', {}, apiError(401, 'auth.not-signed-in')));
+                const online$ = hot('t-f-t', { t: true, f: false });
+                expectObservable(
+                    accountEffects.settlePendingSignOut(
+                        online$,
+                        stubApi({ signOutOwed }),
+                        logger(),
+                        pending,
+                        ONLINE,
+                        60_000,
+                    ),
+                    '^ 10ms !',
+                ).toBe('');
+                scheduler.flush();
+                expect(signOutOwed).toHaveBeenCalledTimes(2);
+                expect(pending.settle).toHaveBeenCalledTimes(1);
+                expect(pending.isOwed()).toBe(false);
+            });
+        });
+
+        it('FR-024: a sign-out owed but not stored (the browser refused) is logged, and the device still signs out', () => {
+            scheduler.run(({ hot, expectObservable }) => {
+                const log = logger();
+                const pending = { ...NOTHING_OWED, mark: vi.fn(() => false) };
+                const actions$ = hot('a', { a: accountActions.signOutRequested() });
+                expectObservable(accountEffects.signOut(actions$, stubApi({}), log, AGREED, OFFLINE, pending)).toBe(
+                    'a',
+                    { a: accountActions.signedOut() },
+                );
+                scheduler.flush();
+                expect(log.warn).toHaveBeenCalledWith(expect.stringMatching(/could not be stored/i), {});
+            });
+        });
+
+        it('FR-024: while online, an owed sign-out is retried every minute for the rest of the session until it is settled', () => {
+            scheduler.run(({ hot, cold, expectObservable }) => {
+                const pending = owed();
+                const signOutOwed = vi
+                    .fn()
+                    .mockReturnValueOnce(cold('-#', {}, apiError(503)))
+                    .mockReturnValueOnce(cold('-#', {}, apiError(503)))
+                    .mockReturnValueOnce(cold('-x|', { x: undefined }));
+                expectObservable(
+                    accountEffects.settlePendingSignOut(
+                        hot('t', { t: true }),
+                        stubApi({ signOutOwed }),
+                        logger(),
+                        pending,
+                        ONLINE,
+                        60_000,
+                    ),
+                    '^ 200s !',
+                ).toBe('');
+                scheduler.flush();
+                expect(signOutOwed).toHaveBeenCalledTimes(3);
+                expect(pending.isOwed()).toBe(false);
+            });
+        });
+
+        it('FR-024: offline, the minute retries send nothing', () => {
+            scheduler.run(({ hot, expectObservable }) => {
+                const signOutOwed = vi.fn();
+                expectObservable(
+                    accountEffects.settlePendingSignOut(
+                        hot('f', { f: false }),
+                        stubApi({ signOutOwed }),
+                        logger(),
+                        owed(),
+                        OFFLINE,
+                        60_000,
+                    ),
+                    '^ 200s !',
+                ).toBe('');
+                scheduler.flush();
+                expect(signOutOwed).not.toHaveBeenCalled();
+            });
+        });
+
+        it('FR-024: the start-up check and the connection both settle the debt, with one request in flight, not two', () => {
+            scheduler.run(({ hot, cold, expectObservable }) => {
+                const pending = owed();
+                const signOutOwed = vi.fn(() => cold('---x|', { x: undefined }));
+                const me = vi.fn(() => cold('-#', {}, apiError(401, 'auth.not-signed-in')));
+                const api = stubApi({ signOutOwed, me });
+                expectObservable(
+                    accountEffects.checkSession(
+                        hot('a', { a: accountActions.sessionCheckRequested() }),
+                        api,
+                        logger(),
+                        pending,
+                    ),
+                ).toBe('----r', { r: accountActions.sessionAbsent({ reason: 'none' }) });
+                expectObservable(
+                    accountEffects.settlePendingSignOut(hot('t', { t: true }), api, logger(), pending, ONLINE, 60_000),
+                    '^ 10ms !',
+                ).toBe('');
+                scheduler.flush();
+                expect(signOutOwed).toHaveBeenCalledTimes(1);
+                expect(pending.settle).toHaveBeenCalledTimes(1);
+            });
+        });
+
+        it('FR-024: with nothing owed, nothing is sent', () => {
+            scheduler.run(({ hot, expectObservable }) => {
+                const signOutOwed = vi.fn();
+                expectObservable(
+                    accountEffects.settlePendingSignOut(
+                        hot('t', { t: true }),
+                        stubApi({ signOutOwed }),
+                        logger(),
+                        NOTHING_OWED,
+                        ONLINE,
+                        60_000,
+                    ),
+                    '^ 200s !',
+                ).toBe('');
+                scheduler.flush();
+                expect(signOutOwed).not.toHaveBeenCalled();
+            });
+        });
+
+        it('FR-024: the owed sign-out goes before the session check; settled, the check asks the server as usual', () => {
+            scheduler.run(({ hot, cold, expectObservable }) => {
+                const pending = owed();
+                const calls: string[] = [];
+                const api = stubApi({
+                    signOutOwed: vi.fn(() => {
+                        calls.push('sign-out');
+                        return cold('-x|', { x: undefined });
+                    }),
+                    me: vi.fn(() => {
+                        calls.push('me');
+                        return cold('-#', {}, apiError(401, 'auth.not-signed-in'));
+                    }),
+                });
+                const actions$ = hot('a', { a: accountActions.sessionCheckRequested() });
+                expectObservable(accountEffects.checkSession(actions$, api, logger(), pending)).toBe('--r', {
+                    r: accountActions.sessionAbsent({ reason: 'none' }),
+                });
+                scheduler.flush();
+                expect(calls).toEqual(['sign-out', 'me']);
+            });
+        });
+
+        it('FR-024: while the owed sign-out cannot be sent, the device stays signed out and the old session is never asked about', () => {
+            scheduler.run(({ hot, cold, expectObservable }) => {
+                const me = vi.fn();
+                const api = stubApi({ signOutOwed: vi.fn(() => cold('-#', {}, apiError(0))), me });
+                const actions$ = hot('a', { a: accountActions.sessionCheckRequested() });
+                expectObservable(accountEffects.checkSession(actions$, api, logger(), owed())).toBe('-r', {
+                    r: accountActions.sessionAbsent({ reason: 'none' }),
+                });
+                scheduler.flush();
+                expect(me).not.toHaveBeenCalled();
+            });
+        });
+
+        it('FR-024: sign-in waits for the owed sign-out, and is refused while it cannot be sent', () => {
+            scheduler.run(({ hot, cold, expectObservable }) => {
+                const signIn = vi.fn();
+                const api = stubApi({ signOutOwed: vi.fn(() => cold('-#', {}, apiError(503))), signIn });
+                const actions$ = hot('a', {
+                    a: accountActions.signInSubmitted({
+                        email: 'ann@example.com',
+                        password: 'secret-123',
+                        returnUrl: '/',
+                    }),
+                });
+                expectObservable(accountEffects.signIn(actions$, api, logger(), ONLINE, owed())).toBe('-r', {
+                    r: accountActions.signInFailed({
+                        error: accountError('unavailable', ACCOUNT_MESSAGES.unavailable),
+                    }),
+                });
+                scheduler.flush();
+                expect(signIn).not.toHaveBeenCalled();
+            });
+        });
+    });
+
+    describe('PWA: the connection returning (User Story 5 scenario 3)', () => {
+        const UNAVAILABLE: Session = {
+            status: 'unavailable',
+            error: { reason: 'unavailable', message: 'x', fieldIssues: [], retryAfterSeconds: null },
+        };
+        const SIGNED_IN: Session = { status: 'signed-in', account: ANN };
+
+        it('QA 2026-12-06 BUG 5: an account unavailable since an offline start is asked about again once the connection returns', () => {
+            scheduler.run(({ hot, expectObservable }) => {
+                const online$ = hot('f--t-f-t', { t: true, f: false });
+                const session$ = hot('u-----s-', { u: UNAVAILABLE, s: SIGNED_IN });
+                expectObservable(accountEffects.recheckSessionWhenOnline(online$, session$)).toBe('---c----', {
+                    c: accountActions.sessionCheckRequested(),
+                });
+            });
+        });
+
+        it('QA 2026-12-06 BUG 5: a known session is not asked about again', () => {
+            scheduler.run(({ hot, expectObservable }) => {
+                const online$ = hot('f--t', { t: true, f: false });
+                const session$ = hot('s', { s: SIGNED_IN });
+                expectObservable(accountEffects.recheckSessionWhenOnline(online$, session$)).toBe('');
+            });
+        });
+    });
+
+    describe('PWA: account forms offline (FR-022)', () => {
+        it('FR-022: offline, sign-in says it needs a connection and sends nothing', () => {
+            scheduler.run(({ hot, expectObservable }) => {
+                const signIn = vi.fn();
+                const actions$ = hot('a', {
+                    a: accountActions.signInSubmitted({
+                        email: 'ann@example.com',
+                        password: 'secret-123',
+                        returnUrl: '/',
+                    }),
+                });
+                expectObservable(
+                    accountEffects.signIn(actions$, stubApi({ signIn }), logger(), OFFLINE, NOTHING_OWED),
+                ).toBe('r', {
+                    r: accountActions.signInFailed({
+                        error: accountError('unavailable', 'Signing in needs a connection.'),
+                    }),
+                });
+                scheduler.flush();
+                expect(signIn).not.toHaveBeenCalled();
+            });
+        });
+
+        it('FR-022: offline, sign-up says creating an account needs a connection and sends nothing', () => {
+            scheduler.run(({ hot, expectObservable }) => {
+                const signUp = vi.fn();
+                const actions$ = hot('a', {
+                    a: accountActions.signUpSubmitted({
+                        email: 'ann@example.com',
+                        password: 'secret-123',
+                        returnUrl: '/',
+                    }),
+                });
+                expectObservable(
+                    accountEffects.signUp(actions$, stubApi({ signUp }), logger(), OFFLINE, NOTHING_OWED),
+                ).toBe('r', {
+                    r: accountActions.signUpFailed({
+                        error: accountError('unavailable', 'Creating an account needs a connection.'),
+                    }),
+                });
+                scheduler.flush();
+                expect(signUp).not.toHaveBeenCalled();
             });
         });
     });

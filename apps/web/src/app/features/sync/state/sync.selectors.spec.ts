@@ -1,7 +1,14 @@
 import { SyncPhase } from '../data/sync.models';
 
 import { initialSyncState, SYNC_FEATURE_KEY, SyncState } from './sync.reducer';
-import { selectPendingChanges, selectSyncView, selectUserBusy, SyncView } from './sync.selectors';
+import {
+    selectInboxWaiting,
+    selectIsIndicatorShown,
+    selectPendingChanges,
+    selectSyncView,
+    selectUserBusy,
+    SyncView,
+} from './sync.selectors';
 
 const T0 = 1_764_850_000_000;
 
@@ -123,6 +130,22 @@ describe('sync selectors', () => {
             expect(busy({ gesture: true, panel: false })).toBe(true);
             expect(busy({ gesture: false, panel: true })).toBe(true);
             expect(busy({ gesture: true, panel: true })).toBe(true);
+        });
+    });
+
+    describe('PWA seams', () => {
+        it('PWA FR-019: the indicator is shown whenever sync shows a state — then it is the only offline indicator', () => {
+            expect(selectIsIndicatorShown({})).toBe(false);
+            expect(selectIsIndicatorShown({ [SYNC_FEATURE_KEY]: initialSyncState })).toBe(false);
+            const waiting: SyncState = { ...initialSyncState, phase: { status: 'waiting', reason: 'offline' } };
+            expect(selectIsIndicatorShown({ [SYNC_FEATURE_KEY]: waiting })).toBe(true);
+        });
+
+        it('PWA FR-015: records from the account held until the user is idle keep an update waiting', () => {
+            expect(selectInboxWaiting({})).toBe(false);
+            expect(selectInboxWaiting({ [SYNC_FEATURE_KEY]: initialSyncState })).toBe(false);
+            const held: SyncState = { ...initialSyncState, inbox: [{} as never] };
+            expect(selectInboxWaiting({ [SYNC_FEATURE_KEY]: held })).toBe(true);
         });
     });
 });

@@ -34,3 +34,9 @@ export interface SearchBatch {
     readonly total: number;
     readonly results: readonly SearchResult[];
 }
+
+/** A batch and when it was fetched — epoch ms (PWA FR-007). */
+export interface FetchedBatch {
+    readonly batch: SearchBatch;
+    readonly fetchedAt: number;
+}

@@ -168,6 +168,24 @@ describe('ResultListComponent', () => {
         expect(asked).toHaveBeenCalledTimes(1);
     });
 
+    it('QA 2026-12-06 BUG 7: once a batch that needed the connection may load again, the list asks for it again', async () => {
+        fixture = TestBed.createComponent(ResultListComponent);
+        const asked = vi.fn();
+        fixture.componentInstance.loadMore.subscribe(asked);
+        fixture.componentRef.setInput('results', results(3));
+        fixture.componentRef.setInput('counts', { loaded: 3, total: 20_299 });
+        fixture.componentRef.setInput('tail', { kind: 'idle' });
+        fixture.componentRef.setInput('prefetchRows', 40);
+        await fixture.whenStable();
+        expect(asked).toHaveBeenCalledTimes(1);
+
+        fixture.componentRef.setInput('tail', { kind: 'needs-connection' });
+        await fixture.whenStable();
+        fixture.componentRef.setInput('tail', { kind: 'idle' });
+        await fixture.whenStable();
+        expect(asked).toHaveBeenCalledTimes(2);
+    });
+
     it('FR-009: no request when the tail is not idle', async () => {
         fixture = TestBed.createComponent(ResultListComponent);
         const asked = vi.fn();
@@ -226,5 +244,30 @@ describe('ResultListComponent', () => {
         fixture.componentInstance.retryTail.subscribe(retried);
         host.querySelector('button')?.click();
         expect(retried).toHaveBeenCalledTimes(1);
+    });
+
+    it('PWA FR-011, FR-012: rows get their saved thumbnail by asset URL, and the offline placeholder without one', async () => {
+        const items = results(2).map((item, index) => ({ ...item, thumbnailUrl: `https://t/${index}` }));
+        fixture = TestBed.createComponent(ResultListComponent);
+        fixture.componentRef.setInput('results', items);
+        fixture.componentRef.setInput('counts', { loaded: 2, total: 2 });
+        fixture.componentRef.setInput('tail', { kind: 'end' });
+        fixture.componentRef.setInput('savedThumbnails', { 'https://t/0': 'blob:zero' });
+        fixture.componentRef.setInput('offline', true);
+        await fixture.whenStable();
+        host = fixture.nativeElement as HTMLElement;
+
+        const rows = host.querySelectorAll('[role="option"]');
+        expect(rows[0]?.querySelector('img')?.getAttribute('src')).toBe('blob:zero');
+        expect(rows[1]?.querySelector('[aria-label="Needs a connection"]')).not.toBeNull();
+    });
+
+    it('PWA FR-011: a row whose thumbnail was shown is passed on with its URL', async () => {
+        const items = results(1).map(item => ({ ...item, thumbnailUrl: 'https://t/0' }));
+        await render(items);
+        const shown: string[] = [];
+        fixture.componentInstance.thumbnailShown.subscribe(url => shown.push(url));
+        host.querySelector('[role="option"] img')?.dispatchEvent(new Event('load'));
+        expect(shown).toEqual(['https://t/0']);
     });
 });

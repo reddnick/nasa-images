@@ -3,6 +3,7 @@ import { HttpTestingController, provideHttpClientTesting } from '@angular/common
 import { TestBed } from '@angular/core/testing';
 
 import { AppError, isAppError } from '../error/app-error';
+import { NETWORK_ONLINE_NOW } from '../lifecycle/online.token';
 
 import { errorInterceptor } from './error.interceptor';
 import { RETRY_POLICY } from './http-context.tokens';
@@ -11,13 +12,16 @@ import { retryInterceptor } from './retry.interceptor';
 describe('retryInterceptor', () => {
     let http: HttpClient;
     let backend: HttpTestingController;
+    let isOnline: boolean;
 
     const retried = { context: new HttpContext().set(RETRY_POLICY, { delaysMs: [500, 1500] }) };
 
     beforeEach(() => {
         vi.useFakeTimers();
+        isOnline = true;
         TestBed.configureTestingModule({
             providers: [
+                { provide: NETWORK_ONLINE_NOW, useValue: () => isOnline },
                 provideHttpClient(withInterceptors([retryInterceptor, errorInterceptor])),
                 provideHttpClientTesting(),
             ],
@@ -111,6 +115,29 @@ describe('retryInterceptor', () => {
         const subscription = http.get('/x', retried).subscribe({ error: () => undefined });
         backend.expectOne('/x').flush(null, { status: 503, statusText: 'down' });
         subscription.unsubscribe();
+        vi.advanceTimersByTime(10_000);
+        backend.expectNone('/x');
+    });
+
+    it('FR-012, FR-009: offline, a failed request is not retried and its error reaches the caller at once', () => {
+        isOnline = false;
+        const outcome = call(retried);
+        backend.expectOne('/x').error(new ProgressEvent('error'), { status: 0, statusText: 'Unknown Error' });
+
+        expect(outcome.error()).toMatchObject({ code: 'network.offline', status: 0 });
+        vi.advanceTimersByTime(10_000);
+        backend.expectNone('/x');
+    });
+
+    it('FR-012: a connection lost between attempts stops the retries at the next failure', () => {
+        const outcome = call(retried);
+        backend.expectOne('/x').flush(null, { status: 503, statusText: 'down' });
+        vi.advanceTimersByTime(500);
+
+        isOnline = false;
+        backend.expectOne('/x').error(new ProgressEvent('error'), { status: 0, statusText: 'Unknown Error' });
+
+        expect(outcome.error()).toMatchObject({ code: 'network.offline', status: 0 });
         vi.advanceTimersByTime(10_000);
         backend.expectNone('/x');
     });

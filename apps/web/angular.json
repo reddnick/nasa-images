@@ -66,7 +66,12 @@
                   "maximumError": "8kB"
                 }
               ],
-              "outputHashing": "all"
+              "outputHashing": "all",
+              "serviceWorker": "ngsw-config.json",
+              "index": {
+                "input": "src/index.html",
+                "preloadInitial": true
+              }
             },
             "development": {
               "optimization": false,

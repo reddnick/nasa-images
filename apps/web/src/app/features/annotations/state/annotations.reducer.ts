@@ -5,7 +5,7 @@ import { AnnotationsConfig, DEFAULT_ANNOTATIONS_CONFIG } from '../../../core/con
 import { AnnotatedImage, MIN_POLYGON_VERTICES, Polygon } from '../data/annotation.models';
 import { normaliseAngle } from '../data/geometry';
 
-import { annotationsActions, RemoteAnnotations } from './annotations.actions';
+import { annotationsActions, RemoteAnnotations, ViewerImageSource } from './annotations.actions';
 
 export const ANNOTATIONS_FEATURE_KEY = 'annotations';
 
@@ -31,6 +31,10 @@ export interface AnnotationsState {
      * holds the collections with these applied (`selectStoredAnnotations`), so the other tabs are never held back.
      */
     readonly heldRemote: RemoteAnnotations | null;
+    /** PWA FR-006, FR-012: the open viewer's picture source; `null` while it is being found. */
+    readonly viewerImage: { readonly imageId: string; readonly source: ViewerImageSource } | null;
+    /** PWA FR-015 (QA 2026-12-06 SPEC-GAP): the viewer is open — focused work an update waits for. */
+    readonly isViewerOpen: boolean;
 }
 
 export const initialAnnotationsState: AnnotationsState = {
@@ -39,6 +43,8 @@ export const initialAnnotationsState: AnnotationsState = {
     hydrated: false,
     gestureActive: false,
     heldRemote: null,
+    viewerImage: null,
+    isViewerOpen: false,
 };
 
 /**
@@ -99,7 +105,16 @@ export function createAnnotationsReducer(
 
         // A known frame is never overwritten by search-result dimensions; `frameMeasured` is the authority.
         // The title follows the search result (sync FR-007).
-        on(annotationsActions.viewerOpened, (state, { image }): AnnotationsState => {
+        on(annotationsActions.viewerImageResolved, (state, { imageId, source }): AnnotationsState => ({
+            ...state,
+            viewerImage: { imageId, source },
+        })),
+        on(annotationsActions.viewerRetried, (state): AnnotationsState => ({ ...state, viewerImage: null })),
+        on(annotationsActions.viewerClosed, (state): AnnotationsState => ({ ...state, isViewerOpen: false })),
+        on(annotationsActions.viewerOpened, (opened, { image }): AnnotationsState => {
+            // PWA FR-006: a newly opened viewer's picture is pending until its source is found.
+            const isUnchanged = opened.viewerImage === null && opened.isViewerOpen;
+            const state: AnnotationsState = isUnchanged ? opened : { ...opened, viewerImage: null, isViewerOpen: true };
             const known = state.images.entities[image.id];
             if (known) {
                 if (image.title === undefined || known.title === image.title) return state;

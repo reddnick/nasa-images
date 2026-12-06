@@ -12,6 +12,8 @@ import {
     selectPhrase,
     selectResultById,
     selectResults,
+    selectSavedAt,
+    selectSavedThumbnails,
     selectScrollIndex,
     selectStatus,
     selectTail,
@@ -43,7 +45,7 @@ const root = (search: SearchState): { [SEARCH_FEATURE_KEY]: SearchState } => ({ 
 
 const ready = reduce(
     searchActions.searchRequested({ phrase: 'moon' }),
-    searchActions.batchLoaded({ batch: batch('moon', 1, 120, ['b', 'a', 'c']) }),
+    searchActions.batchLoaded({ batch: batch('moon', 1, 120, ['b', 'a', 'c']), fetchedAt: 0 }),
 );
 
 describe('search selectors', () => {
@@ -64,7 +66,7 @@ describe('search selectors', () => {
             reduce(searchActions.searchRequested({ phrase: 'moon' })),
             reduce(
                 searchActions.searchRequested({ phrase: 'x' }),
-                searchActions.batchLoaded({ batch: batch('x', 1, 0, []) }),
+                searchActions.batchLoaded({ batch: batch('x', 1, 0, []), fetchedAt: 0 }),
             ),
         ]) {
             expect(selectResults(root(state))).toEqual([]);
@@ -111,5 +113,26 @@ describe('search selectors', () => {
         );
         expect(selectError(root(failed))).toEqual(error);
         expect(selectError(root(ready))).toBeNull();
+    });
+
+    it('PWA FR-009: the saved time and saved thumbnails of a list shown offline', () => {
+        const offline = reduce(
+            searchActions.searchRequested({ phrase: 'moon' }),
+            searchActions.savedBatchLoaded({ batch: batch('moon', 1, 120, ['a']), savedAt: 42 }),
+            searchActions.savedThumbnailsResolved({ phrase: 'moon', sources: { u: 'blob:u' } }),
+        );
+        expect(selectSavedAt(root(offline))).toBe(42);
+        expect(selectSavedThumbnails(root(offline))).toEqual({ u: 'blob:u' });
+        expect(selectSavedAt(root(ready))).toBeNull();
+        expect(selectSavedThumbnails(root(initialSearchState))).toEqual({});
+    });
+
+    it('PWA FR-009: the offline state keeps its phrase', () => {
+        const offline = reduce(
+            searchActions.searchRequested({ phrase: 'jupiter' }),
+            searchActions.savedBatchMissing({ phrase: 'jupiter' }),
+        );
+        expect(selectStatus(root(offline))).toBe('offline');
+        expect(selectPhrase(root(offline))).toBe('jupiter');
     });
 });

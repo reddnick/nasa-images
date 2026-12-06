@@ -9,6 +9,8 @@ import { TestScheduler } from 'rxjs/testing';
 import { DeviceCopyGate } from '../../../core/auth/device-copy-gate';
 import { DEFAULT_ANNOTATIONS_CONFIG } from '../../../core/config/annotations-config.token';
 import { AppLogger } from '../../../core/logging/app-logger';
+import { OfflineImages } from '../../../core/offline/offline-images';
+import { OfflineStore } from '../../../core/offline/offline-store';
 import { LazyDialog } from '../../../shared';
 import { searchActions, SearchResult } from '../../search';
 import { AnnotatedImage, Polygon } from '../data/annotation.models';
@@ -16,7 +18,7 @@ import { AnnotationsSnapshot, AnnotationsStorage } from '../data/annotations-sto
 
 import { annotationsActions } from './annotations.actions';
 import { annotationsEffects } from './annotations.effects';
-import { selectStoredAnnotations } from './annotations.selectors';
+import { selectAnnotationsHydrated, selectStoredAnnotations } from './annotations.selectors';
 
 const IMAGE: AnnotatedImage = { id: 'PIA1', frameWidth: 400, frameHeight: 300 };
 const POLYGON: Polygon = {
@@ -311,9 +313,33 @@ describe('annotations effects', () => {
                     QUIET,
                     SILENT,
                 ),
-            ).toBe('-v-----v', { v: opened });
+            ).toBe('-v--c--v--c', { v: opened, c: annotationsActions.viewerClosed() });
             scheduler.flush();
             expect(calls).toHaveLength(2);
+        });
+    });
+
+    it('QA 2026-12-06 SPEC-GAP: the viewer says when it closes — an update waits for that (PWA FR-015)', () => {
+        const find = (): Observable<SearchResult | null> => of(result('PIA1', 640, 480));
+        scheduler.run(({ hot, cold, expectObservable }) => {
+            const { dialog } = fakeDialog(() => cold('---c|', { c: undefined }));
+            const actions$ = hot('-a', { a: searchActions.resultActivated({ id: 'PIA1' }) });
+            expectObservable(
+                annotationsEffects.openViewer(
+                    actions$,
+                    dialog,
+                    () => of(FakeEditorComponent),
+                    false,
+                    find,
+                    QUIET,
+                    SILENT,
+                ),
+            ).toBe('-v--c', {
+                v: annotationsActions.viewerOpened({
+                    image: { id: 'PIA1', frameWidth: 640, frameHeight: 480, title: 'Title PIA1' },
+                }),
+                c: annotationsActions.viewerClosed(),
+            });
         });
     });
 
@@ -420,5 +446,124 @@ describe('annotations effects', () => {
             ).toBe('');
         });
         expect(logger.warn).toHaveBeenCalledTimes(2);
+    });
+
+    describe('PWA: the viewer offline', () => {
+        const ONLINE = (): boolean => true;
+        const OFFLINE = (): boolean => false;
+
+        it("FR-006, FR-010: online, the viewer's picture comes from the network, and nothing saved is read", () => {
+            scheduler.run(({ hot, expectObservable }) => {
+                const images = { source: vi.fn() } as unknown as OfflineImages;
+                const actions$ = hot('o', { o: annotationsActions.viewerOpened({ image: IMAGE }) });
+                expectObservable(annotationsEffects.resolveViewerImage(actions$, ONLINE, images)).toBe('r', {
+                    r: annotationsActions.viewerImageResolved({ imageId: 'PIA1', source: { kind: 'network' } }),
+                });
+                scheduler.flush();
+                expect(images.source).not.toHaveBeenCalled();
+            });
+        });
+
+        it('FR-006: offline, a saved picture is shown from its object URL', () => {
+            scheduler.run(({ hot, cold, expectObservable }) => {
+                const images = { source: vi.fn(() => cold('-s|', { s: 'blob:1' })) } as unknown as OfflineImages;
+                const actions$ = hot('o', { o: annotationsActions.viewerOpened({ image: IMAGE }) });
+                expectObservable(annotationsEffects.resolveViewerImage(actions$, OFFLINE, images)).toBe('-r', {
+                    r: annotationsActions.viewerImageResolved({
+                        imageId: 'PIA1',
+                        source: { kind: 'saved', src: 'blob:1' },
+                    }),
+                });
+                scheduler.flush();
+                expect(images.source).toHaveBeenCalledWith('image:PIA1');
+            });
+        });
+
+        it('FR-012, User Story 2 scenario 5: offline, an unsaved picture is unavailable, and "Try again" looks again without a request', () => {
+            scheduler.run(({ hot, cold, expectObservable }) => {
+                const images = { source: vi.fn(() => cold('-n|', { n: null })) } as unknown as OfflineImages;
+                const actions$ = hot('o--t', {
+                    o: annotationsActions.viewerOpened({ image: { id: 'PIA9' } }),
+                    t: annotationsActions.viewerRetried({ imageId: 'PIA9' }),
+                });
+                const unavailable = annotationsActions.viewerImageResolved({
+                    imageId: 'PIA9',
+                    source: { kind: 'unavailable' },
+                });
+                expectObservable(annotationsEffects.resolveViewerImage(actions$, OFFLINE, images)).toBe('-u--u', {
+                    u: unavailable,
+                });
+            });
+        });
+
+        it('FR-011, FR-028: a picture loaded online is saved, marked when its image has polygons', () => {
+            store.overrideSelector(selectStoredAnnotations, SNAPSHOT);
+            scheduler.run(({ hot, expectObservable }) => {
+                const images = { save: vi.fn(() => Promise.resolve(true)) } as unknown as OfflineImages;
+                const actions$ = hot('ab', {
+                    a: annotationsActions.imageLoaded({
+                        resultId: 'PIA1',
+                        url: 'https://images-assets.nasa.gov/image/PIA1/PIA1~medium.jpg',
+                    }),
+                    b: annotationsActions.imageLoaded({
+                        resultId: 'PIA2',
+                        url: 'https://images-assets.nasa.gov/image/PIA2/PIA2~medium.jpg',
+                    }),
+                });
+                expectObservable(annotationsEffects.saveViewerImage(actions$, store as Store, ONLINE, images)).toBe('');
+                scheduler.flush();
+                expect(images.save).toHaveBeenCalledWith(
+                    'image',
+                    'image:PIA1',
+                    'https://images-assets.nasa.gov/image/PIA1/PIA1~medium.jpg',
+                    true,
+                );
+                expect(images.save).toHaveBeenCalledWith(
+                    'image',
+                    'image:PIA2',
+                    'https://images-assets.nasa.gov/image/PIA2/PIA2~medium.jpg',
+                    false,
+                );
+            });
+        });
+
+        it('FR-011: a picture loaded offline is not saved again', () => {
+            store.overrideSelector(selectStoredAnnotations, SNAPSHOT);
+            scheduler.run(({ hot, expectObservable }) => {
+                const images = { save: vi.fn() } as unknown as OfflineImages;
+                const actions$ = hot('a', { a: annotationsActions.imageLoaded({ resultId: 'PIA1', url: 'u' }) });
+                expectObservable(annotationsEffects.saveViewerImage(actions$, store as Store, OFFLINE, images)).toBe(
+                    '',
+                );
+                scheduler.flush();
+                expect(images.save).not.toHaveBeenCalled();
+            });
+        });
+
+        it('FR-028: the saved images with polygons follow the annotations, once they are restored', () => {
+            store.overrideSelector(selectAnnotationsHydrated, true);
+            store.overrideSelector(selectStoredAnnotations, {
+                images: [IMAGE],
+                polygons: [POLYGON, { ...POLYGON, id: 'p2' }, { ...POLYGON, id: 'p3', imageId: 'PIA3' }],
+            });
+            scheduler.run(({ expectObservable }) => {
+                const offline = { setPolygons: vi.fn(() => Promise.resolve(true)) } as unknown as OfflineStore;
+                expectObservable(annotationsEffects.markPolygons(store as Store, offline)).toBe('');
+                scheduler.flush();
+                expect(offline.setPolygons).toHaveBeenCalledTimes(1);
+                expect(offline.setPolygons).toHaveBeenCalledWith(['PIA1', 'PIA3']);
+            });
+        });
+
+        it('FR-028: nothing is marked before the annotations are restored', () => {
+            store.overrideSelector(selectAnnotationsHydrated, false);
+            store.overrideSelector(selectStoredAnnotations, { images: [], polygons: [] });
+            scheduler.run(({ expectObservable }) => {
+                const offline = { setPolygons: vi.fn() } as unknown as OfflineStore;
+                expectObservable(annotationsEffects.markPolygons(store as Store, offline)).toBe('');
+                scheduler.flush();
+                expect(offline.setPolygons).not.toHaveBeenCalled();
+            });
+        });
     });
 });

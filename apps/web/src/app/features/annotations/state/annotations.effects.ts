@@ -11,6 +11,7 @@ import {
     debounce,
     EMPTY,
     defer,
+    distinctUntilChanged,
     exhaustMap,
     filter,
     first,
@@ -18,6 +19,7 @@ import {
     ignoreElements,
     map,
     merge,
+    mergeMap,
     Observable,
     of,
     switchMap,
@@ -28,8 +30,12 @@ import {
 
 import { DeviceCopyGate } from '../../../core/auth/device-copy-gate';
 import { ANNOTATIONS_CONFIG, AnnotationsConfig } from '../../../core/config/annotations-config.token';
+import { NETWORK_ONLINE_NOW } from '../../../core/lifecycle/online.token';
 import { PAGE_LEAVE } from '../../../core/lifecycle/page-leave.token';
 import { AppLogger } from '../../../core/logging/app-logger';
+import { OfflineImages } from '../../../core/offline/offline-images';
+import { OfflineStore } from '../../../core/offline/offline-store';
+import { offlineKey } from '../../../core/offline/offline.models';
 import { LazyDialog } from '../../../shared';
 import { searchActions, SearchResult, selectResultById } from '../../search';
 import { AnnotatedImage } from '../data/annotation.models';
@@ -37,7 +43,7 @@ import { AnnotationsStorage } from '../data/annotations-storage';
 import { toImageTitle } from '../data/image-title';
 
 import { annotationsActions } from './annotations.actions';
-import { selectGestureActive, selectStoredAnnotations } from './annotations.selectors';
+import { selectAnnotationsHydrated, selectGestureActive, selectStoredAnnotations } from './annotations.selectors';
 
 /**
  * FR-016: the polygons are restored once, the moment the effects start —
@@ -186,7 +192,8 @@ const openViewer = createEffect(
                     switchMap(ref =>
                         concat(
                             of(annotationsActions.viewerOpened({ image: imageOf(result) })),
-                            ref.afterClosed().pipe(ignoreElements()),
+                            // PWA FR-015: an update waiting for the viewer goes ahead once it closes.
+                            ref.afterClosed().pipe(map(() => annotationsActions.viewerClosed())),
                         ),
                     ),
                     // A chunk that will not load (a new deploy, offline) or a dialog that throws must not end
@@ -227,4 +234,87 @@ const confirmClear = createEffect(
     { functional: true },
 );
 
-export const annotationsEffects = { hydrate, sync, persist, openViewer, confirmClear };
+/**
+ * PWA FR-006, FR-012: where the viewer's picture comes from. Online, the network as before; offline,
+ * the saved copy, or "not available offline". "Try again" looks again — offline without a request.
+ */
+const resolveViewerImage = createEffect(
+    (
+        actions$ = inject(Actions),
+        isOnlineNow: () => boolean = inject(NETWORK_ONLINE_NOW),
+        images: OfflineImages = inject(OfflineImages),
+    ) => {
+        return merge(
+            actions$.pipe(
+                ofType(annotationsActions.viewerOpened),
+                map(({ image }) => image.id),
+            ),
+            actions$.pipe(
+                ofType(annotationsActions.viewerRetried),
+                map(({ imageId }) => imageId),
+            ),
+        ).pipe(
+            switchMap(imageId =>
+                isOnlineNow()
+                    ? of(annotationsActions.viewerImageResolved({ imageId, source: { kind: 'network' } }))
+                    : defer(() => images.source(offlineKey.image(imageId))).pipe(
+                          map(src =>
+                              annotationsActions.viewerImageResolved({
+                                  imageId,
+                                  source: src === null ? { kind: 'unavailable' } : { kind: 'saved', src },
+                              }),
+                          ),
+                      ),
+            ),
+        );
+    },
+    { functional: true },
+);
+
+/** PWA FR-011, FR-028: a picture loaded online is saved for offline use, marked when its image has polygons. */
+const saveViewerImage = createEffect(
+    (
+        actions$ = inject(Actions),
+        store = inject(Store),
+        isOnlineNow: () => boolean = inject(NETWORK_ONLINE_NOW),
+        images: OfflineImages = inject(OfflineImages),
+    ) => {
+        return actions$.pipe(
+            ofType(annotationsActions.imageLoaded),
+            filter(() => isOnlineNow()),
+            concatLatestFrom(() => store.select(selectStoredAnnotations)),
+            mergeMap(([{ resultId, url }, stored]) => {
+                const hasPolygons = stored.polygons.some(polygon => polygon.imageId === resultId);
+                return defer(() => images.save('image', offlineKey.image(resultId), url, hasPolygons)).pipe(
+                    ignoreElements(),
+                );
+            }),
+        );
+    },
+    { functional: true, dispatch: false },
+);
+
+/** PWA FR-028: saved images whose Annotated Image has polygons are removed last — kept in step once restored. */
+const markPolygons = createEffect(
+    (store = inject(Store), offline: OfflineStore = inject(OfflineStore)) => {
+        return store.select(selectAnnotationsHydrated).pipe(
+            filter(Boolean),
+            switchMap(() => store.select(selectStoredAnnotations)),
+            map(({ polygons }) => [...new Set(polygons.map(polygon => polygon.imageId))].sort()),
+            distinctUntilChanged((a, b) => a.length === b.length && a.every((id, index) => id === b[index])),
+            switchMap(ids => defer(() => offline.setPolygons(ids)).pipe(ignoreElements())),
+        );
+    },
+    { functional: true, dispatch: false },
+);
+
+export const annotationsEffects = {
+    hydrate,
+    sync,
+    persist,
+    openViewer,
+    confirmClear,
+    resolveViewerImage,
+    saveViewerImage,
+    markPolygons,
+};

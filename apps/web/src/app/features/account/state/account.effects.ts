@@ -5,22 +5,30 @@ import { concatLatestFrom } from '@ngrx/operators';
 import { Action, Store } from '@ngrx/store';
 import {
     catchError,
+    defer,
     exhaustMap,
     filter,
+    finalize,
+    interval,
     map,
     merge,
     mergeMap,
     Observable,
     of,
+    pairwise,
+    shareReplay,
     switchMap,
+    ignoreElements,
     takeUntil,
     tap,
     throwError,
+    withLatestFrom,
 } from 'rxjs';
 
 import { SessionEvents } from '../../../core/auth/session-events';
 import { SignOutChecks } from '../../../core/auth/sign-out-checks';
 import { toAppError } from '../../../core/error/app-error';
+import { NETWORK_ONLINE, NETWORK_ONLINE_NOW } from '../../../core/lifecycle/online.token';
 import { AppLogger } from '../../../core/logging/app-logger';
 import { describeError } from '../../../core/logging/describe-error';
 import { BrowserStorage } from '../../../core/storage/browser-storage';
@@ -28,11 +36,12 @@ import { AccountError, accountError, toAccountError } from '../data/account-erro
 import { ACCOUNT_MESSAGES } from '../data/account-messages';
 import { AccountApi } from '../data/account.api';
 import { Account } from '../data/account.models';
+import { PendingSignOut } from '../data/pending-sign-out';
 import { DEFAULT_RETURN_URL, safeReturnUrl } from '../guards/return-url';
 
 import { AccountNotices } from './account-notices';
 import { accountActions, SessionEndedElsewhere } from './account.actions';
-import { AbsentReason } from './account.reducer';
+import { AbsentReason, Session } from './account.reducer';
 import { selectSession } from './account.selectors';
 
 /**
@@ -101,44 +110,94 @@ const CHECK_TRIGGERS: ReadonlySet<string> = new Set([
     accountActions.sessionChangedElsewhere.type,
 ]);
 
+type Owed = Pick<PendingSignOut, 'isOwed' | 'mark' | 'settle'>;
+
+/**
+ * PWA FR-024: a server sign-out owed by a sign-out made offline goes before any other account request.
+ * `true` once nothing is owed: nothing was, or the server answered `204` or `401` (the session is gone
+ * either way). Anything else keeps it owed for the next connection — `false`.
+ */
+/** The settlement in flight per debt holder: two callers at start share one `DELETE /sessions/current`. */
+const settlementsInFlight = new WeakMap<Owed, Observable<boolean>>();
+
+function settleOwed(pending: Owed, api: AccountApi, logger: AppLogger): Observable<boolean> {
+    return defer(() => {
+        if (!pending.isOwed()) return of(true);
+        const inFlight = settlementsInFlight.get(pending);
+        if (inFlight) return inFlight;
+        const settlement = api.signOutOwed().pipe(
+            map(() => true),
+            catchError((error: unknown) => {
+                if (isUnauthorised(error)) return of(true);
+                logger.warn('The server sign-out owed from offline failed; it waits for the next connection', {
+                    error: describeError(toAppError(error)),
+                });
+                return of(false);
+            }),
+            tap(isSettled => {
+                if (isSettled) pending.settle();
+            }),
+            finalize(() => settlementsInFlight.delete(pending)),
+            shareReplay({ bufferSize: 1, refCount: false }),
+        );
+        settlementsInFlight.set(pending, settlement);
+        return settlement;
+    });
+}
+
 /**
  * FR-008, FR-009: who is signed in — at start-up, on request ("Try again",
  * after a cancelled sign-in) and when another tab changed the session
  * (FR-010: the server is asked, the storage message is never trusted).
+ * PWA FR-024: an owed server sign-out goes first; while it cannot be sent the
+ * device is signed out, and the old session is never asked about.
  */
 const checkSession = createEffect(
-    (actions$ = inject(Actions), api: AccountApi = inject(AccountApi), logger: AppLogger = inject(AppLogger)) => {
+    (
+        actions$ = inject(Actions),
+        api: AccountApi = inject(AccountApi),
+        logger: AppLogger = inject(AppLogger),
+        pending: Owed = inject(PendingSignOut),
+    ) => {
         return actions$.pipe(
             filter((action: Action) => CHECK_TRIGGERS.has(action.type)),
             switchMap((trigger: Action) =>
-                api.me().pipe(
-                    map(account => accountActions.sessionConfirmed({ account })),
-                    catchError((error: unknown) => {
-                        if (!isUnauthorised(error)) {
-                            return of(
-                                accountActions.sessionCheckFailed({ error: mapped(error, logger, 'session check') }),
-                            );
-                        }
-                        const reason = ABSENT_REASON_BY_API_CODE[toAppError(error).apiCode ?? ''] ?? 'none';
-                        // FR-010 (changed 2026-12-05): after another tab's change, a session that is simply gone
-                        // reads as that tab found it — ended, deleted there, or signed out there.
-                        const elsewhere: AbsentReason | null = isChangedElsewhere(trigger)
-                            ? trigger.ended === null
-                                ? 'signed-out-elsewhere'
-                                : ABSENT_AFTER[trigger.ended]
-                            : null;
-                        return of(
-                            accountActions.sessionAbsent({
-                                reason: elsewhere !== null && reason === 'none' ? elsewhere : reason,
-                            }),
-                        );
-                    }),
+                settleOwed(pending, api, logger).pipe(
+                    switchMap(isSettled =>
+                        isSettled
+                            ? checkWith(api, logger, trigger)
+                            : of(accountActions.sessionAbsent({ reason: 'none' })),
+                    ),
                 ),
             ),
         );
     },
     { functional: true },
 );
+
+function checkWith(api: AccountApi, logger: AppLogger, trigger: Action): Observable<Action> {
+    return api.me().pipe(
+        map(account => accountActions.sessionConfirmed({ account })),
+        catchError((error: unknown) => {
+            if (!isUnauthorised(error)) {
+                return of(accountActions.sessionCheckFailed({ error: mapped(error, logger, 'session check') }));
+            }
+            const reason = ABSENT_REASON_BY_API_CODE[toAppError(error).apiCode ?? ''] ?? 'none';
+            // FR-010 (changed 2026-12-05): after another tab's change, a session that is simply gone
+            // reads as that tab found it — ended, deleted there, or signed out there.
+            const elsewhere: AbsentReason | null = isChangedElsewhere(trigger)
+                ? trigger.ended === null
+                    ? 'signed-out-elsewhere'
+                    : ABSENT_AFTER[trigger.ended]
+                : null;
+            return of(
+                accountActions.sessionAbsent({
+                    reason: elsewhere !== null && reason === 'none' ? elsewhere : reason,
+                }),
+            );
+        }),
+    );
+}
 
 /** Edge case "slow service, cancel": the server may have finished anyway, so the header asks it. */
 const recheckAfterCancel = createEffect(
@@ -177,13 +236,35 @@ function isAccountError(value: unknown): value is AccountError {
     return typeof value === 'object' && value !== null && 'reason' in value && 'fieldIssues' in value;
 }
 
+/**
+ * PWA FR-024: an owed server sign-out is sent before a sign-in or sign-up; while it cannot be, they are
+ * refused as unavailable, so no new session is opened next to the old one.
+ */
+function afterOwed<T>(pending: Owed, api: AccountApi, logger: AppLogger, then: () => Observable<T>): Observable<T> {
+    return settleOwed(pending, api, logger).pipe(
+        switchMap(isSettled =>
+            isSettled ? then() : throwError(() => accountError('unavailable', ACCOUNT_MESSAGES.unavailable)),
+        ),
+    );
+}
+
 /** FR-007: a double submit is ignored (`exhaustMap`); Cancel aborts the request. */
 const signIn = createEffect(
-    (actions$ = inject(Actions), api: AccountApi = inject(AccountApi), logger: AppLogger = inject(AppLogger)) => {
+    (
+        actions$ = inject(Actions),
+        api: AccountApi = inject(AccountApi),
+        logger: AppLogger = inject(AppLogger),
+        isOnlineNow: () => boolean = inject(NETWORK_ONLINE_NOW),
+        pending: Owed = inject(PendingSignOut),
+    ) => {
         return actions$.pipe(
             ofType(accountActions.signInSubmitted),
             exhaustMap(({ email, password, returnUrl }) =>
-                api.signIn({ email, password }).pipe(
+                // PWA FR-022: offline, signing in says it needs a connection and sends nothing.
+                (isOnlineNow()
+                    ? afterOwed(pending, api, logger, () => api.signIn({ email, password }))
+                    : throwError(() => accountError('unavailable', ACCOUNT_MESSAGES.signInNeedsConnection))
+                ).pipe(
                     switchMap(account => confirmed(api, logger, account, ACCOUNT_MESSAGES.cookiesBlocked)),
                     map(account => accountActions.signInSucceeded({ account, returnUrl })),
                     catchError((error: unknown) =>
@@ -203,11 +284,21 @@ const signIn = createEffect(
 
 /** FR-001: as sign-in — the API creates the account and its session in one request. */
 const signUp = createEffect(
-    (actions$ = inject(Actions), api: AccountApi = inject(AccountApi), logger: AppLogger = inject(AppLogger)) => {
+    (
+        actions$ = inject(Actions),
+        api: AccountApi = inject(AccountApi),
+        logger: AppLogger = inject(AppLogger),
+        isOnlineNow: () => boolean = inject(NETWORK_ONLINE_NOW),
+        pending: Owed = inject(PendingSignOut),
+    ) => {
         return actions$.pipe(
             ofType(accountActions.signUpSubmitted),
             exhaustMap(({ email, password, returnUrl }) =>
-                api.signUp({ email, password }).pipe(
+                // PWA FR-022: offline, creating an account says it needs a connection and sends nothing.
+                (isOnlineNow()
+                    ? afterOwed(pending, api, logger, () => api.signUp({ email, password }))
+                    : throwError(() => accountError('unavailable', ACCOUNT_MESSAGES.signUpNeedsConnection))
+                ).pipe(
                     // Changed 2026-12-04: the account exists now — say so, and send the user to sign in.
                     switchMap(account => confirmed(api, logger, account, ACCOUNT_MESSAGES.createdCookiesBlocked)),
                     map(account => accountActions.signUpSucceeded({ account, returnUrl })),
@@ -237,23 +328,81 @@ const signOut = createEffect(
         api: AccountApi = inject(AccountApi),
         logger: AppLogger = inject(AppLogger),
         checks: Pick<SignOutChecks, 'confirm'> = inject(SignOutChecks),
+        isOnlineNow: () => boolean = inject(NETWORK_ONLINE_NOW),
+        pending: Owed = inject(PendingSignOut),
     ) => {
         return actions$.pipe(
             ofType(accountActions.signOutRequested),
             exhaustMap(() =>
                 checks.confirm().pipe(
-                    mergeMap(isAgreed =>
-                        isAgreed
-                            ? api.signOut().pipe(
-                                  map(() => accountActions.signedOut()),
-                                  catchError((error: unknown) =>
-                                      of(accountActions.signOutFailed({ error: mapped(error, logger, 'sign-out') })),
-                                  ),
-                              )
-                            : of(accountActions.signOutCancelled()),
-                    ),
+                    mergeMap(isAgreed => {
+                        if (!isAgreed) return of(accountActions.signOutCancelled());
+                        // PWA FR-024: offline, the device signs out at once; the server's part waits.
+                        if (!isOnlineNow()) {
+                            if (!pending.mark()) {
+                                logger.warn(
+                                    'The server sign-out owed from offline could not be stored; it is retried until this tab closes',
+                                    {},
+                                );
+                            }
+                            return of(accountActions.signedOut());
+                        }
+                        return api.signOut().pipe(
+                            map(() => accountActions.signedOut()),
+                            catchError((error: unknown) =>
+                                of(accountActions.signOutFailed({ error: mapped(error, logger, 'sign-out') })),
+                            ),
+                        );
+                    }),
                 ),
             ),
+        );
+    },
+    { functional: true },
+);
+
+/** PWA FR-024: how often an owed sign-out is tried again while online, for the rest of the session. */
+export const OWED_SIGN_OUT_RETRY_MS = 60_000;
+
+/**
+ * PWA FR-024: an owed server sign-out is sent when the app starts online, whenever the connection returns,
+ * and every minute while online until it is settled — a debt the browser refused to store lives only as
+ * long as this tab, so it must not wait for the next start.
+ */
+const settlePendingSignOut = createEffect(
+    (
+        online$: Observable<boolean> = inject(NETWORK_ONLINE),
+        api: AccountApi = inject(AccountApi),
+        logger: AppLogger = inject(AppLogger),
+        pending: Owed = inject(PendingSignOut),
+        isOnlineNow: () => boolean = inject(NETWORK_ONLINE_NOW),
+        retryMs: number = OWED_SIGN_OUT_RETRY_MS,
+    ) => {
+        return merge(online$.pipe(filter(Boolean)), interval(retryMs).pipe(filter(() => isOnlineNow()))).pipe(
+            filter(() => pending.isOwed()),
+            exhaustMap(() => settleOwed(pending, api, logger)),
+            ignoreElements(),
+        );
+    },
+    { functional: true, dispatch: false },
+);
+
+/**
+ * PWA User Story 5 scenario 3 (QA 2026-12-06 BUG 5): an account unavailable since a start offline is asked
+ * about again as soon as the connection returns — what "Try again" does — so sync can send what waits
+ * (sync/user-data FR-015: within 10 s of the connection returning). A known session is not asked again.
+ */
+const recheckSessionWhenOnline = createEffect(
+    (
+        online$: Observable<boolean> = inject(NETWORK_ONLINE),
+        session$: Observable<Session> = inject(Store).select(selectSession),
+    ) => {
+        return online$.pipe(
+            pairwise(),
+            filter(([wasOnline, isOnline]) => !wasOnline && isOnline),
+            withLatestFrom(session$),
+            filter(([, session]) => session.status === 'unavailable'),
+            map(() => accountActions.sessionCheckRequested()),
         );
     },
     { functional: true },
@@ -482,6 +631,8 @@ export const accountEffects = {
     signIn,
     signUp,
     signOut,
+    settlePendingSignOut,
+    recheckSessionWhenOnline,
     signOutOthers,
     changePassword,
     deleteAccount,

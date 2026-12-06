@@ -2,6 +2,7 @@ import { provideHttpClient, withFetch, withInterceptors } from '@angular/common/
 import { ApplicationConfig, provideBrowserGlobalErrorListeners } from '@angular/core';
 import { provideClientHydration, withNoHttpTransferCache } from '@angular/platform-browser';
 import { provideRouter } from '@angular/router';
+import { provideServiceWorker, SwRegistrationOptions } from '@angular/service-worker';
 import { provideStore } from '@ngrx/store';
 
 import { routes } from './app.routes';
@@ -10,6 +11,7 @@ import { errorInterceptor } from './core/http/error.interceptor';
 import { retryInterceptor } from './core/http/retry.interceptor';
 import { sessionInterceptor } from './core/http/session.interceptor';
 import { provideTakeoverMark } from './core/lifecycle/takeover';
+import { swRegistrationOptions, WORKER_SCRIPT } from './core/pwa/sw-registration';
 import { provideDevtools } from './core/store/devtools.providers';
 import { ACCOUNT_PROVIDERS } from './features/account';
 
@@ -46,5 +48,9 @@ export const appConfig: ApplicationConfig = {
         ACCOUNT_PROVIDERS,
         // Dev builds only, with passwords redacted (auth/accounts FR-018); a production build has no devtools code.
         provideDevtools(),
+        // platform/pwa (ADR-0010): the Angular worker, off in development, registered once the first page is
+        // usable (FR-003). The override is the documented way to compute the options.
+        provideServiceWorker(WORKER_SCRIPT),
+        { provide: SwRegistrationOptions, useFactory: swRegistrationOptions },
     ],
 };

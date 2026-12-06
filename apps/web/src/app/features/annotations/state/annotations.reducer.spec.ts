@@ -5,7 +5,7 @@ import { AnnotatedImage, Polygon, Vertex } from '../data/annotation.models';
 
 import { annotationsActions, NewPolygon } from './annotations.actions';
 import { AnnotationsState, createAnnotationsReducer, initialAnnotationsState } from './annotations.reducer';
-import { selectStoredAnnotations } from './annotations.selectors';
+import { selectStoredAnnotations, selectViewerOpen } from './annotations.selectors';
 
 const reducer = createAnnotationsReducer({ ...DEFAULT_ANNOTATIONS_CONFIG, maxPolygonsPerImage: 3, maxVertices: 5 });
 const reduce = (...actions: Action[]): AnnotationsState =>
@@ -267,5 +267,46 @@ describe('annotations reducer', () => {
             expect(reducer(busy, annotationsActions.hydrated({ images: [], polygons: [] })).gestureActive).toBe(true);
             expect(reducer(busy, annotationsActions.gestureChanged({ active: false })).gestureActive).toBe(false);
         });
+    });
+
+    describe('PWA: the viewer image source', () => {
+        it('FR-006, FR-012: opening the viewer leaves its picture pending until its source is known', () => {
+            const resolved = reduce(
+                open(),
+                annotationsActions.viewerImageResolved({ imageId: 'PIA1', source: { kind: 'saved', src: 'blob:1' } }),
+            );
+            expect(resolved.viewerImage).toEqual({ imageId: 'PIA1', source: { kind: 'saved', src: 'blob:1' } });
+            expect(reducer(resolved, open({ id: 'PIA2' })).viewerImage).toBeNull();
+        });
+
+        it('FR-012: an image not saved while offline is unavailable; online it comes from the network', () => {
+            expect(
+                reduce(
+                    open(),
+                    annotationsActions.viewerImageResolved({ imageId: 'PIA1', source: { kind: 'unavailable' } }),
+                ).viewerImage,
+            ).toEqual({ imageId: 'PIA1', source: { kind: 'unavailable' } });
+            expect(
+                reduce(open(), annotationsActions.viewerImageResolved({ imageId: 'PIA1', source: { kind: 'network' } }))
+                    .viewerImage,
+            ).toEqual({ imageId: 'PIA1', source: { kind: 'network' } });
+        });
+
+        it('User Story 2 scenario 5: "Try again" sends the picture back to pending, polygons untouched', () => {
+            const state = reduce(
+                open(),
+                add('a'),
+                annotationsActions.viewerImageResolved({ imageId: 'PIA1', source: { kind: 'unavailable' } }),
+                annotationsActions.viewerRetried({ imageId: 'PIA1' }),
+            );
+            expect(state.viewerImage).toBeNull();
+            expect(state.polygons.ids).toEqual(['a']);
+        });
+    });
+
+    it('QA 2026-12-06 SPEC-GAP: the viewer is open from its opening to its closing (PWA FR-015)', () => {
+        expect(selectViewerOpen.projector(reduce(open()))).toBe(true);
+        expect(selectViewerOpen.projector(reduce(open(), annotationsActions.viewerClosed()))).toBe(false);
+        expect(selectViewerOpen.projector(initialAnnotationsState)).toBe(false);
     });
 });

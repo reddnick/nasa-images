@@ -1,4 +1,4 @@
-import { createActionGroup, props } from '@ngrx/store';
+import { createActionGroup, emptyProps, props } from '@ngrx/store';
 
 import { AnnotatedImage, Polygon, Vertex } from '../data/annotation.models';
 
@@ -17,6 +17,13 @@ export interface RemoteAnnotations {
     readonly removedPolygonIds: readonly string[];
 }
 
+/**
+ * PWA FR-006, FR-012: where the viewer's picture comes from — the network (the search result's URL, as
+ * before), a saved copy shown through an object URL, or nowhere while offline.
+ */
+export type ViewerImageSource =
+    { readonly kind: 'network' } | { readonly kind: 'saved'; readonly src: string } | { readonly kind: 'unavailable' };
+
 /** Events of the polygon editor (ADR-0002, polygon-editor plan § Actions) — one per finished gesture. */
 export const annotationsActions = createActionGroup({
     source: 'Annotations',
@@ -28,6 +35,8 @@ export const annotationsActions = createActionGroup({
          * FR-002), and its title is the search result's (sync FR-007).
          */
         'Viewer Opened': props<{ image: AnnotatedImage | { readonly id: string; readonly title?: string } }>(),
+        /** PWA FR-015 (QA 2026-12-06 SPEC-GAP): the viewer closed — an update waiting for it may go ahead. */
+        'Viewer Closed': emptyProps(),
         /**
          * The picture loaded and its natural size is the authority for the frame (FR-002, FR-023, FR-024);
          * `title` names an image first known here (sync FR-007).
@@ -61,5 +70,11 @@ export const annotationsActions = createActionGroup({
          * the end is dispatched before the gesture's fact, so held records land first.
          */
         'Gesture Changed': props<{ active: boolean }>(),
+        /** PWA FR-006, FR-012: the viewer's picture source is known. */
+        'Viewer Image Resolved': props<{ imageId: string; source: ViewerImageSource }>(),
+        /** PWA FR-011: the viewer's picture loaded from the network; `url` is the search result's, without a retry query. */
+        'Image Loaded': props<{ resultId: string; url: string }>(),
+        /** PWA User Story 2 scenario 5: "Try again" on the viewer's picture. */
+        'Viewer Retried': props<{ imageId: string }>(),
     },
 });

@@ -3,7 +3,7 @@ import { Action, ActionReducer, createReducer, on } from '@ngrx/store';
 
 import { DEFAULT_SEARCH_CONFIG, SearchConfig } from '../../../core/config/search-config.token';
 import { AppError } from '../../../core/error/app-error';
-import { SearchResult } from '../data/search.models';
+import { SearchBatch, SearchResult } from '../data/search.models';
 
 import { searchActions } from './search.actions';
 
@@ -21,7 +21,9 @@ export type Tail =
     | { readonly kind: 'loading' }
     | { readonly kind: 'error'; readonly error: AppError }
     | { readonly kind: 'end' }
-    | { readonly kind: 'capped'; readonly shown: number };
+    | { readonly kind: 'capped'; readonly shown: number }
+    /** PWA FR-009: offline, past the saved first batch. */
+    | { readonly kind: 'needs-connection' };
 
 export interface ReadySearchState {
     readonly status: 'ready';
@@ -34,6 +36,10 @@ export interface ReadySearchState {
     readonly tail: Tail;
     /** FR-021: where the user was when they left the page. */
     readonly scrollIndex: number;
+    /** PWA FR-009: the fetch time of a list shown from saved results while offline; null for a network list. */
+    readonly savedAt: number | null;
+    /** PWA FR-011: saved thumbnails shown offline — asset URL → object URL of this session. */
+    readonly savedThumbnails: Readonly<Record<string, string>>;
 }
 
 /** One discriminated union per async view (root CLAUDE.md → TypeScript). */
@@ -43,6 +49,8 @@ export type SearchState =
     | { readonly status: 'loading'; readonly phrase: string }
     | { readonly status: 'error'; readonly phrase: string; readonly error: AppError }
     | { readonly status: 'empty'; readonly phrase: string }
+    /** PWA FR-009: offline, and the phrase has no saved results. */
+    | { readonly status: 'offline'; readonly phrase: string }
     | ReadySearchState;
 
 export const initialSearchState: SearchState = { status: 'idle' };
@@ -62,6 +70,23 @@ export function createSearchReducer(
         return { kind: 'idle' };
     };
 
+    /** Page 1 of a phrase, from the network (`savedAt` null) or from saved results. */
+    const firstPage = (batch: SearchBatch, savedAt: number | null): SearchState => {
+        if (batch.total === 0 || batch.results.length === 0) return { status: 'empty', phrase: batch.phrase };
+        const ready: ReadySearchState = {
+            status: 'ready',
+            phrase: batch.phrase,
+            total: batch.total,
+            results: searchAdapter.setAll([...batch.results], searchAdapter.getInitialState()),
+            nextPage: 2,
+            tail: { kind: 'idle' },
+            scrollIndex: 0,
+            savedAt,
+            savedThumbnails: {},
+        };
+        return { ...ready, tail: tailFor(ready) };
+    };
+
     return createReducer<SearchState>(
         initialSearchState,
         on(searchActions.inputCleared, (): SearchState => ({ status: 'idle' })),
@@ -74,17 +99,7 @@ export function createSearchReducer(
 
             if (state.status !== 'ready') {
                 if (batch.page !== 1) return state;
-                if (batch.total === 0 || batch.results.length === 0) return { status: 'empty', phrase: batch.phrase };
-                const ready: ReadySearchState = {
-                    status: 'ready',
-                    phrase: batch.phrase,
-                    total: batch.total,
-                    results: searchAdapter.setAll([...batch.results], searchAdapter.getInitialState()),
-                    nextPage: 2,
-                    tail: { kind: 'idle' },
-                    scrollIndex: 0,
-                };
-                return { ...ready, tail: tailFor(ready) };
+                return firstPage(batch, null);
             }
 
             if (batch.page === 1) return state;
@@ -106,8 +121,37 @@ export function createSearchReducer(
             return { ...state, tail: { kind: 'error', error } };
         }),
 
-        on(searchActions.loadMore, (state): SearchState =>
-            state.status === 'ready' && state.tail.kind === 'idle' ? { ...state, tail: { kind: 'loading' } } : state,
+        on(searchActions.savedBatchLoaded, (state, { batch, savedAt }): SearchState =>
+            state.status === 'loading' && state.phrase === batch.phrase ? firstPage(batch, savedAt) : state,
+        ),
+        on(searchActions.savedBatchMissing, (state, { phrase }): SearchState =>
+            state.status === 'loading' && state.phrase === phrase ? { status: 'offline', phrase } : state,
+        ),
+        on(searchActions.loadMore, (state): SearchState => {
+            if (state.status !== 'ready' || state.tail.kind !== 'idle') return state;
+            // PWA FR-009: a saved list is shown only offline; its next batch needs the network.
+            return { ...state, tail: state.savedAt === null ? { kind: 'loading' } : { kind: 'needs-connection' } };
+        }),
+        on(searchActions.nextBatchNeedsConnection, (state, { phrase }): SearchState =>
+            state.status === 'ready' && state.phrase === phrase && state.tail.kind === 'loading'
+                ? { ...state, tail: { kind: 'needs-connection' } }
+                : state,
+        ),
+        on(searchActions.connectionReturned, (state): SearchState => {
+            if (state.status !== 'ready') return state;
+            // Nothing is reloaded (User Story 2, scenario 6): the rows stay, the next batch comes from the network.
+            const online: ReadySearchState = state.savedAt === null ? state : { ...state, savedAt: null };
+            // QA 2026-12-06 BUG 7: a network list waiting for the connection scrolls on too, as does a batch
+            // that failed for want of it.
+            const isWaiting =
+                state.tail.kind === 'needs-connection' ||
+                (state.tail.kind === 'error' && state.tail.error.code === 'network.offline');
+            return isWaiting ? { ...online, tail: tailFor(online) } : online;
+        }),
+        on(searchActions.savedThumbnailsResolved, (state, { phrase, sources }): SearchState =>
+            state.status === 'ready' && state.phrase === phrase
+                ? { ...state, savedThumbnails: { ...state.savedThumbnails, ...sources } }
+                : state,
         ),
         on(searchActions.retryTail, (state): SearchState =>
             state.status === 'ready' && state.tail.kind === 'error' ? { ...state, tail: { kind: 'loading' } } : state,

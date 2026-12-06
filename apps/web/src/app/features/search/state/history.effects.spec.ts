@@ -195,9 +195,29 @@ describe('history effects', () => {
                     error: { code: 'network.offline', message: 'x', retryable: true },
                 }),
             });
-            expectObservable(historyEffects.remember(actions$)).toBe('r', {
+            expectObservable(historyEffects.remember(actions$, () => T0)).toBe('r', {
                 r: historyActions.remembered({ phrase: 'moon', matchCount: 412, at: T0 }),
             });
+        });
+    });
+
+    it('PWA FR-005: an offline search that shows saved results is remembered like a search with matches', () => {
+        scheduler.run(({ hot, expectObservable }) => {
+            const saved = { phrase: 'moon', page: 1, total: 412, results: [] };
+            const actions$ = hot('se', {
+                s: searchActions.savedBatchLoaded({ batch: saved, savedAt: T0 - 1000 }),
+                e: searchActions.savedBatchLoaded({ batch: { ...saved, phrase: 'none', total: 0 }, savedAt: T0 }),
+            });
+            expectObservable(historyEffects.remember(actions$, () => T0 + 5)).toBe('r', {
+                r: historyActions.remembered({ phrase: 'moon', matchCount: 412, at: T0 + 5 }),
+            });
+        });
+    });
+
+    it('PWA FR-009: an offline search with nothing saved is never remembered', () => {
+        scheduler.run(({ hot, expectObservable }) => {
+            const actions$ = hot('m', { m: searchActions.savedBatchMissing({ phrase: 'jupiter' }) });
+            expectObservable(historyEffects.remember(actions$, () => T0)).toBe('');
         });
     });
 

@@ -41,6 +41,7 @@ const ROUTES = [
     'DELETE /api/v1/sessions/others',
     'POST /api/v1/sync/changes',
     'GET /api/v1/sync/changes',
+    'GET /api/v1/image-assets/{nasaId}/{fileName}',
 ];
 
 /** The routes behind the session guard: they need the cookie and answer 401 without it. */

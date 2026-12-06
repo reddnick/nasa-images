@@ -4,6 +4,7 @@ import { Account } from '../data/account.models';
 
 import { Operation, Session, SignedOutReason } from './account.reducer';
 import {
+    selectIsSubmitting,
     selectAccount,
     selectAccountHeader,
     selectAccountPageView,
@@ -88,5 +89,14 @@ describe('account selectors', () => {
             changePassword: IDLE,
             deleteAccount: IDLE,
         });
+    });
+
+    it('PWA FR-015: an account form being submitted — sign-in, sign-up, password change or deletion — holds an update back', () => {
+        const PENDING: Operation = { status: 'pending' };
+        expect(selectIsSubmitting.projector(IDLE, IDLE, IDLE, IDLE)).toBe(false);
+        expect(selectIsSubmitting.projector(PENDING, IDLE, IDLE, IDLE)).toBe(true);
+        expect(selectIsSubmitting.projector(IDLE, PENDING, IDLE, IDLE)).toBe(true);
+        expect(selectIsSubmitting.projector(IDLE, IDLE, PENDING, IDLE)).toBe(true);
+        expect(selectIsSubmitting.projector(IDLE, IDLE, IDLE, PENDING)).toBe(true);
     });
 });
