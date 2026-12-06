@@ -116,8 +116,8 @@ were written the same day (owner: "ADR for PWA (T600–T602)").
 
 ## Verification
 
-- [ ] T695 Targeted tests of the touched files — `offline|saved|platform|search|annotations|account` (N/N)
-- [ ] T696 `pnpm verify` once at the end — web N/N, api unit N/N, api e2e N/N, web e2e N/N
+- [x] T695 Targeted tests of the touched files — `offline|saved|platform|search|annotations|account` (N/N) — 1465/1465 in 127 files (core, search, annotations, account, sync, platform, app shell), with each task
+- [x] T696 `pnpm verify` once at the end — web N/N, api unit N/N, api e2e N/N, web e2e N/N — 3f06748 — one run, 116 s: format, lint, typecheck; contracts 50/50, api 317/317, web 1491/1491, scripts 72/72; api e2e 140/140, web e2e 248/248, live 2/2; build (initial 457.9 kB raw); prebuilt e2e 105/105. Then test:e2e:pwa on fresh builds: 18 passed, 30 skipped by design (Chromium 16, Firefox and WebKit offline start 1 each)
 - [x] T697 Measurements: SC-001, SC-002 (vs `main`), SC-003 — `pnpm --filter web perf`, numbers in README — 164b608 + 24cc57b (throttled mobile: SC-001 repeat visit median 336 ms ≤ 1 s; SC-003 offline start median 325 ms ≤ 2 s; SC-002 usable 2797 vs 2679 ms on main b3b7427, +4.4 % ≤ 5 % after the platform preload fix (was 3333 ms, +24 %); SC-002 score not measured — owner's Lighthouse run; numbers in README)
 - [ ] T698 Manual matrix FR-020: Chrome, Edge, Firefox, Safari — desktop and mobile — offline start and update notice
 - [ ] T699 `/review` — findings fixed or answered
