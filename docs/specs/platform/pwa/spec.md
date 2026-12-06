@@ -4,7 +4,7 @@ domain: platform
 status: Approved
 owner: '@reddnick'
 created: 2026-12-04
-updated: 2026-12-05
+updated: 2026-12-06
 plan: ./plan.md
 related-adrs: [ADR-0010, ADR-0012]
 supersedes: null
@@ -251,7 +251,15 @@ polygon is still there.
 - **Never visited, or the first visit did not finish** before going
   offline → the app cannot start offline; the browser's own offline page
   is shown. The app is offline-ready only after one complete visit
-  (FR-003).
+  (FR-003). _(changed 2026-12-06, QA BUG 9, owner: "Accept into the
+  spec")_: when the first visit stopped part-way through putting the app
+  on the device, the page shown offline can be a blank one instead of the
+  browser's offline page — the app's offline layer (the Angular service
+  worker) holds an unfinished copy and cannot hand the request to the
+  browser. The next time the app is opened online ends it (QA re-test,
+  2026-12-06): the app finds that layer stuck and has it installed
+  afresh, and the visit then puts the whole app on the device; a browser
+  restart also ends it.
 - **The connection is present but useless** (captive portal, a request
   that never ends) → the app itself still starts from the device within
   SC-001; searches follow the existing timeout and retry rules
@@ -282,10 +290,23 @@ polygon is still there.
   `sync/user-data` FR-026 already requires for synced data); a tab still on
   the old version does not overwrite data it cannot read (FR-016).
 - **Two versions are published before the user accepts the first** → the
-  user gets the latest one; never an intermediate version.
+  user gets the latest one; never an intermediate version. _(changed
+  2026-12-06, QA BUG 3, owner: "Accept into the edge case")_: when the
+  later one is a version the device still holds (a rollback to the
+  previous release), the notice for the withdrawn version goes and open
+  tabs stay where they are, but a tab opened meanwhile can still start on
+  the withdrawn version, and the rollback takes effect only after the
+  device downloads it again, at a later check. To roll back in
+  production, publish a new build of the old code.
 - **The update itself fails half-way** (connection lost while downloading
   the new version) → the old version keeps running and starts next time;
-  the update is tried again at the next check.
+  the update is tried again at the next check. _(changed 2026-12-06, QA
+  BUG 8, owner: "Accept into the spec")_: until the app is next open
+  online (it then has that layer installed afresh, at start or at its
+  hourly check), the browser restarts the app's offline layer (the
+  Angular service worker) or a later update installs, a new tab opened
+  offline can be blank; the tabs already open keep working, and after a
+  browser restart the old version starts offline again.
 - **The browser clears the app's storage** (low space, the user clears
   site data) → if the history and polygons survive, saved content is
   simply rebuilt; if everything is gone, the app starts like a first
@@ -386,9 +407,15 @@ polygon is still there.
   FR-016 says. A dismissed notice MUST NOT appear again for the same version; that
   version MUST then be applied the next time the app is started — that
   is, opened while no tab of it is open — with no notice.
-- **FR-015**: A new version MUST NOT be applied while a polygon is being
-  drawn, moved or rotated, while a suggestion list is open, or while an
-  account form is being submitted; it MUST wait until the action ends.
+- **FR-015** _(changed 2026-12-06)_: A new version MUST NOT be applied
+  while a polygon is being drawn, moved or rotated, while a suggestion
+  list is open and the user has interacted with it (typed, moved through
+  it with the keyboard or pointed at it — a list opened by itself when the
+  page starts does not count), while the image viewer is open, or while
+  an account form is being submitted; it MUST wait until the action ends.
+  The notice stays shown while the viewer is open — under the viewer, not
+  usable from it — and can be used once the viewer closes (owner,
+  2026-12-06, QA SPEC-GAP).
 - **FR-016**: Once a new version is applied in one tab, every other open
   tab of the app MUST switch to it as well, each as soon as no action of
   FR-015 is in progress in it; no tab MUST keep running the old version
@@ -422,8 +449,11 @@ polygon is still there.
   data, account forms' answers — MUST NOT be saved as offline content and
   MUST NOT be served to the app from it; offline, the account's data comes
   only from the device copy defined by `sync/user-data`.
-- **FR-024**: Signing out while offline MUST be allowed. It MUST first
-  show the existing warning about changes still waiting to be sent
+- **FR-024** _(changed 2026-12-06)_: Signing out while offline MUST be
+  allowed — also after the app started offline and could not yet learn
+  who is signed in (the account shown as unavailable); online, an account
+  service that cannot be reached still offers only to try again. It MUST
+  first show the existing warning about changes still waiting to be sent
   (`sync/user-data`); once confirmed, the account's data MUST be removed
   from the device at once (with FR-025), and the app MUST show the user
   as signed out and MUST NOT act as signed in from then on. Ending the

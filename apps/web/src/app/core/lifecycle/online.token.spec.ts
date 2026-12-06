@@ -1,7 +1,7 @@
 import { DOCUMENT } from '@angular/common';
 import { TestBed } from '@angular/core/testing';
 
-import { NETWORK_ONLINE } from './online.token';
+import { NETWORK_ONLINE, NETWORK_ONLINE_NOW } from './online.token';
 
 describe('NETWORK_ONLINE', () => {
     function setOnline(online: boolean): void {
@@ -42,5 +42,26 @@ describe('NETWORK_ONLINE', () => {
                 .unsubscribe(),
         ).not.toThrow();
         expect(seen).toEqual([true]);
+    });
+});
+
+describe('NETWORK_ONLINE_NOW', () => {
+    function setOnline(online: boolean): void {
+        Object.defineProperty(navigator, 'onLine', { configurable: true, get: () => online });
+    }
+
+    afterEach(() => setOnline(true));
+
+    it('FR-009, FR-012: answers what the browser believes at the moment of the call', () => {
+        const isOnlineNow = TestBed.inject(NETWORK_ONLINE_NOW);
+        setOnline(false);
+        expect(isOnlineNow()).toBe(false);
+        setOnline(true);
+        expect(isOnlineNow()).toBe(true);
+    });
+
+    it('without a window (no browser) it answers online and never throws', () => {
+        TestBed.configureTestingModule({ providers: [{ provide: DOCUMENT, useValue: { defaultView: null } }] });
+        expect(TestBed.inject(NETWORK_ONLINE_NOW)()).toBe(true);
     });
 });

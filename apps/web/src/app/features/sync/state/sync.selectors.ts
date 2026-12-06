@@ -89,13 +89,20 @@ function isSyncState(value: unknown): value is SyncState {
  * before the lazy route registers sync, so a state without sync reads as
  * off — no feature-selector warning, no crash.
  */
-export const selectIndicatorView = createSelector(
-    (state: object): SyncState | null => {
-        const sync: unknown = Reflect.get(state, SYNC_FEATURE_KEY);
-        return isSyncState(sync) ? sync : null;
-    },
-    (sync): SyncView => (sync ? toSyncView(sync.phase, sync.pending, sync.held, sync.lastSuccessAt) : OFF_VIEW),
+const selectSyncOrNull = (state: object): SyncState | null => {
+    const sync: unknown = Reflect.get(state, SYNC_FEATURE_KEY);
+    return isSyncState(sync) ? sync : null;
+};
+
+export const selectIndicatorView = createSelector(selectSyncOrNull, (sync): SyncView =>
+    sync ? toSyncView(sync.phase, sync.pending, sync.held, sync.lastSuccessAt) : OFF_VIEW,
 );
+
+/** PWA FR-019: sync shows a state — signed in, its "Waiting — offline" is the only offline indicator. */
+export const selectIsIndicatorShown = createSelector(selectIndicatorView, view => view.isVisible);
+
+/** PWA FR-015: records from the account wait for the user to be idle; an update waits for them too. */
+export const selectInboxWaiting = createSelector(selectSyncOrNull, sync => sync !== null && sync.inbox.length > 0);
 
 function actionFor(reason: Extract<SyncPhase, { status: 'failed' }>['reason']): SyncAction | null {
     switch (reason) {
@@ -186,8 +193,18 @@ export const selectInboxView = createSelector(
     (inbox, inboxCursor, cursor, owner, isBusy) => ({ inbox, cursor: inboxCursor ?? cursor, owner, isBusy }),
 );
 
-/** FR-022: what a sign-out of the signed-in owner would lose now. */
-export const selectSignOutView = createSelector(selectPending, selectCanSync, (pending, canSync) => ({
-    pending,
-    canSync,
-}));
+/**
+ * FR-022: what a sign-out of the owner would lose now. PWA FR-024 (QA 2026-12-06 BUG 1): after a start
+ * that could not reach the account (offline, the session unavailable), the copy on the device is still the
+ * owner's — its waiting changes are warned about as well.
+ */
+export const selectSignOutView = createSelector(
+    selectPending,
+    selectCanSync,
+    selectOwner,
+    selectSession,
+    (pending, canSync, owner, session) => ({
+        pending,
+        isOwnersCopy: canSync || (owner !== null && session.status === 'unavailable'),
+    }),
+);

@@ -7,6 +7,7 @@ import {
     selectEntriesByRecency,
     selectHistoryCount,
     selectHistoryHydrated,
+    selectSuggestionsInUse,
     selectSuggestionsOpen,
     selectWordIndex,
 } from './history.selectors';
@@ -55,5 +56,15 @@ describe('history selectors', () => {
         expect(selectSuggestionsOpen(root(remembered))).toBe(false);
         const open = reducer(remembered, historyActions.suggestionsToggled({ open: true }));
         expect(selectSuggestionsOpen(root(open))).toBe(true);
+    });
+
+    it('PWA FR-015 (changed 2026-12-06): the list is in use only while open and once the user has used it', () => {
+        const open = reduce(historyActions.suggestionsToggled({ open: true }));
+        expect(selectSuggestionsInUse(root(open))).toBe(false);
+        const used = reducer(open, historyActions.suggestionsUsed());
+        expect(selectSuggestionsInUse(root(used))).toBe(true);
+        expect(selectSuggestionsInUse(root(reducer(used, historyActions.suggestionsToggled({ open: false }))))).toBe(
+            false,
+        );
     });
 });

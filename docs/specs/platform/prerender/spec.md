@@ -1,7 +1,7 @@
 ---
 title: Prerender
 domain: platform
-status: Approved
+status: Implemented
 owner: '@reddnick'
 created: 2026-12-04
 updated: 2026-12-06
@@ -186,10 +186,11 @@ the search page; confirm the messages.
 ### User Story 5 — Offline start and new versions still work (Priority: P2)
 
 Once `platform/pwa` ships, the app starts from the device and works
-offline. The page it starts from is the prebuilt page of the version on
-the device, with the same promises: nothing personal in it, personal state
-only once known, no jump when the app takes over. A new version never
-shows its page on top of the old app, or the other way round.
+offline. A start from the device draws the app of the version on the
+device itself — prebuilt pages are used only for pages that come from the
+network _(changed 2026-12-06)_ — with the same promises: nothing personal
+before it is known, no jump. A new version never shows its page on top of
+the old app, or the other way round.
 
 **Why this priority:** `platform/pwa` is Approved but not built; whichever
 of the two ships second must keep the other's promises. It matters only
@@ -203,9 +204,10 @@ version.
 
 **Acceptance Scenarios:**
 
-1. **Given** the device completed one visit and is offline, **When** the
-   app is opened, **Then** the prebuilt search page of the version on the
-   device is shown and becomes usable within `platform/pwa` SC-003, and
+1. _(changed 2026-12-06)_ **Given** the device completed one visit and is
+   offline, **When** the app is opened, **Then** the search page of the
+   version on the device is drawn by the app from the device — not a
+   prebuilt page — and becomes usable within `platform/pwa` SC-003, and
    the privacy policy is available too (`platform/pwa` FR-002).
 2. **Given** the device was signed in and starts offline, **When** the
    page is shown and the app takes over, **Then** the account area goes
@@ -365,11 +367,15 @@ version.
   be of the same version. If they are not, the user MUST get either a
   working page of one version or a single reload to the current one —
   never a broken, doubled or half-styled page.
-- **FR-019**: Once `platform/pwa` ships, the page an offline start or a
-  repeat visit shows MUST be the prebuilt page of the version on the
-  device, with every requirement of this spec, and a newly applied version
-  MUST bring its own prebuilt pages with it (`platform/pwa` FR-016,
-  FR-017).
+- **FR-019** _(changed 2026-12-06)_: Once `platform/pwa` ships, a page
+  that comes from the network MUST still be the prebuilt page, with every
+  requirement of this spec. A start from the device — offline, or a repeat
+  visit the device answers — MUST draw the app of the version on the
+  device itself instead of a prebuilt page, keeping this spec's promises
+  once the app is drawn: nothing personal before it is known (FR-005,
+  FR-015) and no jump. A newly applied version MUST bring its own pages
+  and app with it, never one version's page with another's app
+  (`platform/pwa` FR-016, FR-017).
 - **FR-020**: Once usable, every feature on the page MUST behave exactly as
   its own spec says; this feature changes only what is seen before that
   moment.
@@ -447,9 +453,11 @@ written out here, so a black-box measurement uses the same one)_:
 - **SC-008**: With scripts disabled, the privacy policy is readable in full
   and the search page shows the FR-017 message, in Chrome, Edge, Firefox
   and Safari (the browsers of `platform/pwa` FR-020).
-- **SC-009**: Once `platform/pwa` ships, its SC-001 (repeat visit usable
-  within 1 s) and SC-003 (offline start within 2 s) still hold, and in 20
-  offline starts of a signed-in device, 0 show "not signed in".
+- **SC-009** _(changed 2026-12-06)_: Once `platform/pwa` ships, its
+  SC-001 (repeat visit usable within 1 s) and SC-003 (offline start within
+  2 s) hold for starts from the device, which draw the app rather than a
+  prebuilt page, and in 20 offline starts of a signed-in device, 0 show
+  "not signed in".
 
 ## Assumptions
 

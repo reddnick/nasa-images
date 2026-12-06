@@ -68,6 +68,11 @@ export class SearchBoxComponent {
     readonly suggestionRemoved = output<string>();
     /** The panel became visible (true) or went away (false) — the page hides its hint meanwhile. */
     readonly panelToggled = output<boolean>();
+    /**
+     * PWA FR-015 (changed 2026-12-06): the user interacted with the open panel — typed, moved the highlight
+     * with the arrow keys or pointed at a suggestion.
+     */
+    readonly panelUsed = output<void>();
 
     /** FR-004: the field stops accepting input at the limit and says why. */
     protected readonly atLimit = computed(() => this.value().length >= this.maxLength());
@@ -132,6 +137,11 @@ export class SearchBoxComponent {
         if (!this.focused()) field.dispatchEvent(new FocusEvent('focus'));
         this.focused.set(true);
         if (field.value === '') this.trigger().openPanel();
+    }
+
+    /** PWA FR-015: an interaction counts only while the panel is open. */
+    protected onPanelUsed(): void {
+        if (this.trigger().panelOpen) this.panelUsed.emit();
     }
 
     /** The page calls this when Escape leaves the result list (FR-024). */

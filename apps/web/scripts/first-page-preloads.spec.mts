@@ -169,7 +169,7 @@ describe('withInputs', () => {
 });
 
 describe('preloadsByPage (platform/prerender FR-012)', () => {
-    /** The app's entries, each with an output: the lazy parent's three domains, the account domain, two pages. */
+    /** The app's entries, each with an output: the lazy parent's four domains, the account domain, two pages. */
     const BUILD: Metafile = {
         outputs: {
             'main-M.js': {
@@ -178,6 +178,7 @@ describe('preloadsByPage (platform/prerender FR-012)', () => {
                     { path: 'chunk-SEARCH.js', kind: 'dynamic-import' },
                     { path: 'chunk-ANNOTATIONS.js', kind: 'dynamic-import' },
                     { path: 'chunk-SYNC.js', kind: 'dynamic-import' },
+                    { path: 'chunk-PLATFORM.js', kind: 'dynamic-import' },
                 ],
             },
             'chunk-SEARCH.js': {
@@ -186,6 +187,7 @@ describe('preloadsByPage (platform/prerender FR-012)', () => {
             },
             'chunk-ANNOTATIONS.js': { entryPoint: 'src/app/features/annotations/index.ts', imports: [] },
             'chunk-SYNC.js': { entryPoint: 'src/app/features/sync/index.ts', imports: [] },
+            'chunk-PLATFORM.js': { entryPoint: 'src/app/features/platform/index.ts', imports: [] },
             'chunk-SEARCH-PAGE.js': {
                 entryPoint: 'src/app/features/search/pages/search/search.page.ts',
                 imports: [{ path: 'chunk-FORMS.js', kind: 'import-statement' }],
@@ -201,7 +203,7 @@ describe('preloadsByPage (platform/prerender FR-012)', () => {
             },
         },
     };
-    const PARENT = ['chunk-SEARCH.js', 'chunk-ANNOTATIONS.js', 'chunk-SYNC.js'];
+    const PARENT = ['chunk-SEARCH.js', 'chunk-ANNOTATIONS.js', 'chunk-SYNC.js', 'chunk-PLATFORM.js'];
 
     it('FR-001, FR-003: / and /search preload the lazy parent and the search page', () => {
         const preloads = preloadsByPage(BUILD, ['index.html', 'search/index.html']);
@@ -230,6 +232,14 @@ describe('preloadsByPage (platform/prerender FR-012)', () => {
 
     it('fails, naming the page, for an HTML file it has no entries for — a new prebuilt page must not lose its preloads in silence', () => {
         assert.throws(() => preloadsByPage(BUILD, ['index.html', 'account/index.html']), /account\/index\.html/);
+    });
+
+    it("platform/pwa SC-002: every page preloads the lazy parent's four entries, the platform domain included", () => {
+        for (const entries of Object.values(PAGE_ENTRIES)) {
+            for (const entry of ['search', 'annotations', 'sync', 'platform']) {
+                assert.ok(entries.includes(`src/app/features/${entry}/index.ts`), `${entry} missing`);
+            }
+        }
     });
 
     it('lists every page the build may write', () => {

@@ -41,6 +41,10 @@
         }
         @case ('unavailable') {
             <button mat-menu-item type="button" (click)="retry.emit()">Try again</button>
+            <!-- PWA FR-024 (changed 2026-12-06): offline, signing out finishes on the device; the server's part waits. -->
+            @if (offline()) {
+                <button mat-menu-item type="button" (click)="signOut.emit()">Sign out</button>
+            }
         }
     }
     <a mat-menu-item routerLink="/privacy">Privacy policy</a>

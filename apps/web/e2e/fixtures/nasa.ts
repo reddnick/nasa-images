@@ -1,6 +1,6 @@
 import { deflateSync } from 'node:zlib';
 
-import { Page, Route } from '@playwright/test';
+import { BrowserContext, Page, Route } from '@playwright/test';
 
 /** Mirrors the plan's API contract: the fields the app reads from a NASA search answer. */
 interface NasaItem {
@@ -40,7 +40,7 @@ export const VIEWER_IMAGE = { width: 400, height: 300 } as const;
 const PAGE_SIZE = 50;
 
 /** 1×1 transparent PNG, so thumbnails "load" without a network. */
-const PIXEL = Buffer.from(
+export const PIXEL = Buffer.from(
     'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=',
     'base64',
 );
@@ -70,9 +70,12 @@ function item(phrase: string, index: number, fixture: PhraseFixture): NasaItem {
 
 /**
  * Routes every NASA call of the page to deterministic answers. Phrases not
- * listed answer zero matches, so the empty state is the default.
+ * listed answer zero matches, so the empty state is the default. A browser
+ * context may be given instead of a page: under a service worker the
+ * worker makes the requests, and only the context's routes see them
+ * (platform/pwa).
  */
-export async function mockNasa(page: Page, phrases: Record<string, PhraseFixture>): Promise<NasaMock> {
+export async function mockNasa(page: Page | BrowserContext, phrases: Record<string, PhraseFixture>): Promise<NasaMock> {
     const fixtures = new Map(Object.entries(phrases));
     /** The picture size each phrase promises, looked up by the asset URL's id (`<phrase>-<n>`). */
     const sizeOf = (url: string): { width: number; height: number } => {
@@ -143,7 +146,7 @@ export async function mockNasa(page: Page, phrases: Record<string, PhraseFixture
 const viewerPngs = new Map<string, Buffer>();
 
 /** A solid dark PNG of the promised size, built once per size — no binary fixture in the repository. */
-function viewerPicture({ width, height }: { width: number; height: number }): Buffer {
+export function viewerPicture({ width, height }: { width: number; height: number }): Buffer {
     const key = `${width}x${height}`;
     let png = viewerPngs.get(key);
     if (!png) {

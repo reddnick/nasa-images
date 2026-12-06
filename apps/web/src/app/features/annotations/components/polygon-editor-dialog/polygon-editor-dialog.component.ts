@@ -1,6 +1,16 @@
 import { LiveAnnouncer } from '@angular/cdk/a11y';
 import { NgOptimizedImage } from '@angular/common';
-import { Component, computed, DestroyRef, effect, inject, signal, untracked, viewChild } from '@angular/core';
+import {
+    Component,
+    computed,
+    DestroyRef,
+    effect,
+    inject,
+    linkedSignal,
+    signal,
+    untracked,
+    viewChild,
+} from '@angular/core';
 import { MatButton, MatIconButton } from '@angular/material/button';
 import { MAT_DIALOG_DATA, MatDialogClose, MatDialogContent, MatDialogTitle } from '@angular/material/dialog';
 import { MatProgressSpinner } from '@angular/material/progress-spinner';
@@ -13,7 +23,7 @@ import { SearchResult } from '../../../search';
 import { Frame, Vertex } from '../../data/annotation.models';
 import { toImageTitle } from '../../data/image-title';
 import { annotationsActions } from '../../state/annotations.actions';
-import { selectImage, selectPolygonsForImage } from '../../state/annotations.selectors';
+import { selectImage, selectPolygonsForImage, selectViewerImage } from '../../state/annotations.selectors';
 import { EditorToolbarComponent } from '../editor-toolbar/editor-toolbar.component';
 import { PolygonCanvasComponent, PolygonMove, PolygonTurn } from '../polygon-canvas/polygon-canvas.component';
 
@@ -22,6 +32,9 @@ export interface PolygonEditorData {
 }
 
 type ImageStatus = 'loading' | 'ready' | 'error';
+
+/** What the picture area shows (PWA FR-006, FR-012): the load status, or that the image is not saved offline. */
+type PictureState = ImageStatus | 'unavailable';
 
 /** One `<img>` per attempt: the attempt is its key, so a new attempt builds a new element. */
 interface ImageSource {
@@ -36,6 +49,12 @@ interface ImageSource {
  * canvas over it draws the polygons. The area is reserved from the known
  * proportions before the picture arrives (FR-002), and every finished
  * gesture becomes a store action (ADR-0002).
+ *
+ * PWA FR-006, FR-011, FR-012: the picture's source comes from the store —
+ * pending (loading, nothing requested), the network as before (reported
+ * once loaded, so it is saved), a saved copy through a plain `<img [src]>`
+ * (`NgOptimizedImage` refuses `blob:` URLs, NG02952), or unavailable
+ * offline, whose "Try again" looks again without a request.
  */
 @Component({
     selector: 'app-polygon-editor-dialog',
@@ -66,7 +85,24 @@ export class PolygonEditorDialogComponent {
     protected readonly polygons = this.store.selectSignal(selectPolygonsForImage(this.result.id));
     protected readonly count = computed(() => this.polygons().length);
 
-    protected readonly status = signal<ImageStatus>(this.result.image ? 'loading' : 'error');
+    /** PWA FR-006, FR-012: where the picture comes from; `null` while it is being found. */
+    protected readonly viewerImage = this.store.selectSignal(selectViewerImage(this.result.id));
+    /** Starts over whenever the source changes: a new source is a new load. */
+    protected readonly status = linkedSignal<unknown, ImageStatus>({
+        source: this.viewerImage,
+        computation: () => 'loading',
+    });
+    protected readonly savedSrc = computed(() => {
+        const source = this.viewerImage();
+        return source?.kind === 'saved' ? source.src : null;
+    });
+    protected readonly picture = computed((): PictureState => {
+        const source = this.viewerImage();
+        if (source === null) return 'loading';
+        if (source.kind === 'unavailable') return 'unavailable';
+        if (source.kind === 'network' && !this.result.image) return 'error';
+        return this.status();
+    });
     private readonly attempt = signal(0);
     protected readonly selectedId = signal<string | null>(null);
     protected readonly angle = signal<number | null>(null);
@@ -114,7 +150,7 @@ export class PolygonEditorDialogComponent {
      */
     protected readonly sources = computed((): readonly ImageSource[] => {
         const url = this.result.image?.url;
-        if (!url) return [];
+        if (!url || this.viewerImage()?.kind !== 'network') return [];
         const attempt = this.attempt();
         return [{ attempt, src: attempt === 0 ? url : `${url}${url.includes('?') ? '&' : '?'}r=${attempt}` }];
     });
@@ -156,6 +192,11 @@ export class PolygonEditorDialogComponent {
             );
         }
         this.status.set('ready');
+        // PWA FR-011: a picture from the network is saved for offline use; a saved one already is.
+        const url = this.result.image?.url;
+        if (url && this.viewerImage()?.kind === 'network') {
+            this.store.dispatch(annotationsActions.imageLoaded({ resultId: this.result.id, url }));
+        }
     }
 
     protected onError(): void {
@@ -163,7 +204,9 @@ export class PolygonEditorDialogComponent {
     }
 
     protected retry(): void {
-        this.attempt.update(n => n + 1);
+        // PWA User Story 2 scenario 5: offline, the source is looked for again — no request is made.
+        if (this.viewerImage()?.kind === 'network') this.attempt.update(n => n + 1);
+        this.store.dispatch(annotationsActions.viewerRetried({ imageId: this.result.id }));
         this.status.set('loading');
         this.focusEditor(); // the "Try again" button just went away (FR-004, QA)
     }

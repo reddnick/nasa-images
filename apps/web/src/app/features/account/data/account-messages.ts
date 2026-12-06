@@ -25,6 +25,9 @@ export const ACCOUNT_MESSAGES = {
         'Your account was created, but your browser blocked the sign-in. Allow cookies for this site, then sign in.',
     cookiesBlocked: 'Your browser blocked the sign-in. Allow cookies for this site to sign in.',
     unavailable: 'The account service is unavailable. Everything else keeps working.',
+    // PWA FR-022: offline, the account forms say so instead of failing on the network.
+    signInNeedsConnection: 'Signing in needs a connection.',
+    signUpNeedsConnection: 'Creating an account needs a connection.',
     unknown: 'Something went wrong. Please try again.',
     invalidForm: 'Check the fields marked below.',
     // Session notices (FR-008, FR-010, sync FR-017, sync FR-024).

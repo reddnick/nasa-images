@@ -342,6 +342,24 @@ describe('sync effects', () => {
             ]);
         });
 
+        it('QA 2026-12-06 BUG 6 (PWA FR-019): offline, a change waits — nothing is sent, the state stays "waiting — offline"; it goes once the connection returns', async () => {
+            setUp();
+            own(h);
+            h.run(() => syncEffects.track());
+            h.run(() => syncEffects.push());
+            h.run(() => syncEffects.pull());
+            h.dispatch(syncActions.connectivityChanged({ online: false }));
+            const pulled = h.api.pulls.length;
+            h.dispatch(remember('moon'));
+            h.dispatch(syncActions.syncRequested());
+            vi.advanceTimersByTime(5_000);
+            expect(h.api.pushes).toEqual([]);
+            expect(h.api.pulls).toHaveLength(pulled);
+            expect((await h.state()).phase).toEqual({ status: 'waiting', reason: 'offline' });
+            h.dispatch(syncActions.connectivityChanged({ online: true }));
+            expect(h.api.pushes).toHaveLength(1);
+        });
+
         it('ADR-0009: only the newest change of an item is sent; the older one is dropped unsent', () => {
             setUp();
             storage.putEntry(phrasePut(1, 'moon', T0 - 10));
@@ -1138,6 +1156,24 @@ describe('sync effects', () => {
                 expect(storage.loadMeta()).toBeNull();
             });
 
+            it('PWA FR-024 (changed 2026-12-06): signing out after a start that never reached the account removes the copy too', async () => {
+                setUpWithDialogs();
+                storage.saveMeta(META);
+                storage.putEntry(phrasePut(1, 'moon'));
+                h.dispatch(remember('moon'));
+                h.run(() => syncEffects.reconcile());
+                h.dispatch(
+                    syncActions.started({ meta: META, outbox: { pending: 1, held: 0 } }),
+                    accountActions.sessionCheckFailed({
+                        error: { reason: 'unavailable', message: 'x', fieldIssues: [], retryAfterSeconds: null },
+                    }),
+                );
+                h.dispatch(accountActions.signedOut());
+                expect(h.emitted.at(-1)).toEqual(syncActions.deviceCopyRemoved({ reason: 'signed-out' }));
+                expect(await phrases(h)).toEqual([]);
+                expect(storage.loadOutbox()).toEqual([]);
+            });
+
             it('accounts FR-016: deleted here by password removes the copy as a sign-out does', async () => {
                 setUpWithDialogs();
                 h.dispatch(remember('moon'));
@@ -1629,6 +1665,22 @@ describe('sync effects', () => {
                 h.dispatch(syncActions.started({ meta: META, outbox: { pending: 2, held: 1 } }), signedIn());
                 answers.push(true);
                 expect(await check()).toBe(true);
+            });
+
+            it("QA 2026-12-06 BUG 1 (PWA FR-024): after a start that could not reach the account, the owner's waiting changes are warned about first", async () => {
+                setUpWithDialogs();
+                h.watch(() => syncEffects.signOutCheck());
+                h.dispatch(
+                    syncActions.started({ meta: META, outbox: { pending: 3, held: 0 } }),
+                    accountActions.sessionCheckFailed({
+                        error: { reason: 'unavailable', message: 'x', fieldIssues: [], retryAfterSeconds: null },
+                    }),
+                );
+                answers.push(false);
+                expect(await check()).toBe(false);
+                expect(dialogs[0]).toMatchObject({
+                    message: '3 changes have not reached your account yet. Signing out now loses them.',
+                });
             });
 
             it('FR-022: with nothing waiting, sign-out asks nothing', async () => {

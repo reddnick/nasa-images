@@ -36,8 +36,9 @@ a dev dependency for unit tests.
 upgrade drops what a new shape cannot read; saved content is rebuilt, and
 user data is not here (FR-017). It closes the connection on
 `versionchange`, so an old tab never blocks a new version, and it wraps
-requests in promises. `OfflineStore` keeps metadata (`entries`, with an
-index on `lastUsedAt`) apart from bodies (`payloads`: blobs, or JSON
+requests in promises. `OfflineStore` keeps metadata (`entries`; its
+`lastUsedAt` index was dropped on 2026-12-06 as never read — the budget
+scan reads every row) apart from bodies (`payloads`: blobs, or JSON
 validated with Zod on read). Every `put` sums the bytes and evicts in the
 order of FR-028 inside one `readwrite` transaction, so concurrent tabs
 cannot overshoot the limit. Any refusal (quota, private mode, no

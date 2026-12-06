@@ -6,7 +6,10 @@ import { AccountHeader } from '../../state/account.selectors';
 import { AccountMenuComponent } from './account-menu.component';
 
 describe('AccountMenuComponent', () => {
-    async function render(header: AccountHeader): Promise<{
+    async function render(
+        header: AccountHeader,
+        offline = false,
+    ): Promise<{
         host: HTMLElement;
         component: AccountMenuComponent;
         open: () => Promise<HTMLElement[]>;
@@ -14,6 +17,7 @@ describe('AccountMenuComponent', () => {
         TestBed.configureTestingModule({ providers: [provideRouter([])] });
         const fixture = TestBed.createComponent(AccountMenuComponent);
         fixture.componentRef.setInput('header', header);
+        fixture.componentRef.setInput('offline', offline);
         await fixture.whenStable();
         const host = fixture.nativeElement as HTMLElement;
         const open = async (): Promise<HTMLElement[]> => {
@@ -92,5 +96,20 @@ describe('AccountMenuComponent', () => {
             expect(trigger(host).getAttribute('aria-expanded')).toBe('true');
             expect(items).toContain(document.activeElement);
         });
+    });
+
+    it('PWA FR-024 (changed 2026-12-06): unavailable while offline, the menu also offers "Sign out", which asks to sign out', async () => {
+        const { component, open } = await render({ status: 'unavailable' }, true);
+        const signOut = vi.fn();
+        component.signOut.subscribe(signOut);
+        const items = await open();
+        expect(texts(items)).toEqual(['Try again', 'Sign out', 'Privacy policy']);
+        items.find(item => item.textContent?.includes('Sign out'))?.click();
+        expect(signOut).toHaveBeenCalledTimes(1);
+    });
+
+    it('PWA FR-024 (changed 2026-12-06): unavailable online — the service is down — the menu stays as it was', async () => {
+        const { open } = await render({ status: 'unavailable' }, false);
+        expect(texts(await open())).toEqual(['Try again', 'Privacy policy']);
     });
 });

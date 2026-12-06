@@ -73,6 +73,33 @@ spec instead of being worked around, both marked "changed 2026-12-05":
   must be checked first (T680).
 - 💸 Lock-in to Angular's manifest format and version hashes. A version
   shown to the user needs a build id of our own (`APP_BUILD`, FR-018).
+- 💸 Two versions share one browser profile for a moment. The worker
+  hands a new tab the newest version while old tabs run on; the app
+  freezes an old tab's `localStorage` writes once it hears of the newer
+  build (FR-016), but a write the old tab makes before that message
+  arrives — milliseconds over `BroadcastChannel`, longer through the
+  `storage` event — still lands, in the old format. Every build reads the
+  older format (FR-017), so the cost is one possibly stale value until the
+  next write, not lost data (plan «Edge cases», review 2026-12-06).
+- ⚠️ A failed install leaves the worker degraded _(QA 2026-12-06 BUGs 8, 9;
+  owner: "Accept into the spec")_: after an update that fails half-way, or
+  a first visit that stops part-way, `ngsw-worker.js` enters
+  `EXISTING_CLIENTS_ONLY` (`versionFailed`, `checkForUpdate`) and sends
+  every new navigation to the network; offline it answers its own blank
+  `504` (`safeFetch`) instead of the cached app or the browser's offline
+  page. Nothing in `ngsw-config.json` or the registration controls it, and
+  the worker never re-tries by itself. The app ends it (QA re-test,
+  2026-12-06): online, it reads `ngsw/state` and, when degraded, registers
+  the same script under another address, so the browser starts a fresh
+  instance — the worker's code stays untouched. Until the app is next
+  opened online, a new tab offline can still be blank; the spec's edge
+  cases say so (changed 2026-12-06).
+- ⚠️ A rollback to a version the device still holds is not taken at once
+  _(QA 2026-12-06 BUG 3; owner: "Accept into the edge case")_: the
+  worker's check finds nothing new and keeps the withdrawn version as its
+  newest, so a new tab starts on it until the old one is downloaded again.
+  The app takes the withdrawn version's notice away (`versionServed`); a
+  production rollback publishes a new build of the old code.
 - 💸 Operations: a broken deployment is undone by serving Angular's
   `safety-worker.js` in place of `ngsw-worker.js`. The worker's state is
   read at `/ngsw/state`. Both are new things to know.

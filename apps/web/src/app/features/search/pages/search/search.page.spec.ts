@@ -6,6 +6,7 @@ import { MockStore, provideMockStore } from '@ngrx/store/testing';
 import { createAppError } from '../../../../core/error/app-error';
 import { LazyDialog } from '../../../../shared';
 import { ResultListComponent } from '../../components/result-list/result-list.component';
+import { SearchBoxComponent } from '../../components/search-box/search-box.component';
 import { SearchBatch, SearchResult } from '../../data/search.models';
 import { historyActions } from '../../state/history.actions';
 import {
@@ -41,7 +42,7 @@ const reduce = (...actions: Action[]): SearchState =>
 
 const READY = reduce(
     searchActions.searchRequested({ phrase: 'moon' }),
-    searchActions.batchLoaded({ batch: batch('moon', 1, 20_299, ['a', 'b', 'c']) }),
+    searchActions.batchLoaded({ batch: batch('moon', 1, 20_299, ['a', 'b', 'c']), fetchedAt: 0 }),
     searchActions.scrollIndexSaved({ index: 42 }),
 );
 
@@ -138,7 +139,7 @@ describe('SearchPage', () => {
         await render(
             reduce(
                 searchActions.searchRequested({ phrase: 'xqzv' }),
-                searchActions.batchLoaded({ batch: batch('xqzv', 1, 0, []) }),
+                searchActions.batchLoaded({ batch: batch('xqzv', 1, 0, []), fetchedAt: 0 }),
             ),
         );
         expect(host.textContent).toContain('xqzv');
@@ -246,7 +247,10 @@ describe('SearchPage', () => {
             field.value = 'mo';
             field.dispatchEvent(new Event('input', { bubbles: true }));
             await settle();
-            expect(dispatched).toEqual([searchActions.inputChanged({ raw: 'mo', immediate: false })]);
+            expect(dispatched).toEqual([
+                searchActions.inputChanged({ raw: 'mo', immediate: false }),
+                historyActions.suggestionsUsed(),
+            ]);
             expect(optionTexts()).toEqual(['moon landing']);
         });
 
@@ -401,5 +405,68 @@ describe('SearchPage', () => {
             fixture.destroy();
             expect(toggles).toEqual([]);
         });
+    });
+
+    it('PWA FR-011: a row whose thumbnail was shown is reported to the store with its URL', async () => {
+        await render(READY);
+        const list = fixture.debugElement.query(By.directive(ResultListComponent))
+            .componentInstance as ResultListComponent;
+        list.thumbnailShown.emit('https://t/a');
+        expect(dispatched).toContainEqual(searchActions.thumbnailShown({ url: 'https://t/a' }));
+    });
+
+    it('PWA FR-011: saved thumbnails reach the list', async () => {
+        await render(
+            reducer(
+                READY,
+                searchActions.savedThumbnailsResolved({ phrase: 'moon', sources: { 'https://t/a': 'blob:a' } }),
+            ),
+        );
+        const list = fixture.debugElement.query(By.directive(ResultListComponent))
+            .componentInstance as ResultListComponent;
+        expect(list.savedThumbnails()).toEqual({ 'https://t/a': 'blob:a' });
+        expect(list.offline()).toBe(false);
+    });
+
+    it('PWA FR-009: offline, a phrase without saved results shows an offline state naming it — not the error state', async () => {
+        await render(
+            reduce(
+                searchActions.searchRequested({ phrase: 'jupiter' }),
+                searchActions.savedBatchMissing({ phrase: 'jupiter' }),
+            ),
+        );
+        expect(host.textContent).toContain('“jupiter” needs a connection');
+        expect(host.textContent).toContain('It has not been saved for offline use.');
+        expect(host.textContent).not.toMatch(/search failed/i);
+        expect(host.querySelector('[role="listbox"]')).toBeNull();
+    });
+
+    it('PWA FR-009: saved results show when they were saved, above the rows', async () => {
+        vi.setSystemTime(Date.UTC(2026, 11, 6, 12, 0, 0));
+        await render(
+            reduce(
+                searchActions.searchRequested({ phrase: 'moon' }),
+                searchActions.savedBatchLoaded({
+                    batch: batch('moon', 1, 120, ['a', 'b']),
+                    savedAt: Date.UTC(2026, 11, 6, 10, 0, 0),
+                }),
+            ),
+        );
+        expect(host.textContent).toContain('Saved 2 hours ago');
+        expect(host.querySelector('[role="listbox"]')).not.toBeNull();
+        vi.useRealTimers();
+    });
+
+    it('PWA FR-010: a list from the network says nothing about saving', async () => {
+        await render(READY);
+        expect(host.textContent).not.toMatch(/saved/i);
+    });
+
+    it('PWA FR-015 (changed 2026-12-06): using the open suggestion panel is reported to the store', async () => {
+        await render(initialSearchState);
+        const box = fixture.debugElement.query(By.directive(SearchBoxComponent))
+            .componentInstance as SearchBoxComponent;
+        box.panelUsed.emit();
+        expect(dispatched).toContainEqual(historyActions.suggestionsUsed());
     });
 });

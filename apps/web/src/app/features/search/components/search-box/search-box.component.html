@@ -30,7 +30,7 @@
         spellcheck="false"
         [attr.maxlength]="maxLength()"
         [matAutocomplete]="panel"
-        (input)="value.set(field.value)"
+        (input)="value.set(field.value); onPanelUsed()"
         (focusin)="focused.set(true)"
         (focusout)="focused.set(false)"
         (keydown.shift.delete)="onRemoveActive($event)"
@@ -49,9 +49,10 @@
     (optionSelected)="onPicked($event)"
     (opened)="panelToggled.emit(true)"
     (closed)="panelToggled.emit(false)"
+    (optionActivated)="onPanelUsed()"
 >
     @for (suggestion of suggestions(); track suggestion.phrase) {
-        <mat-option [value]="suggestion.phrase">
+        <mat-option [value]="suggestion.phrase" (pointerenter)="onPanelUsed()">
             <app-suggestion [suggestion]="suggestion" (removed)="suggestionRemoved.emit(suggestion.phrase)" />
         </mat-option>
     }

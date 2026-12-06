@@ -42,11 +42,15 @@ const TRIANGLE: readonly Vertex[] = [
 const reducer = createAnnotationsReducer(DEFAULT_ANNOTATIONS_CONFIG);
 const reduce = (...actions: Action[]): AnnotationsState =>
     actions.reduce((state, action) => reducer(state, action), initialAnnotationsState);
-const OPENED = reduce(annotationsActions.viewerOpened({ image: { id: 'PIA1', frameWidth: 400, frameHeight: 300 } }));
-const WITH_ONE = reducer(
-    OPENED,
-    annotationsActions.polygonAdded({ polygon: { id: 'p1', imageId: 'PIA1', vertices: TRIANGLE, createdAt: 1 } }),
+/** Opened online: the picture comes from the network (PWA FR-010 — as before this feature). */
+const OPENED = reduce(
+    annotationsActions.viewerOpened({ image: { id: 'PIA1', frameWidth: 400, frameHeight: 300 } }),
+    annotationsActions.viewerImageResolved({ imageId: 'PIA1', source: { kind: 'network' } }),
 );
+const WITH_ONE_ACTION = annotationsActions.polygonAdded({
+    polygon: { id: 'p1', imageId: 'PIA1', vertices: TRIANGLE, createdAt: 1 },
+});
+const WITH_ONE = reducer(OPENED, WITH_ONE_ACTION);
 
 describe('PolygonEditorDialogComponent', () => {
     let fixture: ComponentFixture<PolygonEditorDialogComponent>;
@@ -186,6 +190,7 @@ describe('PolygonEditorDialogComponent', () => {
         vi.restoreAllMocks();
         expect(dispatched).toEqual([
             annotationsActions.frameMeasured({ imageId: 'PIA1', width: 400, height: 300, title: 'Earthrise' }),
+            annotationsActions.imageLoaded({ resultId: 'PIA1', url: RESULT.image?.url ?? '' }),
             annotationsActions.polygonMoved({ id: 'p1', vertices: TRIANGLE, at: 5_000 }),
             annotationsActions.polygonRotated({ id: 'p1', rotation: 0.5, at: 5_000 }),
             annotationsActions.polygonRemoved({ id: 'p1' }),
@@ -359,5 +364,59 @@ describe('PolygonEditorDialogComponent', () => {
         dispatched = [];
         fixture.destroy();
         expect(dispatched).toEqual([]);
+    });
+
+    describe('PWA: the picture offline', () => {
+        const opened = (
+            source: Parameters<typeof annotationsActions.viewerImageResolved>[0]['source'] | null,
+        ): AnnotationsState =>
+            source === null
+                ? reduce(annotationsActions.viewerOpened({ image: { id: 'PIA1', frameWidth: 400, frameHeight: 300 } }))
+                : reduce(
+                      annotationsActions.viewerOpened({ image: { id: 'PIA1', frameWidth: 400, frameHeight: 300 } }),
+                      annotationsActions.viewerImageResolved({ imageId: 'PIA1', source }),
+                  );
+
+        it('FR-006: while the source is being found, the picture is loading and nothing is requested', async () => {
+            await render(opened(null));
+            expect(image()).toBeNull();
+            expect(host.querySelector('[role="status"]')?.textContent).toMatch(/loading/i);
+        });
+
+        it('FR-006: a saved picture is shown from its object URL, polygons over it, and is not saved again', async () => {
+            await render(reducer(opened({ kind: 'saved', src: 'blob:saved-1' }), WITH_ONE_ACTION));
+            expect(image()?.getAttribute('src')).toBe('blob:saved-1');
+            await load();
+            expect(dispatched.map(action => action.type)).toContain(annotationsActions.frameMeasured.type);
+            expect(dispatched.map(action => action.type)).not.toContain(annotationsActions.imageLoaded.type);
+            expect(canvas().polygons()).toHaveLength(1);
+        });
+
+        it("FR-011: a picture loaded from the network is reported with the result's URL, for saving", async () => {
+            await render(OPENED);
+            await load();
+            expect(dispatched).toContainEqual(
+                annotationsActions.imageLoaded({
+                    resultId: 'PIA1',
+                    url: 'https://images-assets.nasa.gov/image/PIA1/PIA1~medium.jpg',
+                }),
+            );
+        });
+
+        it('FR-012, User Story 2 scenario 5: an image not saved says it is not available offline, offers Try again, keeps its polygons', async () => {
+            await render(reducer(opened({ kind: 'unavailable' }), WITH_ONE_ACTION));
+            expect(image()).toBeNull();
+            const alert = host.querySelector('[role="alert"]');
+            expect(alert?.textContent).toContain('This image is not available offline');
+            expect(canvas().polygons()).toHaveLength(1);
+
+            const retry = Array.from(alert?.querySelectorAll('button') ?? []).find(button =>
+                /try again/i.test(button.textContent ?? ''),
+            );
+            retry?.click();
+            await fixture.whenStable();
+            expect(dispatched).toContainEqual(annotationsActions.viewerRetried({ imageId: 'PIA1' }));
+            expect(image()).toBeNull();
+        });
     });
 });

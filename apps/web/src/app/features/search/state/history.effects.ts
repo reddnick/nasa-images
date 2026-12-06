@@ -80,12 +80,25 @@ const sync = createEffect(
     { functional: true },
 );
 
-/** FR-001: only a search that completed with matches is remembered. */
+/**
+ * FR-001: only a search that completed with matches is remembered. PWA FR-005: an offline search
+ * that shows saved results with matches counts as one; an offline search with nothing saved
+ * (`savedBatchMissing`) found nothing because it could not search, and is never remembered (PWA FR-009).
+ */
 const remember = createEffect(
-    (actions$ = inject(Actions)) => {
-        return actions$.pipe(
-            ofType(searchActions.searchSucceeded),
-            map(({ phrase, total, at }) => historyActions.remembered({ phrase, matchCount: total, at })),
+    (actions$ = inject(Actions), now: () => number = Date.now) => {
+        return merge(
+            actions$.pipe(
+                ofType(searchActions.searchSucceeded),
+                map(({ phrase, total, at }) => historyActions.remembered({ phrase, matchCount: total, at })),
+            ),
+            actions$.pipe(
+                ofType(searchActions.savedBatchLoaded),
+                filter(({ batch }) => batch.total > 0),
+                map(({ batch }) =>
+                    historyActions.remembered({ phrase: batch.phrase, matchCount: batch.total, at: now() }),
+                ),
+            ),
         );
     },
     { functional: true },

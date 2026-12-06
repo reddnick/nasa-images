@@ -17,6 +17,9 @@
             [result]="result"
             [rowId]="'result-' + result.id"
             [active]="result.id === activeResultId()"
+            [savedSrc]="savedSources()[result.id] ?? null"
+            [offline]="offline()"
+            (shown)="thumbnailShown.emit($event)"
         />
     </div>
 </cdk-virtual-scroll-viewport>

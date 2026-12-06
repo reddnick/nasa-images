@@ -131,7 +131,7 @@ describe('BrowserStorage', () => {
         expect(logger.warn).toHaveBeenCalledWith(expect.stringMatching(/storage/i), expect.anything());
     });
 
-    it('FR-022 (review): a read or a removal the storage refuses reads as absent and is reported once', () => {
+    it('FR-022 (review): a read or a removal the storage refuses reads as absent, each kind reported once', () => {
         const broken = {
             getItem: (): string => {
                 throw new Error('InvalidStateError');
@@ -146,7 +146,10 @@ describe('BrowserStorage', () => {
         expect(storage.get('k')).toBeNull();
         storage.remove('k');
         expect(storage.get('k2')).toBeNull();
-        expect(logger.warn).toHaveBeenCalledTimes(1);
+        storage.remove('k2');
+        expect(logger.warn).toHaveBeenCalledTimes(2);
+        expect(logger.warn).toHaveBeenCalledWith(expect.stringMatching(/read/), expect.anything());
+        expect(logger.warn).toHaveBeenCalledWith(expect.stringMatching(/removal/), expect.anything());
     });
 
     it('sync FR-005, FR-017: a write that must land whole either reaches the profile or changes nothing, not even in memory', () => {
@@ -221,5 +224,114 @@ describe('BrowserStorage', () => {
         expect(refusing.keys('outbox.')).toEqual([]);
         expect(refusing.keys('outbox.')).toEqual([]);
         expect(logger.warn).toHaveBeenCalledTimes(1);
+    });
+
+    describe('freeze (PWA FR-016: a tab that heard of a newer build)', () => {
+        it('PWA FR-016: a write after the freeze stays in this tab and never overwrites what the newer build stored', () => {
+            const storage = configure(window);
+            storage.freeze();
+            localStorage.setItem('k', 'newer');
+
+            expect(storage.set('k', 'older')).toBe(false);
+
+            expect(localStorage.getItem('k')).toBe('newer');
+            expect(storage.get('k')).toBe('older');
+        });
+
+        it('PWA FR-016: a write that must land whole changes nothing after the freeze, not even in memory', () => {
+            const storage = configure(window);
+            localStorage.setItem('k', 'newer');
+            storage.freeze();
+
+            expect(storage.trySet('k', 'older')).toBe(false);
+
+            expect(localStorage.getItem('k')).toBe('newer');
+            expect(storage.get('k')).toBe('newer');
+        });
+
+        it('PWA FR-016: a removal after the freeze hides the key in this tab only', () => {
+            const storage = configure(window);
+            localStorage.setItem('p.a', 'kept');
+            localStorage.setItem('p.b', 'kept');
+            storage.freeze();
+
+            storage.remove('p.a');
+
+            expect(localStorage.getItem('p.a')).toBe('kept');
+            expect(storage.get('p.a')).toBeNull();
+            expect(storage.keys('p.')).toEqual(['p.b']);
+            storage.set('p.a', 'again');
+            expect(storage.keys('p.')).toEqual(['p.a', 'p.b']);
+        });
+
+        it('PWA FR-016: what another tab writes after the freeze is still read', () => {
+            const storage = configure(window);
+            storage.freeze();
+            localStorage.setItem('k', 'newer');
+            expect(storage.get('k')).toBe('newer');
+        });
+
+        it('QA 2026-12-06 BUG 2: after the freeze, a key no other tab has written since this tab last knew it is still written', () => {
+            localStorage.setItem('k', 'read');
+            const storage = configure(window);
+            expect(storage.get('k')).toBe('read');
+            storage.freeze();
+
+            expect(storage.set('k', 'polygon')).toBe(true);
+            expect(localStorage.getItem('k')).toBe('polygon');
+            // Its own write is what it knows now: the next write goes too.
+            expect(storage.set('k', 'polygon 2')).toBe(true);
+            expect(localStorage.getItem('k')).toBe('polygon 2');
+        });
+
+        it('QA 2026-12-06 BUG 2: a key the newer build wrote after this tab last knew it is never overwritten, even once read', () => {
+            localStorage.setItem('k', 'read');
+            const storage = configure(window);
+            storage.get('k');
+            storage.freeze();
+            localStorage.setItem('k', 'newer');
+            expect(storage.get('k')).toBe('newer');
+
+            expect(storage.set('k', 'older')).toBe(false);
+            expect(localStorage.getItem('k')).toBe('newer');
+            expect(storage.get('k')).toBe('older');
+        });
+
+        it('QA 2026-12-06 BUG 2: a new key nobody holds (a queued change) is written after the freeze; one another tab created is not', () => {
+            const storage = configure(window);
+            storage.freeze();
+            expect(storage.trySet('outbox.1', 'change')).toBe(true);
+            expect(localStorage.getItem('outbox.1')).toBe('change');
+
+            localStorage.setItem('outbox.2', 'theirs');
+            expect(storage.trySet('outbox.2', 'mine')).toBe(false);
+            expect(localStorage.getItem('outbox.2')).toBe('theirs');
+        });
+
+        it('QA 2026-12-06 BUG 2: a removal after the freeze reaches the profile only when nobody wrote the key since', () => {
+            localStorage.setItem('mine', 'a');
+            localStorage.setItem('theirs', 'a');
+            const storage = configure(window);
+            storage.get('mine');
+            storage.get('theirs');
+            storage.freeze();
+            localStorage.setItem('theirs', 'newer');
+
+            storage.remove('mine');
+            storage.remove('theirs');
+
+            expect(localStorage.getItem('mine')).toBeNull();
+            expect(localStorage.getItem('theirs')).toBe('newer');
+            expect(storage.get('theirs')).toBeNull();
+        });
+
+        it('PWA FR-016: the freeze is reported once, not silently', () => {
+            const storage = configure(window);
+            storage.freeze();
+            storage.freeze();
+            const logger = TestBed.inject(AppLogger);
+            expect(logger.warn).toHaveBeenCalledTimes(1);
+            expect(logger.warn).toHaveBeenCalledWith(expect.stringMatching(/newer build/i));
+        });
     });
 });
