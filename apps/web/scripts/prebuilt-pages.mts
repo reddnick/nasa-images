@@ -17,6 +17,9 @@ export const CLIENT_INDEX = 'index.csr.html';
 /** FR-017: the list area's message when scripts are off. */
 export const SCRIPTS_MESSAGE = 'Searching needs scripts to be enabled in your browser.';
 
+/** FR-001 (changed 2026-12-06): the sentence the owner dropped from the initial hint. */
+const DROPPED_HINT = 'Results appear as you type';
+
 /** FR-014: the only account wording a prebuilt page may carry. */
 const CHECKING = 'Checking sign-in';
 
@@ -89,6 +92,7 @@ export function checkSearchPage(html: string): string[] {
     if (field === undefined) problems.push('no search field with its label "Search phrase"');
     else if (!/\sautofocus(?:=""|\s|>)/.test(field)) problems.push('the search field has no autofocus (FR-011)');
     if (!html.includes('Search the NASA image library')) problems.push('no initial hint');
+    if (html.includes(DROPPED_HINT)) problems.push(`the hint still says "${DROPPED_HINT}" (FR-001, changed 2026-12-06)`);
     if (!new RegExp(`<noscript\\b[^>]*>\\s*${escape(SCRIPTS_MESSAGE)}\\s*</noscript>`).test(html)) {
         problems.push(`no scripts message "${SCRIPTS_MESSAGE}" (FR-017)`);
     }

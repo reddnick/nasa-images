@@ -108,9 +108,6 @@ export class SearchPage {
             ? `Type at least ${this.config.minLength} characters`
             : 'Search the NASA image library',
     );
-    protected readonly hintMessage = computed(() =>
-        this.status() === 'too-short' ? '' : 'Results appear as you type — no button, no Enter.',
-    );
     protected readonly loadingTitle = computed(() => `Searching for “${this.phrase()}”…`);
     protected readonly emptyTitle = computed(() => `No results for “${this.phrase()}”`);
     protected readonly errorMessage = computed(() => this.error()?.message ?? '');

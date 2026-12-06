@@ -32,7 +32,7 @@ Mirrored, with the owner's words, in
 [`search/typeahead-results/tasks.md`](../../search/typeahead-results/tasks.md)
 and [`platform/prerender/tasks.md`](../../platform/prerender/tasks.md).
 
-- [ ] T900 Tests first: `search.page.spec.ts` "FR-018: idle shows a hint and no list" asserts the title "Search the NASA image library" and the absence of "Results appear as you type"; `scripts/prebuilt-pages.spec.mts` fixture without the sentence, plus a case that `checkSearchPage` refuses a page carrying it — typeahead FR-018, prerender FR-001 · `apps/web/src/app/features/search/pages/search/search.page.spec.ts`, `apps/web/scripts/prebuilt-pages.spec.mts`
+- [x] T900 Tests first: `search.page.spec.ts` "FR-018: idle shows a hint and no list" asserts the title "Search the NASA image library" and the absence of "Results appear as you type"; `scripts/prebuilt-pages.spec.mts` fixture without the sentence, plus a case that `checkSearchPage` refuses a page carrying it — typeahead FR-018, prerender FR-001 · `apps/web/src/app/features/search/pages/search/search.page.spec.ts`, `apps/web/scripts/prebuilt-pages.spec.mts` — 94378f8 (red: page spec 1 failed / 37, node:test 1 failed / 40)
 - [ ] T901 `hintMessage` is `''` in the idle state; `checkSearchPage` refuses the sentence — typeahead FR-018, prerender FR-001 · `apps/web/src/app/features/search/pages/search/search.page.ts`, `apps/web/scripts/prebuilt-pages.mts`
 - [ ] T902 Prebuilt e2e: `first-page` asserts the sentence is absent; `takeover` re-run (the hint's box is shorter and must still not move) — prerender FR-001, FR-008 · `apps/web/e2e/prebuilt/first-page.prebuilt-spec.ts`, `apps/web/e2e/prebuilt/takeover.prebuilt-spec.ts`
 

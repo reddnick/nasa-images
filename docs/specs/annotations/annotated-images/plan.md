@@ -195,8 +195,9 @@ image"); the panel has no failed state of its own (FR-009).
 
 ## Hint sentence (typeahead FR-018, prerender FR-001, changed 2026-12-06)
 
-- `search.page.ts` `hintMessage`: `''` in the idle state as in
-  `too-short`; `AsyncStateComponent` already renders no message for `''`.
+- `search.page.ts` has no `hintMessage` any more: the hint binds only its
+  title, and `AsyncStateComponent` renders no message for its default `''`
+  (the idle and `too-short` states alike).
 - Tests: `search.page.spec.ts` "FR-018: idle shows a hint and no list"
   asserts the title and the absence of the sentence;
   `e2e/prebuilt/first-page.prebuilt-spec.ts` asserts the sentence is

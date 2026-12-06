@@ -77,7 +77,8 @@
         }
         @default {
             @if (!suggestionsOpen()) {
-                <app-async-state kind="hint" [title]="hintTitle()" [message]="hintMessage()" />
+                <!-- FR-018 (changed 2026-12-06): the hint is its title alone; the owner dropped the typing sentence. -->
+                <app-async-state kind="hint" [title]="hintTitle()" />
             }
         }
     }
