@@ -337,10 +337,14 @@ which gains `...platform.PLATFORM_PROVIDERS` after `SYNC_PROVIDERS`.
 override). That gives `enabled: !isDevMode()` and a `registrationStrategy`
 returning `inject(SwRegistrationGate).opened$`.
 `core/pwa/sw-registration-gate.ts` is a one-shot gate that the platform
-effect `openRegistrationGate` opens only once all three of these hold:
-the search page has rendered, the window `load` has fired, and no first
-batch is `loading`. The effect then waits one `requestIdleCallback`
-(timeout 5 s). The prefetch of the whole app therefore never competes with
+effect `openRegistrationGate` opens only once all of these hold: the first
+page has rendered with nothing in flight (`ApplicationRef.isStable` — a
+first batch loading is a pending task, so this covers "no first batch
+`loading`" on the search page and lets `/privacy` and `/account` open it
+too), and the window `load` has fired. The effect then waits for the
+browser's next idle moment (`WHEN_IDLE`: `requestIdleCallback`, timeout
+2 s). `checkForUpdates` starts only once the gate is open _(T655,
+2026-12-06)_. The prefetch of the whole app therefore never competes with
 the first search (SC-002).
 
 ### Core

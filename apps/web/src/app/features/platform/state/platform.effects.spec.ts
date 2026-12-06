@@ -1,7 +1,7 @@
 import { TestBed } from '@angular/core/testing';
 import { Store } from '@ngrx/store';
 import { MockStore, provideMockStore } from '@ngrx/store/testing';
-import { NEVER } from 'rxjs';
+import { NEVER, of, Subject } from 'rxjs';
 import { TestScheduler } from 'rxjs/testing';
 
 import { AppBuild } from '../../../core/config/app-version.token';
@@ -54,7 +54,7 @@ describe('platform effects', () => {
             const check = vi.fn(() => Promise.resolve(false));
             const updates = { isEnabled: true, check } as unknown as AppUpdates;
             expectObservable(
-                platformEffects.checkForUpdates(store as Store, updates),
+                platformEffects.checkForUpdates(store as Store, updates, of(undefined)),
                 `^ ${3 * UPDATE_CHECK_INTERVAL_MS - 1}ms !`,
             ).toBe('');
             scheduler.flush();
@@ -66,7 +66,7 @@ describe('platform effects', () => {
             const check = vi.fn(() => Promise.resolve(false));
             const updates = { isEnabled: true, check } as unknown as AppUpdates;
             expectObservable(
-                platformEffects.checkForUpdates(store as Store, updates),
+                platformEffects.checkForUpdates(store as Store, updates, of(undefined)),
                 `^ ${2 * UPDATE_CHECK_INTERVAL_MS}ms !`,
             ).toBe('');
             scheduler.flush();
@@ -156,6 +156,17 @@ describe('platform effects', () => {
         });
     });
 
+    it('FR-003, FR-013: no check before the registration gate opens', () => {
+        store.overrideSelector(selectIsOnline, true);
+        scheduler.run(({ expectObservable }) => {
+            const check = vi.fn(() => Promise.resolve(false));
+            const updates = { isEnabled: true, check } as unknown as AppUpdates;
+            expectObservable(platformEffects.checkForUpdates(store as Store, updates, NEVER), '^ 10ms !').toBe('');
+            scheduler.flush();
+            expect(check).not.toHaveBeenCalled();
+        });
+    });
+
     it('FR-020: without the worker the effects that need it stay silent', () => {
         scheduler.run(({ expectObservable }) => {
             const updates = {
@@ -165,7 +176,9 @@ describe('platform effects', () => {
                 unrecoverable$: NEVER,
             } as unknown as AppUpdates;
             store.overrideSelector(selectIsOnline, true);
-            expectObservable(platformEffects.checkForUpdates(store as Store, updates), '^ 10ms !').toBe('|');
+            expectObservable(platformEffects.checkForUpdates(store as Store, updates, of(undefined)), '^ 10ms !').toBe(
+                '|',
+            );
             expectObservable(
                 platformEffects.versionReady(updates, { dismissedVersion: () => null } as unknown as PlatformStorage),
             ).toBe('');
@@ -188,6 +201,48 @@ describe('platform effects', () => {
             );
             scheduler.flush();
             expect(clear).toHaveBeenCalledTimes(3);
+        });
+    });
+
+    describe('openRegistrationGate (FR-003)', () => {
+        function setup(readyState: DocumentReadyState): {
+            stable: Subject<boolean>;
+            gate: { open: ReturnType<typeof vi.fn> };
+            idle: { run: () => void };
+            fireLoad: () => void;
+        } {
+            const stable = new Subject<boolean>();
+            const target = new EventTarget();
+            const document = { readyState, defaultView: target } as unknown as Document;
+            const gate = { open: vi.fn() };
+            const idle: { run: () => void } = { run: () => undefined };
+            platformEffects
+                .openRegistrationGate({ isStable: stable }, document, gate, task => {
+                    idle.run = task;
+                    return () => undefined;
+                })
+                .subscribe();
+            return { stable, gate, idle, fireLoad: () => target.dispatchEvent(new Event('load')) };
+        }
+
+        it('FR-003: opens only once the first page is drawn with nothing in flight, the window has loaded, and the browser is idle', () => {
+            const { stable, gate, idle, fireLoad } = setup('interactive');
+            stable.next(false);
+            stable.next(true);
+            idle.run();
+            expect(gate.open).not.toHaveBeenCalled();
+
+            fireLoad();
+            expect(gate.open).not.toHaveBeenCalled();
+            idle.run();
+            expect(gate.open).toHaveBeenCalledTimes(1);
+        });
+
+        it('FR-003: a window that has already loaded waits only for the app to settle and an idle moment', () => {
+            const { stable, gate, idle } = setup('complete');
+            stable.next(true);
+            idle.run();
+            expect(gate.open).toHaveBeenCalledTimes(1);
         });
     });
 });

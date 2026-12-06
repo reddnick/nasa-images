@@ -1,12 +1,16 @@
-import { inject } from '@angular/core';
+import { DOCUMENT } from '@angular/common';
+import { ApplicationRef, inject } from '@angular/core';
 import { Actions, createEffect, ofType } from '@ngrx/effects';
 import { concatLatestFrom } from '@ngrx/operators';
 import { Store } from '@ngrx/store';
 import {
+    combineLatest,
     defer,
     distinctUntilChanged,
     EMPTY,
     filter,
+    first,
+    fromEvent,
     ignoreElements,
     map,
     merge,
@@ -20,7 +24,9 @@ import {
 
 import { NETWORK_ONLINE } from '../../../core/lifecycle/online.token';
 import { PAGE_RELOAD } from '../../../core/lifecycle/page-reload.token';
+import { WHEN_IDLE } from '../../../core/lifecycle/when-idle.token';
 import { OfflineStore } from '../../../core/offline/offline-store';
+import { SwRegistrationGate } from '../../../core/pwa/sw-registration-gate';
 import { BrowserStorage } from '../../../core/storage/browser-storage';
 import { accountActions } from '../../account';
 import { AppUpdates } from '../data/app-updates';
@@ -54,9 +60,15 @@ const connection = createEffect(
  * its own. The worker's own check on navigation cannot be switched off; offline it fails on the device.
  */
 const checkForUpdates = createEffect(
-    (store = inject(Store), updates: AppUpdates = inject(AppUpdates)) => {
+    (
+        store = inject(Store),
+        updates: AppUpdates = inject(AppUpdates),
+        gateOpened$: Observable<void> = inject(SwRegistrationGate).opened$,
+    ) => {
         if (!updates.isEnabled) return EMPTY;
-        return timer(0, UPDATE_CHECK_INTERVAL_MS).pipe(
+        // Once the gate is open: the first check never competes with the first page (FR-003).
+        return gateOpened$.pipe(
+            switchMap(() => timer(0, UPDATE_CHECK_INTERVAL_MS)),
             concatLatestFrom(() => store.select(selectIsOnline)),
             filter(([, isOnline]) => isOnline),
             switchMap(() => defer(() => updates.check()).pipe(ignoreElements())),
@@ -192,7 +204,37 @@ const clearSavedContent = createEffect(
     { functional: true, dispatch: false },
 );
 
+/** The window's `load` has fired — now, or once it does. */
+function windowLoaded(document: Document): Observable<unknown> {
+    const view = document.defaultView;
+    if (document.readyState === 'complete' || !view) return of(undefined);
+    return fromEvent(view, 'load').pipe(first());
+}
+
+/**
+ * FR-003, SC-002: the worker registers — and prefetches the whole app — only once the first page is drawn
+ * with nothing in flight (`ApplicationRef.isStable`: a first batch loading is a pending task), the window
+ * has loaded, and then at the browser's next idle moment.
+ */
+const openRegistrationGate = createEffect(
+    (
+        appRef: Pick<ApplicationRef, 'isStable'> = inject(ApplicationRef),
+        document: Document = inject(DOCUMENT),
+        gate: Pick<SwRegistrationGate, 'open'> = inject(SwRegistrationGate),
+        whenIdle: (task: () => void) => () => void = inject(WHEN_IDLE),
+    ) => {
+        return combineLatest([appRef.isStable.pipe(filter(Boolean), first()), windowLoaded(document)]).pipe(
+            switchMap(() => new Observable<void>(subscriber => whenIdle(() => subscriber.next()))),
+            first(),
+            tap(() => gate.open()),
+            ignoreElements(),
+        );
+    },
+    { functional: true, dispatch: false },
+);
+
 export const platformEffects = {
+    openRegistrationGate,
     clearSavedContent,
     start,
     connection,
