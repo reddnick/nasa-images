@@ -294,6 +294,15 @@ change the page at takeover, and the fix for each:
     no `data-app-ready` yet, read when the component is created). A later
     page, drawn by a navigation inside the app, focuses the field as before,
     even when the header link that led there has focus (T822).
+  - The focused look (QA 2026-12-06 BUG 1): Material marks a field focused
+    only on a focus event, which a field focused by `autofocus` before
+    any script never sends. A global rule in `src/styles.scss` gives an
+    outlined field whose input has `:focus` Material's focused outline
+    (the same tokens), so the prebuilt page looks focused from the first
+    paint; and at takeover the search box dispatches a `focus` event on
+    the field when its own `focusin` never came, so Material's input marks
+    itself focused at once. A pixel comparison before and after takeover
+    (light 1280 px, dark 360 px) proves it.
   - `autofocus` is rendered only while the page is built
     (`[attr.autofocus]`, `''` on the server, `null` in the browser). A field
     the browser draws after a navigation would otherwise be focused by the

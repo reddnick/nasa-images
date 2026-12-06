@@ -126,6 +126,10 @@ export class SearchBoxComponent {
         // A later page (a navigation inside the app) focuses the field as before prerender.
         if (!this.isOnFirstPage || active === null || active === this.document.body) this.focus();
         if (this.document.activeElement !== field) return;
+        // QA 2026-12-06 BUG 1: a focus the field already had sends no event, so Material's input would show
+        // the focused look only after some later change. It learns of the focus now, from the same `focus`
+        // event its own listener waits for — dispatched on the field alone, it moves nothing.
+        if (!this.focused()) field.dispatchEvent(new FocusEvent('focus'));
         this.focused.set(true);
         if (field.value === '') this.trigger().openPanel();
     }

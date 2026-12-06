@@ -305,7 +305,10 @@ describe('SearchBoxComponent at takeover (platform/prerender)', () => {
 
     /** Focus events never reach the field's listeners — as with a field focused before the app ran. */
     function focusEventsAlreadyHappened(): void {
-        const swallow = (event: Event): void => event.stopImmediatePropagation();
+        // Only the browser's own (trusted) focus events: the component may still announce a focus it found.
+        const swallow = (event: Event): void => {
+            if (event.isTrusted) event.stopImmediatePropagation();
+        };
         document.addEventListener('focusin', swallow, true);
         document.addEventListener('focus', swallow, true);
         cleanups.push(() => {
@@ -365,6 +368,16 @@ describe('SearchBoxComponent at takeover (platform/prerender)', () => {
         expect(document.activeElement).toBe(field);
         expect(field.getAttribute('aria-expanded')).toBe('true');
         expect(document.querySelectorAll('mat-option')).toHaveLength(2);
+    });
+
+    it('QA 2026-12-06 BUG 1: a field focused before takeover is marked focused by Material at once, with no focus event', async () => {
+        focusEventsAlreadyHappened();
+        await render();
+        await fixture.whenStable();
+        expect(document.activeElement).toBe(field);
+        expect((fixture.nativeElement as HTMLElement).querySelector('mat-form-field')?.classList).toContain(
+            'mat-focused',
+        );
     });
 
     it('FR-011: a field drawn in the browser has no autofocus — the browser would focus it before its bindings exist', async () => {
