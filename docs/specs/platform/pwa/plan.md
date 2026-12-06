@@ -798,7 +798,14 @@ suggestions that the start-up focus had opened, so a click on the field
 picked a suggestion. Floating, it moves nothing (CLS 0, as prerender
 FR-009 promises); reserving its height under the header would have cost
 every page a blank row, and moving the suggestions with the field would
-still have shifted the page.
+still have shifted the page. So that the bar hides nothing either _(QA
+2026-12-06 re-test 2, FR-018: it covered the footer's version line)_,
+`update-bar` also renders an invisible, `inert` copy of the notice in the
+page's flow, at its very end: the page can always scroll clear of the
+bar, and the room appears below the footer, where it moves nothing on
+screen. While the bar is up, a `ResizeObserver` keeps the document's
+`scroll-padding-bottom` at the bar's height, so what focus or a link
+scrolls into view never lands under it.
 
 `update-notice` is a non-modal `role="status"` bar with **Reload** and a
 dismiss button (`aria-label="Dismiss"`). While `switching`, it shows
