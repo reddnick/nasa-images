@@ -26,6 +26,8 @@ export const searchActions = createActionGroup({
         'Saved Batch Missing': props<{ phrase: string }>(),
         /** PWA FR-009: the device is online again; a list of saved results may load its next batches. */
         'Connection Returned': emptyProps(),
+        /** PWA FR-011: a row's network thumbnail was shown on screen (it loaded). */
+        'Thumbnail Shown': props<{ url: string }>(),
         /** PWA FR-011: saved thumbnails of `phrase`'s rows as object URLs of this session, by asset URL. */
         'Saved Thumbnails Resolved': props<{ phrase: string; sources: Readonly<Record<string, string>> }>(),
         /** The list scrolled near its end (FR-009). */

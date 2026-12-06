@@ -227,4 +227,29 @@ describe('ResultListComponent', () => {
         host.querySelector('button')?.click();
         expect(retried).toHaveBeenCalledTimes(1);
     });
+
+    it('PWA FR-011, FR-012: rows get their saved thumbnail by asset URL, and the offline placeholder without one', async () => {
+        const items = results(2).map((item, index) => ({ ...item, thumbnailUrl: `https://t/${index}` }));
+        fixture = TestBed.createComponent(ResultListComponent);
+        fixture.componentRef.setInput('results', items);
+        fixture.componentRef.setInput('counts', { loaded: 2, total: 2 });
+        fixture.componentRef.setInput('tail', { kind: 'end' });
+        fixture.componentRef.setInput('savedThumbnails', { 'https://t/0': 'blob:zero' });
+        fixture.componentRef.setInput('offline', true);
+        await fixture.whenStable();
+        host = fixture.nativeElement as HTMLElement;
+
+        const rows = host.querySelectorAll('[role="option"]');
+        expect(rows[0]?.querySelector('img')?.getAttribute('src')).toBe('blob:zero');
+        expect(rows[1]?.querySelector('[aria-label="Needs a connection"]')).not.toBeNull();
+    });
+
+    it('PWA FR-011: a row whose thumbnail was shown is passed on with its URL', async () => {
+        const items = results(1).map(item => ({ ...item, thumbnailUrl: 'https://t/0' }));
+        await render(items);
+        const shown: string[] = [];
+        fixture.componentInstance.thumbnailShown.subscribe(url => shown.push(url));
+        host.querySelector('[role="option"] img')?.dispatchEvent(new Event('load'));
+        expect(shown).toEqual(['https://t/0']);
+    });
 });

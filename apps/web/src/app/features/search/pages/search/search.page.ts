@@ -9,12 +9,14 @@ import {
     untracked,
     viewChild,
 } from '@angular/core';
+import { toSignal } from '@angular/core/rxjs-interop';
 import { MatButton, MatIconButton } from '@angular/material/button';
 import { Store } from '@ngrx/store';
 
 import { HISTORY_CONFIG } from '../../../../core/config/history-config.token';
 import { NASA_API_BASE_URL } from '../../../../core/config/nasa-api-base-url.token';
 import { SEARCH_CONFIG } from '../../../../core/config/search-config.token';
+import { NETWORK_ONLINE } from '../../../../core/lifecycle/online.token';
 import { AsyncStateComponent, LazyDialog, PreconnectOnFocusDirective } from '../../../../shared';
 import { ResultListComponent } from '../../components/result-list/result-list.component';
 import { SearchBoxComponent } from '../../components/search-box/search-box.component';
@@ -28,6 +30,7 @@ import {
     selectError,
     selectPhrase,
     selectResults,
+    selectSavedThumbnails,
     selectScrollIndex,
     selectStatus,
     selectTail,
@@ -75,6 +78,11 @@ export class SearchPage {
     protected readonly error = this.store.selectSignal(selectError);
     private readonly tailOrNull = this.store.selectSignal(selectTail);
     protected readonly tail = computed((): Tail => this.tailOrNull() ?? IDLE_TAIL);
+    /** PWA FR-011: saved thumbnails of the rows, shown offline. */
+    protected readonly savedThumbnails = this.store.selectSignal(selectSavedThumbnails);
+    /** PWA FR-012: the rows say a thumbnail needs a connection while the device reports itself offline. */
+    protected readonly offline = computed(() => !this.online());
+    private readonly online = toSignal(inject(NETWORK_ONLINE), { requireSync: true });
 
     /** FR-021: read once when the page is created; the list scrolls there and leaving saves the newest value. */
     protected readonly restoreIndex = this.store.selectSignal(selectScrollIndex)();
@@ -162,6 +170,11 @@ export class SearchPage {
 
     protected onRetryTail(): void {
         this.store.dispatch(searchActions.retryTail());
+    }
+
+    /** PWA FR-011: only a row really shown on screen has its thumbnail saved. */
+    protected onThumbnailShown(url: string): void {
+        this.store.dispatch(searchActions.thumbnailShown({ url }));
     }
 
     protected onActivate(id: string): void {

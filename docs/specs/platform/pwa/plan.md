@@ -503,8 +503,12 @@ export type SearchState =
   `offline` without one → the existing placeholder with the label "Needs
   a connection", otherwise the existing `ngSrc` image.
 - `thumbnailShown({ url })` → effect `saveThumbnail`: online, the URL is
-  among a saved first batch's `thumbnails`, not yet saved →
-  `OfflineImages.save('thumbnail', …)`. A row never shown on screen is
+  a thumbnail of the current list's first `batchSize` rows (the batch that
+  is saved), not yet saved this session →
+  `OfflineImages.save('thumbnail', …)`; a failed save may be tried again
+  when the row is shown again. `result-list` passes `savedThumbnails`,
+  `offline` (the page's `NETWORK_ONLINE` signal) and `thumbnailShown`
+  through _(T625, 2026-12-06)_. A row never shown on screen is
   never downloaded for saving (FR-011, changed 2026-12-05), and offline
   it shows the "Needs a connection" placeholder.
 - `savedBatchLoaded` → effect `resolveSavedThumbnails` →

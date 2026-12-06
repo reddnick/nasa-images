@@ -52,12 +52,18 @@ export class ResultListComponent {
     readonly rowHeight = input(88);
     /** FR-021: where the user was when they left. */
     readonly initialScrollIndex = input(0);
+    /** PWA FR-011: saved thumbnails — asset URL → object URL. */
+    readonly savedThumbnails = input<Readonly<Record<string, string>>>({});
+    /** PWA FR-012: the device reports itself offline. */
+    readonly offline = input(false);
 
     readonly loadMore = output<void>();
     readonly activate = output<string>();
     readonly retryTail = output<void>();
     readonly scrollIndex = output<number>();
     readonly escape = output<void>();
+    /** PWA FR-011: a row's network thumbnail was shown on screen. */
+    readonly thumbnailShown = output<string>();
 
     private readonly viewport = viewChild(CdkVirtualScrollViewport);
     private readonly destroyRef = inject(DestroyRef);

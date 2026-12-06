@@ -5,6 +5,7 @@ import { concatLatestFrom } from '@ngrx/operators';
 import { Action, Store } from '@ngrx/store';
 import {
     catchError,
+    forkJoin,
     debounce,
     debounceTime,
     defer,
@@ -28,13 +29,15 @@ import { SEARCH_CONFIG, SearchConfig } from '../../../core/config/search-config.
 import { toAppError, withoutCause } from '../../../core/error/app-error';
 import { NETWORK_ONLINE, NETWORK_ONLINE_NOW } from '../../../core/lifecycle/online.token';
 import { AppLogger } from '../../../core/logging/app-logger';
+import { OfflineImages } from '../../../core/offline/offline-images';
+import { offlineKey } from '../../../core/offline/offline.models';
 import { NasaImagesApi } from '../data/nasa-images.api';
 import { isTooShort, normalisePhrase } from '../data/phrase';
 import { SavedResults } from '../data/saved-results';
 
 import { selectHistoryHydrated, selectStoredEntries } from './history.selectors';
 import { searchActions } from './search.actions';
-import { selectLoadRequest, selectPhrase } from './search.selectors';
+import { selectLoadRequest, selectPhrase, selectResults } from './search.selectors';
 
 /**
  * The typeahead pipeline (FR-001–FR-006): normalise, wait for the pause
@@ -144,6 +147,69 @@ const pruneSavedResults = createEffect(
         );
     },
     { functional: true, dispatch: false },
+);
+
+/**
+ * PWA FR-011 (changed 2026-12-05): a thumbnail is saved only once its row has been shown on screen
+ * online, and only for a row of the first batch — the batch that is saved. Once per session; a
+ * failed save may be tried again when the row is shown again.
+ */
+const saveThumbnail = createEffect(
+    (
+        actions$ = inject(Actions),
+        store = inject(Store),
+        isOnlineNow: () => boolean = inject(NETWORK_ONLINE_NOW),
+        images: OfflineImages = inject(OfflineImages),
+        config: SearchConfig = inject(SEARCH_CONFIG),
+    ) => {
+        const saved = new Set<string>();
+        return actions$.pipe(
+            ofType(searchActions.thumbnailShown),
+            filter(({ url }) => !saved.has(url) && isOnlineNow()),
+            concatLatestFrom(() => store.select(selectResults)),
+            filter(([{ url }, results]) => results.slice(0, config.batchSize).some(row => row.thumbnailUrl === url)),
+            mergeMap(([{ url }]) => {
+                saved.add(url);
+                return defer(() => images.save('thumbnail', offlineKey.thumbnail(url), url)).pipe(
+                    tap(isSaved => {
+                        if (!isSaved) saved.delete(url);
+                    }),
+                    ignoreElements(),
+                );
+            }),
+        );
+    },
+    { functional: true, dispatch: false },
+);
+
+/** PWA FR-011: offline, the rows of a saved batch show their saved thumbnails (object URLs of this session). */
+const resolveSavedThumbnails = createEffect(
+    (actions$ = inject(Actions), images: OfflineImages = inject(OfflineImages)) => {
+        return actions$.pipe(
+            ofType(searchActions.savedBatchLoaded),
+            switchMap(({ batch }) => {
+                const urls = [
+                    ...new Set(batch.results.flatMap(row => (row.thumbnailUrl === null ? [] : [row.thumbnailUrl]))),
+                ];
+                if (urls.length === 0) return of();
+                return forkJoin(
+                    urls.map(url =>
+                        defer(() => images.source(offlineKey.thumbnail(url))).pipe(map(src => [url, src] as const)),
+                    ),
+                ).pipe(
+                    map(pairs =>
+                        searchActions.savedThumbnailsResolved({
+                            phrase: batch.phrase,
+                            sources: Object.fromEntries(
+                                pairs.flatMap(([url, src]) => (src === null ? [] : [[url, src]])),
+                            ),
+                        }),
+                    ),
+                );
+            }),
+        );
+    },
+    { functional: true },
 );
 
 /** PWA FR-009, User Story 2 scenario 6: the device came back online — a saved list may scroll on. */
@@ -278,6 +344,8 @@ export const searchEffects = {
     saveFirstBatch,
     pruneSavedResults,
     connectionReturned,
+    saveThumbnail,
+    resolveSavedThumbnails,
     loadNextPage,
     retry,
     report,

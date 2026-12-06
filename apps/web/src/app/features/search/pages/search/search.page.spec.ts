@@ -402,4 +402,25 @@ describe('SearchPage', () => {
             expect(toggles).toEqual([]);
         });
     });
+
+    it('PWA FR-011: a row whose thumbnail was shown is reported to the store with its URL', async () => {
+        await render(READY);
+        const list = fixture.debugElement.query(By.directive(ResultListComponent))
+            .componentInstance as ResultListComponent;
+        list.thumbnailShown.emit('https://t/a');
+        expect(dispatched).toContainEqual(searchActions.thumbnailShown({ url: 'https://t/a' }));
+    });
+
+    it('PWA FR-011: saved thumbnails reach the list', async () => {
+        await render(
+            reducer(
+                READY,
+                searchActions.savedThumbnailsResolved({ phrase: 'moon', sources: { 'https://t/a': 'blob:a' } }),
+            ),
+        );
+        const list = fixture.debugElement.query(By.directive(ResultListComponent))
+            .componentInstance as ResultListComponent;
+        expect(list.savedThumbnails()).toEqual({ 'https://t/a': 'blob:a' });
+        expect(list.offline()).toBe(false);
+    });
 });
