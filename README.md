@@ -26,6 +26,7 @@ pnpm --filter web test:e2e    # browser tests (Playwright, NASA mocked, desktop 
 pnpm --filter web perf        # measurements: scroll frames, time to first results (production build)
 pnpm --filter web test:e2e:prebuilt  # after a build: the prebuilt pages in the browser (in `pnpm verify`)
 pnpm --filter web perf:first-page    # after a build: the first page on a throttled phone
+pnpm --filter web test:e2e:pwa       # two production builds under the service worker (outside verify)
 ```
 
 No API key, no backend and no licence key are needed: the web app talks to
@@ -165,6 +166,24 @@ build's (loads alternating between the two builds).
 | `/` and `/search`                              | `index.html` 17.2 kB raw / 3.0 kB brotli | 95.5 kB raw / 12.8 kB brotli each (inline critical CSS)                  |
 | `/privacy`                                     | (same `index.html`)                      | 31.0 kB raw / 7.4 kB brotli                                              |
 | Any other address (`index.csr.html`)           | —                                        | 19.0 kB raw / 3.8 kB brotli                                              |
+
+### On the device (`platform/pwa`, measured 2026-12-06)
+
+The same throttled phone profile, Chromium, after one complete visit; the
+worker answers every navigation with `index.csr.html`, so a start from the
+device draws the app itself (owner, 2026-12-06). Medians of 5
+(`e2e/pwa/measure.pwa-spec.ts`, in `pnpm --filter web test:e2e:pwa`).
+
+| Measure (target)                                            | Measured                                                                                           |
+| ----------------------------------------------------------- | -------------------------------------------------------------------------------------------------- |
+| Repeat visit, field accepts typing (SC-001: ≤ 1 s)          | **0.34 s**, no app file from the network                                                           |
+| Offline start, history suggested (SC-003: ≤ 2 s)            | **0.33 s**; unthrottled, 20/20 starts across restarts in Chromium, Firefox and WebKit, all < 0.2 s |
+| First visit usable vs `main` (SC-002: ≤ +5 %)               | **2.80 s** vs 2.68 s on `main` b3b7427 (+4.4 %); largest paint 0.70 s on both                      |
+| First visit performance score (SC-002: ≥ 90)                | not measured here — Lighthouse needs the owner's run, as for prerender T833                        |
+| Offline: saved results / saved image with polygons (SC-004) | 30–35 ms (≤ 100 ms) / 93–97 ms (≤ 500 ms), unthrottled                                             |
+
+The initial bundle grows 419.3 → 428.9 kB raw with the worker's client and
+the deferred shell blocks.
 
 Two measured cuts worth copying: `zod/mini` instead of the chainable Zod
 build took the data chunk from 444 kB to 34 kB raw, and moving from PrimeNG

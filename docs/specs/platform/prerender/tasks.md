@@ -1,7 +1,7 @@
 ---
 spec: ./spec.md
 plan: ./plan.md
-status: In progress
+status: Done
 owner: '@reddnick'
 created: 2026-12-05
 updated: 2026-12-06
@@ -182,10 +182,19 @@ marked _(Qn)_.
 - [x] T862 `/review` — findings fixed or answered — no CRITICAL/HIGH; owner 2026-12-06 (`handoff/decisions.md`): MEDIUM a privacy page without a header is now a page-check problem — 89aa5d9 (node:test 56/56); MEDIUM the merged server config tested as one, a real request stops the render — 884b04f (red with the interceptor's report removed); LOW a throwing `destroy()` no longer hides the render error — 6202278 (server error handler 5/5); `serve-dist` 404 for a missing asset, 127.0.0.1 only, security headers left to the real host — b905109 (prebuilt e2e 73/73). Event replay's console error accepted into Known issues — 6da4427. `pnpm build` with the page checks green
 - [x] T863 `/qa docs/specs/platform/prerender/spec.md` — report path, BUGs fixed and re-tested — first run `.qa/reports/2026-12-06-platform-prerender.md` (commit 848039e): 3 BUG fixed, each with its test first — BUG 1 the focused look 2949bb8, BUG 2 the preloads on `/search/` and `/privacy/` 3e9a9a7, BUG 3 the account area's box 31b485f; SC-005 and the measuring profile clarified in the spec 40727e8; `/nope` predates prerender (Known issues). Re-test `.qa/reports/2026-12-06-platform-prerender-retest.md`: clean, 0 BUG; its SPEC-GAP (the privacy page when the app never loads) answered by the owner ("Only the search page"): FR-013 and FR-014 changed 0fdeaa2, the checking spinner stops at 10 s on both prebuilt pages 161e836 (prebuilt e2e `load-failure` 12/12)
 
+## 2026-12-06 — FR-019, SC-009, User Story 5, built by `platform/pwa`
+
+Owner, 2026-12-06: "A: index.csr.html for every address" — the worker answers every navigation with `index.csr.html`; prebuilt pages serve only pages that come from the network. FR-019, User Story 5 scenario 1 and SC-009 were reworded to match (5e314dc).
+
+- [x] T870 The worker lists `/index.html`, `/search/index.html`, `/privacy/index.html` and `/index.csr.html`, answers navigations with `/index.csr.html`, and `index.preloadInitial` is on — FR-019 · `apps/web/ngsw-config.json`, `angular.json` — cb61038 on `feat/platform-pwa` (`ngsw.json` hashes all match after the preload step; prebuilt e2e 105/105 with workers blocked)
+- [x] T871 The post-build steps run after `scripts/build.mts`, and the worker manifest is regenerated after them — FR-019 · `apps/web/package.json` — a422138, cb61038
+- [x] T872 SC-009: repeat visit within 1 s and offline start within 2 s on the throttled mobile profile; 20 offline starts of a signed-in device with no "not signed in" — `e2e/pwa/measure.pwa-spec.ts`, `accounts-and-limits.pwa-spec.ts` — repeat visit median 0.34 s, offline start median 0.33 s; 20/20 signed-in offline starts never "not signed in"
+- [x] T873 User Story 5: an offline start draws the search page from the device and the privacy policy is available (scenario 1), a signed-in device goes from checking to the account with "waiting — offline" (2), versions never mix (3, the PWA updates suite), a repeat visit stays under 1 s (4) — `e2e/pwa/*.pwa-spec.ts` — `pnpm --filter web test:e2e:pwa` green (see the PWA tasks T681–T685)
+
 ## Open
 
-- Every task of this branch is done. The tasks stay `In progress` and the spec `Approved` (the plan is `Implemented`) only because of the item below, which waits for `platform/pwa`. ADR-0013 is `Accepted`.
-- **FR-019, SC-009, User Story 5** cannot be built or measured until `platform/pwa` exists. Prerender ships first (owner, 2026-12-05: "Prerender first, then PWA"), so the PWA branch does these. Owner decides, when it ships, how the worker serves the prebuilt pages.
+- Every task is done (FR-019, SC-009 and User Story 5 by `platform/pwa`, 2026-12-06, section above). The spec stays `Approved` until the owner moves it after `/qa` of the PWA. ADR-0013 is `Accepted`.
+- ~~**FR-019, SC-009, User Story 5** cannot be built or measured until `platform/pwa` exists.~~ Done 2026-12-06. Prerender ships first (owner, 2026-12-05: "Prerender first, then PWA"), so the PWA branch does these. Owner decides, when it ships, how the worker serves the prebuilt pages.
   - List `/search/index.html`, `/privacy/index.html` and `/index.csr.html` in `ngsw-config.json`.
   - Decide how the worker serves navigations. The Angular worker serves one `index` for every address; the prebuilt search page served for `/privacy` would break hydration, and `index.csr.html` gives an offline start without a prebuilt page.
   - Set `index.preloadInitial: true` once `serviceWorker` is on.

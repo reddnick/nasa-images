@@ -105,20 +105,20 @@ were written the same day (owner: "ADR for PWA (T600–T602)").
 - [x] T682 Offline: history, saved results, missing phrase, tail, saved image + polygons, an unseen row's placeholder, reconnect — User Story 2, FR-005–FR-012, FR-019, SC-003–SC-005 · `e2e/pwa/offline.pwa-spec.ts` — d67c1d0 (pwa e2e offline journey 1/1, Chromium; SC-004 33 ms results, 96 ms image)
 - [x] T683 Updates with build B: notice, Reload in two tabs, busy gesture, dismissal, next start, a new tab next to an old one, the worker's own check offline — User Story 3, FR-013–FR-016, SC-006 · `e2e/pwa/updates.pwa-spec.ts` — 9ef6a8a + 995ed8a (pwa e2e updates 5/5, Chromium)
 - [x] T684 Signed in offline, offline sign-out and pending settlement, SC-010 store scan, storage limit (1 MB), no request after close — User Stories 5 and 6, FR-022–FR-028, FR-030, SC-007, SC-009, SC-010 · `e2e/pwa/accounts-and-limits.pwa-spec.ts` — b55b9a2 (pwa e2e accounts and limits 5/5, Chromium; limit test with 9 MB images against the real 50 MB — deviation)
-- [x] T685 Run the PWA suite (Chromium, Firefox; WebKit if it runs workers) — counts here — HASH (test:e2e:pwa: 17 passed — Chromium 15/15, Firefox and WebKit offline start 1/1 each — 28 skipped by design; SC-003 unthrottled 20/20 per browser: Chromium 93–120 ms, Firefox 166–191 ms, WebKit 140–172 ms)
+- [x] T685 Run the PWA suite (Chromium, Firefox; WebKit if it runs workers) — counts here — 31fe149 (test:e2e:pwa: 17 passed — Chromium 15/15, Firefox and WebKit offline start 1/1 each — 28 skipped by design; SC-003 unthrottled 20/20 per browser: Chromium 93–120 ms, Firefox 166–191 ms, WebKit 140–172 ms)
 
 ## Docs
 
-- [ ] T690 Plan matches the code (names, routes); `perf/lcp-waterfall` and prerender re-checked — plan «Edge cases»
-- [ ] T691 Spec matches the code; FR numbers unchanged (the FR-011, FR-013, FR-014 and Out of Scope changes of 2026-12-05 are already in) — spec
-- [ ] T692 `HANDOFF.md`: deviations and known issues found while building
-- [ ] T693 `docs/specs/README.md` row and statuses
+- [x] T690 Plan matches the code (names, routes); `perf/lcp-waterfall` and prerender re-checked — plan «Edge cases» — this commit (plan: file structure, Service worker, Registration, Verification, Interplay re-checked against perf and prerender on main; plan → Implemented)
+- [x] T691 Spec matches the code; FR numbers unchanged (the FR-011, FR-013, FR-014 and Out of Scope changes of 2026-12-05 are already in) — spec — this commit (spec unchanged, FR numbers unchanged; prerender FR-019, US5-1, SC-009 changed 2026-12-06 in 5e314dc)
+- [x] T692 `HANDOFF.md`: deviations and known issues found while building — this commit (HANDOFF Known issues: sign-out after an offline start, idle tab with suggestions open, SC-002 score, T698; four Environment traps)
+- [x] T693 `docs/specs/README.md` row and statuses — this commit (README row: plan Implemented, tasks In progress; prerender tasks Done)
 
 ## Verification
 
 - [ ] T695 Targeted tests of the touched files — `offline|saved|platform|search|annotations|account` (N/N)
 - [ ] T696 `pnpm verify` once at the end — web N/N, api unit N/N, api e2e N/N, web e2e N/N
-- [ ] T697 Measurements: SC-001, SC-002 (vs `main`), SC-003 — `pnpm --filter web perf`, numbers in README
+- [x] T697 Measurements: SC-001, SC-002 (vs `main`), SC-003 — `pnpm --filter web perf`, numbers in README — 164b608 + this commit (throttled mobile: SC-001 repeat visit median 336 ms ≤ 1 s; SC-003 offline start median 325 ms ≤ 2 s; SC-002 usable 2797 vs 2679 ms on main b3b7427, +4.4 % ≤ 5 % after the platform preload fix (was 3333 ms, +24 %); SC-002 score not measured — owner's Lighthouse run; numbers in README)
 - [ ] T698 Manual matrix FR-020: Chrome, Edge, Firefox, Safari — desktop and mobile — offline start and update notice
 - [ ] T699 `/review` — findings fixed or answered
 - [ ] T700 `/qa docs/specs/platform/pwa/spec.md` — report path, BUGs fixed and re-tested
@@ -130,3 +130,5 @@ were written the same day (owner: "ADR for PWA (T600–T602)").
 - Owner, 2026-12-06: "PWA: the IndexedDB wrapper" — the PWA core (T605–T612) is built now on `feat/platform-pwa`, in parallel with prerender's review fixes, without touching the web build, app config, routes or pages.
 - When implementation starts is the owner's call; the account and sync
   seams (T640–T643) build on `feat/sync-user-data`.
+- 2026-12-06: prerender reached `main` and everything else was built after it. Owner on T658: "A: index.csr.html for every address" — the worker answers every navigation with `index.csr.html` (prerender FR-019, User Story 5 scenario 1, SC-009 changed 2026-12-06).
+- Open: T698 (manual matrix — a person with the four browsers on desktop and mobile), T699–T700 (`/review`, `/qa`, the coordinator's). Two questions for the owner are in `HANDOFF.md` Known issues: signing out after an offline start, and an idle tab with its suggestions open.

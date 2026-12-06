@@ -1,7 +1,7 @@
 ---
 spec: ./spec.md
 tasks: ./tasks.md
-status: Approved
+status: Implemented
 owner: '@reddnick'
 created: 2026-12-05
 updated: 2026-12-06
@@ -731,15 +731,18 @@ cause horizontal scroll at 360 px.
 
 ```
 apps/web/
-├── ngsw-config.json                                   # new — FR-001, FR-002, FR-004
-├── angular.json                                       # production: serviceWorker
-├── package.json                                       # @angular/service-worker, fake-indexeddb (dev), build → scripts/build.mts, test:e2e:pwa
-├── scripts/build.mts                                  # new — ng build --define APP_BUILD (FR-018)
+├── ngsw-config.json                                   # new — index /index.csr.html; FR-001, FR-002, FR-004
+├── angular.json                                       # production: serviceWorker, index.preloadInitial
+├── package.json                                       # @angular/service-worker, fake-indexeddb (dev); build → scripts/build.mts … ngsw-config; test:e2e:pwa
+├── scripts/{build,app-build}.mts                      # new — ng build --define APP_BUILD (FR-018)
 ├── eslint.config.mjs                                  # platform zone; FR-029 rule
 ├── scripts/eslint-rules.spec.mts                      # new — FR-029 and platform-zone fixtures (node:test)
-├── playwright.pwa.config.ts                           # new — two production builds, chromium + firefox (+ webkit if it runs workers)
-├── e2e/pwa/serve-builds.mjs                           # new — node:http static server, switch build A → B
+├── playwright.pwa.config.ts                           # new — Chromium suite; Firefox and WebKit: offline start
+├── playwright.prebuilt.config.ts                      # serviceWorkers: 'block'
+├── e2e/pwa/{build-pair,serve-builds}.mts              # new — builds A and B; node:http on localhost:4500
+├── e2e/pwa/pwa.ts                                     # new — helpers (one complete visit, proxy mock, store reads)
 ├── e2e/pwa/*.pwa-spec.ts                              # new — see Verification
+├── e2e/fixtures/nasa.ts                               # mockNasa takes a page or a context
 └── src/
     ├── test-setup.ts                                  # fake-indexeddb/auto
     └── app/
@@ -751,11 +754,11 @@ apps/web/
         │   ├── lifecycle/online.token.ts              # + NETWORK_ONLINE_NOW
         │   ├── http/retry.interceptor.ts              # no retry offline
         │   ├── storage/browser-storage.ts             # + freeze()
-        │   ├── pwa/sw-registration-gate.ts
+        │   ├── pwa/{sw-registration-gate,sw-registration}.ts
         │   └── offline/{offline-db,offline-store,offline-images,offline.models}.ts
         ├── features/
         │   ├── search/
-        │   │   ├── data/{saved-results,saved-results.schemas}.ts
+        │   │   ├── data/{saved-results,saved-results.schemas,saved-ago}.ts
         │   │   ├── data/nasa-images.api.ts            # fetchedAt
         │   │   ├── state/search.{actions,reducer,selectors,effects}.ts
         │   │   ├── state/history.effects.ts           # remember savedBatchLoaded
@@ -765,7 +768,7 @@ apps/web/
         │   │   ├── state/annotations.{actions,reducer,selectors,effects}.ts
         │   │   └── components/polygon-editor-dialog/…
         │   ├── account/
-        │   │   ├── data/{pending-sign-out,account-messages}.ts
+        │   │   ├── data/{pending-sign-out,account-messages,account.api}.ts  # account.api: signOutOwed
         │   │   ├── state/account.{effects,selectors}.ts
         │   │   └── index.ts                           # + selectIsSubmitting
         │   ├── sync/index.ts                          # + selectInboxWaiting, selectIsIndicatorShown
@@ -773,6 +776,7 @@ apps/web/
         │       ├── data/{app-updates,tab-channel,platform-storage}.ts
         │       ├── state/platform.{actions,reducer,selectors,effects}.ts
         │       ├── components/{offline-indicator,update-notice,app-version}/…
+        │       ├── components/{offline-status,update-bar}/…   # the shell's containers
         │       └── index.ts                           # PLATFORM_PROVIDERS, components
 apps/api/                                              # Q2 — saving only
 ├── src/modules/image-assets/
@@ -843,13 +847,17 @@ Every new or changed `.ts` file with logic has its `.spec.ts` beside it.
   (FR-014, FR-016); the worker's own check on navigation is attempted
   offline and fails on the device, while the app's own checks are skipped
   offline (FR-013). Both are covered in the PWA e2e.
-- **Interplay with other branches** — `perf/lcp-waterfall` (not merged
-  here) changes how the viewer dialog is opened (`LazyDialog`). The
-  annotations tasks rebase onto it if it lands first. Prerendering
-  `/search` (perf item 8, decided and shipped first) adds prebuilt
-  `index.html`, `search/index.html` and `privacy/index.html`, which
-  `ngsw-config.json` lists while answering navigations with
-  `index.csr.html` (see Service worker). Both are re-checked at T690.
+- **Interplay with other branches** (re-checked at T690, 2026-12-06) —
+  `perf/lcp-waterfall` is on `main`: the viewer opens through
+  `LazyDialog`, and the viewer's saved picture works with it. Prerender is
+  on `main`: its prebuilt `index.html`, `search/index.html` and
+  `privacy/index.html` are listed in `ngsw-config.json`, navigations are
+  answered with `index.csr.html`, `index.preloadInitial` is on, its
+  post-build steps run before the worker manifest is regenerated, and its
+  prebuilt-page suite stays green with workers blocked. Prerender's
+  autofocused field suggests at start when there is a history, and an open
+  suggestion list holds a version switch back (FR-015) — a tab left alone
+  that way does not switch until the list closes (Known issues).
 
 ## Verification
 
