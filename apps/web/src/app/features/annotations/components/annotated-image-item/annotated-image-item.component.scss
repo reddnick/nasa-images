@@ -1,0 +1,4 @@
+:host {
+    // Layout and paint stay inside the item; the list is long and scrolls fast (FR-010).
+    contain: content;
+}
