@@ -1,5 +1,22 @@
 /**
  * Runs before every unit test file (angular.json → test.options.setupFiles).
+ * jsdom has no IndexedDB: `fake-indexeddb/auto` installs an in-memory one on
+ * the global, so the PWA Offline Store (core/offline) runs against the real
+ * API shape (ADR-0011). Each test file starts with an empty factory.
+ */
+import 'fake-indexeddb/auto';
+
+/**
+ * fake-indexeddb clones every stored value with the global `structuredClone`,
+ * which is Node's: it knows Node's `Blob` but not jsdom's, and turns a jsdom
+ * `Blob` into `{}`. A `Blob` is immutable, so handing the same one back is
+ * what a clone means for it — the Offline Store keeps image bodies as Blobs.
+ */
+const nodeStructuredClone = globalThis.structuredClone;
+globalThis.structuredClone = <T>(value: T, options?: StructuredSerializeOptions): T =>
+    value instanceof Blob ? value : nodeStructuredClone(value, options);
+
+/**
  * jsdom has no layout engine and no scrolling: the CDK virtual scroll
  * viewport calls `scrollTo` on its element, which must exist but need not
  * do anything — the real behaviour is covered by the Playwright e2e tests.
