@@ -606,8 +606,10 @@ export interface PlatformState {
 ```
 
 - `data/app-updates.ts` — `AppUpdates`, the only class that touches
-  `SwUpdate`: `ready$` (`VERSION_READY` → `latestVersion.hash`), `failed$`
-  (`VERSION_INSTALLATION_FAILED`, logged), `unrecoverable$`, `check()`.
+  `SwUpdate` (injected optionally): `isEnabled`, `ready$`
+  (`VERSION_READY` → `latestVersion.hash`; `VERSION_INSTALLATION_FAILED`
+  is logged on the way, no stream of its own), `unrecoverable$`, `check()`
+  (a failed check is logged and answers `false`) _(T651, 2026-12-06)_.
 - `data/tab-channel.ts` — `TabChannel` on `BroadcastChannel('nasa-search.app')`,
   with the `nasa-search.app.newest-build` storage key as a fallback when
   no channel exists: `announce(build)`, `requestSwitch()`, `newerBuild$`
