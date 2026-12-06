@@ -458,13 +458,13 @@ worker answers every navigation with `index.csr.html`, so a start from the
 device draws the app itself (owner, 2026-12-06). Medians of 5
 (`e2e/pwa/measure.pwa-spec.ts`, in `pnpm --filter web test:e2e:pwa`).
 
-| Measure (target)                                            | Measured                                                                                           |
-| ----------------------------------------------------------- | -------------------------------------------------------------------------------------------------- |
-| Repeat visit, field accepts typing (SC-001: ≤ 1 s)          | **0.34 s**, no app file from the network                                                           |
-| Offline start, history suggested (SC-003: ≤ 2 s)            | **0.33 s**; unthrottled, 20/20 starts across restarts in Chromium, Firefox and WebKit, all < 0.2 s |
-| First visit usable vs `main` (SC-002: ≤ +5 %)               | **2.80 s** vs 2.68 s on `main` b3b7427 (+4.4 %); largest paint 0.70 s on both                      |
-| First visit performance score (SC-002: ≥ 90)                | not measured here — Lighthouse needs the owner's run, as for prerender T833                        |
-| Offline: saved results / saved image with polygons (SC-004) | 30–35 ms (≤ 100 ms) / 93–97 ms (≤ 500 ms), unthrottled                                             |
+| Measure (target)                                            | Measured                                                                                              |
+| ----------------------------------------------------------- | ----------------------------------------------------------------------------------------------------- |
+| Repeat visit, field accepts typing (SC-001: ≤ 1 s)          | **0.34 s**, no app file from the network                                                              |
+| Offline start, history suggested (SC-003: ≤ 2 s)            | **0.33 s**; unthrottled, 20/20 starts across restarts in Chromium, Firefox and WebKit, all < 0.2 s    |
+| First visit usable vs `main` (SC-002: ≤ +5 %)               | **2.80 s** vs 2.68 s on `main` b3b7427 (+4.4 %); largest paint 0.70 s on both                         |
+| First visit performance score (SC-002: ≥ 90)                | **100** (accessibility 100; LCP 0.8 s, CLS 0, TBT 60 ms) — Lighthouse 13.7.0 mobile, run by the owner |
+| Offline: saved results / saved image with polygons (SC-004) | 30–35 ms (≤ 100 ms) / 93–97 ms (≤ 500 ms), unthrottled                                                |
 
 The initial bundle grows 419.3 → 428.9 kB raw with the worker's client and
 the deferred shell blocks.
