@@ -4,7 +4,7 @@ tasks: ./tasks.md
 status: Implemented
 owner: '@reddnick'
 created: 2026-12-03
-updated: 2026-12-05
+updated: 2026-12-06
 related-adrs: [ADR-0006, ADR-0007, ADR-0008]
 ---
 
@@ -124,11 +124,19 @@ the list is the union of two SecLists wordlists (Daniel Miessler et al.,
   the earlier list, kept so nothing it refused is let through.
 
 Only entries of 8 to 128 characters can ever pass the length rule, so only
-those ship — 46 862 distinct entries, NFKC-normalised and lower-cased like
+those ship — 46 832 distinct entries, NFKC-normalised and lower-cased like
 the password being checked — as one string literal split into a
 `ReadonlySet` at start-up, in `modules/auth/passwords/common-passwords.ts`
 (≈ 505 kB, sources, sha256 sums and the MIT notice in its header).
 `scripts/build-common-passwords.mjs` regenerates it from the two files.
+Changed 2026-12-06 (owner: no Cyrillic text in the repository): a Cyrillic
+entry ships as the keys it is typed with on a QWERTY keyboard set to the
+Russian JCUKEN layout (`onLatinKeys`, `modules/auth/passwords/latin-keys.ts`,
+which the script imports); all 22 such entries were already listed in that
+form, and the 8 whose letters are off the layout — bytes decoded with the
+wrong encoding — are dropped (46 862 → 46 832). `isCommonPassword` looks a
+password up as typed and, when it has Cyrillic letters, by its keys on the
+Latin layout, so every Cyrillic word of the sources is still refused.
 Cost measured on 2026-12-04 (`node dist/main.js`, 5 starts each): building
 the set takes 8 ms and 5 MB of heap (was 1 ms, 0.3 MB); time to the first
 `/health` answer stayed about 0.7 s and resident memory about 415 MB (was
