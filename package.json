@@ -2,7 +2,7 @@
   "name": "nasa-image-search",
   "version": "0.0.0",
   "private": true,
-  "description": "<one line>",
+  "description": "NASA image search reference app: Angular + NestJS, spec-driven",
   "scripts": {
     "dev": "pnpm -r --parallel --if-present run dev",
     "dev:web": "pnpm build:contracts && pnpm --filter web run dev",
