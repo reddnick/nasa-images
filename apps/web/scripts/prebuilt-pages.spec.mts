@@ -191,6 +191,16 @@ describe('checkPersonalData', () => {
         assert.ok(checkPersonalData(inState, 'page').some(p => /email/.test(p)));
     });
 
+    it("FR-002, SC-005: the operator's published contact address is not a visitor's data; any other address still is", () => {
+        const withContact = SEARCH.replace(
+            'Checking sign-in</span>',
+            'Checking sign-in</span><a>oleh.cherednik@gmail.com</a>',
+        );
+        assert.deepEqual(checkPersonalData(withContact, 'page'), []);
+        const withBoth = withContact.replace('</a>', '</a><span>ann@example.com</span>');
+        assert.ok(checkPersonalData(withBoth, 'page').some(p => /ann@example\.com/.test(p)));
+    });
+
     for (const [shown, reported] of [
         ['Not signed in', 'Not signed in'],
         ['Sign in', 'Sign in'],
