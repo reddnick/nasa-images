@@ -66,16 +66,55 @@ async function openSearch(page: Page, seed?: object, picture: Omit<PhraseFixture
 const dialog = (page: Page): Locator => page.getByRole('dialog', { name: /moon image 0/i });
 const canvas = (page: Page): Locator => dialog(page).getByRole('application', { name: /polygon editor/i });
 
-/** The dialog scales in; positions are only meaningful once the opening animation is over. */
+/**
+ * The dialog fades and scales in from 80 %; positions are only meaningful once that is over. Material's
+ * `mdc-dialog--opening` class cannot tell: a 150 ms timer removes it, started before the frame that adds
+ * it and starts the transition, so under load the class is either not there yet or gone mid-scale
+ * (2026-12-05). The surface's own style can: no transform and no transition left.
+ */
 async function opened(page: Page): Promise<void> {
     await expect(dialog(page)).toBeVisible();
-    await expect(page.locator('mat-dialog-container')).not.toHaveClass(/mdc-dialog--opening/);
+    await expect
+        .poll(() =>
+            page.locator('.mat-mdc-dialog-inner-container').evaluate(inner => {
+                const surface = inner.querySelector('.mat-mdc-dialog-surface');
+                if (!surface) return false;
+                const isRunning = [inner, surface].some(element => element.getAnimations().length > 0);
+                return (
+                    !isRunning &&
+                    getComputedStyle(inner).opacity === '1' &&
+                    getComputedStyle(surface).transform === 'none'
+                );
+            }),
+        )
+        .toBe(true);
 }
 
 /**
- * Opens the editor on the first result and waits for the picture. With `polygons`, it also waits until
- * the stored polygons are in the editor: their storage is read lazily, and a click made before that
- * lands on an empty picture (flaky under load, 2026-12-05).
+ * The canvas sizes its backing store to its box once it has measured itself, in the frame it first
+ * draws; until then it has no scale and a press on it is ignored (a user cannot press it before that
+ * frame is shown, a test can). 300 × 150 is the size of a canvas that has not drawn yet.
+ */
+async function measured(surface: Locator): Promise<void> {
+    await expect
+        .poll(() =>
+            surface.evaluate(element => {
+                if (!(element instanceof HTMLCanvasElement)) return false;
+                const box = element.getBoundingClientRect();
+                return (
+                    Math.abs(element.width - box.width * devicePixelRatio) <= 1 &&
+                    Math.abs(element.height - box.height * devicePixelRatio) <= 1
+                );
+            }),
+        )
+        .toBe(true);
+}
+
+/**
+ * Opens the editor on the first result and waits for the picture, for the dialog to stop scaling in and
+ * for the canvas to measure itself — clicks placed before that land scaled towards the centre or are
+ * ignored (flaky under load, 2026-12-05). With `polygons`, it also waits until the stored polygons are
+ * drawn in the editor.
  */
 async function openEditor(page: Page, polygons?: number): Promise<Locator> {
     await page.locator(`#result-${IMAGE_ID}`).click();
@@ -86,21 +125,8 @@ async function openEditor(page: Page, polygons?: number): Promise<Locator> {
             polygons === 1 ? '1 polygon' : `${polygons} polygons`,
         );
     }
-    // Clicks are placed from the canvas box: wait until the dialog's layout stops moving it (under the
-    // load of a full run the picture can still shift after the count is drawn, 2026-12-05).
     const surface = canvas(page);
-    let last = '';
-    await expect
-        .poll(
-            async () => {
-                const box = JSON.stringify(await surface.boundingBox());
-                const isSame = box === last;
-                last = box;
-                return isSame;
-            },
-            { intervals: [100] },
-        )
-        .toBe(true);
+    await measured(surface);
     return surface;
 }
 
@@ -188,7 +214,9 @@ async function expectNoShiftWhenThePictureArrives(
         (window as unknown as { shifts: number[] }).shifts = shifts;
     });
     await page.locator(`#result-${IMAGE_ID}`).click();
-    await opened(page);
+    // Layout sizes and layout shifts ignore the opening scale: no need to wait for it, and the picture
+    // is held back only so long.
+    await expect(dialog(page)).toBeVisible();
     await expect(dialog(page).getByRole('status')).toBeVisible();
     const figure = dialog(page).locator('figure');
     // Layout size, not the painted box: transforms of the dialog's animation do not count.
@@ -462,6 +490,7 @@ test.describe('polygon editor', () => {
         await opened(page);
         await expect(canvas(page)).toBeFocused();
         await expect(dialog(page).getByRole('status')).toBeHidden();
+        await measured(canvas(page)); // an arrow key before then is ignored, as a press is (the nudge flake, 2026-12-04)
 
         const audit = await new AxeBuilder({ page }).include('mat-dialog-container').analyze();
         const serious = audit.violations.filter(v => v.impact === 'serious' || v.impact === 'critical');

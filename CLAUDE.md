@@ -22,7 +22,8 @@ then the spec edit that follows it.
 ├── packages/
 │   └── contracts/    # @nasa-search/contracts — zod/mini schemas shared by web and api (ADR-0009)
 ├── scripts/          # bootstrap.sh and other one-off tooling
-├── HANDOFF.md        # work journal: decisions, deviations, known issues, next
+├── HANDOFF.md        # work journal: now, known issues, environment traps
+├── handoff/          # the journal's long lists: decisions.md, deviations.md, done.md
 └── .claude/          # commands, skills, agents, hooks, settings
 ```
 
@@ -59,7 +60,7 @@ Every feature goes through these steps, each step's file committed on the
 feature's branch. Do them without being asked when the owner describes a
 feature:
 
-1. **Decision** — the owner's words, dated, into `HANDOFF.md` → Decisions.
+1. **Decision** — the owner's words, dated, into `handoff/decisions.md`.
    A real choice between options goes to the owner as a question first.
 2. **Spec** — `/new-spec <domain>/<feature>`: WHAT and WHY, technology-agnostic.
 3. **Plan** — `/new-plan <spec>`: HOW — API contract, data, file structure,
@@ -71,7 +72,7 @@ feature:
    against the running app.
 
 A bugfix, refactor, dependency bump or cosmetic tweak skips 2–4 and goes
-straight to code, with a line in `HANDOFF.md` → Next/Done.
+straight to code, with a line in `handoff/done.md` (and `HANDOFF.md` → Now if it changes).
 
 The full rules for `docs/` (statuses, frontmatter, FR traceability) are in
 [`docs/CLAUDE.md`](docs/CLAUDE.md).
@@ -176,6 +177,10 @@ to its checkbox in `tasks.md`:
 journal says what was built, why it was built that way, and what is still
 wrong. Update it **as things happen** — a decision when it is made, not at
 the end. A decision that lives only in a chat is lost.
+
+Its long, append-only lists live in `handoff/`: `decisions.md`,
+`deviations.md`, `done.md` (each past 64 KB — grep them, read by offset).
+`HANDOFF.md` keeps Now, Known issues and Environment traps.
 
 ## Language
 

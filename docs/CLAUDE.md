@@ -41,7 +41,7 @@ Skills that guide the writing: `spec-author`, `plan-author`, `adr-author`;
    their `describe`/`it` text (`FR-003: rejects an empty title`).
 6. Unknowns are marked `[NEEDS CLARIFICATION: …]` in the spec. A spec with
    open clarifications is not `Approved` — ask the owner, record the answer
-   in `HANDOFF.md` → Decisions, then edit the spec.
+   in `handoff/decisions.md`, then edit the spec.
 7. Frontmatter links are mandatory and bidirectional: spec `plan:` ↔ plan
    `spec:`, plan `tasks:` ↔ tasks `spec:` / `plan:`.
 8. When a status changes — update `status:` and `updated:` in the
