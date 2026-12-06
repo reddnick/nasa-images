@@ -1,7 +1,7 @@
 import { Action } from '@ngrx/store';
 
 import { DEFAULT_ANNOTATIONS_CONFIG } from '../../../core/config/annotations-config.token';
-import { Polygon, Vertex } from '../data/annotation.models';
+import { AnnotatedImage, Polygon, Vertex } from '../data/annotation.models';
 
 import { annotationsActions } from './annotations.actions';
 import {
@@ -11,7 +11,11 @@ import {
     initialAnnotationsState,
 } from './annotations.reducer';
 import {
+    selectAnnotatedImageCount,
+    selectAnnotatedImageItems,
     selectAnnotationsHydrated,
+    selectImagesPanelOffline,
+    selectImagesPanelView,
     selectGestureActive,
     selectImage,
     selectPersistable,
@@ -110,5 +114,149 @@ describe('annotations selectors', () => {
         );
         expect(selectViewerImage('PIA1')(root(state))).toEqual({ kind: 'saved', src: 'blob:1' });
         expect(selectViewerImage('PIA2')(root(state))).toBeNull();
+    });
+});
+
+describe('annotated-images selectors', () => {
+    const image = (id: string, title?: string): AnnotatedImage => ({
+        id,
+        frameWidth: 400,
+        frameHeight: 300,
+        ...(title === undefined ? {} : { title }),
+    });
+    const polygon = (id: string, imageId: string, changedAt: number): Polygon => ({
+        id,
+        imageId,
+        vertices: TRIANGLE,
+        rotation: 0,
+        colorIndex: 0,
+        order: 0,
+        createdAt: changedAt,
+        changedAt,
+    });
+    const hydrate = (images: readonly AnnotatedImage[], polygons: readonly Polygon[], ...more: Action[]): object =>
+        root(reduce(annotationsActions.hydrated({ images, polygons }), ...more));
+    const ids = (state: object): readonly string[] => selectAnnotatedImageItems(state).map(item => item.id);
+
+    it('FR-006, FR-007: one item per image with polygons, with its count; an image without polygons is not listed', () => {
+        const state = hydrate(
+            [image('A', 'Alpha'), image('B', 'Beta'), image('C', 'Gamma')],
+            [polygon('a1', 'A', 10), polygon('b1', 'B', 20), polygon('b2', 'B', 5)],
+        );
+        expect(selectAnnotatedImageItems(state)).toEqual([
+            { id: 'B', title: 'Beta', polygonCount: 2, changedAt: 20, thumbnailUrl: null, needsConnection: false },
+            { id: 'A', title: 'Alpha', polygonCount: 1, changedAt: 10, thumbnailUrl: null, needsConnection: false },
+        ]);
+    });
+
+    it('FR-006 (Q3): the image whose polygons changed most recently is first', () => {
+        const state = hydrate(
+            [image('A', 'A'), image('B', 'B'), image('C', 'C')],
+            [polygon('a', 'A', 30), polygon('b', 'B', 50), polygon('c', 'C', 10)],
+        );
+        expect(ids(state)).toEqual(['B', 'A', 'C']);
+    });
+
+    it("FR-006: deleting a polygon does not move an image up — its time is its remaining polygons' latest", () => {
+        const before = hydrate(
+            [image('A', 'A'), image('B', 'B')],
+            [polygon('a1', 'A', 10), polygon('a2', 'A', 40), polygon('b', 'B', 30)],
+        );
+        expect(ids(before)).toEqual(['A', 'B']);
+        const after = hydrate(
+            [image('A', 'A'), image('B', 'B')],
+            [polygon('a1', 'A', 10), polygon('a2', 'A', 40), polygon('b', 'B', 30)],
+            annotationsActions.polygonRemoved({ id: 'a2' }),
+        );
+        expect(ids(after)).toEqual(['B', 'A']);
+    });
+
+    it('FR-006: images with the same time are ordered by title, A to Z', () => {
+        const state = hydrate(
+            [image('1', 'mars'), image('2', 'Apollo'), image('3', 'Moon')],
+            [polygon('p1', '1', 10), polygon('p2', '2', 10), polygon('p3', '3', 10)],
+        );
+        expect(selectAnnotatedImageItems(state).map(item => item.title)).toEqual(['Apollo', 'mars', 'Moon']);
+    });
+
+    it('FR-008: an image without a title reads "Untitled image" until the library names it', () => {
+        const result = {
+            id: 'A',
+            title: '  Nearside of the Moon  ',
+            dateCreated: '2009-09-24T18:00:22Z',
+            center: null,
+            thumbnailUrl: 'https://images-assets.nasa.gov/image/A/A~thumb.jpg',
+            image: null,
+        };
+        const untitled = hydrate([image('A')], [polygon('a', 'A', 1)]);
+        expect(selectAnnotatedImageItems(untitled)[0]).toMatchObject({ title: 'Untitled image', thumbnailUrl: null });
+        const named = hydrate(
+            [image('A')],
+            [polygon('a', 'A', 1)],
+            annotationsActions.imageLookedUp({ imageId: 'A', result }),
+        );
+        expect(selectAnnotatedImageItems(named)[0]).toMatchObject({
+            title: 'Nearside of the Moon',
+            thumbnailUrl: 'https://images-assets.nasa.gov/image/A/A~thumb.jpg',
+        });
+    });
+
+    it("FR-008: a stored title wins over the library's", () => {
+        const result = {
+            id: 'A',
+            title: 'Library title',
+            dateCreated: '',
+            center: null,
+            thumbnailUrl: null,
+            image: null,
+        };
+        const state = hydrate(
+            [image('A', 'Mine')],
+            [polygon('a', 'A', 1)],
+            annotationsActions.imageLookedUp({ imageId: 'A', result }),
+        );
+        expect(selectAnnotatedImageItems(state)[0]?.title).toBe('Mine');
+    });
+
+    it('FR-017, FR-018: a polygon whose image record is not on this device is still listed', () => {
+        const state = hydrate([], [polygon('d', 'D', 1)]);
+        expect(selectAnnotatedImageItems(state)).toMatchObject([{ id: 'D', title: 'Untitled image', polygonCount: 1 }]);
+    });
+
+    it('FR-009: loading before the polygons are known, empty without annotated images, else the list', () => {
+        expect(selectImagesPanelView(root(reduce()))).toEqual({ status: 'loading' });
+        expect(selectImagesPanelView(hydrate([image('A', 'A')], []))).toEqual({ status: 'empty' });
+        const ready = selectImagesPanelView(hydrate([image('A', 'A')], [polygon('a', 'A', 1)]));
+        expect(ready).toMatchObject({ status: 'ready', items: [{ id: 'A' }] });
+    });
+
+    it('FR-021: the number of annotated images', () => {
+        expect(selectAnnotatedImageCount(hydrate([], [polygon('a', 'A', 1), polygon('b', 'B', 1)]))).toBe(2);
+        expect(selectAnnotatedImageCount(root(reduce()))).toBe(0);
+    });
+
+    it('FR-019: offline, an image not saved on the device needs a connection; online none does', () => {
+        const offline = hydrate(
+            [image('A', 'A'), image('B', 'B')],
+            [polygon('a', 'A', 2), polygon('b', 'B', 1)],
+            annotationsActions.savedOfflineKnown({ ids: ['A'] }),
+        );
+        expect(selectAnnotatedImageItems(offline).map(item => [item.id, item.needsConnection])).toEqual([
+            ['A', false],
+            ['B', true],
+        ]);
+        expect(selectImagesPanelOffline(offline)).toBe(true);
+        const online = hydrate([image('B', 'B')], [polygon('b', 'B', 1)]);
+        expect(selectAnnotatedImageItems(online)[0]?.needsConnection).toBe(false);
+        expect(selectImagesPanelOffline(online)).toBe(false);
+    });
+
+    it('FR-011: the list is memoised — an unrelated change keeps the same items', () => {
+        const state = reduce(
+            annotationsActions.hydrated({ images: [image('A', 'A')], polygons: [polygon('a', 'A', 1)] }),
+        );
+        const first = selectAnnotatedImageItems(root(state));
+        const next = reducer(state, annotationsActions.gestureChanged({ active: true }));
+        expect(selectAnnotatedImageItems(root(next))).toBe(first);
     });
 });
