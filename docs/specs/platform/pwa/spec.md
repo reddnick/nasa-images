@@ -4,7 +4,7 @@ domain: platform
 status: Approved
 owner: '@reddnick'
 created: 2026-12-04
-updated: 2026-12-05
+updated: 2026-12-06
 plan: ./plan.md
 related-adrs: [ADR-0010, ADR-0012]
 supersedes: null

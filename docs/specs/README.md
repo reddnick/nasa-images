@@ -11,7 +11,7 @@ Every feature lives in `specs/<domain>/<feature>/` with `spec.md`,
 | auth        | [accounts](auth/accounts/spec.md)                     | Implemented | [Implemented](auth/accounts/plan.md)              | [Done](auth/accounts/tasks.md)              | 2026-12-06 |
 | sync        | [user-data](sync/user-data/spec.md)                   | Implemented | [Implemented](sync/user-data/plan.md)             | [Done](sync/user-data/tasks.md)             | 2026-12-05 |
 | platform    | [pwa](platform/pwa/spec.md)                           | Approved    | [Implemented](platform/pwa/plan.md)               | [In progress](platform/pwa/tasks.md)        | 2026-12-06 |
-| platform    | [prerender](platform/prerender/spec.md)               | Approved    | [Implemented](platform/prerender/plan.md)         | [Done](platform/prerender/tasks.md)         | 2026-12-06 |
+| platform    | [prerender](platform/prerender/spec.md)               | Implemented | [Implemented](platform/prerender/plan.md)         | [Done](platform/prerender/tasks.md)         | 2026-12-06 |
 
 <!-- Row example:
 | recipe | [list](recipe/list/spec.md) | Approved | Draft | Open | 2026-12-03 |

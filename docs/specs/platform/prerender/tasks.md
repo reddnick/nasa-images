@@ -193,7 +193,7 @@ Owner, 2026-12-06: "A: index.csr.html for every address" — the worker answers 
 
 ## Open
 
-- Every task is done (FR-019, SC-009 and User Story 5 by `platform/pwa`, 2026-12-06, section above). The spec stays `Approved` until the owner moves it after `/qa` of the PWA. ADR-0013 is `Accepted`.
+- Every task is done (FR-019, SC-009 and User Story 5 by `platform/pwa`, 2026-12-06, section above). The PWA's `/qa` (three runs, 2026-12-06) covered them — FR-019's offline starts and SC-009 found nothing open — so the spec is `Implemented` (2026-12-06). ADR-0013 is `Accepted`. Nothing is open.
 - ~~**FR-019, SC-009, User Story 5** cannot be built or measured until `platform/pwa` exists.~~ Done 2026-12-06. Prerender ships first (owner, 2026-12-05: "Prerender first, then PWA"), so the PWA branch does these. Owner decides, when it ships, how the worker serves the prebuilt pages.
   - List `/search/index.html`, `/privacy/index.html` and `/index.csr.html` in `ngsw-config.json`.
   - Decide how the worker serves navigations. The Angular worker serves one `index` for every address; the prebuilt search page served for `/privacy` would break hydration, and `index.csr.html` gives an offline start without a prebuilt page.
