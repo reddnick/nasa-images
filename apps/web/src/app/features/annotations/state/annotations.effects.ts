@@ -41,7 +41,7 @@ import { OfflineImages } from '../../../core/offline/offline-images';
 import { OfflineStore } from '../../../core/offline/offline-store';
 import { offlineKey } from '../../../core/offline/offline.models';
 import { LazyDialog } from '../../../shared';
-import { NasaImagesApi, searchActions, SearchResult, selectResultById } from '../../search';
+import { NasaImagesApi, searchActions, SearchImage, SearchResult, selectResultById } from '../../search';
 import { Lookup } from '../data/annotated-images.models';
 import { AnnotatedImage } from '../data/annotation.models';
 import { AnnotationsStorage } from '../data/annotations-storage';
@@ -170,9 +170,13 @@ function imageOf(result: SearchResult): AnnotatedImage | { readonly id: string; 
  * (the picture is capped by the height, QA BUG-4), focus back where it was on close (`restoreFocus`,
  * FR-004; annotated-images FR-015), and with reduced motion no animation in or out (plan § Styling).
  */
-function editorConfig(result: SearchResult, reducedMotion: boolean): MatDialogConfig<{ result: SearchResult }> {
+function editorConfig(
+    result: SearchResult,
+    reducedMotion: boolean,
+    isFromPanel: boolean,
+): MatDialogConfig<{ result: SearchResult; isFromPanel?: boolean }> {
     return {
-        data: { result },
+        data: isFromPanel ? { result, isFromPanel } : { result },
         width: '96vw',
         maxWidth: '96vw',
         panelClass: 'app-polygon-editor',
@@ -191,6 +195,8 @@ interface EditorOpening {
     readonly reducedMotion: boolean;
     readonly logger: AppLogger;
     readonly announcer: Pick<LiveAnnouncer, 'announce'>;
+    /** Annotated-images FR-012: chosen in the images panel. */
+    readonly isFromPanel?: boolean;
 }
 
 /**
@@ -200,8 +206,8 @@ interface EditorOpening {
  * again (review).
  */
 function openEditor(result: SearchResult, opened: Action, opening: EditorOpening): Observable<Action> {
-    const { dialog, load, reducedMotion, logger, announcer } = opening;
-    return defer(() => dialog.open(from(load()), editorConfig(result, reducedMotion))).pipe(
+    const { dialog, load, reducedMotion, logger, announcer, isFromPanel = false } = opening;
+    return defer(() => dialog.open(from(load()), editorConfig(result, reducedMotion, isFromPanel))).pipe(
         switchMap(ref =>
             concat(
                 of(opened),
@@ -285,7 +291,14 @@ const openChosenImage = createEffect(
                 const stored = images[imageId];
                 const result = chosenResult(imageId, stored, lookups[imageId]);
                 const opened = annotationsActions.viewerOpened({ image: stored ?? { id: imageId }, isFromPanel: true });
-                return openEditor(result, opened, { dialog, load, reducedMotion, logger, announcer });
+                return openEditor(result, opened, {
+                    dialog,
+                    load,
+                    reducedMotion,
+                    logger,
+                    announcer,
+                    isFromPanel: true,
+                });
             }),
         );
     },
@@ -315,38 +328,82 @@ const confirmClear = createEffect(
 );
 
 /**
- * PWA FR-006, FR-012: where the viewer's picture comes from. Online, the network as before; offline,
- * the saved copy, or "not available offline". "Try again" looks again — offline without a request.
+ * Annotated-images FR-012, FR-016: the network picture of a viewer opened from the panel — the found
+ * lookup's, or the library is asked now (the panel keeps the answer too). No picture — the library no
+ * longer has the image, or the lookup failed — leaves the viewer on its error with "Try again".
+ */
+function lookedUpPicture(
+    imageId: string,
+    lookup: Lookup | undefined,
+    api: Pick<NasaImagesApi, 'lookup'>,
+): Observable<Action> {
+    const resolved = (image: SearchImage | null | undefined): Action =>
+        annotationsActions.viewerImageResolved({
+            imageId,
+            source: image ? { kind: 'network', image } : { kind: 'network' },
+        });
+    if (lookup?.status === 'found') return of(resolved(lookup.result.image));
+    return concat(
+        of(annotationsActions.imageLookupStarted({ imageId })),
+        api.lookup(imageId).pipe(
+            mergeMap(result => [annotationsActions.imageLookedUp({ imageId, result }), resolved(result?.image)]),
+            catchError((error: unknown) =>
+                of(
+                    annotationsActions.imageLookupFailed({ imageId, error: withoutCause(toAppError(error)) }),
+                    resolved(null),
+                ),
+            ),
+        ),
+    );
+}
+
+/**
+ * PWA FR-006, FR-012: where the viewer's picture comes from. Online, the network as before — for a viewer
+ * opened from the images panel, through the library lookup (annotated-images FR-012, FR-016); offline,
+ * the saved copy, or "not available offline" (annotated-images FR-019 alike). "Try again" looks again —
+ * offline without a request.
  */
 const resolveViewerImage = createEffect(
     (
         actions$ = inject(Actions),
         isOnlineNow: () => boolean = inject(NETWORK_ONLINE_NOW),
         images: OfflineImages = inject(OfflineImages),
+        store: Store = inject<Store>(Store),
+        api: Pick<NasaImagesApi, 'lookup'> = inject(NasaImagesApi),
     ) => {
-        return merge(
-            actions$.pipe(
-                ofType(annotationsActions.viewerOpened),
-                map(({ image }) => image.id),
-            ),
-            actions$.pipe(
-                ofType(annotationsActions.viewerRetried),
-                map(({ imageId }) => imageId),
-            ),
-        ).pipe(
-            switchMap(imageId =>
-                isOnlineNow()
-                    ? of(annotationsActions.viewerImageResolved({ imageId, source: { kind: 'network' } }))
-                    : defer(() => images.source(offlineKey.image(imageId))).pipe(
-                          map(src =>
-                              annotationsActions.viewerImageResolved({
-                                  imageId,
-                                  source: src === null ? { kind: 'unavailable' } : { kind: 'saved', src },
-                              }),
-                          ),
-                      ),
-            ),
-        );
+        return defer(() => {
+            /** The open viewer came from the panel: its "Try again" asks the library again. */
+            let panelImageId: string | null = null;
+            return merge(
+                actions$.pipe(
+                    ofType(annotationsActions.viewerOpened),
+                    map(({ image, isFromPanel }) => {
+                        panelImageId = isFromPanel === true ? image.id : null;
+                        return image.id;
+                    }),
+                ),
+                actions$.pipe(
+                    ofType(annotationsActions.viewerRetried),
+                    map(({ imageId }) => imageId),
+                ),
+            ).pipe(
+                concatLatestFrom(() => store.select(selectLookups)),
+                switchMap(([imageId, lookups]) => {
+                    if (!isOnlineNow()) {
+                        return defer(() => images.source(offlineKey.image(imageId))).pipe(
+                            map(src =>
+                                annotationsActions.viewerImageResolved({
+                                    imageId,
+                                    source: src === null ? { kind: 'unavailable' } : { kind: 'saved', src },
+                                }),
+                            ),
+                        );
+                    }
+                    if (imageId === panelImageId) return lookedUpPicture(imageId, lookups[imageId], api);
+                    return of(annotationsActions.viewerImageResolved({ imageId, source: { kind: 'network' } }));
+                }),
+            );
+        });
     },
     { functional: true },
 );

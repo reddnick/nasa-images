@@ -169,7 +169,8 @@ Effects:
   → `frameMeasured`-style title write (`toImageTitle`), so persistence and
   sync carry it as today (D2).
 - `openChosenImage` — `annotatedImageChosen` → the same dialog config as
-  `openViewer` with `data: { result }`, where `result` is the lookup's
+  `openViewer` (`editorConfig`) with `data: { result, isFromPanel: true }`,
+  where `result` is the lookup's
   `SearchResult` when found, else a stand-in from the stored image (`image:
 null`, title as FR-008); `restoreFocus` returns to the item (FR-015).
   Does **not** go through `searchActions.resultActivated`, so no phrase
@@ -178,8 +179,11 @@ null`, title as FR-008); `restoreFocus` returns to the item (FR-015).
   online and no found lookup → run the lookup, then `network` with the
   looked-up `SearchImage` (`ViewerImageSource.network` gains an optional
   `image`; the dialog prefers it over `result.image`); `missing` / failed →
-  the existing error with "Try again", which re-runs the lookup (FR-016);
-  offline → the saved copy or `unavailable` as today (FR-019).
+  the existing error with "Try again", which re-runs the lookup (FR-016;
+  the dialog offers it because of `isFromPanel`); offline → the saved copy
+  or `unavailable` as today (FR-019). The dialog's title is the stored
+  title, else the result's, else "Untitled image", so a title kept while it
+  is open shows at once.
 - `saveViewerImage` — unchanged, but `imageLoaded` carries the looked-up
   URL, so a larger image opened from the panel is saved too (PWA FR-011).
 - `markSavedOffline` — panel opened while offline, or the connection lost

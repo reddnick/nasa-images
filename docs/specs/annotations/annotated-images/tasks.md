@@ -52,7 +52,7 @@ and [`platform/prerender/tasks.md`](../../platform/prerender/tasks.md).
 
 ## Web — opening an image
 
-- [ ] T920 `openChosenImage` effect + tests: same dialog config as `openViewer`, the lookup's result or a stand-in from the stored image, `restoreFocus`; never dispatches `resultActivated`, so no phrase gains a use — FR-012, FR-013, FR-014 · annotations effects
+- [x] T920 `openChosenImage` effect + tests: same dialog config as `openViewer`, the lookup's result or a stand-in from the stored image, `restoreFocus`; never dispatches `resultActivated`, so no phrase gains a use — FR-012, FR-013, FR-014 · annotations effects — 54c813c (effects 41/41)
 - [ ] T921 `resolveViewerImage` and the dialog: a panel-opened viewer takes its picture from the lookup (`ViewerImageSource.network.image`), "Try again" re-runs a failed lookup, `missing` shows the error; offline as today; `imageLoaded` carries the looked-up URL so PWA saving works — FR-012, FR-016, FR-019 · annotations effects, `components/polygon-editor-dialog/*`
 
 ## Web — control and panel

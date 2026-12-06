@@ -59,13 +59,13 @@ describe('PolygonEditorDialogComponent', () => {
     let dispatched: Action[];
     let announce: ReturnType<typeof vi.fn>;
 
-    async function render(state: AnnotationsState, result: SearchResult = RESULT): Promise<void> {
+    async function render(state: AnnotationsState, result: SearchResult = RESULT, isFromPanel = false): Promise<void> {
         announce = vi.fn(() => Promise.resolve());
         await TestBed.configureTestingModule({
             imports: [PolygonEditorDialogComponent],
             providers: [
                 provideMockStore({ initialState: { [ANNOTATIONS_FEATURE_KEY]: state } }),
-                { provide: MAT_DIALOG_DATA, useValue: { result } },
+                { provide: MAT_DIALOG_DATA, useValue: isFromPanel ? { result, isFromPanel } : { result } },
                 { provide: MatDialogRef, useValue: { close: vi.fn() } },
                 { provide: IdGenerator, useValue: { next: () => 'new-id' } },
                 { provide: LiveAnnouncer, useValue: { announce } },
@@ -417,6 +417,79 @@ describe('PolygonEditorDialogComponent', () => {
             await fixture.whenStable();
             expect(dispatched).toContainEqual(annotationsActions.viewerRetried({ imageId: 'PIA1' }));
             expect(image()).toBeNull();
+        });
+    });
+    describe('annotated-images: a viewer opened from the images panel', () => {
+        const LOOKED_UP = {
+            url: 'https://images-assets.nasa.gov/image/PIA1/PIA1~large.jpg',
+            width: 800,
+            height: 600,
+            aspect: 800 / 600,
+        };
+        /** What `openChosenImage` hands the viewer when no lookup had found the image yet. */
+        const standIn = (title = ''): SearchResult => ({
+            id: 'PIA1',
+            title,
+            dateCreated: '',
+            center: null,
+            thumbnailUrl: null,
+            image: null,
+        });
+        const fromPanel = (
+            source: Parameters<typeof annotationsActions.viewerImageResolved>[0]['source'],
+            title?: string,
+        ): AnnotationsState =>
+            reduce(
+                annotationsActions.viewerOpened({
+                    image: { id: 'PIA1', frameWidth: 400, frameHeight: 300, ...(title === undefined ? {} : { title }) },
+                    isFromPanel: true,
+                }),
+                WITH_ONE_ACTION,
+                annotationsActions.viewerImageResolved({ imageId: 'PIA1', source }),
+            );
+
+        it('FR-012: the picture comes from the lookup, over the stored frame, and is reported for saving with its URL', async () => {
+            await render(fromPanel({ kind: 'network', image: LOOKED_UP }, 'Earthrise'), standIn('Earthrise'), true);
+            expect(host.style.getPropertyValue('--image-aspect')).toBe(String(400 / 300));
+            expect(image()?.getAttribute('src')).toBe(LOOKED_UP.url);
+            expect(canvas().polygons()).toHaveLength(1);
+            await load(800, 600);
+            expect(dispatched).toContainEqual(annotationsActions.imageLoaded({ resultId: 'PIA1', url: LOOKED_UP.url }));
+        });
+
+        it('FR-016: an image the library no longer has shows the error with Try again, which looks it up again; polygons stay', async () => {
+            await render(fromPanel({ kind: 'network' }, 'Earthrise'), standIn('Earthrise'), true);
+            expect(image()).toBeNull();
+            const alert = host.querySelector('[role="alert"]');
+            expect(alert?.textContent).toMatch(/could not load/i);
+            expect(canvas().polygons()).toHaveLength(1);
+            Array.from(alert?.querySelectorAll('button') ?? [])
+                .find(button => /try again/i.test(button.textContent ?? ''))
+                ?.click();
+            await fixture.whenStable();
+            expect(dispatched).toContainEqual(annotationsActions.viewerRetried({ imageId: 'PIA1' }));
+        });
+
+        it('FR-008: an image without a title is titled "Untitled image", and never stores that as its title', async () => {
+            await render(fromPanel({ kind: 'network', image: LOOKED_UP }), standIn(), true);
+            expect(host.querySelector('h2')?.textContent?.trim()).toBe('Untitled image');
+            expect(image()?.getAttribute('alt')).toBe('Untitled image');
+            await load(400, 300);
+            expect(dispatched).toContainEqual(
+                annotationsActions.frameMeasured({ imageId: 'PIA1', width: 400, height: 300 }),
+            );
+        });
+
+        it('FR-008, D2: a title the library gives while the viewer is open replaces "Untitled image" at once', async () => {
+            await render(fromPanel({ kind: 'network', image: LOOKED_UP }), standIn(), true);
+            store.setState({
+                [ANNOTATIONS_FEATURE_KEY]: reducer(
+                    fromPanel({ kind: 'network', image: LOOKED_UP }),
+                    annotationsActions.frameMeasured({ imageId: 'PIA1', width: 400, height: 300, title: 'Moon' }),
+                ),
+            });
+            await fixture.whenStable();
+            expect(host.querySelector('h2')?.textContent?.trim()).toBe('Moon');
         });
     });
 });

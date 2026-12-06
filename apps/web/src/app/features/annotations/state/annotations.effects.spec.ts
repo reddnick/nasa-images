@@ -14,7 +14,7 @@ import { AppLogger } from '../../../core/logging/app-logger';
 import { OfflineImages } from '../../../core/offline/offline-images';
 import { OfflineStore } from '../../../core/offline/offline-store';
 import { LazyDialog } from '../../../shared';
-import { searchActions, SearchResult } from '../../search';
+import { searchActions, SearchImage, SearchResult } from '../../search';
 import { AnnotatedImage, Polygon } from '../data/annotation.models';
 import { AnnotationsSnapshot, AnnotationsStorage } from '../data/annotations-storage';
 
@@ -89,6 +89,8 @@ function fakeDialog(closed: () => Observable<unknown>): { dialog: Pick<LazyDialo
 
 /** A device whose copy may be shown at once (sync FR-017's gate, open). */
 const OPEN = new DeviceCopyGate();
+/** A library that must not be asked (viewers opened from the results). */
+const NO_LOOKUP = { lookup: (): Observable<SearchResult | null> => throwError(() => new Error('not expected')) };
 const LOGGER = QUIET;
 
 describe('annotations effects', () => {
@@ -461,11 +463,18 @@ describe('annotations effects', () => {
         const ONLINE = (): boolean => true;
         const OFFLINE = (): boolean => false;
 
+        // A block: a function returned from beforeEach would be run as a teardown (it is the selector).
+        beforeEach(() => {
+            store.overrideSelector(selectLookups, {});
+        });
+
         it("FR-006, FR-010: online, the viewer's picture comes from the network, and nothing saved is read", () => {
             scheduler.run(({ hot, expectObservable }) => {
                 const images = { source: vi.fn() } as unknown as OfflineImages;
                 const actions$ = hot('o', { o: annotationsActions.viewerOpened({ image: IMAGE }) });
-                expectObservable(annotationsEffects.resolveViewerImage(actions$, ONLINE, images)).toBe('r', {
+                expectObservable(
+                    annotationsEffects.resolveViewerImage(actions$, ONLINE, images, store as Store, NO_LOOKUP),
+                ).toBe('r', {
                     r: annotationsActions.viewerImageResolved({ imageId: 'PIA1', source: { kind: 'network' } }),
                 });
                 scheduler.flush();
@@ -477,7 +486,9 @@ describe('annotations effects', () => {
             scheduler.run(({ hot, cold, expectObservable }) => {
                 const images = { source: vi.fn(() => cold('-s|', { s: 'blob:1' })) } as unknown as OfflineImages;
                 const actions$ = hot('o', { o: annotationsActions.viewerOpened({ image: IMAGE }) });
-                expectObservable(annotationsEffects.resolveViewerImage(actions$, OFFLINE, images)).toBe('-r', {
+                expectObservable(
+                    annotationsEffects.resolveViewerImage(actions$, OFFLINE, images, store as Store, NO_LOOKUP),
+                ).toBe('-r', {
                     r: annotationsActions.viewerImageResolved({
                         imageId: 'PIA1',
                         source: { kind: 'saved', src: 'blob:1' },
@@ -499,7 +510,9 @@ describe('annotations effects', () => {
                     imageId: 'PIA9',
                     source: { kind: 'unavailable' },
                 });
-                expectObservable(annotationsEffects.resolveViewerImage(actions$, OFFLINE, images)).toBe('-u--u', {
+                expectObservable(
+                    annotationsEffects.resolveViewerImage(actions$, OFFLINE, images, store as Store, NO_LOOKUP),
+                ).toBe('-u--u', {
                     u: unavailable,
                 });
             });
@@ -865,7 +878,7 @@ describe('annotations effects', () => {
             });
             expect(calls).toHaveLength(1);
             expect(calls[0]?.config).toMatchObject({
-                data: { result: moon },
+                data: { result: moon, isFromPanel: true },
                 width: '96vw',
                 panelClass: 'app-polygon-editor',
                 restoreFocus: true,
@@ -885,6 +898,7 @@ describe('annotations effects', () => {
             });
             expect(calls[0]?.config.data).toEqual({
                 result: { id: 'PIA1', title: 'Moon', dateCreated: '', center: null, thumbnailUrl: null, image: null },
+                isFromPanel: true,
             });
         });
 
@@ -935,6 +949,117 @@ describe('annotations effects', () => {
                 'The image editor could not open',
                 expect.objectContaining({ id: 'PIA1' }),
             );
+        });
+    });
+    describe('annotated-images: the picture of a viewer opened from the panel (FR-012, FR-016, FR-019)', () => {
+        const ONLINE = (): boolean => true;
+        const OFFLINE = (): boolean => false;
+        const moon = result('PIA1', 640, 480);
+        const fromPanel = annotationsActions.viewerOpened({ image: IMAGE, isFromPanel: true });
+        const retried = annotationsActions.viewerRetried({ imageId: 'PIA1' });
+        const network = (image: SearchImage | null = moon.image): Action =>
+            annotationsActions.viewerImageResolved({
+                imageId: 'PIA1',
+                source: image === null ? { kind: 'network' } : { kind: 'network', image },
+            });
+
+        it('FR-012: a found lookup gives the picture at once, without asking the library again', () => {
+            store.overrideSelector(selectLookups, { PIA1: { status: 'found', result: moon } });
+            scheduler.run(({ hot, expectObservable }) => {
+                const api = { lookup: vi.fn() };
+                expectObservable(
+                    annotationsEffects.resolveViewerImage(
+                        hot('o', { o: fromPanel }),
+                        ONLINE,
+                        {} as OfflineImages,
+                        store as Store,
+                        api,
+                    ),
+                ).toBe('n', { n: network() });
+                scheduler.flush();
+                expect(api.lookup).not.toHaveBeenCalled();
+            });
+        });
+
+        it('FR-012: without one, the library is asked; the picture follows its answer, which the panel keeps too', () => {
+            store.overrideSelector(selectLookups, {});
+            scheduler.run(({ hot, cold, expectObservable }) => {
+                const api = { lookup: vi.fn(() => cold('-f|', { f: moon })) };
+                expectObservable(
+                    annotationsEffects.resolveViewerImage(
+                        hot('o', { o: fromPanel }),
+                        ONLINE,
+                        {} as OfflineImages,
+                        store as Store,
+                        api,
+                    ),
+                ).toBe('s(ln)', {
+                    s: annotationsActions.imageLookupStarted({ imageId: 'PIA1' }),
+                    l: annotationsActions.imageLookedUp({ imageId: 'PIA1', result: moon }),
+                    n: network(),
+                });
+            });
+        });
+
+        it('FR-016: an image the library no longer has, or a failed lookup, leaves the viewer without a picture — its error', () => {
+            store.overrideSelector(selectLookups, {});
+            const error = createAppError('network.unavailable', { status: 503 });
+            scheduler.run(({ hot, cold, expectObservable }) => {
+                const api = {
+                    lookup: vi
+                        .fn()
+                        .mockReturnValueOnce(cold('m|', { m: null }))
+                        .mockReturnValueOnce(cold('#', undefined, error)),
+                };
+                expectObservable(
+                    annotationsEffects.resolveViewerImage(
+                        hot('o----t', { o: fromPanel, t: retried }),
+                        ONLINE,
+                        {} as OfflineImages,
+                        store as Store,
+                        api,
+                    ),
+                ).toBe('(smn)(sfn)', {
+                    s: annotationsActions.imageLookupStarted({ imageId: 'PIA1' }),
+                    m: annotationsActions.imageLookedUp({ imageId: 'PIA1', result: null }),
+                    f: annotationsActions.imageLookupFailed({ imageId: 'PIA1', error }),
+                    n: network(null),
+                });
+            });
+        });
+
+        it('FR-016: "Try again" on a viewer opened from the results never asks the library', () => {
+            store.overrideSelector(selectLookups, {});
+            scheduler.run(({ hot, expectObservable }) => {
+                const api = { lookup: vi.fn() };
+                const actions$ = hot('o-t', { o: annotationsActions.viewerOpened({ image: IMAGE }), t: retried });
+                expectObservable(
+                    annotationsEffects.resolveViewerImage(actions$, ONLINE, {} as OfflineImages, store as Store, api),
+                ).toBe('n-n', { n: network(null) });
+                scheduler.flush();
+                expect(api.lookup).not.toHaveBeenCalled();
+            });
+        });
+
+        it('FR-019: offline, the saved picture or "not available offline" as from the results — the library is not asked', () => {
+            store.overrideSelector(selectLookups, {});
+            scheduler.run(({ hot, cold, expectObservable }) => {
+                const images = { source: vi.fn(() => cold('n|', { n: null })) } as unknown as OfflineImages;
+                const api = { lookup: vi.fn() };
+                expectObservable(
+                    annotationsEffects.resolveViewerImage(
+                        hot('o', { o: fromPanel }),
+                        OFFLINE,
+                        images,
+                        store as Store,
+                        api,
+                    ),
+                ).toBe('u', {
+                    u: annotationsActions.viewerImageResolved({ imageId: 'PIA1', source: { kind: 'unavailable' } }),
+                });
+                scheduler.flush();
+                expect(api.lookup).not.toHaveBeenCalled();
+            });
         });
     });
 });
