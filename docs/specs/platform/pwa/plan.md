@@ -186,10 +186,10 @@ injected at build time by `apps/web/scripts/build.mts`, which runs
 `ng build --stats-json --define APP_BUILD=…` (`unknown` outside git); its
 pure parts live in `scripts/app-build.mts` with a `node:test` spec, and
 `pnpm build` chains `preload-first-page.mts` and `check-prebuilt-pages.mts`
-after it (prerender hand-off) _(T659, 2026-12-06)_. The `typeof APP_BUILD === 'undefined'` fallback
+after it (prerender hand-off) _(T659, 2026-12-06)_. In development (`isDevMode()`, `ng serve`, `ng test`) the `typeof APP_BUILD === 'undefined'` fallback
 (`{ id: 'dev', builtAt: '1970-01-01T00:00:00Z' }`) covers `ng serve` and
 `ng test`. Exposed as the `APP_VERSION` token
-(`core/config/app-version.token.ts`). Builds are ordered by `builtAt`.
+(`core/config/app-version.token.ts`). Builds are ordered by `builtAt`. A production build without it fails loudly when the app starts (`resolveAppBuild`); `build:csr` goes through `scripts/build.mts` too _(review, 2026-12-06)_.
 
 ## API contract
 

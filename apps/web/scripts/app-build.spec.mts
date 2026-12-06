@@ -16,4 +16,15 @@ describe('app-build', () => {
     it('keeps the stats file the preload step reads, and passes the define', () => {
         assert.deepEqual(ngBuildArgs('APP_BUILD={}'), ['build', '--stats-json', '--define', 'APP_BUILD={}']);
     });
+
+    it('passes further ng build arguments on — the client-only baseline keeps its define too', () => {
+        assert.deepEqual(ngBuildArgs('APP_BUILD={}', ['--configuration', 'production,csr']), [
+            'build',
+            '--stats-json',
+            '--define',
+            'APP_BUILD={}',
+            '--configuration',
+            'production,csr',
+        ]);
+    });
 });

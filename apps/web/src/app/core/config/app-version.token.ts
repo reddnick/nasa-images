@@ -1,4 +1,4 @@
-import { InjectionToken } from '@angular/core';
+import { InjectionToken, isDevMode } from '@angular/core';
 
 /** Which build of the app is running (FR-018); builds are ordered by `builtAt` (FR-016). */
 export interface AppBuild {
@@ -17,7 +17,17 @@ declare const APP_BUILD: AppBuild | undefined;
 
 const DEV_BUILD: AppBuild = { id: 'dev', builtAt: '1970-01-01T00:00:00Z' };
 
+/**
+ * The defined build, or `dev` under `ng serve` and `ng test`. A production build without its id fails
+ * loudly: as "1970" it would count as older than every tab and freeze itself at once (FR-016).
+ */
+export function resolveAppBuild(defined: AppBuild | undefined, isDev: boolean): AppBuild {
+    if (defined) return defined;
+    if (isDev) return DEV_BUILD;
+    throw new Error('APP_BUILD is not defined: build the app with scripts/build.mts (pnpm build), not ng build alone');
+}
+
 export const APP_VERSION = new InjectionToken<AppBuild>('APP_VERSION', {
     providedIn: 'root',
-    factory: (): AppBuild => (typeof APP_BUILD === 'undefined' ? DEV_BUILD : APP_BUILD),
+    factory: (): AppBuild => resolveAppBuild(typeof APP_BUILD === 'undefined' ? undefined : APP_BUILD, isDevMode()),
 });
