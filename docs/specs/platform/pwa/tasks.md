@@ -45,7 +45,7 @@ were written the same day (owner: "ADR for PWA (T600–T602)").
 - [x] T607 `NETWORK_ONLINE_NOW` + tests — plan «Core › Connection» · `core/lifecycle/online.token.ts` — 9d9e4fa (online.token 5/5)
 - [x] T608 Retry interceptor: no retry offline, tests first — FR-012, FR-009 · `core/http/retry.interceptor.ts` — 2e2d966 (retry.interceptor 9/9, core/http 63/63)
 - [x] T609 `BrowserStorage.freeze()`, tests first — FR-016 · `core/storage/browser-storage.ts` — eec5194 (browser-storage 19/19, sync data 144/144; `trySet` changes nothing when frozen — `handoff/deviations.md`)
-- [ ] T610 `OfflineDb` (open, upgrade, `versionchange`, unavailable) + tests — FR-017, FR-027 · `core/offline/offline-db.ts`
+- [x] T610 `OfflineDb` (open, upgrade, `versionchange`, unavailable) + tests — FR-017, FR-027 · `core/offline/offline-db.ts` — 6a17034 (offline-db 10/10)
 - [ ] T611 `OfflineStore` budget, eviction order, orphan thumbnails, `keepResults`, `setPolygons`, `clear` — tests first — FR-008, FR-011, FR-025–FR-028 · `core/offline/offline-store.ts`
 - [ ] T612 `OfflineImages`: asset URL → proxy path, download, object URLs, revocation + tests — FR-011, FR-027 · `core/offline/offline-images.ts`
 - [ ] T613 ESLint: `features/platform` zone; FR-029 `persist()` ban with a failing fixture — FR-029 · `apps/web/eslint.config.mjs`

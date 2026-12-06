@@ -352,7 +352,12 @@ the first search (SC-002).
     `keepResults(phrases)` (FR-008: removes `results:*` not listed or
     older than `resultsMaxAgeMs`, then orphan thumbnails),
     `setPolygons(resultIds)` (FR-028), `clear()` (FR-025). No method
-    throws: failures resolve to `false` / `null`.
+    throws: failures resolve to `false` / `null`. Every call that removes
+    entries — eviction, `remove`, `keepResults`, an unreadable entry on
+    `read`, a batch saved again without some of its rows — also removes the
+    thumbnails no remaining batch lists, and `removed` (an `Observable` of
+    keys) tells this tab what went once the transaction commits, so
+    `OfflineImages` can revoke object URLs.
   - `offline-images.ts` — `OfflineImages`: `save(kind, key, assetUrl)`
     maps the asset URL `https://images-assets.nasa.gov/image/<id>/<file>`
     to `<imageProxyBase>/<id>/<file>` (any other URL is not saved),
@@ -363,7 +368,11 @@ the first search (SC-002).
     `image-assets.too-many-in-flight` _(review, 2026-12-05)_.
     `source(key)` returns an object URL for the session, created once and
     revoked when the entry goes or on `clear()`.
-  - `offline.models.ts` — `OfflineEntry`, `OfflineKind`.
+  - `offline.models.ts` — `OfflineEntry` (a union by `kind`),
+    `OfflineKind`, `OfflineRecord`, `offlineKey` (the one place that spells
+    the keys) and `isOfflineEntry`, a hand-written check of a row read back
+    (no Zod in `core`, like `core/validation`); a row of another shape is
+    removed, never used (FR-017).
 - **Config** — `core/config/offline-config.token.ts`, `OFFLINE_CONFIG`:
   `limitBytes` 50 MB, `resultsKept` 20, `resultsMaxAgeMs` 7 days,
   `imageProxyBase` `/api/v1/image-assets`. Tests shrink the limit (User
