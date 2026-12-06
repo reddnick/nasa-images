@@ -55,6 +55,15 @@ export class AccountApi {
         return this.empty(this.http.delete<unknown>(this.url('/sessions/current'), { withCredentials: true }));
     }
 
+    /**
+     * PWA FR-024: the server sign-out owed by a sign-out made offline. The device is already signed out,
+     * so a `401` (the session is gone anyway) settles it and is never reported as a lost session.
+     */
+    signOutOwed(): Observable<void> {
+        const context = new HttpContext().set(REPORTS_SESSION_LOSS, false);
+        return this.empty(this.http.delete<unknown>(this.url('/sessions/current'), { withCredentials: true, context }));
+    }
+
     /** FR-013 */
     signOutOthers(): Observable<void> {
         return this.empty(this.http.delete<unknown>(this.url('/sessions/others'), { withCredentials: true }));

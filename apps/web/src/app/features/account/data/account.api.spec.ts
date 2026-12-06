@@ -90,6 +90,14 @@ describe('AccountApi', () => {
         await expect(result).resolves.toBeUndefined();
     });
 
+    it('PWA FR-024: signOutOwed() deletes /sessions/current without reporting a 401 as a lost session', async () => {
+        const result = firstValueFrom(api.signOutOwed());
+        const request = expectCall('DELETE', '/sessions/current');
+        expect(request.request.context.get(REPORTS_SESSION_LOSS)).toBe(false);
+        request.flush(null, { status: 204, statusText: 'No Content' });
+        await expect(result).resolves.toBeUndefined();
+    });
+
     it('FR-013: signOutOthers() deletes /sessions/others and completes on 204', async () => {
         const result = firstValueFrom(api.signOutOthers());
         expectCall('DELETE', '/sessions/others').flush(null, { status: 204, statusText: 'No Content' });

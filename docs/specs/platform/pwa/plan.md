@@ -551,10 +551,15 @@ export type SearchState =
   it behaves as today, and a failure keeps the device signed in
   (auth/accounts FR-010).
 - New effect `settlePendingSignOut` — at start and on every return of the
-  connection, if a sign-out is owed: `AccountApi.signOut()`. `204` or `401`
-  settles it; anything else keeps it for the next connection. `checkSession`,
-  `signIn` and `signUp` wait (`concat`) for it to settle first, so it is
-  the first account request from the device (FR-024, spec Edge Cases).
+  connection, if a sign-out is owed: `AccountApi.signOutOwed()` (the same
+  `DELETE /sessions/current`, with `REPORTS_SESSION_LOSS` off, so its `401`
+  never reads as a lost session). `204` or `401` settles it; anything else
+  keeps it for the next connection. `checkSession`, `signIn` and `signUp`
+  try to settle it first, so it is the first account request from the
+  device (FR-024, spec Edge Cases). While it cannot be sent, `checkSession`
+  answers `sessionAbsent({ reason: 'none' })` without asking about the old
+  session, and sign-in and sign-up fail as `unavailable` _(T641,
+  2026-12-06)_.
 - Offline sign-in and sign-up (FR-022): with `NETWORK_ONLINE_NOW() ===
 false`, a submit fails at once with `ACCOUNT_MESSAGES.needsConnection`
   ("Signing in needs a connection." / "Creating an account needs a
