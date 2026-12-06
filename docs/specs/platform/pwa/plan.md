@@ -646,6 +646,12 @@ export interface PlatformState {
     This is also how old tabs follow a new tab that the worker started
     on the new version (FR-014, changed 2026-12-05).
   - `openRegistrationGate` (FR-003) — see Registration.
+  - Also: `start` (`started({ isSupported })`), `connection`
+    (`NETWORK_ONLINE` → `connectionChanged`), `dismissedElsewhere`,
+    `passOnReload` (`reloadClicked` → `TabChannel.requestSwitch()`) and
+    `followOtherTabs` (`switchRequested$`, `unrecoverable$` →
+    `switchRequested`); `switchWhenIdle` reloads once
+    (`UPDATE_CHECK_INTERVAL_MS` = 1 h) _(T653, 2026-12-06)_.
 - `selectUpdateBlocked` (FR-015) = `selectGestureActive` (annotations) ∨
   `selectSuggestionsOpen` (search) ∨ `selectIsSubmitting` (account) ∨
   `selectInboxWaiting` (sync), each read through its domain's `index.ts`.
