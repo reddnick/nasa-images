@@ -79,7 +79,8 @@ online (FR-010).
   Reload" notice and records a dismissal per version. Tabs coordinate over
   a `BroadcastChannel` and wait for the busy gate (gesture, suggestions
   open, viewer open, account form pending, sync inbox waiting) before they reload. A tab
-  that sees a newer build freezes its `localStorage` writes. The build id
+  that sees a newer build freezes its `localStorage` writes down to
+  compare-and-set (QA 2026-12-06 BUG 2). The build id
   is shown in the footer.
 - **Accounts offline** (FR-022–FR-025, FR-030): sign-out while the device
   is offline is completed locally, and a pending server sign-out is
@@ -436,12 +437,20 @@ hasPolygons = false)` (the last for a viewer image, FR-028) maps the
   `NETWORK_ONLINE_NOW()` is `false`: offline, the Angular worker answers a
   request it could not send with a `504` of its own (`safeFetch`), which
   otherwise read as "the service is busy".
-- **Freeze** (FR-016) — `BrowserStorage.freeze()`: from then on `set`
-  keeps values in memory only and returns `false`, `remove` hides the key
-  in this tab only, and `trySet` changes nothing and returns `false` (its
-  whole-or-nothing promise to sync FR-017). Reads still see what other
-  tabs write. It is logged once, and called only by the platform effect
-  that sees a newer build.
+- **Freeze** (FR-016; _changed 2026-12-06, QA BUG 2, owner: "Compare-and-set"_)
+  — `BrowserStorage.freeze()`: from then on a write lands only by
+  compare-and-set. `BrowserStorage` keeps what the tab last knew of each
+  key — read before the freeze, or written by the tab itself; a key nobody
+  holds counts as known absent — and a `set`, `trySet` or `remove` reaches
+  the profile only while the profile still holds that value, so the newer
+  build has not written the key since. Otherwise `set` keeps the value in
+  memory and returns `false`, `remove` hides the key in this tab only, and
+  `trySet` changes nothing and returns `false` (its whole-or-nothing
+  promise to sync FR-017). Reads after the freeze still see what other
+  tabs write, and never count as knowing the key. It is logged once, and
+  called only by the platform effect that sees a newer build. Before the
+  change every write after the freeze stayed in memory, and a polygon
+  finished while the tab waited for its switch was lost (SC-006).
 - **Lint rule** (FR-029) — `eslint.config.mjs`: `no-restricted-syntax` on
   a `persist()` call on anything named `storage`
   (`CallExpression[callee.property.name='persist']` with
@@ -892,7 +901,9 @@ Every new or changed `.ts` file with logic has its `.spec.ts` beside it.
 - **Broken cached version** (`unrecoverable`) — switch when idle, with the
   same gate as Reload.
 - **A stale tab** (FR-016) — it freezes `localStorage` writes the moment it
-  hears of a newer build. Its IndexedDB connection closes on
+  hears of a newer build, down to compare-and-set (see «Freeze»): what the
+  user finishes while it waits is still stored when the newer build has
+  not written that key. Its IndexedDB connection closes on
   `versionchange`. Its sync leader lock is released by the reload.
   **Residual race** _(review, 2026-12-06)_: "the moment it hears" is not
   the moment the new build starts. Between the new tab's first write and
@@ -903,7 +914,9 @@ Every new or changed `.ts` file with logic has its `.spec.ts` beside it.
   build reads (FR-017: data is upgraded, never dropped), and the new tab's
   next write of the same key replaces it; it is not prevented, only
   bounded to that window. Closing it would take a lock or a version stamp
-  on every key — not done.
+  on every key — not done. The compare and the set are two calls, not one
+  across tabs: a write by the newer build between them is overwritten once,
+  the same bounded window.
 - **IndexedDB unavailable or refusing** (private mode, quota) — the store
   answers "not saved", and the app runs as if nothing were offered for
   offline use, with no error shown (FR-027).

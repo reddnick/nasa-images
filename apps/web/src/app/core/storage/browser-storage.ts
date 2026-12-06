@@ -26,6 +26,11 @@ export class BrowserStorage {
      * in this tab after the freeze, while the profile still holds it.
      */
     private readonly memory = new Map<string, string | null>();
+    /**
+     * PWA FR-016 (QA 2026-12-06 BUG 2, owner: "Compare-and-set"): what this tab last knew of each key in the
+     * profile — read before the freeze, or written by itself. `null`: known to be absent.
+     */
+    private readonly known = new Map<string, string | null>();
     private frozen = false;
 
     /** `true` when writes reach the browser profile; `false` means in-memory only. */
@@ -37,7 +42,10 @@ export class BrowserStorage {
         const fromMemory = this.memory.get(key);
         if (fromMemory !== undefined) return fromMemory;
         try {
-            return this.storage?.getItem(key) ?? null;
+            const value = this.storage?.getItem(key) ?? null;
+            // After the freeze a read is no permission: what another tab wrote meanwhile stays theirs.
+            if (!this.frozen) this.known.set(key, value);
+            return value;
         } catch (error: unknown) {
             this.warnOnce('Browser storage refused a read; treating the key as absent', { key, error });
             return null;
@@ -46,7 +54,7 @@ export class BrowserStorage {
 
     /** Returns `false` when the value lives only in memory. */
     set(key: string, value: string): boolean {
-        if (this.frozen) {
+        if (this.frozen && !this.isUnchanged(key)) {
             this.memory.set(key, value);
             return false;
         }
@@ -54,6 +62,7 @@ export class BrowserStorage {
             if (this.storage) {
                 this.storage.setItem(key, value);
                 this.memory.delete(key);
+                this.known.set(key, value);
                 return true;
             }
         } catch (error: unknown) {
@@ -67,10 +76,11 @@ export class BrowserStorage {
      * Sync FR-005, FR-017: a write that must land whole or not at all — the profile holds `value`
      * afterwards, or nothing changed, not even in memory (`false`; the refusal is reported once, like
      * `set`'s). Without any storage the whole app lives in memory, and so does this value (`true`).
-     * After `freeze` nothing lands, so nothing changes (`false`).
+     * After `freeze` it lands only on a key no other tab wrote since this one last knew it (`set`'s rule);
+     * otherwise nothing changes (`false`).
      */
     trySet(key: string, value: string): boolean {
-        if (this.frozen) return false;
+        if (this.frozen && !this.isUnchanged(key)) return false;
         if (!this.storage) {
             this.memory.set(key, value);
             return true;
@@ -78,6 +88,7 @@ export class BrowserStorage {
         try {
             this.storage.setItem(key, value);
             this.memory.delete(key);
+            this.known.set(key, value);
             return true;
         } catch (error: unknown) {
             this.warnOnce('Browser storage refused a write; nothing was changed', { key, error });
@@ -85,13 +96,14 @@ export class BrowserStorage {
         }
     }
 
-    /** After `freeze` the key is hidden in this tab only; the profile keeps it. */
+    /** After `freeze`, a key another tab wrote since this one last knew it is hidden in this tab only. */
     remove(key: string): void {
-        if (this.frozen) {
+        if (this.frozen && !this.isUnchanged(key)) {
             this.memory.set(key, null);
             return;
         }
         this.memory.delete(key);
+        this.known.set(key, null);
         try {
             this.storage?.removeItem(key);
         } catch (error: unknown) {
@@ -125,14 +137,20 @@ export class BrowserStorage {
 
     /**
      * PWA FR-016: a newer build runs in another tab, and this tab must not overwrite what it
-     * stores. From now until the tab reloads, `set` and `remove` act in memory only (`set` answers
-     * `false`), `trySet` changes nothing (`false`, its whole-or-nothing promise), and reads still
-     * see what other tabs write. Called only by the platform effect that hears of the newer build.
+     * stores. From now until the tab reloads, a write lands only by compare-and-set (QA 2026-12-06
+     * BUG 2, owner: "Compare-and-set"): on a key whose profile value is still what this tab last
+     * knew — read before the freeze, or written by itself — so the newer build has not written it
+     * since. Any other `set` and `remove` act in memory only (`set` answers `false`), `trySet`
+     * changes nothing (`false`, its whole-or-nothing promise), and reads still see what other tabs
+     * write. A key nobody holds counts as known absent. Called only by the platform effect that
+     * hears of the newer build.
      */
     freeze(): void {
         if (this.frozen) return;
         this.frozen = true;
-        this.logger.warn('A newer build runs in another tab; this tab keeps its writes in memory until it reloads');
+        this.logger.warn(
+            'A newer build runs in another tab; this tab writes only keys it has not changed since, until it reloads',
+        );
     }
 
     /**
@@ -160,6 +178,20 @@ export class BrowserStorage {
             filter(event => event.storageArea === this.storage && (event.key === null || event.key.startsWith(prefix))),
             map((): void => undefined),
         );
+    }
+
+    /**
+     * The compare of compare-and-set: the profile still holds what this tab last knew of `key`. A storage
+     * that refuses the read answers "changed" — nothing is overwritten on a guess.
+     */
+    private isUnchanged(key: string): boolean {
+        if (!this.storage) return true;
+        try {
+            return this.storage.getItem(key) === (this.known.get(key) ?? null);
+        } catch (error: unknown) {
+            this.warnOnce('Browser storage refused a read; treating the key as absent', { key, error });
+            return false;
+        }
     }
 
     private resolve(document: Document): Storage | null {
