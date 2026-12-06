@@ -212,11 +212,11 @@ sends an empty phrase (FR-004).
 
 ## Web
 
-| Route     | Page           | Actions dispatched                                                                      | FR            |
-| --------- | -------------- | --------------------------------------------------------------------------------------- | ------------- |
-| `/`       | —              | `redirectTo: 'search'`                                                                  | —             |
-| `/search` | `SearchPage`   | `inputChanged`, `loadMore`, `retry`, `retryTail`, `resultActivated`, `scrollIndexSaved` | FR-001–FR-024 |
-| `/**`     | `NotFoundPage` | — (title "Page not found · NASA Image Search", link to `/search`; added 2026-12-06)     | FR-028        |
+| Route     | Page           | Actions dispatched                                                                                       | FR            |
+| --------- | -------------- | -------------------------------------------------------------------------------------------------------- | ------------- |
+| `/`       | `SearchPage`   | same as `/search` — both addresses draw the prebuilt search page, no redirect (prerender Q4, 2026-12-05) | FR-001–FR-024 |
+| `/search` | `SearchPage`   | `inputChanged`, `loadMore`, `retry`, `retryTail`, `resultActivated`, `scrollIndexSaved`                  | FR-001–FR-024 |
+| `/**`     | `NotFoundPage` | — (title "Page not found · NASA Image Search", link to `/search`; added 2026-12-06)                      | FR-028        |
 
 The `search` route lazy-loads `SEARCH_ROUTES` with
 `providers: [provideState(searchFeature), provideEffects(searchEffects)]`.
