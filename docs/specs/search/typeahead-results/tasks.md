@@ -1,10 +1,10 @@
 ---
 spec: ./spec.md
 plan: ./plan.md
-status: In progress
+status: Done
 owner: '@reddnick'
 created: 2026-12-03
-updated: 2026-12-06
+updated: 2026-12-07
 branch: feat/search-typeahead-results
 ---
 

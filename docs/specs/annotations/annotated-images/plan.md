@@ -1,10 +1,10 @@
 ---
 spec: ./spec.md
 tasks: ./tasks.md
-status: Approved
+status: Implemented
 owner: '@reddnick'
 created: 2026-12-06
-updated: 2026-12-06
+updated: 2026-12-07
 related-adrs: [ADR-0002, ADR-0003, ADR-0011, ADR-0013, ADR-0015]
 ---
 
@@ -252,18 +252,19 @@ apps/api/                                             # unchanged
 apps/web/src/app/
 ├── app.routes.ts                                     # provides SEARCH_ROW_EXTRA (D4)
 ├── core/
-│   ├── config/annotated-images-config.token.ts       # lookupConcurrency 4, itemHeightPx, overscan
+│   ├── config/annotated-images-config.token.ts       # lookupConcurrency 4, itemHeightPx, overscan, lookupPauseMs
 │   ├── ui/search-row-extra.token.ts                  # InjectionToken<Type<unknown> | null> (D4)
 │   └── offline/offline-store.ts                      # + savedImageIds()
 ├── features/search/
 │   ├── data/nasa-images.api.ts                       # + lookup(id)
 │   ├── pages/search/search.page.{ts,html}            # slot; hint sentence removed
+│   ├── pages/search/row-extra.directive.ts           # renders SEARCH_ROW_EXTRA (ADR-0015)
 │   └── index.ts                                      # + lookup's types if needed
 ├── features/annotations/
 │   ├── data/annotated-images.models.ts               # AnnotatedImageItem, ImagesPanelView, Lookup
 │   ├── state/annotations.{actions,reducer,selectors,effects}.ts
 │   ├── components/annotated-images-control/          # container
-│   ├── components/annotated-images-panel/            # presentational, deferred
+│   ├── components/annotated-images-panel/            # presentational, deferred (+ panel-height.directive.ts)
 │   ├── components/annotated-image-item/              # presentational
 │   ├── components/polygon-editor-dialog/             # prefers the looked-up image
 │   └── index.ts                                      # + AnnotatedImagesControlComponent
@@ -272,6 +273,7 @@ apps/web/e2e/
 ├── fixtures/nasa.ts                                  # answers `nasa_id` lookups
 ├── annotated-images.e2e-spec.ts                      # user stories 1–4
 ├── pwa/offline.pwa-spec.ts                           # user story 5
+├── perf/annotated-images.perf-spec.ts                # SC-003 (pnpm perf:annotated-images, built output)
 └── prebuilt/{first-page,takeover,no-personal-data}.prebuilt-spec.ts
 ```
 

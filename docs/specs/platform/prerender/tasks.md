@@ -1,10 +1,10 @@
 ---
 spec: ./spec.md
 plan: ./plan.md
-status: In progress
+status: Done
 owner: '@reddnick'
 created: 2026-12-05
-updated: 2026-12-06
+updated: 2026-12-07
 branch: feat/platform-prerender
 ---
 
@@ -204,7 +204,7 @@ for every visitor. The work is done on the `annotations/annotated-images`
 branch.
 
 - [x] T874 The hint sentence is gone from the prebuilt page; `checkSearchPage` refuses it; the first-page and takeover e2e pass without it — FR-001, FR-008 · done as [`annotations/annotated-images`](../../annotations/annotated-images/tasks.md) T900–T902 — 94378f8, fff9cd3, 0f8d8e1 (node:test 40/40, prebuilt first-page + takeover 18/18)
-- [ ] T875 The prebuilt page carries the "Images with polygons" control; `checkSearchPage` requires it; its box does not move at takeover; no image title or polygon count in the delivered pages — FR-001, FR-005, FR-008, SC-003, SC-005 · done as `annotations/annotated-images` T940–T941
+- [x] T875 The prebuilt page carries the "Images with polygons" control; `checkSearchPage` requires it; its box does not move at takeover; no image title or polygon count in the delivered pages — FR-001, FR-005, FR-008, SC-003, SC-005 · done as `annotations/annotated-images` T940–T941 — ad7a4d5, 00e8f5c (node:test 42/42, prebuilt suite 111/111)
 
 ## Open
 

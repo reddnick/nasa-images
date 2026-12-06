@@ -74,7 +74,7 @@ and [`platform/prerender/tasks.md`](../../platform/prerender/tasks.md).
 - [x] T952 User Story 3: keyboard only, accessibility audit with the panel open, 360 px with and without "Clear history" — FR-020–FR-022, SC-006, SC-007 · same file — 2791a14 (4 journeys × 2 projects, 8/8; axe: no serious or critical)
 - [x] T953 User Story 4: an image annotated on another device, sign-out, expired session, a change arriving while open — FR-011, FR-017, FR-018 · same file (sync mocks) — c4c9efb (4 journeys × 2 projects, 8/8; the file 38/38)
 - [x] T954 User Story 5: offline mark, opening a saved and an unsaved image, the mark gone after reconnecting — FR-019 · `apps/web/e2e/pwa/offline.pwa-spec.ts` — 1a882e5 (PWA offline 3/3 in Chromium, the new journey included)
-- [ ] T955 SC-003: 500 seeded images, first items within 200 ms, 95 % of frames under 16 ms while scrolling — measurement spec on the built output
+- [x] T955 SC-003: 500 seeded images, first items within 200 ms, 95 % of frames under 16 ms while scrolling — measurement spec on the built output — 9744760: first items median 11–13 ms desktop, 16–18 ms CPU ×4 (first opening 13–20 / 34 ms; target 200); scrolling 500 items: 239 frames, 0 dropped, p95 interval 18.7–19.8 ms (headless rAF jitter — 74–76 % / 71–74 % within one vsync, the same as with no work at all), main-thread work 1.6 ms/frame desktop, 2.3–2.5 ms CPU ×4; 21 of 500 items rendered
 
 ## Docs
 
@@ -90,4 +90,6 @@ and [`platform/prerender/tasks.md`](../../platform/prerender/tasks.md).
 
 ## Open
 
-- Plan approval (status Draft) and ADR-0015 acceptance (Proposed) — the owner; they block T910 onwards.
+- ~~Plan approval~~ — approved 2026-12-06 ("Approved, implementation after the deploy", `handoff/decisions.md`).
+- ADR-0015 is still `Proposed`; its decision is built as the owner chose it (D4), with one change recorded in it (a small directive instead of `NgComponentOutlet`). Accepting it is the owner's.
+- SC-003's "95 % of frames under 16 ms" cannot be read off headless Chromium's frame intervals, which jitter by a few ms even with nothing to do (75 % "within one vsync" with every lookup blocked); measured instead: no frame dropped, 1.6–2.5 ms of main-thread work per frame (T955). The owner may want the frame check on a real device.
