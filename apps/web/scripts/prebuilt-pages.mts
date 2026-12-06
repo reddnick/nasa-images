@@ -41,7 +41,10 @@ const PERSONAL_WORDING: readonly (readonly [string, RegExp])[] = [
     ['Clear history', /\bclear history\b/i],
 ];
 
-const EMAIL = /[\w.%+-]+@[\w-]+(?:\.[\w-]+)*\.[a-z]{2,}/i;
+const EMAIL = /[\w.%+-]+@[\w-]+(?:\.[\w-]+)*\.[a-z]{2,}/gi;
+
+/** The operator's published contact in the privacy policy (FR-002) — public, the same for every visitor. */
+const OPERATOR_CONTACT = 'oleh.cherednik@gmail.com';
 
 /** Every check of the built output; `pages` maps each HTML file under the output folder to its text. */
 export function checkPrebuiltPages(pages: ReadonlyMap<string, string>, privacyHeadings: readonly string[]): string[] {
@@ -118,7 +121,7 @@ export function checkClientIndex(html: string): string[] {
 export function checkPersonalData(html: string, scope: 'page' | 'header'): string[] {
     const problems: string[] = [];
     const withoutStyles = html.replace(/<style\b[^>]*>[\s\S]*?<\/style>/g, '');
-    const email = EMAIL.exec(withoutStyles)?.[0];
+    const email = (withoutStyles.match(EMAIL) ?? []).find(found => found.toLowerCase() !== OPERATOR_CONTACT);
     if (email !== undefined) problems.push(`an email address "${email}"`);
     problems.push(...transferCacheEntries(html));
     let text: string;
