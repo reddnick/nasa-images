@@ -4,7 +4,7 @@ import { expect } from '../fixtures/test';
 import { APP_READY } from '../prebuilt/app-scripts';
 
 /** Switches the server to build A or B — a release, for every request from now on — or `down`: no answers. */
-export async function serveBuild(page: Page, build: 'a' | 'b' | 'down'): Promise<void> {
+export async function serveBuild(page: Pick<Page, 'request'>, build: 'a' | 'b' | 'down'): Promise<void> {
     const response = await page.request.get(`/__build/${build}`);
     expect(await response.text()).toBe(build);
 }

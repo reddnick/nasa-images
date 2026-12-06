@@ -100,7 +100,7 @@ were written the same day (owner: "ADR for PWA (T600–T602)").
 
 ## PWA e2e
 
-- [ ] T680 Spike: two production builds, `serve-builds.mjs`, `playwright.pwa.config.ts`; confirm `context.route` sees worker requests (else the server mocks `/api`) — plan «Verification» · `apps/web/e2e/pwa/`, `apps/web/playwright.pwa.config.ts`, `package.json` `test:e2e:pwa`
+- [x] T680 Spike: two production builds, `serve-builds.mjs`, `playwright.pwa.config.ts`; confirm `context.route` sees worker requests (else the server mocks `/api`) — plan «Verification» · `apps/web/e2e/pwa/`, `apps/web/playwright.pwa.config.ts`, `package.json` `test:e2e:pwa` — 8347157 (spike: Chromium routes and offline reach the worker; Firefox's do not — offline start only)
 - [ ] T681 Repeat visit and every screen offline — SC-001, FR-001, FR-002, FR-004 · `e2e/pwa/app-on-device.pwa-spec.ts`
 - [ ] T682 Offline: history, saved results, missing phrase, tail, saved image + polygons, an unseen row's placeholder, reconnect — User Story 2, FR-005–FR-012, FR-019, SC-003–SC-005 · `e2e/pwa/offline.pwa-spec.ts`
 - [ ] T683 Updates with build B: notice, Reload in two tabs, busy gesture, dismissal, next start, a new tab next to an old one, the worker's own check offline — User Story 3, FR-013–FR-016, SC-006 · `e2e/pwa/updates.pwa-spec.ts`
