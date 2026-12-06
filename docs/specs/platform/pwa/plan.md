@@ -174,6 +174,7 @@ batches and NASA images only.
 | `nasa-search.app.newest-build`            | `{ id, builtAt }` of the newest build run   | FR-016 |
 | `nasa-search.app.dismissed-version`       | the ngsw version hash whose notice was shut | FR-014 |
 | `nasa-search.account.pending-sign-out.v1` | `{ at }` — a server sign-out still owed     | FR-024 |
+| `nasa-search.offline.clear-owed.v1`       | `{ at }` — a clear of saved content owed    | FR-025 |
 
 The existing keys (`nasa-search.history.v1`, `nasa-search.annotations.v1`,
 `nasa-search.sync.v1` and its outbox) are untouched (FR-017, FR-027).
@@ -698,10 +699,16 @@ export interface PlatformState {
 
 #### Clearing — FR-025
 
-`clearSavedContent`: `accountActions.signedOut` (online or offline),
-`accountActions.accountDeleted` and `accountActions.sessionLost({ reason:
-'account-deleted' })` → `OfflineStore.clear()` and revoke every object URL.
-The same actions already make sync remove the account's copy.
+`clearSavedContent` — on the session ends that make sync remove the
+account's copy: `accountActions.signedOut` (online or offline),
+`accountDeleted({ way: 'password' })`, `sessionLost({ reason:
+'account-deleted' })` and `sessionAbsent` with `account-deleted`,
+`signed-out-elsewhere` or `deleted-elsewhere` → `OfflineStore.clear()`,
+which revokes every object URL through `removed`. A deletion confirmed with
+the email keeps the device's data (accounts FR-016) and so its saved
+content. A clear that answers `false` is logged with its trigger and owed
+under `nasa-search.offline.clear-owed.v1`; `clearOwedSavedContent` clears
+it at the next start _(review, 2026-12-06)_.
 
 #### Components (`features/platform/components/`)
 
