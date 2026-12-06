@@ -24,12 +24,16 @@ function policyBlocks(testDir: string): string[] {
 
 /** Markdown syntax off, whitespace collapsed. */
 function plain(text: string): string {
-    return text
-        .replace(/\*\*(.+?)\*\*/g, '$1')
-        .replace(/\[([^\]]+)\]\([^)]+\)/g, '$1')
-        .replace(/`([^`]+)`/g, '$1')
-        .replace(/\s+/g, ' ')
-        .trim();
+    return (
+        text
+            .replace(/\*\*(.+?)\*\*/g, '$1')
+            .replace(/\[([^\]]+)\]\([^)]+\)/g, '$1')
+            // An autolink (`<name@example.com>`, `<https://…>`) reads as its text on the page.
+            .replace(/<((?:https?:\/\/|[^<>\s@]+@)[^<>\s]+)>/g, '$1')
+            .replace(/`([^`]+)`/g, '$1')
+            .replace(/\s+/g, ' ')
+            .trim()
+    );
 }
 
 const policyLink = (scope: Page | Locator): Locator => scope.getByRole('link', { name: /privacy policy/i });
