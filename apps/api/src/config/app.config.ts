@@ -25,6 +25,11 @@ export class AppConfig {
         return this.config.get('DATABASE_URL', { infer: true });
     }
 
+    /** The token of a remote database (Turso); absent for a local file (ADR-0014). */
+    get databaseAuthToken(): string | undefined {
+        return this.config.get('DATABASE_AUTH_TOKEN', { infer: true });
+    }
+
     get corsOrigins(): readonly string[] {
         return this.config.get('CORS_ORIGINS', { infer: true });
     }

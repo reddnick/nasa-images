@@ -462,11 +462,13 @@ describe('Sync (e2e)', () => {
             // A version stored before the 200-character bound, as an older service accepted it.
             const legacyId = 'x'.repeat(250);
             const db = t.app.get<AppDatabase>(DATABASE);
-            db.update(syncAccounts)
+            await db
+                .update(syncAccounts)
                 .set({ lastSeq: sql`${syncAccounts.lastSeq} + 1` })
                 .where(eq(syncAccounts.accountId, account.id))
                 .run();
-            db.insert(syncImages)
+            await db
+                .insert(syncImages)
                 .values({
                     accountId: account.id,
                     seq: 2,
@@ -488,7 +490,7 @@ describe('Sync (e2e)', () => {
             expect(records.map(record => record.key)).toEqual(['venus', 'mars']);
             expect(skipped).toEqual([{ index: 1, seq: 2, kind: 'image', reason: expect.stringContaining('key') }]);
             expect(page).toMatchObject({ cursor: 3, hasMore: false });
-            const kept = db.select().from(syncImages).where(eq(syncImages.accountId, account.id)).all();
+            const kept = await db.select().from(syncImages).where(eq(syncImages.accountId, account.id)).all();
             expect(kept.map(image => image.imageId)).toEqual([legacyId]);
         });
 
@@ -611,9 +613,9 @@ describe('Sync (e2e)', () => {
 
             const db = t.app.get<AppDatabase>(DATABASE);
             for (const table of [syncAccounts, syncPhrases, syncImages, syncPolygons, syncReceipts]) {
-                expect(db.select().from(table).where(eq(table.accountId, ann.id)).all()).toEqual([]);
+                expect(await db.select().from(table).where(eq(table.accountId, ann.id)).all()).toEqual([]);
             }
-            expect(db.select().from(syncPhrases).where(eq(syncPhrases.accountId, bob.id)).all()).toHaveLength(1);
+            expect(await db.select().from(syncPhrases).where(eq(syncPhrases.accountId, bob.id)).all()).toHaveLength(1);
         });
     });
 });

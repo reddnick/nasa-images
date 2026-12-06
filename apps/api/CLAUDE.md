@@ -106,9 +106,16 @@ Controller → Service → Repository → Entity
 ## Tests
 
 - **Unit** (`*.spec.ts` next to the file): services on the real
-  repositories over an in-memory SQLite database (`openDatabase(':memory:')`)
-  — every rule, every error code; fakes only for boundaries outside the
-  database.
+  repositories over an in-memory libSQL database
+  (`await openDatabase(':memory:')`) — every rule, every error code; fakes
+  only for boundaries outside the database.
+- **Database (ADR-0014)**: `@libsql/client` through `drizzle-orm/libsql` —
+  every query is awaited. A write that must be atomic goes through
+  `inTransaction(db, async tx => …)`, which also runs transactions one at a
+  time. `:memory:` has a single connection that a transaction holds, so
+  anything that runs requests side by side (every e2e app) uses a temporary
+  file. `DATABASE_URL` is `file:…` locally, `libsql://…` (Turso) deployed,
+  with `DATABASE_AUTH_TOKEN`.
 - Runner: **Vitest** (`vitest.config.ts`, `vitest.config.e2e.ts`).
 - **e2e** (`test/*.e2e-spec.ts`, supertest): every endpoint — happy path,
   validation (`422` and its `details`), not found, auth, and the envelope

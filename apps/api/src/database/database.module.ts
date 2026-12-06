@@ -10,7 +10,8 @@ import { type AppDatabase, DATABASE, openDatabase } from './database.js';
         {
             provide: DATABASE,
             inject: [AppConfig],
-            useFactory: (config: AppConfig): AppDatabase => openDatabase(config.databaseUrl),
+            useFactory: (config: AppConfig): Promise<AppDatabase> =>
+                openDatabase(config.databaseUrl, config.databaseAuthToken),
         },
     ],
     exports: [DATABASE],
@@ -21,7 +22,7 @@ export class DatabaseModule implements OnApplicationShutdown {
     constructor(@Inject(DATABASE) private readonly db: AppDatabase) {}
 
     onApplicationShutdown(): void {
-        if (!this.db.$client.open) return;
+        if (this.db.$client.closed) return;
         this.db.$client.close();
         this.logger.log('Database closed');
     }

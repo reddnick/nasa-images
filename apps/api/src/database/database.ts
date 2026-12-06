@@ -1,12 +1,17 @@
 import { chmodSync, closeSync, existsSync, mkdirSync, openSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 
-import Database from 'better-sqlite3';
-import { type BetterSQLite3Database, drizzle } from 'drizzle-orm/better-sqlite3';
-import { migrate } from 'drizzle-orm/better-sqlite3/migrator';
+import { type Client, createClient } from '@libsql/client';
+import { drizzle, type LibSQLDatabase } from 'drizzle-orm/libsql';
+import { migrate } from 'drizzle-orm/libsql/migrator';
 
-/** The Drizzle handle every repository receives (ADR-0006). */
-export type AppDatabase = BetterSQLite3Database & { $client: Database.Database };
+import { isRemoteDatabaseUrl, localPathOf } from './database-url.js';
+
+/** The Drizzle handle every repository receives (ADR-0006, ADR-0014). */
+export type AppDatabase = LibSQLDatabase & { $client: Client };
+
+/** The transaction handle Drizzle passes to `db.transaction`. */
+export type AppTransaction = Parameters<Parameters<AppDatabase['transaction']>[0]>[0];
 
 /** Injection token of the `AppDatabase`. */
 export const DATABASE = Symbol('DATABASE');
@@ -17,13 +22,17 @@ export const DATABASE = Symbol('DATABASE');
  */
 export const MIGRATIONS_FOLDER = resolve(import.meta.dirname, '../../drizzle');
 
-const IN_MEMORY = ':memory:';
-
 /** Owner read and write only: the file holds password hashes and session hashes. */
 const DATABASE_FILE_MODE = 0o600;
 
 /**
- * Creates the database file owner-only before SQLite opens it (so it never
+ * How long a statement on a local file waits for another connection's write
+ * lock before failing with `SQLITE_BUSY` (libSQL's default is not to wait).
+ */
+const LOCAL_BUSY_TIMEOUT_MS = 5000;
+
+/**
+ * Creates the database file owner-only before libSQL opens it (so it never
  * exists with the umask default), and tightens a file — or a WAL / shared
  * memory file — left by an older run. SQLite gives the WAL and shared-memory
  * files it creates the database file's mode.
@@ -37,18 +46,60 @@ function restrictToOwner(path: string): void {
 }
 
 /**
- * Opens the SQLite database at `url` (a file path, or `:memory:`) with the
- * pragmas the schema relies on — foreign keys for `ON DELETE CASCADE`
- * (auth/accounts FR-016), WAL so reads do not wait for a write — and brings
- * its schema up to date. A file-backed database is readable and writable by
- * its owner only (0600).
+ * Transactions of one database, run one after another. better-sqlite3 ran a
+ * transaction synchronously, so two never overlapped inside the process;
+ * libSQL's are asynchronous, and two at once would meet `SQLITE_BUSY` on a
+ * file, fail outright on the single connection of `:memory:`, and contend
+ * for Turso's write lock (ADR-0014).
  */
-export function openDatabase(url: string): AppDatabase {
-    if (url !== IN_MEMORY) restrictToOwner(resolve(url));
-    const client = new Database(url);
-    if (url !== IN_MEMORY) client.pragma('journal_mode = WAL');
-    client.pragma('foreign_keys = ON');
-    const db = drizzle({ client });
-    migrate(db, { migrationsFolder: MIGRATIONS_FOLDER });
-    return db;
+const queues = new WeakMap<AppDatabase, Promise<unknown>>();
+
+/**
+ * Runs `work` in one write transaction (`BEGIN IMMEDIATE`): all of it
+ * commits, or — when it throws — none of it. Transactions of the same
+ * database wait for each other.
+ */
+export function inTransaction<T>(db: AppDatabase, work: (tx: AppTransaction) => Promise<T>): Promise<T> {
+    // The queue's tail never rejects (below), so `work` starts once the previous transaction settles.
+    const run = (queues.get(db) ?? Promise.resolve()).then(() => db.transaction(work));
+    // The next transaction waits for this one to settle, whatever its outcome; it never sees its error.
+    queues.set(
+        db,
+        run.then(
+            () => undefined,
+            () => undefined,
+        ),
+    );
+    return run;
+}
+
+/**
+ * Opens the database at `url` — `file:…` or `:memory:` locally, `libsql://…`
+ * (Turso) with `authToken` remotely — and brings its schema up to date.
+ * A local file is readable and writable by its owner only (0600), in WAL
+ * mode so reads do not wait for a write. Foreign keys must be on for
+ * `ON DELETE CASCADE` (auth/accounts FR-016, sync FR-023): libSQL turns them
+ * on for every connection; a database that does not is refused.
+ */
+export async function openDatabase(url: string, authToken?: string): Promise<AppDatabase> {
+    const path = localPathOf(url);
+    if (path !== null) restrictToOwner(path);
+    const client = createClient({
+        url,
+        ...(authToken === undefined ? {} : { authToken }),
+        ...(isRemoteDatabaseUrl(url) ? {} : { timeout: LOCAL_BUSY_TIMEOUT_MS }),
+    });
+    try {
+        if (path !== null) await client.execute('PRAGMA journal_mode = WAL');
+        const foreignKeys = await client.execute('PRAGMA foreign_keys');
+        if (foreignKeys.rows[0]?.[0] !== 1) {
+            throw new Error('The database has foreign keys off; account deletion relies on ON DELETE CASCADE.');
+        }
+        const db = drizzle({ client });
+        await migrate(db, { migrationsFolder: MIGRATIONS_FOLDER });
+        return db;
+    } catch (error) {
+        client.close();
+        throw error;
+    }
 }

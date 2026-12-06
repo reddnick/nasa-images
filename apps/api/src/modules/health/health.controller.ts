@@ -17,8 +17,8 @@ export class HealthController {
     /** Answers once the database answers; any failure becomes a 500 through the global filter. */
     @Get()
     @ApiDataResponse(HealthView)
-    check(): HealthView {
-        this.db.get(sql`select 1`);
+    async check(): Promise<HealthView> {
+        await this.db.get(sql`select 1`);
         return new HealthView();
     }
 }

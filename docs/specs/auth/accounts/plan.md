@@ -984,16 +984,17 @@ scripts/build-common-passwords.mjs
 
 Read only in `src/config/` (`apps/api/CLAUDE.md`); validated at start-up.
 
-| Variable                  | App | Description                                                                          | Required      | Default                 |
-| ------------------------- | --- | ------------------------------------------------------------------------------------ | ------------- | ----------------------- |
-| `NODE_ENV`                | api | `development` \| `test` \| `production`                                              | no            | `development`           |
-| `PORT`                    | api | HTTP port                                                                            | no            | `3000`                  |
-| `DATABASE_URL`            | api | SQLite file path, or `:memory:`                                                      | in production | `data/api.sqlite`       |
-| `CORS_ORIGINS`            | api | comma-separated web origins allowed with credentials                                 | in production | `http://localhost:4200` |
-| `SESSION_COOKIE_SECURE`   | api | `false` only for plain-HTTP local runs; also drops the `__Host-` prefix              | no            | `true`                  |
-| `TRUST_PROXY`             | api | number of proxy hops whose `X-Forwarded-For` is trusted for the source (FR-011)      | in production | `0`                     |
-| `API_REQUESTS_PER_MINUTE` | api | the general throttle (FR-011): requests one source IP may make per minute, any route | no            | `120`                   |
-| `API_PROXY_TARGET`        | web | dev server only (`proxy.conf.mjs`): where `/api` is forwarded                        | no            | `http://localhost:3000` |
+| Variable                  | App | Description                                                                          | Required                   | Default                 |
+| ------------------------- | --- | ------------------------------------------------------------------------------------ | -------------------------- | ----------------------- |
+| `NODE_ENV`                | api | `development` \| `test` \| `production`                                              | no                         | `development`           |
+| `PORT`                    | api | HTTP port                                                                            | no                         | `3000`                  |
+| `DATABASE_URL`            | api | libSQL URL: `file:<path>`, `:memory:` or `libsql://…` (changed 2026-12-06, ADR-0014) | in production              | `file:data/api.sqlite`  |
+| `DATABASE_AUTH_TOKEN`     | api | token of a remote database (Turso) (2026-12-06, ADR-0014)                            | in production, when remote | none                    |
+| `CORS_ORIGINS`            | api | comma-separated web origins allowed with credentials                                 | in production              | `http://localhost:4200` |
+| `SESSION_COOKIE_SECURE`   | api | `false` only for plain-HTTP local runs; also drops the `__Host-` prefix              | no                         | `true`                  |
+| `TRUST_PROXY`             | api | number of proxy hops whose `X-Forwarded-For` is trusted for the source (FR-011)      | in production              | `0`                     |
+| `API_REQUESTS_PER_MINUTE` | api | the general throttle (FR-011): requests one source IP may make per minute, any route | no                         | `120`                   |
+| `API_PROXY_TARGET`        | web | dev server only (`proxy.conf.mjs`): where `/api` is forwarded                        | no                         | `http://localhost:3000` |
 
 The web app's account base URL is `environment.accountApiBaseUrl`
 (`/api/v1`, relative — same origin), read only through
@@ -1154,8 +1155,8 @@ Review fixes (2026-12-04):
 
 - **Password change is one transaction:**
   `AccountRepository.replacePasswordEndingOtherSessions` writes the new
-  hash and deletes the other sessions inside one `db.transaction(...)`
-  (synchronous on `better-sqlite3`), so a failure in between leaves both
+  hash and deletes the other sessions inside one write transaction
+  (`inTransaction`, changed 2026-12-06 to libSQL — ADR-0014), so a failure in between leaves both
   as they were (FR-015). It is the one account-repository method that
   touches `sessions`; `AccountService` no longer depends on
   `SessionRepository`.

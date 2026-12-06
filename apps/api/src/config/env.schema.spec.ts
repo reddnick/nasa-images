@@ -6,7 +6,7 @@ describe('env schema', () => {
             NODE_ENV: 'development',
             PORT: 3000,
             API_REQUESTS_PER_MINUTE: 120,
-            DATABASE_URL: 'data/api.sqlite',
+            DATABASE_URL: 'file:data/api.sqlite',
             CORS_ORIGINS: ['http://localhost:4200'],
             SESSION_COOKIE_SECURE: true,
             TRUST_PROXY: 0,
@@ -35,6 +35,7 @@ describe('env schema', () => {
                 IMAGE_ASSETS_PER_MINUTE: '30',
                 IMAGE_ASSETS_MAX_IN_FLIGHT: '8',
                 IMAGE_ASSETS_MAX_IN_FLIGHT_PER_IP: '2',
+                DATABASE_AUTH_TOKEN: 'token',
             }),
         ).toEqual({
             NODE_ENV: 'production',
@@ -50,6 +51,7 @@ describe('env schema', () => {
             IMAGE_ASSETS_PER_MINUTE: 30,
             IMAGE_ASSETS_MAX_IN_FLIGHT: 8,
             IMAGE_ASSETS_MAX_IN_FLIGHT_PER_IP: 2,
+            DATABASE_AUTH_TOKEN: 'token',
         });
     });
 
@@ -58,17 +60,17 @@ describe('env schema', () => {
             /DATABASE_URL: Required when NODE_ENV=production[\s\S]*CORS_ORIGINS: Required when NODE_ENV=production[\s\S]*TRUST_PROXY: Required when NODE_ENV=production/,
         );
         expect(() =>
-            parseEnv({ NODE_ENV: 'production', DATABASE_URL: '/var/lib/api/api.sqlite', TRUST_PROXY: '1' }),
+            parseEnv({ NODE_ENV: 'production', DATABASE_URL: 'file:/var/lib/api/api.sqlite', TRUST_PROXY: '1' }),
         ).toThrow(/CORS_ORIGINS/);
         expect(
             parseEnv({
                 NODE_ENV: 'production',
-                DATABASE_URL: '/var/lib/api/api.sqlite',
+                DATABASE_URL: 'file:/var/lib/api/api.sqlite',
                 CORS_ORIGINS: 'https://images.example',
                 TRUST_PROXY: '1',
             }),
         ).toMatchObject({
-            DATABASE_URL: '/var/lib/api/api.sqlite',
+            DATABASE_URL: 'file:/var/lib/api/api.sqlite',
             CORS_ORIGINS: ['https://images.example'],
             TRUST_PROXY: 1,
         });
@@ -77,7 +79,7 @@ describe('env schema', () => {
     it('security review: in production TRUST_PROXY must be written out — the per-source limits (FR-011) key on req.ip', () => {
         const production = {
             NODE_ENV: 'production',
-            DATABASE_URL: '/var/lib/api/api.sqlite',
+            DATABASE_URL: 'file:/var/lib/api/api.sqlite',
             CORS_ORIGINS: 'https://images.example',
         };
         expect(() => parseEnv(production)).toThrow(/TRUST_PROXY: Required when NODE_ENV=production/);
@@ -91,11 +93,47 @@ describe('env schema', () => {
     it('review: development and test keep the defaults', () => {
         for (const NODE_ENV of ['development', 'test']) {
             expect(parseEnv({ NODE_ENV })).toMatchObject({
-                DATABASE_URL: 'data/api.sqlite',
+                DATABASE_URL: 'file:data/api.sqlite',
                 CORS_ORIGINS: ['http://localhost:4200'],
                 TRUST_PROXY: 0,
             });
         }
+    });
+
+    it('ADR-0014: DATABASE_URL is a libSQL URL — :memory:, file:, libsql:, http(s): or ws(s):', () => {
+        for (const DATABASE_URL of [
+            ':memory:',
+            'file:data/api.sqlite',
+            'file:///var/lib/api.sqlite',
+            'libsql://nasa-images-reddnick.turso.io',
+            'https://nasa-images-reddnick.turso.io',
+            'wss://nasa-images-reddnick.turso.io',
+        ]) {
+            expect(parseEnv({ DATABASE_URL }), DATABASE_URL).toMatchObject({ DATABASE_URL });
+        }
+        // A bare path was the better-sqlite3 form: it must now say file:.
+        for (const DATABASE_URL of ['data/api.sqlite', '/var/lib/api.sqlite', 'postgres://db/api']) {
+            expect(() => parseEnv({ DATABASE_URL }), DATABASE_URL).toThrow(/DATABASE_URL: .*file:/);
+        }
+    });
+
+    it('ADR-0014: in production a remote DATABASE_URL needs DATABASE_AUTH_TOKEN; a local file does not', () => {
+        const production = {
+            NODE_ENV: 'production',
+            CORS_ORIGINS: 'https://nasa-images.netlify.app',
+            TRUST_PROXY: '1',
+        };
+        const remote = { ...production, DATABASE_URL: 'libsql://nasa-images-reddnick.turso.io' };
+        expect(() => parseEnv(remote)).toThrow(/DATABASE_AUTH_TOKEN: Required when DATABASE_URL is remote/);
+        expect(() => parseEnv({ ...remote, DATABASE_AUTH_TOKEN: ' ' })).toThrow(/DATABASE_AUTH_TOKEN/);
+        expect(parseEnv({ ...remote, DATABASE_AUTH_TOKEN: 'secret' })).toMatchObject({ DATABASE_AUTH_TOKEN: 'secret' });
+        expect(parseEnv({ ...production, DATABASE_URL: 'file:/var/lib/api.sqlite' })).not.toHaveProperty(
+            'DATABASE_AUTH_TOKEN',
+        );
+        // Development may talk to a local sqld without a token.
+        expect(parseEnv({ DATABASE_URL: 'http://127.0.0.1:8080' })).toMatchObject({
+            DATABASE_URL: 'http://127.0.0.1:8080',
+        });
     });
 
     it('refuses a TRUST_PROXY that is not a whole number of hops from 0 to 10', () => {

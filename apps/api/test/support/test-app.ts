@@ -1,4 +1,7 @@
 import { randomInt } from 'node:crypto';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 
 import { ConfigService } from '@nestjs/config';
 import { NestExpressApplication } from '@nestjs/platform-express';
@@ -33,8 +36,13 @@ class OverriddenAppConfig extends AppConfig {
     constructor(
         config: ConfigService<Env, true>,
         private readonly options: TestAppOptions,
+        private readonly databaseFile: string,
     ) {
         super(config);
+    }
+
+    override get databaseUrl(): string {
+        return `file:${this.databaseFile}`;
     }
 
     override get nodeEnv(): Env['NODE_ENV'] {
@@ -66,23 +74,25 @@ export interface TestAppOptions {
 }
 
 /**
- * The real `AppModule` through the real `configureApp`, on a fresh in-memory
- * database (vitest.config.e2e.ts sets `DATABASE_URL=:memory:`) and a clock
- * the test moves.
+ * The real `AppModule` through the real `configureApp`, on a fresh database
+ * file of its own and a clock the test moves. A file, not `:memory:`: libSQL
+ * gives an in-memory database one connection, which a sync transaction holds
+ * while other requests of the same suite run (ADR-0014).
  */
 export async function createTestApp(options: TestAppOptions = {}): Promise<TestApp> {
     const clock = new FakeClock();
+    const databaseDir = mkdtempSync(join(tmpdir(), 'api-e2e-'));
     let builder = Test.createTestingModule({ imports: [AppModule] })
         .overrideProvider(Clock)
         .useValue(clock)
         .overrideProvider(PASSWORD_HASH_COST)
-        .useValue(TEST_HASH_COST);
-    if (options.asProduction === true || options.requestsPerMinute !== undefined) {
-        builder = builder.overrideProvider(AppConfig).useFactory({
-            factory: (config: ConfigService<Env, true>) => new OverriddenAppConfig(config, options),
+        .useValue(TEST_HASH_COST)
+        .overrideProvider(AppConfig)
+        .useFactory({
+            factory: (config: ConfigService<Env, true>) =>
+                new OverriddenAppConfig(config, options, join(databaseDir, 'api.sqlite')),
             inject: [ConfigService],
         });
-    }
     if (options.syncVersions !== undefined) {
         builder = builder.overrideProvider(SYNC_DATA_VERSIONS).useValue(options.syncVersions);
     }
@@ -104,7 +114,14 @@ export async function createTestApp(options: TestAppOptions = {}): Promise<TestA
     configureApp(app);
     if (options.withDocs === true) setupSwagger(app);
     await app.init();
-    return { app, clock, close: () => app.close() };
+    return {
+        app,
+        clock,
+        close: async () => {
+            await app.close();
+            rmSync(databaseDir, { recursive: true, force: true });
+        },
+    };
 }
 
 /**
