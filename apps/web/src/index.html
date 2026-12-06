@@ -20,15 +20,19 @@
             and goes away again if the app arrives; its Reload button reloads. FR-018 — a same-origin script
             or modulepreload that fails (an old page naming files a newer version removed) reloads once per
             main script; a second failure, or no sessionStorage, does not reload, so the message shows.
-            ES2017, plain DOM, kept under 1 kB by hand (the build does not minify it). index.csr.html has no
-            message: there it does nothing visible.
+            FR-013, FR-014 (changed 2026-12-06) — at the same 10 s the account area's "Checking sign-in"
+            stops: no spinner, "Account unavailable" in its text and name; only attributes and the text's
+            value change, so the app can still take the page over. ES2017, plain DOM, kept short by hand
+            (the build does not minify it). index.csr.html has neither: there it does nothing visible.
         -->
         <!-- prettier-ignore -->
         <script>
-(function(){var d=document,r=d.documentElement,R='data-app-ready',K='prerender.reloaded-for';
+(function(){var d=document,r=d.documentElement,R='data-app-ready',K='prerender.reloaded-for',P='app-account-menu [role=progressbar]';
 function show(v){var m=d.querySelector('[data-app-load-failed]');if(m)m.hidden=!v}
-setTimeout(function(){if(!r.hasAttribute(R))show(true)},10000);
-new MutationObserver(function(){if(r.hasAttribute(R))show(false)}).observe(r,{attributes:true,attributeFilter:[R]});
+function stop(){var b=d.querySelector('app-account-menu button[aria-label="Account: checking sign-in"]'),g=d.querySelector(P),t=b&&b.querySelector('.truncate');
+if(!b)return;b.setAttribute('aria-label','Account: unavailable');if(g)g.setAttribute('hidden','');if(t&&t.firstChild)t.firstChild.nodeValue='Account unavailable'}
+setTimeout(function(){if(!r.hasAttribute(R)){show(true);stop()}},10000);
+new MutationObserver(function(){if(!r.hasAttribute(R))return;show(false);var g=d.querySelector(P+'[hidden]');if(g)g.removeAttribute('hidden')}).observe(r,{attributes:true,attributeFilter:[R]});
 d.addEventListener('click',function(e){var t=e.target;if(t instanceof Element&&t.closest('[data-app-reload]'))location.reload()});
 addEventListener('error',function(e){var t=e.target,s=t instanceof HTMLScriptElement;
 if(!s&&!(t instanceof HTMLLinkElement&&t.rel==='modulepreload'))return;

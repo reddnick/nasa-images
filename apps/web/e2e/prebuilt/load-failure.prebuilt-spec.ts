@@ -59,3 +59,55 @@ test.describe('platform/prerender FR-013: the app never arrives (User Story 4)',
         await expect(failure(page)).toBeHidden();
     });
 });
+
+test.describe('platform/prerender FR-013, FR-014 (changed 2026-12-06): "checking" ends with the 10 s', () => {
+    const checking = (page: Page): Locator => page.getByRole('button', { name: 'Account: checking sign-in' });
+    const unavailable = (page: Page): Locator => page.getByRole('button', { name: 'Account: unavailable' });
+    const spinner = (page: Page): Locator => page.getByRole('progressbar', { name: 'Checking sign-in' });
+
+    for (const address of ['/search', '/privacy']) {
+        test(`QA re-test SPEC-GAP: on ${address} the spinner stops at 10 s and the account reads "Account unavailable"`, async ({
+            page,
+        }) => {
+            await blockAppScripts(page);
+            await stopTime(page);
+            await page.goto(address);
+            await expect(checking(page)).toBeVisible();
+            const box = await page.locator('app-account-menu').locator('xpath=..').boundingBox();
+
+            await page.clock.runFor(9_900);
+            await expect(checking(page)).toBeVisible();
+            await expect(spinner(page)).toBeVisible();
+            await page.clock.runFor(100);
+
+            await expect(unavailable(page)).toBeVisible();
+            await expect(unavailable(page)).toHaveText('Account unavailable');
+            await expect(unavailable(page)).toBeDisabled();
+            await expect(spinner(page)).toBeHidden();
+            expect(await page.locator('app-account-menu').locator('xpath=..').boundingBox()).toEqual(box);
+            // FR-013: the message is the search page's only.
+            await expect(failure(page)).toHaveCount(address === '/search' ? 1 : 0);
+        });
+    }
+
+    test('the app arriving after the 10 s takes the account area over with no hydration error', async ({ page }) => {
+        const errors: string[] = [];
+        page.on('console', message => {
+            if (/NG05\d\d/.test(message.text())) errors.push(message.text());
+        });
+        await mockNasa(page, {});
+        const held = await holdMain(page);
+        await stopTime(page);
+        await page.goto('/privacy', { waitUntil: 'commit' });
+        await expect(checking(page)).toBeVisible();
+        await page.clock.runFor(10_000);
+        await expect(unavailable(page)).toBeVisible();
+
+        held.release();
+        await page.clock.resume();
+
+        await expect(page.locator(APP_READY)).toHaveCount(1);
+        await expect(page.getByRole('button', { name: 'Account: not signed in' })).toBeVisible();
+        expect(errors).toEqual([]);
+    });
+});

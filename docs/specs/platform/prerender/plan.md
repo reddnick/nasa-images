@@ -377,15 +377,26 @@ change the page at takeover, and the fix for each:
   load" and a `<button type="button" data-app-reload>Reload</button>`. It
   is part of the Angular template, so hydration claims it. Hydration does
   not re-check the `hidden` attribute, so the script can toggle it. An
-  inline script in `src/index.html`, ES2017, under 1 kB, plain DOM, runs
+  inline script in `src/index.html`, ES2017, about 1.4 kB, plain DOM, runs
   before the app:
   - after 10 s, if `<html>` has no `data-app-ready`, it removes `hidden`;
   - a `MutationObserver` on `<html>` hides the message again once
     `data-app-ready` appears ("goes away by itself", 2026-12-05);
   - the button calls `location.reload()`.
 
+  - at the same 10 s, on both prebuilt pages (FR-013, FR-014 changed
+    2026-12-06, QA re-test SPEC-GAP), the account button still in
+    "checking" gets `aria-label="Account: unavailable"`, its spinner
+    `hidden` and its text node's value "Account unavailable". Only
+    attributes and a text value change, never nodes, so an app that
+    arrives later still hydrates the page; its first render writes its own
+    label and text, and the script un-hides the spinner on `data-app-ready`.
+    The privacy page has no load-failure message (FR-013 is the search
+    page's only).
+
   The script is in `index.html`, so it is also in `index.csr.html`, where
-  there is no message element and it does nothing.
+  there is no message element and no prebuilt account button, and it does
+  nothing.
 
 - **FR-018.** The prebuilt HTML and the hashed scripts it names come from
   one build, so they match by construction. A mismatch happens only when
