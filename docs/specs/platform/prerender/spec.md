@@ -271,11 +271,14 @@ version.
 
 **What is prebuilt**
 
-- **FR-001**: The search page in its initial state — the header with the
-  app's title and the account area, the search field with focus and its
-  label, and the initial hint of `search/typeahead-results` FR-018 — MUST
-  be delivered already built, so that it is shown before any of the app's
-  scripts run.
+- **FR-001** _(changed 2026-12-06)_: The search page in its initial state
+  — the header with the app's title and the account area, the search field
+  with focus and its label, and the initial hint of
+  `search/typeahead-results` FR-018 — MUST be delivered already built, so
+  that it is shown before any of the app's scripts run. The initial hint
+  is the title "Search the NASA image library" alone; the prebuilt page
+  MUST NOT carry the sentence "Results appear as you type — no button, no
+  Enter." (owner, 2026-12-06: "I would remove that").
 - **FR-002**: The privacy policy page (`auth/accounts` FR-023) MUST be
   delivered already built, with its full text.
 - **FR-003**: Opening the app's root address MUST deliver the prebuilt
