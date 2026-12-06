@@ -515,7 +515,13 @@ export type SearchState =
   `needs-connection` tail back to `idle`, so scrolling resumes and the
   next batch comes from the network (spec Edge Cases). Nothing is reloaded
   (User Story 2, scenario 6). `savedThumbnailsResolved` carries the phrase
-  and is ignored for another one _(T622, 2026-12-06)_.
+  and is ignored for another one _(T622, 2026-12-06)_. A list from the
+  network that goes offline ends the same way _(QA 2026-12-06 BUG 7)_:
+  `loadNextPage` reads `NETWORK_ONLINE_NOW()` and, offline, requests
+  nothing and dispatches `nextBatchNeedsConnection({ phrase })`, which
+  turns a `loading` tail to `needs-connection`; `connectionReturned`
+  turns that tail — or an `error` tail whose code is `network.offline` —
+  back to `idle`.
 - History: `savedBatchLoaded` counts as a completed search with matches
   (the `remember` effect also listens to it, FR-005). `savedBatchMissing`
   is never remembered (FR-009).

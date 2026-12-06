@@ -252,34 +252,42 @@ interface LoadRequest {
  * flight and a new phrase abandons it.
  */
 const loadNextPage = createEffect(
-    (actions$ = inject(Actions), store = inject(Store), api: NasaImagesApi = inject(NasaImagesApi)) => {
+    (
+        actions$ = inject(Actions),
+        store = inject(Store),
+        api: NasaImagesApi = inject(NasaImagesApi),
+        isOnlineNow: () => boolean = inject(NETWORK_ONLINE_NOW),
+    ) => {
         return actions$.pipe(
             ofType(searchActions.loadMore, searchActions.retryTail),
             concatLatestFrom(() => store.select(selectLoadRequest)),
             map(([, request]): LoadRequest | null => (request?.tail === 'loading' ? request : null)),
             filter((request): request is LoadRequest => request !== null),
             exhaustMap(({ phrase, nextPage }) =>
-                api.search(phrase, nextPage).pipe(
-                    map(({ batch, fetchedAt }) => searchActions.batchLoaded({ batch, fetchedAt })),
-                    catchError((error: unknown) =>
-                        of(
-                            searchActions.batchFailed({
-                                phrase,
-                                page: nextPage,
-                                error: withoutCause(toAppError(error)),
-                            }),
-                        ),
-                    ),
-                    takeUntil(
-                        actions$.pipe(
-                            ofType(
-                                searchActions.searchRequested,
-                                searchActions.inputCleared,
-                                searchActions.inputTooShort,
-                            ),
-                        ),
-                    ),
-                ),
+                // PWA FR-009 (QA 2026-12-06 BUG 7): offline, a list from the network ends as a saved one does.
+                !isOnlineNow()
+                    ? of(searchActions.nextBatchNeedsConnection({ phrase }))
+                    : api.search(phrase, nextPage).pipe(
+                          map(({ batch, fetchedAt }) => searchActions.batchLoaded({ batch, fetchedAt })),
+                          catchError((error: unknown) =>
+                              of(
+                                  searchActions.batchFailed({
+                                      phrase,
+                                      page: nextPage,
+                                      error: withoutCause(toAppError(error)),
+                                  }),
+                              ),
+                          ),
+                          takeUntil(
+                              actions$.pipe(
+                                  ofType(
+                                      searchActions.searchRequested,
+                                      searchActions.inputCleared,
+                                      searchActions.inputTooShort,
+                                  ),
+                              ),
+                          ),
+                      ),
             ),
         );
     },

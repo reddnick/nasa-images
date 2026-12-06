@@ -24,6 +24,8 @@ export const searchActions = createActionGroup({
         'Saved Batch Loaded': props<{ batch: SearchBatch; savedAt: number }>(),
         /** PWA FR-009: offline, the phrase has no saved results — nothing was requested. */
         'Saved Batch Missing': props<{ phrase: string }>(),
+        /** PWA FR-009 (QA 2026-12-06 BUG 7): offline, the next batch of `phrase` was not requested. */
+        'Next Batch Needs Connection': props<{ phrase: string }>(),
         /** PWA FR-009: the device is online again; a list of saved results may load its next batches. */
         'Connection Returned': emptyProps(),
         /** PWA FR-011: a row's network thumbnail was shown on screen (it loaded). */

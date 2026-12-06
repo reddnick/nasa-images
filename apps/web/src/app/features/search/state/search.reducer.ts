@@ -132,11 +132,21 @@ export function createSearchReducer(
             // PWA FR-009: a saved list is shown only offline; its next batch needs the network.
             return { ...state, tail: state.savedAt === null ? { kind: 'loading' } : { kind: 'needs-connection' } };
         }),
+        on(searchActions.nextBatchNeedsConnection, (state, { phrase }): SearchState =>
+            state.status === 'ready' && state.phrase === phrase && state.tail.kind === 'loading'
+                ? { ...state, tail: { kind: 'needs-connection' } }
+                : state,
+        ),
         on(searchActions.connectionReturned, (state): SearchState => {
-            if (state.status !== 'ready' || state.savedAt === null) return state;
+            if (state.status !== 'ready') return state;
             // Nothing is reloaded (User Story 2, scenario 6): the rows stay, the next batch comes from the network.
-            const online: ReadySearchState = { ...state, savedAt: null };
-            return state.tail.kind === 'needs-connection' ? { ...online, tail: tailFor(online) } : online;
+            const online: ReadySearchState = state.savedAt === null ? state : { ...state, savedAt: null };
+            // QA 2026-12-06 BUG 7: a network list waiting for the connection scrolls on too, as does a batch
+            // that failed for want of it.
+            const isWaiting =
+                state.tail.kind === 'needs-connection' ||
+                (state.tail.kind === 'error' && state.tail.error.code === 'network.offline');
+            return isWaiting ? { ...online, tail: tailFor(online) } : online;
         }),
         on(searchActions.savedThumbnailsResolved, (state, { phrase, sources }): SearchState =>
             state.status === 'ready' && state.phrase === phrase

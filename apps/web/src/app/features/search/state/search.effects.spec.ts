@@ -216,11 +216,24 @@ describe('search effects', () => {
                     search: vi.fn(() => cold('-b|', { b: { batch: batch('moon', 3, 500), fetchedAt: 0 } })),
                 } as unknown as NasaImagesApi;
                 const actions$ = hot('m', { m: searchActions.loadMore() });
-                expectObservable(searchEffects.loadNextPage(actions$, store as Store, api)).toBe('-l', {
+                expectObservable(searchEffects.loadNextPage(actions$, store as Store, api, () => true)).toBe('-l', {
                     l: searchActions.batchLoaded({ batch: batch('moon', 3, 500), fetchedAt: 0 }),
                 });
                 scheduler.flush();
                 expect(api.search).toHaveBeenCalledWith('moon', 3);
+            });
+        });
+
+        it('QA 2026-12-06 BUG 7 (PWA FR-009): offline, the next batch is not requested — it needs the connection', () => {
+            store.overrideSelector(selectLoadRequest, { phrase: 'moon', nextPage: 2, tail: 'loading' });
+            scheduler.run(({ hot, expectObservable }) => {
+                const api = { search: vi.fn() } as unknown as NasaImagesApi;
+                const actions$ = hot('m', { m: searchActions.loadMore() });
+                expectObservable(searchEffects.loadNextPage(actions$, store as Store, api, () => false)).toBe('n', {
+                    n: searchActions.nextBatchNeedsConnection({ phrase: 'moon' }),
+                });
+                scheduler.flush();
+                expect(api.search).not.toHaveBeenCalled();
             });
         });
 
@@ -229,7 +242,7 @@ describe('search effects', () => {
             scheduler.run(({ hot, expectObservable }) => {
                 const api = { search: vi.fn() } as unknown as NasaImagesApi;
                 const actions$ = hot('m', { m: searchActions.loadMore() });
-                expectObservable(searchEffects.loadNextPage(actions$, store as Store, api)).toBe('');
+                expectObservable(searchEffects.loadNextPage(actions$, store as Store, api, () => true)).toBe('');
                 scheduler.flush();
                 expect(api.search).not.toHaveBeenCalled();
             });
@@ -242,7 +255,7 @@ describe('search effects', () => {
                     search: vi.fn(() => cold('----b|', { b: { batch: batch('moon', 2, 500), fetchedAt: 0 } })),
                 } as unknown as NasaImagesApi;
                 const actions$ = hot('m-m', { m: searchActions.loadMore() });
-                expectObservable(searchEffects.loadNextPage(actions$, store as Store, api)).toBe('----l', {
+                expectObservable(searchEffects.loadNextPage(actions$, store as Store, api, () => true)).toBe('----l', {
                     l: searchActions.batchLoaded({ batch: batch('moon', 2, 500), fetchedAt: 0 }),
                 });
                 scheduler.flush();
@@ -259,7 +272,7 @@ describe('search effects', () => {
                     m: searchActions.loadMore(),
                     s: searchActions.searchRequested({ phrase: 'mars' }),
                 });
-                expectObservable(searchEffects.loadNextPage(actions$, store as Store, api)).toBe('');
+                expectObservable(searchEffects.loadNextPage(actions$, store as Store, api, () => true)).toBe('');
                 expectSubscriptions(page.subscriptions).toBe('^-!');
             });
         });
@@ -270,7 +283,7 @@ describe('search effects', () => {
                 const error = createAppError('network.offline', { status: 0 });
                 const api = { search: vi.fn(() => throwError(() => error)) } as unknown as NasaImagesApi;
                 const actions$ = hot('r', { r: searchActions.retryTail() });
-                expectObservable(searchEffects.loadNextPage(actions$, store as Store, api)).toBe('f', {
+                expectObservable(searchEffects.loadNextPage(actions$, store as Store, api, () => true)).toBe('f', {
                     f: searchActions.batchFailed({ phrase: 'moon', page: 4, error }),
                 });
             });

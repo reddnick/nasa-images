@@ -314,6 +314,37 @@ describe('search reducer', () => {
             expect(reducer(online, searchActions.connectionReturned())).toBe(online);
         });
 
+        it('QA 2026-12-06 BUG 7: a network list whose next batch needs the connection ends with "needs a connection"; scrolling resumes when it returns', () => {
+            const online = reduce(
+                searchActions.searchRequested({ phrase: 'moon' }),
+                searchActions.batchLoaded({ batch: batch('moon', 1, 10, ['a', 'b']), fetchedAt: 0 }),
+                searchActions.loadMore(),
+            );
+            const waiting = reducer(online, searchActions.nextBatchNeedsConnection({ phrase: 'moon' }));
+            expect(waiting).toMatchObject({ tail: { kind: 'needs-connection' } });
+            expect(reducer(online, searchActions.nextBatchNeedsConnection({ phrase: 'mars' }))).toBe(online);
+            const back = reducer(waiting, searchActions.connectionReturned());
+            expect(back).toMatchObject({ tail: { kind: 'idle' }, savedAt: null, nextPage: 2 });
+            expect(reducer(back, searchActions.loadMore())).toMatchObject({ tail: { kind: 'loading' } });
+        });
+
+        it('QA 2026-12-06 BUG 7: a batch that failed for want of a connection loads again by scrolling once it returns', () => {
+            const failed = reduce(
+                searchActions.searchRequested({ phrase: 'moon' }),
+                searchActions.batchLoaded({ batch: batch('moon', 1, 10, ['a', 'b']), fetchedAt: 0 }),
+                searchActions.loadMore(),
+                searchActions.batchFailed({ phrase: 'moon', page: 2, error: createAppError('network.offline') }),
+            );
+            expect(reducer(failed, searchActions.connectionReturned())).toMatchObject({ tail: { kind: 'idle' } });
+            const busy = reduce(
+                searchActions.searchRequested({ phrase: 'moon' }),
+                searchActions.batchLoaded({ batch: batch('moon', 1, 10, ['a', 'b']), fetchedAt: 0 }),
+                searchActions.loadMore(),
+                searchActions.batchFailed({ phrase: 'moon', page: 2, error: createAppError('network.unavailable') }),
+            );
+            expect(reducer(busy, searchActions.connectionReturned())).toBe(busy);
+        });
+
         it('FR-011: saved thumbnails of the shown rows are kept by asset URL', () => {
             const state = reducer(
                 offlineReady(),
