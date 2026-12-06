@@ -40,5 +40,10 @@ export const historyActions = createActionGroup({
         'Remote Held': props<RemoteHistory>(),
         /** Sync FR-010: the suggestion panel opened or closed; incoming phrases wait while it is open. */
         'Suggestions Toggled': props<{ open: boolean }>(),
+        /**
+         * PWA FR-015 (changed 2026-12-06): the user interacted with the open panel — typed, moved the
+         * highlight or pointed at a suggestion. Only then does an open panel hold a new version back.
+         */
+        'Suggestions Used': emptyProps(),
     },
 });

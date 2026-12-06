@@ -683,7 +683,9 @@ export interface PlatformState {
     `switchRequested`); `switchWhenIdle` reloads once
     (`UPDATE_CHECK_INTERVAL_MS` = 1 h) _(T653, 2026-12-06)_.
 - `selectUpdateBlocked` (FR-015) = `selectGestureActive` (annotations) ∨
-  `selectSuggestionsOpen` (search) ∨ `selectIsSubmitting` (account) ∨
+  `selectSuggestionsInUse` (search: open and used — `historyActions.suggestionsUsed`
+  from the search box's `panelUsed` on typing, `optionActivated` or a pointer
+  over an option; changed 2026-12-06) ∨ `selectIsSubmitting` (account) ∨
   `selectInboxWaiting` (sync), each read through its domain's `index.ts`.
   The selectors the shell reads (`selectIsOfflineIndicatorShown`,
   `selectUpdateNotice`, sync's two) tolerate an absent feature state;

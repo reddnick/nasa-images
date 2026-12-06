@@ -386,9 +386,12 @@ polygon is still there.
   FR-016 says. A dismissed notice MUST NOT appear again for the same version; that
   version MUST then be applied the next time the app is started — that
   is, opened while no tab of it is open — with no notice.
-- **FR-015**: A new version MUST NOT be applied while a polygon is being
-  drawn, moved or rotated, while a suggestion list is open, or while an
-  account form is being submitted; it MUST wait until the action ends.
+- **FR-015** _(changed 2026-12-06)_: A new version MUST NOT be applied
+  while a polygon is being drawn, moved or rotated, while a suggestion
+  list is open and the user has interacted with it (typed, moved through
+  it with the keyboard or pointed at it — a list opened by itself when the
+  page starts does not count), or while an account form is being
+  submitted; it MUST wait until the action ends.
 - **FR-016**: Once a new version is applied in one tab, every other open
   tab of the app MUST switch to it as well, each as soon as no action of
   FR-015 is in progress in it; no tab MUST keep running the old version

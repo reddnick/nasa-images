@@ -130,7 +130,8 @@ test.describe('platform/pwa: a new version arrives without breaking work', () =>
         await serveBuild(page, 'b');
         await page.reload();
         await expect(notice(page)).toBeVisible({ timeout: 20_000 });
-        await closeSuggestions(page);
+        // FR-015 (changed 2026-12-06): the list the start-up focus opened is untouched — it holds nothing back.
+        await expect(page.getByRole('listbox', { name: /suggestions/i })).toBeVisible();
 
         const fresh = await context.newPage();
         await fresh.goto('/');

@@ -23,6 +23,8 @@ export interface HistoryState extends EntityState<RememberedQuery> {
     readonly lastRemembered: { readonly phrase: string; readonly at: number } | null;
     /** The suggestion panel is open: phrases from the account and other tabs wait (sync FR-010). */
     readonly suggestionsOpen: boolean;
+    /** PWA FR-015 (changed 2026-12-06): the user interacted with the panel since it opened. */
+    readonly suggestionsUsed: boolean;
     /**
      * Sync FR-010 (changed 2026-12-04): phrases from the account stored but not shown yet — the storage
      * holds the entries with these applied (`selectStoredEntries`), so the other tabs are never held back.
@@ -34,6 +36,7 @@ export const initialHistoryState: HistoryState = historyAdapter.getInitialState(
     hydrated: false,
     lastRemembered: null,
     suggestionsOpen: false,
+    suggestionsUsed: false,
     heldRemote: null,
 });
 
@@ -160,7 +163,10 @@ export function createHistoryReducer(
         on(historyActions.remoteHeld, (state, remote): HistoryState => ({ ...state, heldRemote: remote })),
 
         on(historyActions.suggestionsToggled, (state, { open }): HistoryState =>
-            state.suggestionsOpen === open ? state : { ...state, suggestionsOpen: open },
+            state.suggestionsOpen === open ? state : { ...state, suggestionsOpen: open, suggestionsUsed: false },
+        ),
+        on(historyActions.suggestionsUsed, (state): HistoryState =>
+            state.suggestionsOpen && !state.suggestionsUsed ? { ...state, suggestionsUsed: true } : state,
         ),
     );
 }

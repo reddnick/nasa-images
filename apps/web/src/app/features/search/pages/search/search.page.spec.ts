@@ -6,6 +6,7 @@ import { MockStore, provideMockStore } from '@ngrx/store/testing';
 import { createAppError } from '../../../../core/error/app-error';
 import { LazyDialog } from '../../../../shared';
 import { ResultListComponent } from '../../components/result-list/result-list.component';
+import { SearchBoxComponent } from '../../components/search-box/search-box.component';
 import { SearchBatch, SearchResult } from '../../data/search.models';
 import { historyActions } from '../../state/history.actions';
 import {
@@ -246,7 +247,10 @@ describe('SearchPage', () => {
             field.value = 'mo';
             field.dispatchEvent(new Event('input', { bubbles: true }));
             await settle();
-            expect(dispatched).toEqual([searchActions.inputChanged({ raw: 'mo', immediate: false })]);
+            expect(dispatched).toEqual([
+                searchActions.inputChanged({ raw: 'mo', immediate: false }),
+                historyActions.suggestionsUsed(),
+            ]);
             expect(optionTexts()).toEqual(['moon landing']);
         });
 
@@ -456,5 +460,13 @@ describe('SearchPage', () => {
     it('PWA FR-010: a list from the network says nothing about saving', async () => {
         await render(READY);
         expect(host.textContent).not.toMatch(/saved/i);
+    });
+
+    it('PWA FR-015 (changed 2026-12-06): using the open suggestion panel is reported to the store', async () => {
+        await render(initialSearchState);
+        const box = fixture.debugElement.query(By.directive(SearchBoxComponent))
+            .componentInstance as SearchBoxComponent;
+        box.panelUsed.emit();
+        expect(dispatched).toContainEqual(historyActions.suggestionsUsed());
     });
 });

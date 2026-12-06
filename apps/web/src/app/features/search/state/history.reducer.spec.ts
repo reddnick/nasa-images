@@ -277,5 +277,14 @@ describe('history reducer', () => {
             expect(reducer(open, historyActions.hydrated({ entries: [] })).suggestionsOpen).toBe(true);
             expect(reducer(open, historyActions.suggestionsToggled({ open: false })).suggestionsOpen).toBe(false);
         });
+
+        it('PWA FR-015 (changed 2026-12-06): an open list is used once the user interacts with it, until it closes', () => {
+            const open = reduce(historyActions.suggestionsToggled({ open: true }));
+            expect(open.suggestionsUsed).toBe(false);
+            const used = reducer(open, historyActions.suggestionsUsed());
+            expect(used.suggestionsUsed).toBe(true);
+            expect(reducer(used, historyActions.suggestionsToggled({ open: false })).suggestionsUsed).toBe(false);
+            expect(reducer(reduce(), historyActions.suggestionsUsed()).suggestionsUsed).toBe(false);
+        });
     });
 });

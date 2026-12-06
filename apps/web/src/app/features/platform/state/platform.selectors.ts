@@ -2,7 +2,7 @@ import { createSelector } from '@ngrx/store';
 
 import { selectIsSubmitting } from '../../account';
 import { selectGestureActive } from '../../annotations';
-import { selectSuggestionsOpen } from '../../search';
+import { selectSuggestionsInUse } from '../../search';
 import { selectInboxWaiting, selectIsIndicatorShown } from '../../sync';
 
 import { initialPlatformState, PlatformState } from './platform.reducer';
@@ -50,12 +50,12 @@ export const selectUpdateNotice = createSelector(selectPlatformState, (state): U
 
 /**
  * FR-015: a new version is never applied while a polygon is drawn, moved or rotated, a suggestion list is
- * open, an account form is being submitted, or account records wait for the user. Read through each
+ * open and in use (changed 2026-12-06), an account form is being submitted, or account records wait for the user. Read through each
  * domain's index; the effect that uses it runs in the lazy parent, where those states are registered.
  */
 export const selectUpdateBlocked = createSelector(
     selectGestureActive,
-    selectSuggestionsOpen,
+    selectSuggestionsInUse,
     selectIsSubmitting,
     selectInboxWaiting,
     (gesture, suggestions, submitting, inbox): boolean => gesture || suggestions || submitting || inbox,

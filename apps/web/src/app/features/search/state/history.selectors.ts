@@ -13,6 +13,16 @@ export const selectHistoryHydrated = createSelector(selectHistoryState, state =>
 /** Sync FR-010: the suggestion panel is open; phrases from elsewhere wait for it to close. */
 export const selectSuggestionsOpen = createSelector(selectHistoryState, state => state.suggestionsOpen);
 
+/**
+ * PWA FR-015 (changed 2026-12-06, owner: "Busy only after interaction"): the panel is open and the user has
+ * interacted with it — only then does it hold a new version back. A panel opened by the start-up focus alone
+ * does not.
+ */
+export const selectSuggestionsInUse = createSelector(
+    selectHistoryState,
+    state => state.suggestionsOpen && state.suggestionsUsed,
+);
+
 export const selectAllEntries = createSelector(selectHistoryState, selectAll);
 
 /**

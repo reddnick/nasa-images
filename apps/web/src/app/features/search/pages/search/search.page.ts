@@ -89,6 +89,8 @@ export class SearchPage {
     /** FR-021: read once when the page is created; the list scrolls there and leaving saves the newest value. */
     protected readonly restoreIndex = this.store.selectSignal(selectScrollIndex)();
     private lastScrollIndex = this.restoreIndex;
+    /** PWA FR-015: the use of the open panel was reported for this opening. */
+    private isPanelUseReported = false;
     /** FR-020: set when this page raised a clear; the focus returns to the field once the history is empty. */
     private clearAsked = false;
 
@@ -156,8 +158,16 @@ export class SearchPage {
 
     /** The page hides its hint meanwhile; sync FR-010: phrases from elsewhere wait while it is open. */
     protected onPanelToggled(open: boolean): void {
+        this.isPanelUseReported = false;
         this.suggestionsOpen.set(open);
         this.store.dispatch(historyActions.suggestionsToggled({ open }));
+    }
+
+    /** PWA FR-015 (changed 2026-12-06): only a panel the user has used holds a new version back — said once per opening. */
+    protected onPanelUsed(): void {
+        if (this.isPanelUseReported) return;
+        this.isPanelUseReported = true;
+        this.store.dispatch(historyActions.suggestionsUsed());
     }
 
     protected onSuggestionRemoved(phrase: string): void {
