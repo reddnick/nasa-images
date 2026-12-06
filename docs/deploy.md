@@ -18,22 +18,33 @@ same origin, so the session cookie (`__Host-session`, `HttpOnly`, `Secure`,
 
 Files that define the deploy:
 
-| File                                | What it does                                                                                     |
-| ----------------------------------- | ------------------------------------------------------------------------------------------------ |
-| `netlify.toml`                      | Netlify build command and publish folder                                                         |
-| `scripts/deploy/netlify-files.mjs`  | last build step: writes `_redirects` (API proxy, routes) and `_headers` (cache, security, CSP)   |
-| `scripts/deploy/check-netlify.mjs`  | `pnpm check:deploy` (in `pnpm verify`): checks those rules against the real build                |
-| `render.yaml`                       | Render Blueprint for the API: build, start, health check, environment                            |
-| `apps/api/src/config/env.schema.ts` | every API variable, validated at start-up; production refuses to start without the required ones |
+| File                                | What it does                                                                                                                                        |
+| ----------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `netlify.toml`                      | build command, publish folder, every redirect: the signed `/api/*` proxy to Render, the pages, the 404                                              |
+| `scripts/deploy/netlify-build.mjs`  | last build step: writes `_headers` (cache, security, CSP), then checks the build against every rule and **fails the deploy** when one does not hold |
+| `scripts/deploy/check-netlify.mjs`  | the same check as `pnpm check:deploy` (in `pnpm verify`)                                                                                            |
+| `render.yaml`                       | Render Blueprint for the API: build, start, health check, environment                                                                               |
+| `apps/api/src/config/env.schema.ts` | every API variable, validated at start-up; production refuses to start without the required ones                                                    |
 
 **Marked _unverified_ below:** what could only be checked with the real accounts. Everything
 else was run locally on 2026-12-06 (see [What was verified](#what-was-verified)).
 
 ## Order of the first deploy
 
+0. **The edge secret** — make one random secret, shared by Netlify and Render (Netlify signs
+   every request it forwards to the API with it; the API trusts the visitor's address only on
+   signed requests):
+
+   ```bash
+   openssl rand -base64 48      # keep it in a password manager; it goes into both dashboards
+   ```
+
 1. **Turso** — create the database, get its URL and a token.
-2. **Render** — create the API from `render.yaml`, give it the Turso URL and token; note its URL.
-3. **Netlify** — create the site from the repository, give it the Render URL (`API_ORIGIN`).
+2. **Render** — create the API from `render.yaml`, give it the Turso URL and token and the edge
+   secret; note its URL. If it is not `https://nasa-images-api.onrender.com`, change the `to` of
+   the `/api/*` rule in `netlify.toml` and push.
+3. **Netlify** — create the site from the repository, give it the edge secret
+   (`API_SIGNATURE_TOKEN`, scope including **Runtime**).
 4. If the Netlify site is not `nasa-images.netlify.app` (or you add a custom domain), set
    `CORS_ORIGINS` on Render to the real address.
 
@@ -76,14 +87,16 @@ Turso's servers until the first start.
 1. Sign up at <https://render.com> with GitHub and allow it to read `reddnick/nasa-images`.
 2. **New → Blueprint**, pick the repository; Render reads `render.yaml` and shows one web
    service, `nasa-images-api`, on the free plan.
-3. It asks for the two secrets:
+3. It asks for the three secrets:
    - `DATABASE_URL` — the `libsql://…` URL from Turso;
-   - `DATABASE_AUTH_TOKEN` — the token from Turso.
+   - `DATABASE_AUTH_TOKEN` — the token from Turso;
+   - `EDGE_SIGNATURE_SECRET` — the edge secret (step 0; at least 32 characters).
 4. **Apply.** The first build installs the API's dependencies, builds `packages/contracts`
    and the API, and starts `node apps/api/dist/main.js`. Render checks
    `/api/v1/health`, which answers only once the database answers.
 5. Note the service URL on the service page, e.g. `https://nasa-images-api.onrender.com`
-   (Render adds a suffix when the name is taken). Check it:
+   (Render adds a suffix when the name is taken — then put that host into the `/api/*` rule of
+   `netlify.toml`). Check it:
 
    ```bash
    curl https://nasa-images-api.onrender.com/api/v1/health   # {"data":{"status":"ok"}}
@@ -91,7 +104,9 @@ Turso's servers until the first start.
 
 The other variables are in `render.yaml`: `NODE_ENV=production` (Swagger is not mounted,
 the session cookie is `Secure` with the `__Host-` prefix), `CORS_ORIGINS`, `TRUST_PROXY=1`,
-`CLIENT_IP_HEADER=x-nf-client-connection-ip`. The limits (`API_REQUESTS_PER_MINUTE`,
+`CLIENT_IP_HEADER=x-nf-client-connection-ip`, `DATABASE_TIMEOUT_MS=15000` (a transaction or
+the health check's query that takes longer gets `503 database.unavailable` and the database
+client is replaced — under Netlify's 26 s proxy timeout). The limits (`API_REQUESTS_PER_MINUTE`,
 `SYNC_PUSHES_PER_MINUTE`, `IMAGE_ASSETS_*`) keep their defaults; to change one, add it under
 **Environment** (`apps/api/.env.example` lists them all).
 
@@ -115,21 +130,33 @@ every deploy and wake-up — which is why the data lives in Turso.
    build command and publish directory from the file).
 5. **Environment variables** (Site configuration → Environment variables), before the first
    build:
-   - `API_ORIGIN` = the Render URL, e.g. `https://nasa-images-api.onrender.com` (no path, no
-     trailing slash needed). The build fails with a clear message without it.
+   - `API_SIGNATURE_TOKEN` = the edge secret (step 0), with scopes that include **Runtime** —
+     Netlify reads it when it forwards a request, not only while building
+     ([Netlify docs: signed proxy redirects](https://docs.netlify.com/manage/routing/redirects/rewrites-proxies/#signed-proxy-redirects)).
 6. **Deploy.** Netlify installs with pnpm (`PNPM_VERSION` in `netlify.toml`), runs
    `pnpm build:contracts && pnpm --filter web build` (the production build with its prerender,
    preload and service-worker steps; the footer's build id is the commit's short sha), then
-   `scripts/deploy/netlify-files.mjs`, which writes into the publish folder:
-   - `_redirects`: `/api/*` → the Render URL (proxy, 200, forced); `/search`, `/search/`,
-     `/privacy`, `/privacy/` → their prebuilt pages; `/account` and `/account/*` →
-     `index.csr.html` (200); anything else → `index.csr.html` with **404** — the app shows its
-     "Page not found", and a missing `.js`/`.css` is a 404 too, never the HTML with a 200;
-   - `_headers`: `Cache-Control: public, max-age=31536000, immutable` for each hashed file,
-     `no-cache` for every other file (HTML, `ngsw.json`, `ngsw-worker.js`, `favicon.ico`) and
-     page address; on every path HSTS (one year), `X-Content-Type-Options: nosniff`,
-     `Referrer-Policy: strict-origin-when-cross-origin`, `X-Frame-Options: DENY`,
-     `Permissions-Policy` and the **Content-Security-Policy**.
+   `scripts/deploy/netlify-build.mjs`, which writes `_headers` into the publish folder and checks
+   the build against every rule — a missing `index.csr.html`, a page without its rule, a stray
+   `_redirects` or an unsigned API proxy fails the deploy, and Netlify keeps the previous one.
+
+The redirects are in `netlify.toml` (a signed proxy is only possible there, and a `_redirects`
+file would run before it):
+
+- `/api/*` → `https://nasa-images-api.onrender.com/api/:splat` (proxy, 200, forced, signed
+  with `API_SIGNATURE_TOKEN`: Netlify adds `X-Nf-Sign`);
+- `/search`, `/search/`, `/privacy`, `/privacy/` → their prebuilt pages; `/account` and
+  `/account/*` → `index.csr.html` (200); anything else → `index.csr.html` with **404** — the
+  app shows its "Page not found", and a missing `.js`/`.css` is a 404 too, never the HTML
+  with a 200.
+
+The headers (`_headers`, generated):
+
+- `Cache-Control: public, max-age=31536000, immutable` for each hashed file,
+  `no-cache` for every other file (HTML, `ngsw.json`, `ngsw-worker.js`, `favicon.ico`) and
+  page address; on every path HSTS (one year), `X-Content-Type-Options: nosniff`,
+  `Referrer-Policy: strict-origin-when-cross-origin`, `X-Frame-Options: DENY`,
+  `Permissions-Policy` and the **Content-Security-Policy**.
 
 Netlify compresses (brotli/gzip) and serves over HTTP/2 itself.
 
@@ -171,15 +198,24 @@ shows `ngsw-worker.js` active; go offline and reload — the app still opens. Th
 the commit it was built from.
 
 **The visitor's address.** The API's per-IP limits must see the visitor, not Netlify or Render.
-Netlify puts the visitor's address in `x-nf-client-connection-ip` on proxied requests, and
-`CLIENT_IP_HEADER` makes the API key on it (`apps/api/src/common/http/client-ip.ts`); without
-the header (Render's health check, a direct call) `TRUST_PROXY=1` decides. _Unverified_ until
-the first deploy — check it: send more than `API_REQUESTS_PER_MINUTE` (120) requests in a
-minute from one machine, e.g.
-`for i in $(seq 125); do curl -s -o /dev/null -w '%{http_code} ' $SITE/api/v1/health; done`,
-see `429` at the end, and at the same time open the site from a phone on mobile data: it must
-still work. If everyone is throttled together, the header is not arriving: look at a request's
-headers in the Render logs and set `CLIENT_IP_HEADER` to the one that holds the visitor.
+Netlify puts the visitor's address in `x-nf-client-connection-ip` and signs the request
+(`X-Nf-Sign`, HS256 with the edge secret). The API takes that address as the source only when
+the signature verifies with `EDGE_SIGNATURE_SECRET`, comes from Netlify, has not expired and is
+for the production deploy (`apps/api/src/common/http/client-ip.ts`, `edge-signature.ts`). A
+direct call to the Render URL — or a deploy preview — cannot sign, so a header it sets is
+ignored and `TRUST_PROXY=1` decides. Each fallback is logged on Render as a warning naming the
+header and the reason (`no valid Netlify signature (missing)`, `(bad-signature)`, `(expired)`,
+…), at most once per reason in ten minutes; the health check is not reported.
+
+_Unverified_ until the first deploy — check it:
+
+1. Render → Logs must **not** show "Per-IP limits fall back to TRUST_PROXY … bad-signature"
+   while you use the site. If it does, the two secrets differ (or `API_SIGNATURE_TOKEN` lacks
+   the Runtime scope): set them again and redeploy both.
+2. Send more than `API_REQUESTS_PER_MINUTE` (120) requests in a minute from one machine, e.g.
+   `for i in $(seq 125); do curl -s -o /dev/null -w '%{http_code} ' $SITE/api/v1/health; done`,
+   see `429` at the end, and at the same time open the site from a phone on mobile data: it must
+   still work.
 
 ## Updates
 
@@ -238,7 +274,7 @@ Check the current terms; as of this writing:
 - **Render free web service:** sleeps after ~15 minutes idle and wakes in about a minute, a
   monthly allowance of instance hours (enough for one service running all month), no
   persistent disk. Through Netlify's proxy, the first request after a sleep can time out
-  (Netlify waits a limited time for a proxied response); the app shows the account as
+  (Netlify waits 26 s for a proxied response); the app shows the account as
   unavailable and its retry works once the API is awake. An external uptime monitor calling
   `/api/v1/health` every 10 minutes keeps it awake, within the free hours.
 - **Netlify free:** a monthly allowance of bandwidth and build minutes; one build per push.
@@ -256,18 +292,22 @@ certificate). Then add `https://<domain>` to `CORS_ORIGINS` on Render. The HSTS 
 
 Locally, on 2026-12-06 (macOS, arm64):
 
-- The API on a libSQL `file:` database: 334 unit tests and 140 e2e tests (the sync convergence
-  suite included); the built API in production mode answered health, sign-up (`Set-Cookie:
+- The API on a libSQL `file:` database: the unit and e2e suites (the sync convergence suite
+  included), with a stub client whose calls never settle for the deadline and client
+  replacement, and signed, unsigned, forged and expired `X-Nf-Sign` values for the visitor's
+  address; the built API in production mode answered health, sign-up (`Set-Cookie:
 __Host-session=…; HttpOnly; Secure; SameSite=Strict`) and `/accounts/me`.
 - `pnpm check:deploy` against the real production build: every address → file and status,
-  404s, cache headers, security headers, the API proxy, and that the CSP lists every inline
-  script.
+  404s, cache headers, security headers, the signed API proxy, and that the CSP lists every
+  inline script; `netlify-build.mjs` fails on a build without `index.csr.html` or with a
+  `_redirects` file.
 - The production build served under the generated rules with the API behind the proxy, in
   Chromium: the pages above with no CSP violation, a sign-up and `/accounts/me` through the
   proxy, the service worker active.
 
 Not verified (needs the accounts): Turso itself (`libsql://` URL, token, foreign keys on its
-servers), Render's build environment (Corepack, `.nvmrc`), Netlify's handling of the generated
-`_redirects`/`_headers` (the local model follows Netlify's documentation), the header carrying
-the visitor's address, and the cold-start timeout. `netlify-cli` could not be downloaded in this
+servers), Render's build environment (Corepack, `.nvmrc`), Netlify's handling of the
+redirects and the generated `_headers` (the local model follows Netlify's documentation), the
+signed proxy end to end (`X-Nf-Sign` and the visitor header reaching Render), and the cold-start
+timeout. `netlify-cli` could not be downloaded in this
 session, so `netlify build` was not run locally.
