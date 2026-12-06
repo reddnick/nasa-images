@@ -116,16 +116,20 @@ describe('AccountService', () => {
             const elsewhere = await signIn();
             const before = (await kit.accounts.findById(here.account.id))?.passwordHash;
             // The second write of the change fails: SQLite refuses every session delete.
-            kit.db.$client.exec(
+            await kit.db.$client.execute(
                 "CREATE TRIGGER refuse_session_delete BEFORE DELETE ON sessions BEGIN SELECT RAISE(ABORT, 'disk full'); END;",
             );
 
-            await expect(
+            const failure = await rejectionOf(
                 kit.accountService.changePassword(await contextOf(here), {
                     currentPassword: PASSWORD,
                     newPassword: NEW_PASSWORD,
                 }),
-            ).rejects.toThrow('disk full');
+            );
+
+            // Drizzle wraps the driver's error ("Failed query: …") and keeps it as the cause.
+            expect(failure).toBeInstanceOf(Error);
+            expect(String(failure instanceof Error ? failure.cause : failure)).toContain('disk full');
 
             expect((await kit.accounts.findById(here.account.id))?.passwordHash).toBe(before);
             expect((await contextOf(elsewhere)).account.id).toBe(here.account.id);

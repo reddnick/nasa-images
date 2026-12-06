@@ -11,6 +11,8 @@ export const CommonErrorCode = {
     UnsupportedMediaType: 'http.unsupported-media-type',
     TooManyRequests: 'http.too-many-requests',
     Http: 'http.error',
+    // Review of chore/deploy, 2026-12-06: the database did not answer within DATABASE_TIMEOUT_MS (503).
+    DatabaseUnavailable: 'database.unavailable',
 } as const;
 export type CommonErrorCode = (typeof CommonErrorCode)[keyof typeof CommonErrorCode];
 

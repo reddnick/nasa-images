@@ -5,6 +5,12 @@
  * `/__build/down` drops every other request with no answer, the API's included — the network gone, for
  * browsers whose offline emulation also cuts off the worker (Firefox). Each prebuilt page is served for its
  * address, `index.csr.html` for any other path, and a missing asset is a 404. Files are read on each request.
+ * Caching follows the Netlify `_headers` (scripts/deploy/netlify-files.mjs): a year for hashed files, HTML
+ * `no-cache` with a `max-age` the service worker reads (plan «Service worker»), `no-cache` for the rest.
+ *
+ * `/__html/netlify` makes every later HTML answer end the way Netlify's free plan ends it (the "Powered by
+ * Netlify" badge: a comment and a script after `</html>`), with a value that changes on every answer, as
+ * Netlify's request id would; `/__html/plain` stops it. The badge's script is an empty one here.
  *
  * `/api/*`: with `API_PROXY_TARGET` set (owner 2026-12-06: "Yes, add the proxy to the test server", for
  * the black-box QA against the real API), forwarded there as it is — method, headers with the cookie and
@@ -32,6 +38,22 @@ const TYPES: Record<string, string> = {
     '.ico': 'image/x-icon',
     '.txt': 'text/plain; charset=utf-8',
 };
+
+/** HTML: browsers revalidate it on every use (`no-cache`); the service worker keeps it for a year (`max-age`). */
+export const PAGE_CACHE = 'no-cache, max-age=31536000';
+const IMMUTABLE = 'public, max-age=31536000, immutable';
+const HASHED_FILE = /-[\w-]{8}\.\w+$/;
+
+/**
+ * What Netlify's free plan appends to every HTML answer after `</html>` (seen on the live site, 2026-12-07):
+ * a comment and the badge's script. `id` stands for the parts that differ between answers and sites.
+ */
+export function netlifyBadgeSnippet(id: string): string {
+    return (
+        `\n<!-- Netlify hosting facts for this site (request ${id}) -->` +
+        `<script async src="/.netlify/scripts/hud?variant=public" data-nf-variant="public" data-netlify-site-id="${id}" data-account-tier="free"></script>`
+    );
+}
 
 export interface BuildsServerOptions {
     /** `0` picks a free port. */
@@ -83,6 +105,8 @@ export function startBuildsServer({ port, root, apiTarget }: BuildsServerOptions
     }
     const api = apiTarget ? new URL(apiTarget) : null;
     let current: 'a' | 'b' | 'down' = 'a';
+    let html: 'plain' | 'netlify' = 'plain';
+    let answers = 0;
 
     return createServer((request, response) => {
         const path = decodeURIComponent(new URL(request.url ?? '/', 'http://localhost').pathname);
@@ -90,6 +114,12 @@ export function startBuildsServer({ port, root, apiTarget }: BuildsServerOptions
         if (switched) {
             current = switched[1] === 'b' ? 'b' : switched[1] === 'down' ? 'down' : 'a';
             response.writeHead(200, { 'content-type': 'text/plain' }).end(current);
+            return;
+        }
+        const htmlMode = /^\/__html\/(plain|netlify)$/.exec(path);
+        if (htmlMode) {
+            html = htmlMode[1] === 'netlify' ? 'netlify' : 'plain';
+            response.writeHead(200, { 'content-type': 'text/plain' }).end(html);
             return;
         }
         // Before the API: "down" is the network gone, for the app's files and its API alike.
@@ -102,17 +132,29 @@ export function startBuildsServer({ port, root, apiTarget }: BuildsServerOptions
             else response.writeHead(503, { 'content-type': 'application/json' }).end('{"error":{"code":"unmocked"}}');
             return;
         }
+        if (path === '/.netlify/scripts/hud') {
+            response.writeHead(200, { 'content-type': 'text/javascript; charset=utf-8', 'cache-control': 'no-cache' });
+            response.end('');
+            return;
+        }
         const file = fileFor(root, path, current);
         if (!file) {
             response.writeHead(404).end();
             return;
         }
+        const isHtml = extname(file) === '.html';
+        const body = readFileSync(file);
+        answers += 1;
         response
             .writeHead(200, {
                 'content-type': TYPES[extname(file)] ?? 'application/octet-stream',
-                'cache-control': /-[\w-]{8}\.\w+$/.test(file) ? 'public, max-age=31536000, immutable' : 'no-cache',
+                'cache-control': HASHED_FILE.test(file) ? IMMUTABLE : isHtml ? PAGE_CACHE : 'no-cache',
             })
-            .end(readFileSync(file));
+            .end(
+                isHtml && html === 'netlify'
+                    ? Buffer.concat([body, Buffer.from(netlifyBadgeSnippet(`${Date.now()}-${answers}`))])
+                    : body,
+            );
     }).listen(port, '127.0.0.1');
 }
 

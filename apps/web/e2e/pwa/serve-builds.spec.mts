@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, before, describe, it } from 'node:test';
 
-import { startBuildsServer } from './serve-builds.mts';
+import { PAGE_CACHE, startBuildsServer } from './serve-builds.mts';
 
 interface Received {
     readonly method: string;
@@ -39,6 +39,8 @@ function builds(): string {
     for (const name of ['a', 'b']) {
         mkdirSync(join(root, name));
         writeFileSync(join(root, name, 'index.csr.html'), `<p>build ${name}</p>`);
+        writeFileSync(join(root, name, 'main-ABCD1234.js'), `console.log('${name}');`);
+        writeFileSync(join(root, name, 'ngsw.json'), '{}');
     }
     return root;
 }
@@ -124,6 +126,46 @@ describe('serve-builds (platform/pwa QA, owner 2026-12-06: "Yes, add the proxy t
             await assert.rejects(fetch(`${base}/`));
             await fetch(`${base}/__build/b`);
             assert.equal(await (await fetch(`${base}/search`)).text(), '<p>build b</p>');
+        } finally {
+            await close(server);
+        }
+    });
+
+    it('/__html/netlify ends every HTML answer with a Netlify-like badge that differs per answer; other files and /__html/plain stay untouched', async () => {
+        const server = startBuildsServer({ port: 0, root });
+        const base = await listening(server);
+        try {
+            assert.equal(await (await fetch(`${base}/__html/netlify`)).text(), 'netlify');
+            const first = await (await fetch(`${base}/index.csr.html`)).text();
+            const second = await (await fetch(`${base}/search`, { headers: { accept: '*/*' } })).text();
+            assert.match(first, /^<p>build a<\/p>\n<!-- Netlify hosting facts/);
+            assert.match(first, /<script async src="\/\.netlify\/scripts\/hud\?variant=public"/);
+            assert.match(second, /^<p>build a<\/p>\n<!-- Netlify/);
+            assert.notEqual(first.slice('<p>build a</p>'.length), second.slice('<p>build a</p>'.length));
+            assert.equal(await (await fetch(`${base}/main-ABCD1234.js`)).text(), "console.log('a');");
+            assert.equal(await (await fetch(`${base}/ngsw.json`)).text(), '{}');
+            const hud = await fetch(`${base}/.netlify/scripts/hud?variant=public`);
+            assert.equal(hud.status, 200);
+            assert.match(hud.headers.get('content-type') ?? '', /javascript/);
+
+            assert.equal(await (await fetch(`${base}/__html/plain`)).text(), 'plain');
+            assert.equal(await (await fetch(`${base}/index.csr.html`)).text(), '<p>build a</p>');
+        } finally {
+            await close(server);
+        }
+    });
+
+    it('caches as the Netlify _headers do: HTML no-cache with the max-age the worker reads, hashed files a year, the rest no-cache', async () => {
+        const server = startBuildsServer({ port: 0, root });
+        const base = await listening(server);
+        try {
+            assert.equal((await fetch(`${base}/index.csr.html`)).headers.get('cache-control'), PAGE_CACHE);
+            assert.equal(PAGE_CACHE, 'no-cache, max-age=31536000');
+            assert.equal(
+                (await fetch(`${base}/main-ABCD1234.js`)).headers.get('cache-control'),
+                'public, max-age=31536000, immutable',
+            );
+            assert.equal((await fetch(`${base}/ngsw.json`)).headers.get('cache-control'), 'no-cache');
         } finally {
             await close(server);
         }

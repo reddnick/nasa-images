@@ -335,8 +335,8 @@ block the others in its batch, so it is a per-change outcome (FR-027).
 ### `POST /sync/changes` — push — FR-008, FR-011, FR-012, FR-014, FR-015, FR-019, FR-026, FR-027
 
 **Request:** `pushChangesSchema`. The whole batch runs in one SQLite
-transaction (`better-sqlite3` is synchronous, ADR-0006), change by change
-in array order:
+transaction (one write transaction on libSQL, each step awaited before the
+next — changed 2026-12-06, ADR-0014), change by change in array order:
 
 1. **Receipt** — `(account, change id)` known → the stored outcome and the
    item's current record; nothing is applied again (FR-015, FR-019).

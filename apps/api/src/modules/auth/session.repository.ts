@@ -11,47 +11,46 @@ import { SessionEntity } from './session.entity.js';
 export class SessionRepository {
     constructor(@Inject(DATABASE) private readonly db: AppDatabase) {}
 
-    create(session: SessionRow): Promise<SessionEntity> {
-        const row = this.db.insert(sessions).values(session).returning().get();
-        return Promise.resolve(SessionEntity.from(row));
+    async create(session: SessionRow): Promise<SessionEntity> {
+        const row = await this.db.insert(sessions).values(session).returning().get();
+        return SessionEntity.from(row);
     }
 
-    findByTokenHash(tokenHash: string): Promise<SessionEntity | null> {
-        const row = this.db.select().from(sessions).where(eq(sessions.tokenHash, tokenHash)).get();
-        return Promise.resolve(row ? SessionEntity.from(row) : null);
+    async findByTokenHash(tokenHash: string): Promise<SessionEntity | null> {
+        const row = await this.db.select().from(sessions).where(eq(sessions.tokenHash, tokenHash)).get();
+        return row ? SessionEntity.from(row) : null;
     }
 
-    touch(tokenHash: string, lastUsedAt: Date, expiresAt: Date): Promise<void> {
-        this.db.update(sessions).set({ lastUsedAt, expiresAt }).where(eq(sessions.tokenHash, tokenHash)).run();
-        return Promise.resolve();
+    async touch(tokenHash: string, lastUsedAt: Date, expiresAt: Date): Promise<void> {
+        await this.db.update(sessions).set({ lastUsedAt, expiresAt }).where(eq(sessions.tokenHash, tokenHash)).run();
     }
 
-    delete(tokenHash: string): Promise<boolean> {
-        const result = this.db.delete(sessions).where(eq(sessions.tokenHash, tokenHash)).run();
-        return Promise.resolve(result.changes > 0);
+    async delete(tokenHash: string): Promise<boolean> {
+        const result = await this.db.delete(sessions).where(eq(sessions.tokenHash, tokenHash)).run();
+        return result.rowsAffected > 0;
     }
 
     /** FR-013, FR-015: every session of the account except the one kept. Returns how many ended. */
-    deleteOthers(accountId: string, keptTokenHash: string): Promise<number> {
-        const result = this.db
+    async deleteOthers(accountId: string, keptTokenHash: string): Promise<number> {
+        const result = await this.db
             .delete(sessions)
             .where(and(eq(sessions.accountId, accountId), ne(sessions.tokenHash, keptTokenHash)))
             .run();
-        return Promise.resolve(result.changes);
+        return result.rowsAffected;
     }
 
-    countForAccount(accountId: string): Promise<number> {
-        const rows = this.db
+    async countForAccount(accountId: string): Promise<number> {
+        const rows = await this.db
             .select({ tokenHash: sessions.tokenHash })
             .from(sessions)
             .where(eq(sessions.accountId, accountId))
             .all();
-        return Promise.resolve(rows.length);
+        return rows.length;
     }
 
     /** FR-008: rows whose expiry has passed. Returns how many were deleted. */
-    deleteExpired(now: Date): Promise<number> {
-        const result = this.db.delete(sessions).where(lte(sessions.expiresAt, now)).run();
-        return Promise.resolve(result.changes);
+    async deleteExpired(now: Date): Promise<number> {
+        const result = await this.db.delete(sessions).where(lte(sessions.expiresAt, now)).run();
+        return result.rowsAffected;
     }
 }

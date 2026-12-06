@@ -1,5 +1,7 @@
 import { z } from 'zod';
 
+import { isDatabaseUrl, isRemoteDatabaseUrl } from '../database/database-url.js';
+
 const booleanString = z.enum(['true', 'false']).transform(value => value === 'true');
 
 const originList = z
@@ -20,7 +22,7 @@ const hopCount = z
     .pipe(z.coerce.number<string>().int().min(0).max(10));
 
 /** Defaults for development and test only — production must name each explicitly. */
-const DEV_DATABASE_URL = 'data/api.sqlite';
+const DEV_DATABASE_URL = 'file:data/api.sqlite';
 const DEV_CORS_ORIGINS = ['http://localhost:4200'];
 const DEV_TRUST_PROXY = 0;
 const REQUIRED_IN_PRODUCTION = ['DATABASE_URL', 'CORS_ORIGINS', 'TRUST_PROXY'] as const;
@@ -32,10 +34,30 @@ export const envSchema = z
         PORT: z.coerce.number().int().min(1).max(65_535).default(3000),
         // auth/accounts FR-011 (changed 2026-12-04): requests one source IP may make per minute, any API route.
         API_REQUESTS_PER_MINUTE: z.coerce.number().int().min(1).max(1_000_000).default(120),
-        DATABASE_URL: z.string().min(1).optional(),
+        // ADR-0014: a libSQL URL — `file:…` or `:memory:` locally, `libsql://…` (Turso) remotely.
+        DATABASE_URL: z
+            .string()
+            .trim()
+            .refine(isDatabaseUrl, 'Must be :memory:, file:<path>, libsql://…, http(s)://… or ws(s)://….')
+            .optional(),
+        // Review of chore/deploy, 2026-12-06: how long one transaction or bounded query may take before the
+        // request gets 503 database.unavailable and the client is replaced. Below Netlify's 26 s proxy timeout.
+        DATABASE_TIMEOUT_MS: z.coerce.number().int().min(100).max(25_000).default(15_000),
+        // ADR-0014: the token of a remote database (Turso); required in production when DATABASE_URL is remote.
+        DATABASE_AUTH_TOKEN: z.string().trim().min(1).optional(),
         CORS_ORIGINS: originList.optional(),
         SESSION_COOKIE_SECURE: booleanString.default(true),
         TRUST_PROXY: hopCount.optional(),
+        // Deploy 2026-12-06: the header an edge proxy puts the visitor's address in (Netlify:
+        // x-nf-client-connection-ip); req.ip takes it when it holds one address. Unset: TRUST_PROXY alone.
+        CLIENT_IP_HEADER: z
+            .string()
+            .trim()
+            .regex(/^[A-Za-z0-9-]+$/, 'Must be an HTTP header name, e.g. x-nf-client-connection-ip.')
+            .optional(),
+        // Review of chore/deploy, 2026-12-06: the secret Netlify signs proxied requests with (X-Nf-Sign, the
+        // value of its API_SIGNATURE_TOKEN variable); CLIENT_IP_HEADER is trusted only on requests it verifies.
+        EDGE_SIGNATURE_SECRET: z.string().trim().min(32, 'Must be at least 32 characters.').optional(),
         // Security review of the API half, 2026-12-04: pushes one account may make per sliding minute.
         SYNC_PUSHES_PER_MINUTE: z.coerce.number().int().min(1).max(100_000).default(60),
         // platform/pwa plan «Configuration» (FR-011): the image proxy's upstream timeout, largest image and per-IP rate.
@@ -62,6 +84,29 @@ export const envSchema = z
             if (env[key] === undefined) {
                 ctx.addIssue({ code: 'custom', path: [key], message: 'Required when NODE_ENV=production.' });
             }
+        }
+        // The header without the secret would never be trusted, the secret without the header never used:
+        // one of them is missing, and the per-IP limits would quietly key on the proxy.
+        if (env.CLIENT_IP_HEADER !== undefined && env.EDGE_SIGNATURE_SECRET === undefined) {
+            ctx.addIssue({
+                code: 'custom',
+                path: ['EDGE_SIGNATURE_SECRET'],
+                message: 'Required when CLIENT_IP_HEADER is set and NODE_ENV=production.',
+            });
+        }
+        if (env.EDGE_SIGNATURE_SECRET !== undefined && env.CLIENT_IP_HEADER === undefined) {
+            ctx.addIssue({
+                code: 'custom',
+                path: ['CLIENT_IP_HEADER'],
+                message: 'Required when EDGE_SIGNATURE_SECRET is set and NODE_ENV=production.',
+            });
+        }
+        if (env.DATABASE_URL !== undefined && isRemoteDatabaseUrl(env.DATABASE_URL) && !env.DATABASE_AUTH_TOKEN) {
+            ctx.addIssue({
+                code: 'custom',
+                path: ['DATABASE_AUTH_TOKEN'],
+                message: 'Required when DATABASE_URL is remote and NODE_ENV=production.',
+            });
         }
     })
     .transform(env => ({

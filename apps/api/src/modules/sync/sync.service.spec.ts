@@ -68,7 +68,7 @@ describe('SyncService', () => {
     }
 
     async function everything(account = ann): Promise<SyncRecord[]> {
-        return repo.transaction(account, store => store.recordsAfter(0, 10_000));
+        return repo.transaction(account, async store => await store.recordsAfter(0, 10_000));
     }
 
     async function errorOf(promise: Promise<unknown>): Promise<AppException> {
@@ -78,7 +78,7 @@ describe('SyncService', () => {
     }
 
     beforeEach(async () => {
-        db = openDatabase(':memory:');
+        db = await openDatabase(':memory:');
         clock = new FakeClock();
         repo = new SyncRepository(db);
         service = serviceWith(DEFAULT_SYNC_DATA_VERSIONS);
@@ -268,7 +268,9 @@ describe('SyncService', () => {
 
             expect(late.results[0]?.outcome).toBe('superseded');
             expect(recordOf(late)).toMatchObject({ removed: false, phrase: { useCount: 7 } });
-            expect(await repo.transaction(ann, store => store.phrase('mars'))).toMatchObject({ removed: false });
+            expect(await repo.transaction(ann, async store => await store.phrase('mars'))).toMatchObject({
+                removed: false,
+            });
         });
 
         it('SC-004 (convergence run): a polygon put older than "remove all", arriving after a newer put, leaves the newer put', async () => {
@@ -345,7 +347,7 @@ describe('SyncService', () => {
             const again = await push([change]);
 
             expect(again.results).toEqual(first.results);
-            expect(await repo.transaction(ann, store => store.lastSeq())).toBe(1);
+            expect(await repo.transaction(ann, async store => await store.lastSeq())).toBe(1);
         });
 
         it('FR-015: a repeat after the item changed answers the stored outcome with the item’s current record', async () => {
@@ -378,7 +380,9 @@ describe('SyncService', () => {
             expect(error.details).toEqual([
                 { path: 'changes.1.polygon.imageId', message: 'The polygon belongs to another image in this account.' },
             ]);
-            expect(await repo.transaction(ann, store => [store.phrase('mars'), store.lastSeq()])).toEqual([null, 2]);
+            expect(
+                await repo.transaction(ann, async store => [await store.phrase('mars'), await store.lastSeq()]),
+            ).toEqual([null, 2]);
         });
 
         it('FR-026: refuses a data version newer than the server’s, and one older than it answers', async () => {
@@ -393,7 +397,7 @@ describe('SyncService', () => {
                 { serverVersion: 2 },
             ]);
             expect([newer.getStatus(), newer.code]).toEqual([409, 'sync.server-outdated']);
-            expect(await repo.transaction(ann, store => store.lastSeq())).toBe(0);
+            expect(await repo.transaction(ann, async store => await store.lastSeq())).toBe(0);
         });
 
         describe('FR-027: at most 500 annotated images', () => {
@@ -424,7 +428,10 @@ describe('SyncService', () => {
                 expect(refused.results[0]).toEqual({ id: extra.id, outcome: 'over-quota' });
                 expect(refused.quota).toEqual({ annotatedImages: 500, limit: 500 });
                 expect(
-                    await repo.transaction(ann, store => [store.image('PIA-extra'), store.receipt(extra.id)]),
+                    await repo.transaction(ann, async store => [
+                        await store.image('PIA-extra'),
+                        await store.receipt(extra.id),
+                    ]),
                 ).toEqual([null, null]);
 
                 await push([polygonRemove({ madeAt: now() - SECOND }, firstPolygon ?? '', 'PIA0')]);
@@ -451,7 +458,9 @@ describe('SyncService', () => {
             const live = (await everything()).filter(record => record.kind === 'phrase' && !record.removed);
             expect(live).toHaveLength(100);
             expect(live.map(record => record.key)).not.toContain('phrase 000');
-            expect(await repo.transaction(ann, store => store.phrase('phrase 000'))).toMatchObject({ removed: true });
+            expect(await repo.transaction(ann, async store => await store.phrase('phrase 000'))).toMatchObject({
+                removed: true,
+            });
         });
 
         it('FR-006 («Open questions» 2): past 20 polygons an image keeps its 20 most recently changed and the push names it', async () => {
@@ -467,7 +476,9 @@ describe('SyncService', () => {
             const live = (await everything()).filter(record => record.kind === 'polygon' && !record.removed);
             expect(live).toHaveLength(20);
             expect(live.map(record => record.key)).not.toContain(polygons[0]?.id);
-            expect(await repo.transaction(ann, store => store.image('PIA1'))).toMatchObject({ livePolygons: 20 });
+            expect(await repo.transaction(ann, async store => await store.image('PIA1'))).toMatchObject({
+                livePolygons: 20,
+            });
         });
 
         it('FR-004: one account’s push never touches another account’s copy', async () => {
@@ -492,7 +503,7 @@ describe('SyncService', () => {
             const result = await push(changes);
 
             expect(result.results.every(answer => answer.outcome === 'applied')).toBe(true);
-            const stored = db.select().from(syncPhrases).all();
+            const stored = await db.select().from(syncPhrases).all();
             expect(stored.map(row => row.effectiveAt)).toEqual([now()]);
             expect(stored[0]?.useCount).toBe(100);
         });
@@ -510,7 +521,7 @@ describe('SyncService', () => {
             const result = await push([early, earlier]);
 
             expect(result.results.map(answer => answer.outcome)).toEqual(['applied', 'superseded']);
-            expect(db.select().from(syncPhrases).all()[0]?.useCount).toBe(1);
+            expect((await db.select().from(syncPhrases).all())[0]?.useCount).toBe(1);
         });
     });
 
@@ -620,7 +631,7 @@ describe('SyncService', () => {
             const swept = await service.sweepReceipts();
 
             expect(swept).toBe(2);
-            expect(db.select().from(syncReceipts).all()).toHaveLength(1);
+            expect(await db.select().from(syncReceipts).all()).toHaveLength(1);
             expect((await everything()).map(record => record.key)).toEqual(['mars', 'venus']);
             expect(await everything(bob)).toHaveLength(1);
         });

@@ -114,7 +114,7 @@ describe('Accounts (e2e)', () => {
             const res = await clientOf(t.app).signUp(email, secret);
 
             const db = t.app.get<symbol, AppDatabase>(DATABASE);
-            const rows = db.select().from(accounts).all();
+            const rows = await db.select().from(accounts).all();
 
             expect(JSON.stringify(res.body)).not.toContain(secret);
             expect(JSON.stringify(rows)).not.toContain(secret);
