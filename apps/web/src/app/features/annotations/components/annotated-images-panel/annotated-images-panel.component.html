@@ -1,0 +1,60 @@
+<ng-template
+    cdkConnectedOverlay
+    [cdkConnectedOverlayOrigin]="anchor()"
+    [cdkConnectedOverlayOpen]="open() && origin() !== null"
+    [cdkConnectedOverlayWidth]="width() ?? ''"
+    [cdkConnectedOverlayPositions]="positions"
+    [cdkConnectedOverlayViewportMargin]="8"
+    [cdkConnectedOverlayDisableClose]="true"
+>
+    <!-- eslint-disable-next-line @angular-eslint/template/interactive-supports-focus -- keys and focus are its children's -->
+    <section
+        #section
+        data-annotated-images-panel
+        [id]="panelId"
+        aria-label="Images with polygons"
+        class="w-full rounded-md border border-outline-variant bg-surface p-1 text-on-surface shadow-lg"
+        (keydown)="onKeydown($event)"
+        (focusin)="onFocusIn()"
+        (focusout)="onFocusOut($event)"
+    >
+        @switch (view().status) {
+            @case ('loading') {
+                <p #message data-panel-message role="status" tabindex="-1" class="px-3 py-4 text-sm outline-none">
+                    Loading images…
+                </p>
+            }
+            @case ('empty') {
+                <div #message data-panel-message tabindex="-1" class="px-3 py-4 outline-none">
+                    <p class="font-medium">No images with polygons yet</p>
+                    <p class="text-sm text-on-surface-variant">
+                        Polygons are drawn in an image opened from the results.
+                    </p>
+                </div>
+            }
+            @case ('ready') {
+                <cdk-virtual-scroll-viewport
+                    role="listbox"
+                    tabindex="0"
+                    aria-label="Images with polygons"
+                    class="outline-none focus-visible:ring-2 focus-visible:ring-primary"
+                    [appPanelHeight]="items().length"
+                    [itemHeight]="itemHeight()"
+                    [itemSize]="itemHeight()"
+                    [minBufferPx]="bufferPx()"
+                    [maxBufferPx]="bufferPx() * 2"
+                    [attr.aria-activedescendant]="activeDescendant()"
+                    (click)="onClick($event)"
+                >
+                    <app-annotated-image-item
+                        *cdkVirtualFor="let item of items(); trackBy: trackById"
+                        [item]="item"
+                        [optionId]="optionId(item)"
+                        [active]="activeDescendant() === optionId(item)"
+                        [offline]="offline()"
+                    />
+                </cdk-virtual-scroll-viewport>
+            }
+        }
+    </section>
+</ng-template>
