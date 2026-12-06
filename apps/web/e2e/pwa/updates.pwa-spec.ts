@@ -179,7 +179,7 @@ test.describe('platform/pwa: a new version arrives without breaking work', () =>
         await expect.poll(() => mainOfPage(page), { timeout: 20_000 }).toBe(mainOfBuild('b'));
 
         // Under the viewer's layer, the notice says the switch waits (owner: "Waits until the viewer is closed").
-        await expect(busy.getByText('Updating when you finish…')).toBeVisible();
+        await expect(busy.getByText('Updating when you finish…').filter({ visible: true })).toBeVisible();
         await busy.waitForTimeout(1_000);
         expect(await mainOfPage(busy)).toBe(mainOfBuild('a'));
         await busy.keyboard.press('Escape');
@@ -263,7 +263,7 @@ test.describe('platform/pwa: a new version arrives without breaking work', () =>
         await page.reload();
         await notice(page).getByRole('button', { name: 'Reload' }).click({ timeout: 20_000 });
         await expect.poll(() => mainOfPage(page), { timeout: 20_000 }).toBe(mainOfBuild('b'));
-        await expect(busy.getByText('Updating when you finish…')).toBeVisible();
+        await expect(busy.getByText('Updating when you finish…').filter({ visible: true })).toBeVisible();
 
         // The third point closes the polygon while the tab waits: it is stored all the same.
         await at(0.4, 0.6);
@@ -329,13 +329,17 @@ test.describe('platform/pwa: a new version arrives without breaking work', () =>
 
             const version = page.locator('footer').getByText(/Version /);
             await expect(version).toBeVisible();
-            const isOnTop = await version.evaluate(element => {
-                element.scrollIntoView({ block: 'end' });
-                const box = element.getBoundingClientRect();
-                const top = document.elementFromPoint(box.left + 10, box.top + box.height / 2);
-                return top === element || element.contains(top);
-            });
-            expect(isOnTop).toBe(true);
+            // Scrolled to the end of the page, as a reader does, and into view, as focus and QA's s39 do.
+            const isOnTopAfter = (how: 'page-end' | 'into-view'): Promise<boolean> =>
+                version.evaluate((element, scroll) => {
+                    if (scroll === 'page-end') window.scrollTo(0, document.documentElement.scrollHeight);
+                    else element.scrollIntoView({ block: 'end' });
+                    const box = element.getBoundingClientRect();
+                    const top = document.elementFromPoint(box.left + 10, box.top + box.height / 2);
+                    return top === element || element.contains(top);
+                }, how);
+            expect(await isOnTopAfter('page-end')).toBe(true);
+            expect(await isOnTopAfter('into-view')).toBe(true);
         });
     }
 });
