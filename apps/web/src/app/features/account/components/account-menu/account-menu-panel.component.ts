@@ -18,6 +18,8 @@ import { AccountHeader } from '../../state/account.selectors';
 })
 export class AccountMenuPanelComponent {
     readonly header = input.required<AccountHeader>();
+    /** PWA FR-024: offline, an unavailable session may be signed out on the device. */
+    readonly offline = input(false);
     readonly label = input.required<string>();
     readonly text = input.required<string>();
     readonly signOut = output<void>();

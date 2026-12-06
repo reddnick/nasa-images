@@ -24,6 +24,7 @@
             <app-account-menu
                 class="min-w-0"
                 [header]="accountHeader()"
+                [offline]="offline()"
                 (signOut)="signOut()"
                 (retry)="retryAccount()"
             />

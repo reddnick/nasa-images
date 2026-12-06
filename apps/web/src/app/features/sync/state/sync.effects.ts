@@ -1162,7 +1162,9 @@ const reconcile = createEffect(
                     gate.release();
                     return EMPTY;
                 }
-                const isOwnersSession = previous === owner;
+                // PWA FR-024 (changed 2026-12-06): a sign-out after a start that never reached the account (offline)
+                // is the owner's own — the device holds no other account's copy to protect.
+                const isOwnersSession = previous === owner || (previous === null && session.reason === 'signed-out');
                 const hide = (): Observable<Action> => hiddenCopy(copy, gate, storage, logger, shown, owner);
                 switch (session.reason) {
                     case 'account-deleted':

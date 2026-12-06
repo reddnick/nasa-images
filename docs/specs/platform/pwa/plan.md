@@ -569,6 +569,12 @@ export type SearchState =
 
 - `data/pending-sign-out.ts` — `PendingSignOut` over `BrowserStorage`
   (`mark()`, `isOwed()`, `settle()`).
+- Account menu (FR-024, changed 2026-12-06): in the `unavailable` state
+  the menu also offers "Sign out" while the device is offline — the
+  shell passes `offline` from `NETWORK_ONLINE` to `app-account-menu`; sync
+  removes the account's copy on that sign-out even though no session was
+  known before it (`reconcile`, `previous === null` with reason
+  `signed-out`).
 - `signOut` effect: after `SignOutChecks.confirm()` agrees (sync's warning
   about waiting changes), if `NETWORK_ONLINE_NOW()` is `false` it does
   `PendingSignOut.mark()` → `signedOut()` with no request (FR-024). Online,

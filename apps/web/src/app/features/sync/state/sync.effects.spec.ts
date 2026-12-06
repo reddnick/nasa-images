@@ -1138,6 +1138,24 @@ describe('sync effects', () => {
                 expect(storage.loadMeta()).toBeNull();
             });
 
+            it('PWA FR-024 (changed 2026-12-06): signing out after a start that never reached the account removes the copy too', async () => {
+                setUpWithDialogs();
+                storage.saveMeta(META);
+                storage.putEntry(phrasePut(1, 'moon'));
+                h.dispatch(remember('moon'));
+                h.run(() => syncEffects.reconcile());
+                h.dispatch(
+                    syncActions.started({ meta: META, outbox: { pending: 1, held: 0 } }),
+                    accountActions.sessionCheckFailed({
+                        error: { reason: 'unavailable', message: 'x', fieldIssues: [], retryAfterSeconds: null },
+                    }),
+                );
+                h.dispatch(accountActions.signedOut());
+                expect(h.emitted.at(-1)).toEqual(syncActions.deviceCopyRemoved({ reason: 'signed-out' }));
+                expect(await phrases(h)).toEqual([]);
+                expect(storage.loadOutbox()).toEqual([]);
+            });
+
             it('accounts FR-016: deleted here by password removes the copy as a sign-out does', async () => {
                 setUpWithDialogs();
                 h.dispatch(remember('moon'));

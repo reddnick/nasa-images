@@ -422,8 +422,11 @@ polygon is still there.
   data, account forms' answers — MUST NOT be saved as offline content and
   MUST NOT be served to the app from it; offline, the account's data comes
   only from the device copy defined by `sync/user-data`.
-- **FR-024**: Signing out while offline MUST be allowed. It MUST first
-  show the existing warning about changes still waiting to be sent
+- **FR-024** _(changed 2026-12-06)_: Signing out while offline MUST be
+  allowed — also after the app started offline and could not yet learn
+  who is signed in (the account shown as unavailable); online, an account
+  service that cannot be reached still offers only to try again. It MUST
+  first show the existing warning about changes still waiting to be sent
   (`sync/user-data`); once confirmed, the account's data MUST be removed
   from the device at once (with FR-025), and the app MUST show the user
   as signed out and MUST NOT act as signed in from then on. Ending the
