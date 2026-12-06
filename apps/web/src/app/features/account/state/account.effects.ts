@@ -15,12 +15,14 @@ import {
     mergeMap,
     Observable,
     of,
+    pairwise,
     shareReplay,
     switchMap,
     ignoreElements,
     takeUntil,
     tap,
     throwError,
+    withLatestFrom,
 } from 'rxjs';
 
 import { SessionEvents } from '../../../core/auth/session-events';
@@ -39,7 +41,7 @@ import { DEFAULT_RETURN_URL, safeReturnUrl } from '../guards/return-url';
 
 import { AccountNotices } from './account-notices';
 import { accountActions, SessionEndedElsewhere } from './account.actions';
-import { AbsentReason } from './account.reducer';
+import { AbsentReason, Session } from './account.reducer';
 import { selectSession } from './account.selectors';
 
 /**
@@ -385,6 +387,27 @@ const settlePendingSignOut = createEffect(
     { functional: true, dispatch: false },
 );
 
+/**
+ * PWA User Story 5 scenario 3 (QA 2026-12-06 BUG 5): an account unavailable since a start offline is asked
+ * about again as soon as the connection returns — what "Try again" does — so sync can send what waits
+ * (sync/user-data FR-015: within 10 s of the connection returning). A known session is not asked again.
+ */
+const recheckSessionWhenOnline = createEffect(
+    (
+        online$: Observable<boolean> = inject(NETWORK_ONLINE),
+        session$: Observable<Session> = inject(Store).select(selectSession),
+    ) => {
+        return online$.pipe(
+            pairwise(),
+            filter(([wasOnline, isOnline]) => !wasOnline && isOnline),
+            withLatestFrom(session$),
+            filter(([, session]) => session.status === 'unavailable'),
+            map(() => accountActions.sessionCheckRequested()),
+        );
+    },
+    { functional: true },
+);
+
 /** FR-013 */
 const signOutOthers = createEffect(
     (actions$ = inject(Actions), api: AccountApi = inject(AccountApi), logger: AppLogger = inject(AppLogger)) => {
@@ -609,6 +632,7 @@ export const accountEffects = {
     signUp,
     signOut,
     settlePendingSignOut,
+    recheckSessionWhenOnline,
     signOutOthers,
     changePassword,
     deleteAccount,

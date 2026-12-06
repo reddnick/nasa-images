@@ -601,7 +601,11 @@ false`, a submit fails at once with `ACCOUNT_MESSAGES.needsConnection`
   → `session: unavailable`, as today. Sync keeps the account's copy and
   shows "Waiting — offline" (sync decision 2026-12-04, "Yes, show it").
   The account menu never shows "signed out" for `unavailable` — this is
-  verified, not changed.
+  verified, not changed. New effect `recheckSessionWhenOnline` _(QA
+  2026-12-06 BUG 5)_: when `NETWORK_ONLINE` goes from `false` to `true`
+  and the session is `unavailable`, it dispatches `sessionCheckRequested`
+  — what "Try again" does — so sync, once the session is confirmed, sends
+  what waits within `sync/user-data` FR-015's 10 s.
 - `index.ts` also exports `selectIsSubmitting` (any of sign-in, sign-up,
   password change or deletion `pending`) for FR-015.
 

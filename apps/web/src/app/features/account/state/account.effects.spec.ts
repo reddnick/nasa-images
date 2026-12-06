@@ -1001,6 +1001,32 @@ describe('account effects', () => {
         });
     });
 
+    describe('PWA: the connection returning (User Story 5 scenario 3)', () => {
+        const UNAVAILABLE: Session = {
+            status: 'unavailable',
+            error: { reason: 'unavailable', message: 'x', fieldIssues: [], retryAfterSeconds: null },
+        };
+        const SIGNED_IN: Session = { status: 'signed-in', account: ANN };
+
+        it('QA 2026-12-06 BUG 5: an account unavailable since an offline start is asked about again once the connection returns', () => {
+            scheduler.run(({ hot, expectObservable }) => {
+                const online$ = hot('f--t-f-t', { t: true, f: false });
+                const session$ = hot('u-----s-', { u: UNAVAILABLE, s: SIGNED_IN });
+                expectObservable(accountEffects.recheckSessionWhenOnline(online$, session$)).toBe('---c----', {
+                    c: accountActions.sessionCheckRequested(),
+                });
+            });
+        });
+
+        it('QA 2026-12-06 BUG 5: a known session is not asked about again', () => {
+            scheduler.run(({ hot, expectObservable }) => {
+                const online$ = hot('f--t', { t: true, f: false });
+                const session$ = hot('s', { s: SIGNED_IN });
+                expectObservable(accountEffects.recheckSessionWhenOnline(online$, session$)).toBe('');
+            });
+        });
+    });
+
     describe('PWA: account forms offline (FR-022)', () => {
         it('FR-022: offline, sign-in says it needs a connection and sends nothing', () => {
             scheduler.run(({ hot, expectObservable }) => {
