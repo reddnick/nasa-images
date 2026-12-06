@@ -3,7 +3,7 @@ import { TestBed } from '@angular/core/testing';
 
 import { AppLogger } from '../../../core/logging/app-logger';
 
-import { DISMISSED_VERSION_KEY, PlatformStorage } from './platform-storage';
+import { CLEAR_OWED_KEY, DISMISSED_VERSION_KEY, PlatformStorage } from './platform-storage';
 
 describe('PlatformStorage', () => {
     afterEach(() => localStorage.clear());
@@ -36,5 +36,16 @@ describe('PlatformStorage', () => {
             new StorageEvent('storage', { key: DISMISSED_VERSION_KEY, newValue: 'xyz', storageArea: localStorage }),
         );
         expect(heard).toEqual(['xyz']);
+    });
+
+    it('FR-025: a clear of the saved content that failed is remembered until it is done, under its own key', () => {
+        const storage = configure();
+        expect(storage.isClearOwed()).toBe(false);
+        storage.markClearOwed();
+        expect(storage.isClearOwed()).toBe(true);
+        expect(localStorage.getItem(CLEAR_OWED_KEY)).not.toBeNull();
+        expect(CLEAR_OWED_KEY).toBe('nasa-search.offline.clear-owed.v1');
+        storage.settleClearOwed();
+        expect(storage.isClearOwed()).toBe(false);
     });
 });

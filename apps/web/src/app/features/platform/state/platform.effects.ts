@@ -5,6 +5,7 @@ import { concatLatestFrom } from '@ngrx/operators';
 import { Store } from '@ngrx/store';
 import {
     combineLatest,
+    concatMap,
     defer,
     distinctUntilChanged,
     EMPTY,
@@ -25,6 +26,7 @@ import {
 import { NETWORK_ONLINE } from '../../../core/lifecycle/online.token';
 import { PAGE_RELOAD } from '../../../core/lifecycle/page-reload.token';
 import { WHEN_IDLE } from '../../../core/lifecycle/when-idle.token';
+import { AppLogger } from '../../../core/logging/app-logger';
 import { OfflineStore } from '../../../core/offline/offline-store';
 import { SwRegistrationGate } from '../../../core/pwa/sw-registration-gate';
 import { BrowserStorage } from '../../../core/storage/browser-storage';
@@ -188,18 +190,87 @@ const freezeOnNewerBuild = createEffect(
     { functional: true },
 );
 
+/** The session ends that remove the account's copy from the device — sync's `reconcile` — clear saved content too. */
+const ENDED_BY_ABSENCE: ReadonlySet<string> = new Set(['account-deleted', 'signed-out-elsewhere', 'deleted-elsewhere']);
+
+type SessionEnd =
+    | ReturnType<typeof accountActions.signedOut>
+    | ReturnType<typeof accountActions.accountDeleted>
+    | ReturnType<typeof accountActions.sessionLost>
+    | ReturnType<typeof accountActions.sessionAbsent>;
+
+function clearsSavedContent(action: SessionEnd): boolean {
+    switch (action.type) {
+        case accountActions.signedOut.type:
+            return true;
+        // Accounts FR-016: deleted with the email, the device keeps its data — and its saved content with it.
+        case accountActions.accountDeleted.type:
+            return action.way === 'password';
+        case accountActions.sessionLost.type:
+            return action.reason === 'account-deleted';
+        case accountActions.sessionAbsent.type:
+            return ENDED_BY_ABSENCE.has(action.reason);
+    }
+}
+
+/** One clear of the saved content; a failure is logged and owed to the next start (FR-025, FR-027). */
+function clearOrOwe(
+    offline: OfflineStore,
+    storage: PlatformStorage,
+    logger: AppLogger,
+    trigger: string,
+): Observable<never> {
+    return defer(() => offline.clear()).pipe(
+        tap(isCleared => {
+            if (isCleared) {
+                storage.settleClearOwed();
+                return;
+            }
+            storage.markClearOwed();
+            logger.warn('Saved content could not be cleared after the session ended; the next start tries again', {
+                trigger,
+            });
+        }),
+        ignoreElements(),
+    );
+}
+
 /**
- * FR-025: every sign-out, online or offline, and the account's removal (here, or found by the server)
- * empty the saved results and images — object URLs go with them (`OfflineStore.removed`). The same
- * actions make sync remove the account's copy.
+ * FR-025: every sign-out, online or offline, and every end of the session that removes the account's copy
+ * (deleted here with the password, or the server or another tab finding the account deleted or signed out)
+ * empties the saved results and images — object URLs go with them (`OfflineStore.removed`). A deletion
+ * confirmed with the email keeps the device's data and so its saved content (accounts FR-016), as sync does.
  */
 const clearSavedContent = createEffect(
-    (actions$ = inject(Actions), offline: OfflineStore = inject(OfflineStore)) => {
+    (
+        actions$ = inject(Actions),
+        offline: OfflineStore = inject(OfflineStore),
+        storage: PlatformStorage = inject(PlatformStorage),
+        logger: AppLogger = inject(AppLogger),
+    ) => {
         return actions$.pipe(
-            ofType(accountActions.signedOut, accountActions.accountDeleted, accountActions.sessionLost),
-            filter(action => action.type !== accountActions.sessionLost.type || action.reason === 'account-deleted'),
-            switchMap(() => defer(() => offline.clear()).pipe(ignoreElements())),
+            ofType(
+                accountActions.signedOut,
+                accountActions.accountDeleted,
+                accountActions.sessionLost,
+                accountActions.sessionAbsent,
+            ),
+            filter(clearsSavedContent),
+            // One at a time, each to its end: every outcome decides whether a clear is still owed.
+            concatMap(action => clearOrOwe(offline, storage, logger, action.type)),
         );
+    },
+    { functional: true, dispatch: false },
+);
+
+/** FR-025: a clear that failed in an earlier session is done at start, before anything else is trusted. */
+const clearOwedSavedContent = createEffect(
+    (
+        offline: OfflineStore = inject(OfflineStore),
+        storage: PlatformStorage = inject(PlatformStorage),
+        logger: AppLogger = inject(AppLogger),
+    ) => {
+        return defer(() => (storage.isClearOwed() ? clearOrOwe(offline, storage, logger, 'start') : EMPTY));
     },
     { functional: true, dispatch: false },
 );
@@ -236,6 +307,7 @@ const openRegistrationGate = createEffect(
 export const platformEffects = {
     openRegistrationGate,
     clearSavedContent,
+    clearOwedSavedContent,
     start,
     connection,
     checkForUpdates,

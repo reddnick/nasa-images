@@ -1,10 +1,11 @@
 import { TestBed } from '@angular/core/testing';
-import { Store } from '@ngrx/store';
+import { Action, Store } from '@ngrx/store';
 import { MockStore, provideMockStore } from '@ngrx/store/testing';
 import { NEVER, of, Subject } from 'rxjs';
 import { TestScheduler } from 'rxjs/testing';
 
 import { AppBuild } from '../../../core/config/app-version.token';
+import { AppLogger } from '../../../core/logging/app-logger';
 import { OfflineStore } from '../../../core/offline/offline-store';
 import { BrowserStorage } from '../../../core/storage/browser-storage';
 import { accountActions } from '../../account';
@@ -187,20 +188,137 @@ describe('platform effects', () => {
         });
     });
 
-    it('FR-025: every sign-out, online or offline, and the account\u2019s removal clear the saved results and images', () => {
-        scheduler.run(({ hot, expectObservable }) => {
-            const clear = vi.fn(() => Promise.resolve(true));
-            const actions$ = hot('abcd', {
-                a: accountActions.signedOut(),
-                b: accountActions.accountDeleted({ way: 'password' }),
-                c: accountActions.sessionLost({ reason: 'account-deleted' }),
-                d: accountActions.sessionLost({ reason: 'session-expired' }),
+    describe('clearing saved content (FR-025)', () => {
+        const storageMock = (): {
+            markClearOwed: ReturnType<typeof vi.fn>;
+            settleClearOwed: ReturnType<typeof vi.fn>;
+            isClearOwed: ReturnType<typeof vi.fn>;
+        } => ({ markClearOwed: vi.fn(), settleClearOwed: vi.fn(), isClearOwed: vi.fn(() => false) });
+        const logger = (): { warn: ReturnType<typeof vi.fn>; error: ReturnType<typeof vi.fn> } => ({
+            warn: vi.fn(),
+            error: vi.fn(),
+        });
+
+        it.each([
+            ['a sign-out, online or offline', accountActions.signedOut()],
+            ['a deletion here confirmed with the password', accountActions.accountDeleted({ way: 'password' })],
+            [
+                'a session the server says belongs to a deleted account',
+                accountActions.sessionLost({ reason: 'account-deleted' }),
+            ],
+            [
+                'a session check finding the account deleted',
+                accountActions.sessionAbsent({ reason: 'account-deleted' }),
+            ],
+            [
+                'a session check after a sign-out in another tab',
+                accountActions.sessionAbsent({ reason: 'signed-out-elsewhere' }),
+            ],
+            [
+                'a session check after a deletion in another tab',
+                accountActions.sessionAbsent({ reason: 'deleted-elsewhere' }),
+            ],
+        ])('FR-025: %s clears the saved results and images', (_case, action) => {
+            scheduler.run(({ hot, expectObservable }) => {
+                const clear = vi.fn(() => Promise.resolve(true));
+                const storage = storageMock();
+                expectObservable(
+                    platformEffects.clearSavedContent(
+                        hot('a', { a: action }),
+                        { clear } as unknown as OfflineStore,
+                        storage as unknown as PlatformStorage,
+                        logger() as unknown as AppLogger,
+                    ),
+                ).toBe('');
+                scheduler.flush();
+                expect(clear).toHaveBeenCalledTimes(1);
             });
-            expectObservable(platformEffects.clearSavedContent(actions$, { clear } as unknown as OfflineStore)).toBe(
-                '',
-            );
-            scheduler.flush();
-            expect(clear).toHaveBeenCalledTimes(3);
+        });
+
+        it.each([
+            [
+                'a deletion confirmed with the email (the device keeps its data, accounts FR-016)',
+                accountActions.accountDeleted({ way: 'email' }),
+            ],
+            ['an expired session', accountActions.sessionLost({ reason: 'session-expired' })],
+            ['a check that finds nobody signed in', accountActions.sessionAbsent({ reason: 'none' })],
+            ['a check that finds the session expired', accountActions.sessionAbsent({ reason: 'session-expired' })],
+        ])('FR-025: %s keeps the saved content, as sync keeps the copy', (_case, action) => {
+            scheduler.run(({ hot, expectObservable }) => {
+                const clear = vi.fn(() => Promise.resolve(true));
+                expectObservable(
+                    platformEffects.clearSavedContent(
+                        hot('a', { a: action }),
+                        { clear } as unknown as OfflineStore,
+                        storageMock() as unknown as PlatformStorage,
+                        logger() as unknown as AppLogger,
+                    ),
+                ).toBe('');
+                scheduler.flush();
+                expect(clear).not.toHaveBeenCalled();
+            });
+        });
+
+        it('FR-025, FR-027: a clear that fails is logged and owed to the next start; one that succeeds settles the debt', async () => {
+            const storage = storageMock();
+            const log = logger();
+            const results = [false, true];
+            const clear = vi.fn(() => Promise.resolve(results.shift() ?? true));
+            const actions$ = new Subject<Action>();
+            platformEffects
+                .clearSavedContent(
+                    actions$,
+                    { clear } as unknown as OfflineStore,
+                    storage as unknown as PlatformStorage,
+                    log as unknown as AppLogger,
+                )
+                .subscribe();
+
+            actions$.next(accountActions.signedOut());
+            await vi.waitFor(() => expect(storage.markClearOwed).toHaveBeenCalledTimes(1));
+            expect(log.warn).toHaveBeenCalledWith(expect.stringMatching(/could not be cleared/i), {
+                trigger: accountActions.signedOut.type,
+            });
+
+            actions$.next(accountActions.signedOut());
+            await vi.waitFor(() => expect(storage.settleClearOwed).toHaveBeenCalledTimes(1));
+        });
+
+        it('FR-025: a clear owed from an earlier session is done at start; still failing, it stays owed', async () => {
+            const storage = { ...storageMock(), isClearOwed: vi.fn(() => true) };
+            const log = logger();
+            const clear = vi.fn(() => Promise.resolve(true));
+            platformEffects
+                .clearOwedSavedContent(
+                    { clear } as unknown as OfflineStore,
+                    storage as unknown as PlatformStorage,
+                    log as unknown as AppLogger,
+                )
+                .subscribe();
+            await vi.waitFor(() => expect(storage.settleClearOwed).toHaveBeenCalledTimes(1));
+
+            const failing = { ...storageMock(), isClearOwed: vi.fn(() => true) };
+            platformEffects
+                .clearOwedSavedContent(
+                    { clear: vi.fn(() => Promise.resolve(false)) } as unknown as OfflineStore,
+                    failing as unknown as PlatformStorage,
+                    log as unknown as AppLogger,
+                )
+                .subscribe();
+            await vi.waitFor(() => expect(log.warn).toHaveBeenCalled());
+            expect(failing.settleClearOwed).not.toHaveBeenCalled();
+        });
+
+        it('FR-025: with nothing owed, nothing is cleared at start', () => {
+            const clear = vi.fn();
+            platformEffects
+                .clearOwedSavedContent(
+                    { clear } as unknown as OfflineStore,
+                    storageMock() as unknown as PlatformStorage,
+                    logger() as unknown as AppLogger,
+                )
+                .subscribe();
+            expect(clear).not.toHaveBeenCalled();
         });
     });
 
