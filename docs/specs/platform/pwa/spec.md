@@ -256,8 +256,10 @@ polygon is still there.
   on the device, the page shown offline can be a blank one instead of the
   browser's offline page — the app's offline layer (the Angular service
   worker) holds an unfinished copy and cannot hand the request to the
-  browser. A later complete visit, or the browser restarting that layer,
-  ends it.
+  browser. The next time the app is opened online ends it (QA re-test,
+  2026-12-06): the app finds that layer stuck and has it installed
+  afresh, and the visit then puts the whole app on the device; a browser
+  restart also ends it.
 - **The connection is present but useless** (captive portal, a request
   that never ends) → the app itself still starts from the device within
   SC-001; searches follow the existing timeout and retry rules
@@ -299,11 +301,12 @@ polygon is still there.
 - **The update itself fails half-way** (connection lost while downloading
   the new version) → the old version keeps running and starts next time;
   the update is tried again at the next check. _(changed 2026-12-06, QA
-  BUG 8, owner: "Accept into the spec")_: until the browser restarts the
-  app's offline layer (the Angular service worker) or a later update
-  installs, a new tab opened offline can be blank; the tabs already open
-  keep working, and after a browser restart the old version starts
-  offline again.
+  BUG 8, owner: "Accept into the spec")_: until the app is next open
+  online (it then has that layer installed afresh, at start or at its
+  hourly check), the browser restarts the app's offline layer (the
+  Angular service worker) or a later update installs, a new tab opened
+  offline can be blank; the tabs already open keep working, and after a
+  browser restart the old version starts offline again.
 - **The browser clears the app's storage** (low space, the user clears
   site data) → if the history and polygons survive, saved content is
   simply rebuilt; if everything is gone, the app starts like a first

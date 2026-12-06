@@ -87,9 +87,13 @@ spec instead of being worked around, both marked "changed 2026-12-05":
   `EXISTING_CLIENTS_ONLY` (`versionFailed`, `checkForUpdate`) and sends
   every new navigation to the network; offline it answers its own blank
   `504` (`safeFetch`) instead of the cached app or the browser's offline
-  page. Nothing in `ngsw-config.json` or the registration controls it; it
-  ends when the browser restarts the worker or a later install succeeds.
-  The spec's edge cases say so (changed 2026-12-06).
+  page. Nothing in `ngsw-config.json` or the registration controls it, and
+  the worker never re-tries by itself. The app ends it (QA re-test,
+  2026-12-06): online, it reads `ngsw/state` and, when degraded, registers
+  the same script under another address, so the browser starts a fresh
+  instance — the worker's code stays untouched. Until the app is next
+  opened online, a new tab offline can still be blank; the spec's edge
+  cases say so (changed 2026-12-06).
 - ⚠️ A rollback to a version the device still holds is not taken at once
   _(QA 2026-12-06 BUG 3; owner: "Accept into the edge case")_: the
   worker's check finds nothing new and keeps the withdrawn version as its

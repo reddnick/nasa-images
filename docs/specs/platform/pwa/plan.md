@@ -721,6 +721,18 @@ export interface PlatformState {
     (`TabChannel.recordAsNewest()`), and stays unfrozen. Without it a
     newest-build record older than the served build reloaded the tab
     without end.
+  - `recoverDegradedWorker` _(QA 2026-12-06 re-test BUG 1)_ — online, when
+    the gate opens and with each hourly check, `WorkerHealth.isDegraded()`
+    reads the worker's documented debugging page `ngsw/state`; on
+    `EXISTING_CLIENTS_ONLY` or `SAFE_MODE`, `WorkerHealth.reinstall()`
+    registers the same script under another address
+    (`ngsw-worker.js?reinstall=<time>`, same scope). The browser installs a
+    new instance, which reads the versions already on the device and
+    downloads what is missing, so the visit that finds the worker stuck
+    makes the app ready offline. Nothing in `ngsw-config.json` or the
+    worker re-tries a failed install by itself; the worker's code is not
+    touched (ADR-0010). The next start registers `ngsw-worker.js` again —
+    one more instance, which finds everything cached.
   - `versionServed` _(QA 2026-12-06 BUG 3)_ — `AppUpdates.served$`
     (`NO_NEW_VERSION_DETECTED`'s hash) → `versionServed({ version })`; a
     notice for another version goes (`available` → `current`): its release
@@ -764,11 +776,11 @@ it at the next start _(review, 2026-12-06)_.
 
 #### Components (`features/platform/components/`)
 
-| Component           | Where                                  | FR     |
-| ------------------- | -------------------------------------- | ------ |
-| `offline-indicator` | header, through `offline-status`       | FR-019 |
-| `update-notice`     | below the header, through `update-bar` | FR-014 |
-| `app-version`       | footer line "Version <id> · <date>"    | FR-018 |
+| Component           | Where                                                     | FR     |
+| ------------------- | --------------------------------------------------------- | ------ |
+| `offline-indicator` | header, through `offline-status`                          | FR-019 |
+| `update-notice`     | bottom of the window, over the page, through `update-bar` | FR-014 |
+| `app-version`       | footer line "Version <id> · <date>"                       | FR-018 |
 
 The three presentational components are reached by the shell through two
 small containers, `offline-status` and `update-bar`, which read the store
@@ -778,6 +790,15 @@ from the shell. All three sit in `@defer (when accountHeader().status !==
 cost about 2 kB more of `main`) — so none of the platform domain reaches the
 initial bundle; `main` grew 419.3 → 422.2 kB raw with T605–T657
 _(T657, 2026-12-06)_.
+
+The shell places `update-bar` fixed at the bottom of the window, over the
+page, under the dialogs' layer _(QA 2026-12-06 re-test BUG 2)_: a bar that
+appeared under the header pushed the search field down under the
+suggestions that the start-up focus had opened, so a click on the field
+picked a suggestion. Floating, it moves nothing (CLS 0, as prerender
+FR-009 promises); reserving its height under the header would have cost
+every page a blank row, and moving the suggestions with the field would
+still have shifted the page.
 
 `update-notice` is a non-modal `role="status"` bar with **Reload** and a
 dismiss button (`aria-label="Dismiss"`). While `switching`, it shows
