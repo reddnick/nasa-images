@@ -73,6 +73,14 @@ spec instead of being worked around, both marked "changed 2026-12-05":
   must be checked first (T680).
 - 💸 Lock-in to Angular's manifest format and version hashes. A version
   shown to the user needs a build id of our own (`APP_BUILD`, FR-018).
+- 💸 Two versions share one browser profile for a moment. The worker
+  hands a new tab the newest version while old tabs run on; the app
+  freezes an old tab's `localStorage` writes once it hears of the newer
+  build (FR-016), but a write the old tab makes before that message
+  arrives — milliseconds over `BroadcastChannel`, longer through the
+  `storage` event — still lands, in the old format. Every build reads the
+  older format (FR-017), so the cost is one possibly stale value until the
+  next write, not lost data (plan «Edge cases», review 2026-12-06).
 - 💸 Operations: a broken deployment is undone by serving Angular's
   `safety-worker.js` in place of `ngsw-worker.js`. The worker's state is
   read at `/ngsw/state`. Both are new things to know.

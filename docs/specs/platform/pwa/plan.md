@@ -846,6 +846,16 @@ Every new or changed `.ts` file with logic has its `.spec.ts` beside it.
 - **A stale tab** (FR-016) — it freezes `localStorage` writes the moment it
   hears of a newer build. Its IndexedDB connection closes on
   `versionchange`. Its sync leader lock is released by the reload.
+  **Residual race** _(review, 2026-12-06)_: "the moment it hears" is not
+  the moment the new build starts. Between the new tab's first write and
+  the old tab's freeze — the `BroadcastChannel` message's delivery, a few
+  milliseconds, or the `storage` event where there is no channel — the old
+  tab can still write once: a history or polygon change already debounced,
+  or a sync meta write. Such a write is in the old format, which every
+  build reads (FR-017: data is upgraded, never dropped), and the new tab's
+  next write of the same key replaces it; it is not prevented, only
+  bounded to that window. Closing it would take a lock or a version stamp
+  on every key — not done.
 - **IndexedDB unavailable or refusing** (private mode, quota) — the store
   answers "not saved", and the app runs as if nothing were offered for
   offline use, with no error shown (FR-027).
