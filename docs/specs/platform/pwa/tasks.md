@@ -84,7 +84,7 @@ were written the same day (owner: "ADR for PWA (T600–T602)").
 - [x] T656 Components `offline-indicator`, `update-notice`, `app-version` + specs (roles, 360 px) — FR-014, FR-018, FR-019 · `features/platform/components/` — 98e66d3 (offline-indicator 2/2, update-notice 4/4, app-version 2/2; 360 px in the PWA e2e)
 - [x] T657 Wiring: `PLATFORM_PROVIDERS` in the lazy parent; shell `@defer` blocks and footer — plan «Web» · `app.routes.ts`, `app.component.{ts,html}`, `features/platform/index.ts` — 15b1cb9 (app.routes + app shell 63/63 with platform; pnpm build green, main 422.2 kB raw)
 - [ ] T658 Service worker: `ngsw-config.json`, `angular.json` production `serviceWorker`, `provideServiceWorker` + `SwRegistrationOptions` factory, no manifest — FR-001, FR-002, FR-004, FR-020, FR-023, FR-030 · `apps/web/ngsw-config.json`, `angular.json`, `app.config.ts`
-- [ ] T659 `scripts/build.mts` defines `APP_BUILD`; `build` script uses it — FR-018 · `apps/web/scripts/build.mts`, `apps/web/package.json`
+- [x] T659 `scripts/build.mts` defines `APP_BUILD`; `build` script uses it — FR-018 · `apps/web/scripts/build.mts`, `apps/web/package.json` — a422138 (app-build 3/3; pnpm build green — the bundle carries the short sha and time); footer placeholder 5417158 (prebuilt e2e 103/103)
 
 ## API — image proxy for saving (plan «API contract»)
 
