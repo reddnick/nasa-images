@@ -219,6 +219,16 @@ describe('checkPersonalData', () => {
         assert.ok(checkPersonalData(html, 'page').some(p => /transfer cache/.test(p)));
     });
 
+    it('FR-005, FR-014: a privacy page without a header is a problem, not a clean scan (review MEDIUM)', () => {
+        const headerless = PRIVACY.replace(HEADER, '');
+        assert.ok(checkPersonalData(headerless, 'header').some(p => /no header/.test(p)));
+        assert.ok(
+            checkPrebuiltPages(pages({ 'privacy/index.html': headerless }), HEADINGS).some(
+                p => p.startsWith('privacy/index.html:') && /no header/.test(p),
+            ),
+        );
+    });
+
     it('FR-005: on the privacy page only the header is scanned — its prose talks about signing in', () => {
         assert.deepEqual(checkPersonalData(PRIVACY, 'header'), []);
         const signedOut = PRIVACY.replaceAll('Checking sign-in', 'Not signed in');

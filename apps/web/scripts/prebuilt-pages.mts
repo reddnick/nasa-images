@@ -113,13 +113,18 @@ export function checkPersonalData(html: string, scope: 'page' | 'header'): strin
     const email = EMAIL.exec(withoutStyles)?.[0];
     if (email !== undefined) problems.push(`an email address "${email}"`);
     problems.push(...transferCacheEntries(html));
-    const text =
-        scope === 'header'
-            ? (headerOf(html) ?? '')
-            : (/<body\b[^>]*>([\s\S]*)<\/body>/.exec(withoutStyles)?.[1] ?? withoutStyles).replace(
-                  /<script\b[^>]*>[\s\S]*?<\/script>/g,
-                  '',
-              );
+    let text: string;
+    if (scope === 'header') {
+        const header = headerOf(html);
+        // Nothing to scan is not a clean scan: the page's account area went missing (review, 2026-12-06).
+        if (header === null) return [...problems, 'no header to scan for account wording (FR-014)'];
+        text = header;
+    } else {
+        text = (/<body\b[^>]*>([\s\S]*)<\/body>/.exec(withoutStyles)?.[1] ?? withoutStyles).replace(
+            /<script\b[^>]*>[\s\S]*?<\/script>/g,
+            '',
+        );
+    }
     const neutral = text.replaceAll(CHECKING, '').replaceAll('Account: checking sign-in', '');
     for (const [wording, pattern] of PERSONAL_WORDING) {
         if (pattern.test(neutral)) problems.push(`account or sync wording "${wording}" (FR-005, FR-014)`);
