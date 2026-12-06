@@ -14,6 +14,7 @@ import {
     filter,
     ignoreElements,
     map,
+    merge,
     mergeMap,
     Observable,
     of,
@@ -30,6 +31,7 @@ import { toAppError, withoutCause } from '../../../core/error/app-error';
 import { NETWORK_ONLINE, NETWORK_ONLINE_NOW } from '../../../core/lifecycle/online.token';
 import { AppLogger } from '../../../core/logging/app-logger';
 import { OfflineImages } from '../../../core/offline/offline-images';
+import { OfflineStore } from '../../../core/offline/offline-store';
 import { offlineKey } from '../../../core/offline/offline.models';
 import { NasaImagesApi } from '../data/nasa-images.api';
 import { isTooShort, normalisePhrase } from '../data/phrase';
@@ -161,9 +163,20 @@ const saveThumbnail = createEffect(
         isOnlineNow: () => boolean = inject(NETWORK_ONLINE_NOW),
         images: OfflineImages = inject(OfflineImages),
         config: SearchConfig = inject(SEARCH_CONFIG),
+        removed$: Observable<readonly string[]> = inject(OfflineStore).removed,
     ) => {
+        // What this session saved, so a row shown again is not downloaded again. It holds no more than the
+        // store does: a thumbnail the store drops (evicted, pruned, cleared) is forgotten here too.
         const saved = new Set<string>();
-        return actions$.pipe(
+        const forgotten$ = removed$.pipe(
+            tap(keys => {
+                for (const key of keys) {
+                    if (key.startsWith(THUMBNAIL_KEY_PREFIX)) saved.delete(key.slice(THUMBNAIL_KEY_PREFIX.length));
+                }
+            }),
+            ignoreElements(),
+        );
+        const saves$ = actions$.pipe(
             ofType(searchActions.thumbnailShown),
             filter(({ url }) => !saved.has(url) && isOnlineNow()),
             concatLatestFrom(() => store.select(selectResults)),
@@ -178,9 +191,12 @@ const saveThumbnail = createEffect(
                 );
             }),
         );
+        return merge(forgotten$, saves$);
     },
     { functional: true, dispatch: false },
 );
+
+const THUMBNAIL_KEY_PREFIX = offlineKey.thumbnail('');
 
 /** PWA FR-011: offline, the rows of a saved batch show their saved thumbnails (object URLs of this session). */
 const resolveSavedThumbnails = createEffect(

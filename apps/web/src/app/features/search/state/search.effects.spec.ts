@@ -2,7 +2,7 @@ import { LiveAnnouncer } from '@angular/cdk/a11y';
 import { TestBed } from '@angular/core/testing';
 import { Action, Store } from '@ngrx/store';
 import { MockStore, provideMockStore } from '@ngrx/store/testing';
-import { Observable, of, throwError } from 'rxjs';
+import { NEVER, Observable, of, throwError } from 'rxjs';
 import { TestScheduler } from 'rxjs/testing';
 
 import { DEFAULT_OFFLINE_CONFIG } from '../../../core/config/offline-config.token';
@@ -554,7 +554,7 @@ describe('search effects', () => {
                 const images = { save: vi.fn(() => Promise.resolve(true)) } as unknown as OfflineImages;
                 const actions$ = hot('aa', { a: searchActions.thumbnailShown({ url: 'https://t/a' }) });
                 expectObservable(
-                    searchEffects.saveThumbnail(actions$, storeWith(firstBatch), ONLINE, images, config),
+                    searchEffects.saveThumbnail(actions$, storeWith(firstBatch), ONLINE, images, config, NEVER),
                 ).toBe('');
                 scheduler.flush();
                 expect(images.save).toHaveBeenCalledTimes(1);
@@ -567,11 +567,24 @@ describe('search effects', () => {
                 const images = { save: vi.fn(() => Promise.resolve(true)) } as unknown as OfflineImages;
                 const store = storeWith([...firstBatch, row('c', 'https://t/c')]);
                 const outside = hot('c', { c: searchActions.thumbnailShown({ url: 'https://t/c' }) });
-                expectObservable(searchEffects.saveThumbnail(outside, store, ONLINE, images, config)).toBe('');
+                expectObservable(searchEffects.saveThumbnail(outside, store, ONLINE, images, config, NEVER)).toBe('');
                 const offline = hot('a', { a: searchActions.thumbnailShown({ url: 'https://t/a' }) });
-                expectObservable(searchEffects.saveThumbnail(offline, store, OFFLINE, images, config)).toBe('');
+                expectObservable(searchEffects.saveThumbnail(offline, store, OFFLINE, images, config, NEVER)).toBe('');
                 scheduler.flush();
                 expect(images.save).not.toHaveBeenCalled();
+            });
+        });
+
+        it('FR-011: a thumbnail the store dropped is forgotten, so showing its row again saves it again', () => {
+            scheduler.run(({ hot, expectObservable }) => {
+                const images = { save: vi.fn(() => Promise.resolve(true)) } as unknown as OfflineImages;
+                const actions$ = hot('a---a', { a: searchActions.thumbnailShown({ url: 'https://t/a' }) });
+                const removed$ = hot('--r', { r: ['thumbnail:https://t/a', 'image:x'] });
+                expectObservable(
+                    searchEffects.saveThumbnail(actions$, storeWith(firstBatch), ONLINE, images, config, removed$),
+                ).toBe('');
+                scheduler.flush();
+                expect(images.save).toHaveBeenCalledTimes(2);
             });
         });
 
