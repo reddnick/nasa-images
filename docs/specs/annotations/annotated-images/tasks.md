@@ -1,11 +1,11 @@
 ---
 spec: ./spec.md
 plan: ./plan.md
-status: Open
+status: In progress
 owner: '@reddnick'
 created: 2026-12-06
-updated: 2026-12-06
-branch: null
+updated: 2026-12-07
+branch: feat/annotations-annotated-images
 ---
 
 # Tasks: Annotated Images

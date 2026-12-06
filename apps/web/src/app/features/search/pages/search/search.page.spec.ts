@@ -108,7 +108,9 @@ describe('SearchPage', () => {
 
     it('FR-018: idle shows a hint and no list', async () => {
         await render(initialSearchState);
-        expect(host.textContent).toMatch(/as you type/i);
+        expect(host.textContent).toContain('Search the NASA image library');
+        // FR-018 (changed 2026-12-06): the owner dropped the sentence that explained searching by typing.
+        expect(host.textContent).not.toMatch(/results appear as you type/i);
         expect(host.querySelector('[role="listbox"]')).toBeNull();
     });
 
