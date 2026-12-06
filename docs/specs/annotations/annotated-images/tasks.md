@@ -23,9 +23,8 @@ type — no button, no Enter." and to add a button next to "Clear history"
 "so you know where polygons are already saved" — clarified as a panel of
 every image with polygons that opens the viewer (`handoff/decisions.md`).
 The spec was approved the same day with the answers to Q1–Q8 and the two
-ordering rules. The tasks below follow the plan's recommended answers to
-its owner questions Q1–Q4; the tasks a different answer changes are marked
-with the question.
+ordering rules. The owner answered the plan's four choices the same day
+(plan «Decisions» D1–D4, ADR-0014); tasks shaped by one name it.
 
 ## Hint sentence (typeahead FR-018, prerender FR-001, changed 2026-12-06)
 
@@ -39,16 +38,16 @@ and [`platform/prerender/tasks.md`](../../platform/prerender/tasks.md).
 
 ## Decisions
 
-- [ ] T905 Owner answers plan Q1–Q4 → `handoff/decisions.md`, the plan's sections, plan status; an ADR for the search-row slot (Q4) — plan «Owner questions» · `docs/adr/`
+- [x] T905 — 0433cb5 (the four answers in `handoff/decisions.md`); folded into plan «Decisions» D1–D4 and ADR-0014 (Proposed) in the next commit · Owner answers plan Q1–Q4 → `handoff/decisions.md`, the plan's sections; an ADR for the search-row slot — plan «Decisions» · `docs/adr/0014-search-row-slot-filled-by-the-route.md`
 
 ## Web — data and state
 
-- [ ] T910 `NasaImagesApi.lookup(id)` + tests: params (`nasa_id`, `media_type=image`), exact-id match, `null` when absent, schema failure, cache and retry policies; exported through the search index — FR-007, FR-018 (Q1 A) · `apps/web/src/app/features/search/data/nasa-images.api{,.spec}.ts`, `features/search/index.ts`
+- [ ] T910 `NasaImagesApi.lookup(id)` + tests: params (`nasa_id`, `media_type=image`), exact-id match, `null` when absent, schema failure, cache and retry policies; exported through the search index — FR-007, FR-018 (D1) · `apps/web/src/app/features/search/data/nasa-images.api{,.spec}.ts`, `features/search/index.ts`
 - [ ] T911 `AnnotatedImageItem`, `ImagesPanelView`, `Lookup` models; `ANNOTATED_IMAGES_CONFIG` token — plan «Data model», «Configuration» · `features/annotations/data/annotated-images.models.ts`, `core/config/annotated-images-config.token{,.spec}.ts`
 - [ ] T912 Actions + reducer (lookups, panel open, saved-offline ids) + tests for every action — FR-004, FR-007, FR-019 · `features/annotations/state/annotations.{actions,reducer,reducer.spec}.ts`
 - [ ] T913 Selectors + tests: grouping by image, order by latest `changedAt` (deleting a polygon does not move an image up), ties by title A–Z, "Untitled image", the loading / empty / ready union, the count — FR-006, FR-008, FR-009, FR-017 · `features/annotations/state/annotations.selectors{,.spec}.ts`
-- [ ] T914 `lookUpVisible` effect + tests: only visible ids, at most 4 at once, once per session unless failed, none offline — FR-010, FR-019 (Q3 A) · `features/annotations/state/annotations.effects{,.spec}.ts`
-- [ ] T915 `keepFetchedTitle` effect + tests: a looked-up title is written to an untitled image through the title path and reaches persistence and sync — FR-008 (Q2 B) · same files
+- [ ] T914 `lookUpVisible` effect + tests: only visible ids, at most 4 at once, once per session unless failed, none offline — FR-010, FR-019 (D3) · `features/annotations/state/annotations.effects{,.spec}.ts`
+- [ ] T915 `keepFetchedTitle` effect + tests: a looked-up title is written to an untitled image through the title path and reaches persistence and sync — FR-008 (D2) · same files
 - [ ] T916 `OfflineStore.savedImageIds()` + `markSavedOffline` effect + tests: ids known when the panel opens offline or the connection drops, cleared within 1 s of `online` — FR-019 · `core/offline/offline-store{,.spec}.ts`, annotations effects
 
 ## Web — opening an image
@@ -58,7 +57,7 @@ and [`platform/prerender/tasks.md`](../../platform/prerender/tasks.md).
 
 ## Web — control and panel
 
-- [ ] T930 `SEARCH_ROW_EXTRA` token, the search page's slot after "Clear history", the provider in `app.routes.ts` — FR-001, FR-002, FR-022 (Q4 A) · `core/ui/search-row-extra.token.ts`, `features/search/pages/search/search.page.{ts,html,spec.ts}`, `app.routes.ts`, `eslint.config.mjs` if a zone needs it
+- [ ] T930 `SEARCH_ROW_EXTRA` token, the search page's slot after "Clear history", the provider in `app.routes.ts` — FR-001, FR-002, FR-022 (D4, ADR-0014) · `core/ui/search-row-extra.token.ts`, `features/search/pages/search/search.page.{ts,html,spec.ts}`, `app.routes.ts`, `eslint.config.mjs` if a zone needs it
 - [ ] T931 `AnnotatedImagesControlComponent` + tests: always shown, name "Images with polygons", `aria-expanded`, inert before the store is hydrated, panel `@defer`red and prefetched on idle — FR-001, FR-003, FR-004, FR-025 · `features/annotations/components/annotated-images-control/*`, `features/annotations/index.ts`
 - [ ] T932 `AnnotatedImageItemComponent` + tests: thumbnail with reserved box and placeholder, "Needs a connection" placeholder and mark offline, cut title with the full one in the accessible name, "1 polygon" / "N polygons" — FR-007, FR-008, FR-019, FR-021 · `features/annotations/components/annotated-image-item/*`
 - [ ] T933 `AnnotatedImagesPanelComponent` + tests: overlay under the field's row, full width at 360 px; loading / empty / list; virtual list with visible ids out; keyboard (Arrow, Home, End, Enter, Space, Escape), focus rules when an item leaves, `focusout` closes except into the viewer, count announced once — FR-005, FR-009, FR-010, FR-011, FR-015, FR-020, FR-021, FR-023 · `features/annotations/components/annotated-images-panel/*`
@@ -91,4 +90,4 @@ and [`platform/prerender/tasks.md`](../../platform/prerender/tasks.md).
 
 ## Open
 
-- Plan Q1–Q4 — the owner; they block T905 and every task marked with them.
+- Plan approval (status Draft) and ADR-0014 acceptance (Proposed) — the owner; they block T910 onwards.

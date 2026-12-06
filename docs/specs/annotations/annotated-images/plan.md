@@ -5,7 +5,7 @@ status: Draft
 owner: '@reddnick'
 created: 2026-12-06
 updated: 2026-12-06
-related-adrs: []
+related-adrs: [ADR-0002, ADR-0003, ADR-0011, ADR-0013, ADR-0014]
 ---
 
 # Plan: Annotated Images
@@ -14,99 +14,71 @@ related-adrs: []
 > code — **HOW**. Every section cites the FRs it satisfies. Updated in the
 > same commit when the code diverges from it.
 
-## Owner questions
+## Decisions
 
-Real choices the code leaves open. Each blocks `Approved`; the answer goes
-to `handoff/decisions.md` and into the section it names. The rest of this
-plan is written for the recommended option and says where another answer
-would change it.
+The owner's answers of 2026-12-06 (`handoff/decisions.md`), each the
+recommended option. The rest of this plan describes only the chosen
+design.
 
-- **[OWNER: Q1] How an annotated image's thumbnail and larger image are
-  found.** An annotated image keeps only its id, frame and optional title
-  (`persistedImageSchema`, `imageRecordSchema`, `sync_images`); the viewer
-  opens from a `SearchResult`, which carries the URLs.
-  - (A) **Look up by id on demand**: the library's search by `nasa_id`
-    returns the item with its links, mapped by the existing
-    `toSearchResult`. No contract, data or API change; needs the network.
-  - (B) **Store the asset addresses with the image**: optional
-    `thumbnailUrl` / `imageUrl` (+ aspect) on `persistedImageSchema` and
-    `imageRecordSchema`, a `sync_images` migration (`0002`), the
-    repository and the wire format; images saved before, and images from
-    another device that predates the change, still need (A) once, then a
-    back-fill that is synced as image changes.
-  - (C) **Derive from the id** by the library's file naming
-    (`…/image/<id>/<id>~thumb.jpg`): no request, but the naming is a
-    convention, not a contract — the mapper prefers the `preview` link for
-    that reason — and the larger image's size variant is not knowable.
-  - **Recommended: A.** It changes no shared data, works the same for old
-    records and other devices, and the spec's thumbnails need the network
-    anyway (`platform/pwa` FR-011 saves thumbnails only for shown rows).
-- **[OWNER: Q2] Whether a title fetched for an untitled image is kept.**
-  - (A) **Shown only**: after a reload or offline the item is "Untitled
-    image" again until fetched.
-  - (B) **Kept and synced**: the fetched title is written to the annotated
-    image as an image change through the existing title path
-    (`frameMeasured` / sync FR-007), so other devices, offline use and the
-    sync messages have it. One image record per untitled image is sent,
-    without a gesture of the user.
-  - (C) **Kept on this device only**, never sent: the device and the
-    account disagree on the title.
-  - **Recommended: B.** The title is the library's, not the user's, so a
-    later write cannot lose user work, and it ends "Untitled image" for
-    good on every device.
-- **[OWNER: Q3] How many lookups at once, and how long they are
-  remembered** (only with Q1 A or B for old records).
-  - (A) **Visible items only, at most 4 at once, remembered for the
-    session** (in state and the 5-minute HTTP cache); a failed lookup is
-    tried again the next time the item is shown.
-  - (B) **As A, plus remembered on the device across reloads** (a small
-    local cache of id → thumbnail, image, title), cleared on sign-out with
-    the account's data (`platform/pwa` FR-025).
-  - (C) **Every annotated image looked up when the panel opens.**
-  - **Recommended: A.** FR-010 already bounds the work to what is visible;
-    with Q2 B titles survive reloads anyway; a device cache is one more
-    store to clear on sign-out. 500 images under C would be 500 requests
-    per opening.
-- **[OWNER: Q4] Where the control and panel live, given the domain
-  rules.** `search` may import no other domain; `annotations` already
-  imports `search/index.ts` (`eslint.config.mjs` zones).
-  - (A) **Annotations owns them; the search page renders a slot**: a token
-    in `core/` names "the component beside Clear history"; `app.routes.ts`
-    provides it with the annotations component; the search page renders
-    it with `NgComponentOutlet`. No new domain dependency.
-  - (B) **Let `search` import `annotations/index.ts`**: two domains that
-    depend on each other; the lint zone changes.
-  - (C) **Move the field's row out of the search page** into a container
-    the shell composes from both domains.
-  - **Recommended: A** (an ADR, "search page slot filled by the route",
-    once answered).
+- **D1 — An annotated image's pictures are found by a lookup by id in the
+  library** (owner: "Look up by id in the library"). The library's search
+  by `nasa_id` returns the item with its links, mapped by the existing
+  `toSearchResult`; no contract, synced shape or migration changes, and
+  old records and images from other devices work the same.
+  - Not chosen: storing the asset addresses with the image (optional URL
+    fields on `persistedImageSchema` and `imageRecordSchema`, a
+    `sync_images` migration, and still a lookup and a synced back-fill for
+    every older record); deriving them from the id by the library's file
+    naming (a convention, not a contract — the mapper prefers the
+    `preview` link for that reason — and the larger image's variant is not
+    knowable).
+- **D2 — A title fetched for an untitled image is kept and synced**
+  (owner: "Keep and sync the fetched title"), through the existing title
+  path (`frameMeasured`, sync FR-007), so other devices, offline use and
+  the sync messages have it. The title is the library's, so the write
+  cannot lose the user's work.
+  - Not chosen: shown only ("Untitled image" again after a reload or
+    offline); kept on this device only (device and account disagree).
+- **D3 — Lookups for visible items only, up to 4 at once, remembered for
+  the session** (owner: "Visible items only, up to 4 at once, for the
+  session"), in state and the 5-minute HTTP cache; a failed lookup is
+  tried again the next time the item is shown.
+  - Not chosen: a device cache across reloads (one more store to clear on
+    sign-out, `platform/pwa` FR-025); every image looked up when the panel
+    opens (500 requests per opening at the account's quota).
+- **D4 — A slot on the search page** (owner: "A slot on the search page";
+  [ADR-0014](../../../adr/0014-search-row-slot-filled-by-the-route.md)).
+  Annotations owns the control and the panel; a `core/` token names the
+  component beside "Clear history"; `app.routes.ts` fills it; the search
+  page renders it with `NgComponentOutlet`. `search` still imports no
+  other domain.
+  - Not chosen: `search` importing `annotations/index.ts` (two domains
+    depending on each other); moving the field's row out of the search
+    page into a container the shell composes.
 
 ## Summary
 
 The images control and panel are an annotations-domain container on the
-search page's field row (FR-001–FR-005, FR-020–FR-023; Q4 A). The list is
+search page's field row (FR-001–FR-005, FR-020–FR-023; D4). The list is
 a memoised selector over the polygons already in the annotations store —
 grouped by image, ordered by the latest `changedAt`, ties by title
 (FR-006, FR-009, FR-011, FR-017). Thumbnails and titles come from a
 library lookup by id for the items near the visible part, at most 4 at
-once (FR-007, FR-008, FR-010; Q1 A, Q3 A), and a fetched title is written
-back through the existing title path (Q2 B). Choosing an item opens the
+once (FR-007, FR-008, FR-010; D1, D3), and a fetched title is written
+back through the existing title path (D2). Choosing an item opens the
 existing viewer at once with the stored frame and resolves its picture from
 the lookup online or the saved copy offline (FR-012–FR-016, FR-019); the
 panel stays open beneath it (FR-015). The control is plain markup, drawn
 in the prebuilt page; the panel's code is deferred so it never reaches the
 first page (FR-024, FR-025). No persisted shape, contract, API endpoint or
-migration changes under the recommended answers. The same branch removes
+migration changes. The same branch removes
 the hint sentence (typeahead FR-018, prerender FR-001), § Hint sentence.
 
 ## Data model
 
-Nothing persisted changes (Q1 A, Q2 B). The stored Annotated Image stays
+Nothing persisted changes (D1, D2). The stored Annotated Image stays
 `{ id, frameWidth, frameHeight, title? }`; Polygon stays as is, its
-`changedAt` gives the order. _(Q1 B would add optional `thumbnailUrl`,
-`imageUrl`, `imageAspect` to `persistedImageSchema` and `imageRecordSchema`
-in `packages/contracts`, columns and a `0002` migration on `sync_images`,
-and the repository's `putImage` / `storedImageOf`.)_
+`changedAt` gives the order.
 
 New in the annotations state (memory only):
 
@@ -157,7 +129,7 @@ it directly), added to the search domain's existing client:
 
 ## Web
 
-No route. The search page's row gains a slot (Q4 A):
+No route. The search page's row gains a slot (D4, ADR-0014):
 
 ```
 search.page.html  row: [search box][clear-history slot][images-control slot]
@@ -185,10 +157,10 @@ Effects:
 
 - `lookUpVisible` — `imagesVisible` → ids without a lookup or with a
   `failed` one → `mergeMap(…, LOOKUP_CONCURRENCY = 4)` over
-  `NasaImagesApi.lookup`; offline: nothing (FR-019, PWA FR-012) (Q3 A).
+  `NasaImagesApi.lookup`; offline: nothing (FR-019, PWA FR-012) (D3).
 - `keepFetchedTitle` — `imageLookedUp` for an image without a stored title
   → `frameMeasured`-style title write (`toImageTitle`), so persistence and
-  sync carry it as today (Q2 B).
+  sync carry it as today (D2).
 - `openChosenImage` — `annotatedImageChosen` → the same dialog config as
   `openViewer` with `data: { result }`, where `result` is the lookup's
   `SearchResult` when found, else a stand-in from the stored image (`image:
@@ -254,13 +226,13 @@ image"); the panel has no failed state of its own (FR-009).
 ## File structure
 
 ```
-packages/contracts/                                   # unchanged (Q1 A, Q2 B)
+packages/contracts/                                   # unchanged (D1, D2)
 apps/api/                                             # unchanged
 apps/web/src/app/
-├── app.routes.ts                                     # provides SEARCH_ROW_EXTRA (Q4 A)
+├── app.routes.ts                                     # provides SEARCH_ROW_EXTRA (D4)
 ├── core/
 │   ├── config/annotated-images-config.token.ts       # lookupConcurrency 4, itemHeightPx, overscan
-│   ├── ui/search-row-extra.token.ts                  # InjectionToken<Type<unknown> | null> (Q4 A)
+│   ├── ui/search-row-extra.token.ts                  # InjectionToken<Type<unknown> | null> (D4)
 │   └── offline/offline-store.ts                      # + savedImageIds()
 ├── features/search/
 │   ├── data/nasa-images.api.ts                       # + lookup(id)
@@ -291,7 +263,7 @@ lookup reuses `SEARCH_CONFIG.cacheTtlMs` and `retryDelaysMs`.
 ## Edge cases & security
 
 - **Many images** (FR-010, SC-003): virtual list; lookups only for visible
-  ids, 4 at once, each id once per session unless it failed (Q3 A).
+  ids, 4 at once, each id once per session unless it failed (D3).
 - **The library no longer has the image** → `missing`; placeholder, title
   as stored or "Untitled image"; the viewer's error; polygons kept
   (FR-016).
@@ -319,7 +291,7 @@ lookup reuses `SEARCH_CONFIG.cacheTtlMs` and `retryDelaysMs`.
     image up, the union (FR-006, FR-009);
   - reducer: lookups, panel, saved ids (FR-007, FR-019);
   - effects: concurrency 4 and no lookups offline (FR-010, FR-019), title
-    kept (Q2 B), `openChosenImage` never dispatches `resultActivated`
+    kept (D2), `openChosenImage` never dispatches `resultActivated`
     (FR-013), viewer source from the lookup and "Try again" (FR-016);
   - `NasaImagesApi.lookup`: params, exact match, `null`, schema failure;
   - components: control name and `aria-expanded`, panel keyboard and focus
@@ -360,8 +332,8 @@ Every FR is covered.
 - ADRs: [ADR-0002](../../../adr/0002-ngrx-store-over-signal-store.md),
   [ADR-0003](../../../adr/0003-nasa-images-over-other-public-apis.md),
   [ADR-0011](../../../adr/0011-saved-content-in-indexeddb-through-own-wrapper.md),
-  [ADR-0013](../../../adr/0013-build-time-prerender-with-hydration.md);
-  a new one for the search-row slot once Q4 is answered
+  [ADR-0013](../../../adr/0013-build-time-prerender-with-hydration.md),
+  [ADR-0014](../../../adr/0014-search-row-slot-filled-by-the-route.md)
 - Plans touched: [`search/typeahead-results`](../../search/typeahead-results/plan.md)
   (hint, lookup), [`platform/prerender`](../../platform/prerender/plan.md)
   (build check), [`annotations/polygon-editor`](../polygon-editor/plan.md)
