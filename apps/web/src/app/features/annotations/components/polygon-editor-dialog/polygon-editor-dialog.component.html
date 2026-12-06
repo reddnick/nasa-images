@@ -3,6 +3,17 @@
 
 <mat-dialog-content>
     <figure class="editor-figure relative overflow-hidden rounded-md bg-surface-container">
+        @if (savedSrc(); as saved) {
+            <!-- PWA FR-006: a saved picture is a blob: URL, which NgOptimizedImage refuses (NG02952). -->
+            <!-- eslint-disable-next-line @angular-eslint/template/prefer-ngsrc -->
+            <img
+                [src]="saved"
+                class="absolute inset-0 h-full w-full"
+                [alt]="result.title"
+                (load)="onLoad($event)"
+                (error)="onError()"
+            />
+        }
         @for (source of sources(); track source.attempt) {
             <img [ngSrc]="source.src" fill priority [alt]="result.title" (load)="onLoad($event)" (error)="onError()" />
         }
@@ -24,7 +35,7 @@
             />
         }
 
-        @switch (status()) {
+        @switch (picture()) {
             @case ('loading') {
                 <div role="status" class="pointer-events-none absolute inset-0 grid place-items-center">
                     <mat-progress-spinner mode="indeterminate" diameter="36" aria-hidden="true" />
@@ -37,9 +48,18 @@
                     class="absolute inset-0 grid place-content-center gap-3 bg-surface-container text-center text-sm"
                 >
                     <p>The image could not load.</p>
-                    @if (sources().length > 0) {
+                    @if (sources().length > 0 || savedSrc() !== null) {
                         <button matButton="outlined" type="button" (click)="retry()">Try again</button>
                     }
+                </div>
+            }
+            @case ('unavailable') {
+                <div
+                    role="alert"
+                    class="absolute inset-0 grid place-content-center gap-3 bg-surface-container text-center text-sm"
+                >
+                    <p>This image is not available offline.</p>
+                    <button matButton="outlined" type="button" (click)="retry()">Try again</button>
                 </div>
             }
         }
