@@ -342,6 +342,24 @@ describe('sync effects', () => {
             ]);
         });
 
+        it('QA 2026-12-06 BUG 6 (PWA FR-019): offline, a change waits — nothing is sent, the state stays "waiting — offline"; it goes once the connection returns', async () => {
+            setUp();
+            own(h);
+            h.run(() => syncEffects.track());
+            h.run(() => syncEffects.push());
+            h.run(() => syncEffects.pull());
+            h.dispatch(syncActions.connectivityChanged({ online: false }));
+            const pulled = h.api.pulls.length;
+            h.dispatch(remember('moon'));
+            h.dispatch(syncActions.syncRequested());
+            vi.advanceTimersByTime(5_000);
+            expect(h.api.pushes).toEqual([]);
+            expect(h.api.pulls).toHaveLength(pulled);
+            expect((await h.state()).phase).toEqual({ status: 'waiting', reason: 'offline' });
+            h.dispatch(syncActions.connectivityChanged({ online: true }));
+            expect(h.api.pushes).toHaveLength(1);
+        });
+
         it('ADR-0009: only the newest change of an item is sent; the older one is dropped unsent', () => {
             setUp();
             storage.putEntry(phrasePut(1, 'moon', T0 - 10));

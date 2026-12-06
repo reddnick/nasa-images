@@ -1,7 +1,9 @@
 import { HttpErrorResponse, HttpInterceptorFn } from '@angular/common/http';
+import { inject } from '@angular/core';
 import { catchError, throwError } from 'rxjs';
 
 import { ApiErrorFields, AppError, AppErrorCode, createAppError, FieldIssue } from '../error/app-error';
+import { NETWORK_ONLINE_NOW } from '../lifecycle/online.token';
 
 import { apiErrorBodySchema, apiFieldIssueSchema, apiRetryDetailsSchema } from './api-error.schemas';
 
@@ -15,15 +17,23 @@ import { apiErrorBodySchema, apiFieldIssueSchema, apiRetryDetailsSchema } from '
  * not — the user reads the app's text. The NASA API has no envelope and
  * maps by status alone.
  */
-export const errorInterceptor: HttpInterceptorFn = (request, next) =>
-    next(request).pipe(catchError((error: unknown) => throwError(() => toAppErrorFromHttp(error))));
+export const errorInterceptor: HttpInterceptorFn = (request, next) => {
+    const isOnlineNow = inject(NETWORK_ONLINE_NOW);
+    return next(request).pipe(catchError((error: unknown) => throwError(() => toAppErrorFromHttp(error, isOnlineNow))));
+};
 
-function toAppErrorFromHttp(error: unknown): AppError {
+/** The status of the Angular worker's own answer to a request it could not send (`safeFetch`, ADR-0010). */
+const WORKER_COULD_NOT_SEND = 504;
+
+function toAppErrorFromHttp(error: unknown, isOnlineNow: () => boolean): AppError {
     if (!(error instanceof HttpErrorResponse)) {
         return createAppError('unknown', { cause: error });
     }
     const api = readApiError(error);
-    return createAppError(codeForStatus(error.status), {
+    // PWA FR-019 (QA 2026-12-06 BUGs 6, 7): offline, the worker answers a request it could not send with a
+    // `504` of its own — that is the missing connection, not a busy service.
+    const isOffline = error.status === WORKER_COULD_NOT_SEND && api === null && !isOnlineNow();
+    return createAppError(isOffline ? 'network.offline' : codeForStatus(error.status), {
         status: error.status,
         cause: error,
         ...(api === null ? {} : { api }),

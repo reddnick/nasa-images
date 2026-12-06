@@ -425,6 +425,11 @@ hasPolygons = false)` (the last for a viewer image, FR-028) maps the
   online), for the checks that need the value now.
 - **Retry** (FR-012, FR-009) — `retry.interceptor.ts` rethrows at once,
   without waiting, when `NETWORK_ONLINE_NOW()` is `false`.
+- **Offline 504** (FR-019) _(QA 2026-12-06 BUGs 6, 7)_ — `error.interceptor.ts`
+  maps a `504` without our API's error envelope to `network.offline` while
+  `NETWORK_ONLINE_NOW()` is `false`: offline, the Angular worker answers a
+  request it could not send with a `504` of its own (`safeFetch`), which
+  otherwise read as "the service is busy".
 - **Freeze** (FR-016) — `BrowserStorage.freeze()`: from then on `set`
   keeps values in memory only and returns `false`, `remove` hides the key
   in this tab only, and `trySet` changes nothing and returns `false` (its
@@ -611,7 +616,12 @@ false`, a submit fails at once with `ACCOUNT_MESSAGES.needsConnection`
 
 ### Sync — FR-015, FR-019, FR-022
 
-No behaviour change. `index.ts` also exports `selectInboxWaiting` (remote
+One behaviour change _(QA 2026-12-06 BUGs 4, 6)_: push and pull run only
+while sync's `online` is `true` (`whenLeading`), so a change made offline
+waits as "Waiting — offline" and goes when the connection returns; and
+`started` applies a connection already known to be lost, so a start
+offline reads "Waiting — offline" whatever the leader last wrote (a
+failure the user must act on stays). Otherwise no behaviour change. `index.ts` also exports `selectInboxWaiting` (remote
 records held until the user is idle) and `selectIsIndicatorShown` (sync
 shows a state). FR-030 is already met: the outbox is sent only from an
 open tab.

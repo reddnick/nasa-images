@@ -79,6 +79,7 @@ import { syncFeature, SyncState } from './sync.reducer';
 import {
     selectCanSync,
     selectInboxView,
+    selectOnline,
     selectOwner,
     selectShownCopy,
     selectSignedInAccountId,
@@ -163,12 +164,16 @@ function current(store: Store): Observable<SyncState> {
  * FR-017, FR-018, FR-019: a tab pushes and pulls only when its copy belongs
  * to the account signed in on it, and only if it leads. The lock is asked
  * for on the first such trigger, so a signed-out tab never competes.
+ * PWA FR-019 (QA 2026-12-06 BUG 6): nor while the browser says it is offline
+ * — the request could only fail (through the worker, as a `504`), and the
+ * state would turn from "waiting — offline" to a failure; the connection's
+ * return sends what waits (FR-015).
  */
 function whenLeading<T>(store: Store, leader: SyncLeader): OperatorFunction<T, T> {
     return source =>
         source.pipe(
-            concatLatestFrom(() => store.select(selectCanSync)),
-            filter(([, canSync]) => canSync),
+            concatLatestFrom(() => [store.select(selectCanSync), store.select(selectOnline)]),
+            filter(([, canSync, isOnline]) => canSync && isOnline),
             concatLatestFrom(() => leader.isLeader$),
             filter(([, isLeader]) => isLeader),
             map(([[trigger]]) => trigger),

@@ -3,6 +3,7 @@ import { HttpTestingController, provideHttpClientTesting } from '@angular/common
 import { TestBed } from '@angular/core/testing';
 
 import { AppError, isAppError } from '../error/app-error';
+import { NETWORK_ONLINE_NOW } from '../lifecycle/online.token';
 
 import { errorInterceptor } from './error.interceptor';
 
@@ -148,6 +149,30 @@ describe('errorInterceptor', () => {
             });
             expect(error.apiCode).toBe('validation.failed');
             expect(error.fieldIssues).toEqual([]);
+        });
+    });
+
+    describe('while the browser says it is offline (PWA FR-019)', () => {
+        beforeEach(() => {
+            TestBed.resetTestingModule();
+            TestBed.configureTestingModule({
+                providers: [
+                    provideHttpClient(withInterceptors([errorInterceptor])),
+                    provideHttpClientTesting(),
+                    { provide: NETWORK_ONLINE_NOW, useValue: (): boolean => false },
+                ],
+            });
+            http = TestBed.inject(HttpClient);
+            backend = TestBed.inject(HttpTestingController);
+        });
+
+        it("QA 2026-12-06 BUGs 6, 7: the worker's 504 for a request it could not send is network.offline, not a busy service", async () => {
+            expect(await failWith(504)).toMatchObject({ code: 'network.offline', status: 504, retryable: true });
+        });
+
+        it('QA 2026-12-06 BUGs 6, 7: an answer the server did give keeps its meaning', async () => {
+            expect(await failWith(422)).toMatchObject({ code: 'request.rejected', status: 422 });
+            expect(await failWith(503)).toMatchObject({ code: 'network.unavailable', status: 503 });
         });
     });
 });
