@@ -1,7 +1,7 @@
 ---
 title: Annotated Images
 domain: annotations
-status: Draft
+status: Approved
 owner: '@reddnick'
 created: 2026-12-06
 updated: 2026-12-06
@@ -350,8 +350,10 @@ images control before and after takeover.
   each image with at least one polygon — exactly once, and no image
   without polygons. _(resolved 2026-12-06, Q3 A)_ The image whose polygons
   changed most recently MUST come first: an image's time is the latest
-  moment one of its current polygons was closed, moved or rotated; images
-  with the same time are ordered by title, A to Z.
+  moment one of its current polygons was closed, moved or rotated — so
+  deleting a polygon does not move an image up; images with the same time
+  are ordered by title, A to Z (both rules confirmed by the owner
+  2026-12-06).
 - **FR-007**: Each item MUST show the image's title, a thumbnail of the
   image and its number of polygons as "1 polygon" or "N polygons". The
   thumbnail MUST reserve its space before it loads and fall back to a
@@ -566,8 +568,9 @@ images control before and after takeover.
 ## Open Questions
 
 All eight answered by the owner on 2026-12-06, each the recommended
-option (`handoff/decisions.md`). The spec stays `Draft` until the owner
-approves it.
+option (`handoff/decisions.md`). Approved by the owner on 2026-12-06,
+together with the two ordering rules of FR-006 ("Approved, together with
+those rules").
 
 - [x] **Q1** — Resolved 2026-12-06, A (owner: "Always shown, no
       count"). Was: the control when there is no annotated image — (A)

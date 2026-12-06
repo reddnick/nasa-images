@@ -1,0 +1,94 @@
+---
+spec: ./spec.md
+plan: ./plan.md
+status: Open
+owner: '@reddnick'
+created: 2026-12-06
+updated: 2026-12-06
+branch: null
+---
+
+# Tasks: Annotated Images
+
+> **Purpose:** the checklist — what is left, what is done, where it landed.
+> Not the WHAT (spec) and not the HOW (plan): a task names an FR or a plan
+> section and the files it touches, nothing more.
+>
+> **Ticking:** `[x]` only with evidence after it — a commit hash for code,
+> test counts for tests. Example:
+> `- [x] T001 Recipe schemas — FR-001 · apps/api/src/modules/recipe/recipe.schemas.ts — a1b2c3d`
+
+The owner asked on 2026-12-06 to drop the sentence "Results appear as you
+type — no button, no Enter." and to add a button next to "Clear history"
+"so you know where polygons are already saved" — clarified as a panel of
+every image with polygons that opens the viewer (`handoff/decisions.md`).
+The spec was approved the same day with the answers to Q1–Q8 and the two
+ordering rules. The tasks below follow the plan's recommended answers to
+its owner questions Q1–Q4; the tasks a different answer changes are marked
+with the question.
+
+## Hint sentence (typeahead FR-018, prerender FR-001, changed 2026-12-06)
+
+Mirrored, with the owner's words, in
+[`search/typeahead-results/tasks.md`](../../search/typeahead-results/tasks.md)
+and [`platform/prerender/tasks.md`](../../platform/prerender/tasks.md).
+
+- [ ] T900 Tests first: `search.page.spec.ts` "FR-018: idle shows a hint and no list" asserts the title "Search the NASA image library" and the absence of "Results appear as you type"; `scripts/prebuilt-pages.spec.mts` fixture without the sentence, plus a case that `checkSearchPage` refuses a page carrying it — typeahead FR-018, prerender FR-001 · `apps/web/src/app/features/search/pages/search/search.page.spec.ts`, `apps/web/scripts/prebuilt-pages.spec.mts`
+- [ ] T901 `hintMessage` is `''` in the idle state; `checkSearchPage` refuses the sentence — typeahead FR-018, prerender FR-001 · `apps/web/src/app/features/search/pages/search/search.page.ts`, `apps/web/scripts/prebuilt-pages.mts`
+- [ ] T902 Prebuilt e2e: `first-page` asserts the sentence is absent; `takeover` re-run (the hint's box is shorter and must still not move) — prerender FR-001, FR-008 · `apps/web/e2e/prebuilt/first-page.prebuilt-spec.ts`, `apps/web/e2e/prebuilt/takeover.prebuilt-spec.ts`
+
+## Decisions
+
+- [ ] T905 Owner answers plan Q1–Q4 → `handoff/decisions.md`, the plan's sections, plan status; an ADR for the search-row slot (Q4) — plan «Owner questions» · `docs/adr/`
+
+## Web — data and state
+
+- [ ] T910 `NasaImagesApi.lookup(id)` + tests: params (`nasa_id`, `media_type=image`), exact-id match, `null` when absent, schema failure, cache and retry policies; exported through the search index — FR-007, FR-018 (Q1 A) · `apps/web/src/app/features/search/data/nasa-images.api{,.spec}.ts`, `features/search/index.ts`
+- [ ] T911 `AnnotatedImageItem`, `ImagesPanelView`, `Lookup` models; `ANNOTATED_IMAGES_CONFIG` token — plan «Data model», «Configuration» · `features/annotations/data/annotated-images.models.ts`, `core/config/annotated-images-config.token{,.spec}.ts`
+- [ ] T912 Actions + reducer (lookups, panel open, saved-offline ids) + tests for every action — FR-004, FR-007, FR-019 · `features/annotations/state/annotations.{actions,reducer,reducer.spec}.ts`
+- [ ] T913 Selectors + tests: grouping by image, order by latest `changedAt` (deleting a polygon does not move an image up), ties by title A–Z, "Untitled image", the loading / empty / ready union, the count — FR-006, FR-008, FR-009, FR-017 · `features/annotations/state/annotations.selectors{,.spec}.ts`
+- [ ] T914 `lookUpVisible` effect + tests: only visible ids, at most 4 at once, once per session unless failed, none offline — FR-010, FR-019 (Q3 A) · `features/annotations/state/annotations.effects{,.spec}.ts`
+- [ ] T915 `keepFetchedTitle` effect + tests: a looked-up title is written to an untitled image through the title path and reaches persistence and sync — FR-008 (Q2 B) · same files
+- [ ] T916 `OfflineStore.savedImageIds()` + `markSavedOffline` effect + tests: ids known when the panel opens offline or the connection drops, cleared within 1 s of `online` — FR-019 · `core/offline/offline-store{,.spec}.ts`, annotations effects
+
+## Web — opening an image
+
+- [ ] T920 `openChosenImage` effect + tests: same dialog config as `openViewer`, the lookup's result or a stand-in from the stored image, `restoreFocus`; never dispatches `resultActivated`, so no phrase gains a use — FR-012, FR-013, FR-014 · annotations effects
+- [ ] T921 `resolveViewerImage` and the dialog: a panel-opened viewer takes its picture from the lookup (`ViewerImageSource.network.image`), "Try again" re-runs a failed lookup, `missing` shows the error; offline as today; `imageLoaded` carries the looked-up URL so PWA saving works — FR-012, FR-016, FR-019 · annotations effects, `components/polygon-editor-dialog/*`
+
+## Web — control and panel
+
+- [ ] T930 `SEARCH_ROW_EXTRA` token, the search page's slot after "Clear history", the provider in `app.routes.ts` — FR-001, FR-002, FR-022 (Q4 A) · `core/ui/search-row-extra.token.ts`, `features/search/pages/search/search.page.{ts,html,spec.ts}`, `app.routes.ts`, `eslint.config.mjs` if a zone needs it
+- [ ] T931 `AnnotatedImagesControlComponent` + tests: always shown, name "Images with polygons", `aria-expanded`, inert before the store is hydrated, panel `@defer`red and prefetched on idle — FR-001, FR-003, FR-004, FR-025 · `features/annotations/components/annotated-images-control/*`, `features/annotations/index.ts`
+- [ ] T932 `AnnotatedImageItemComponent` + tests: thumbnail with reserved box and placeholder, "Needs a connection" placeholder and mark offline, cut title with the full one in the accessible name, "1 polygon" / "N polygons" — FR-007, FR-008, FR-019, FR-021 · `features/annotations/components/annotated-image-item/*`
+- [ ] T933 `AnnotatedImagesPanelComponent` + tests: overlay under the field's row, full width at 360 px; loading / empty / list; virtual list with visible ids out; keyboard (Arrow, Home, End, Enter, Space, Escape), focus rules when an item leaves, `focusout` closes except into the viewer, count announced once — FR-005, FR-009, FR-010, FR-011, FR-015, FR-020, FR-021, FR-023 · `features/annotations/components/annotated-images-panel/*`
+
+## Web — prebuilt page
+
+- [ ] T940 `checkSearchPage` requires the "Images with polygons" button + node:test cases — FR-024, prerender FR-001 · `apps/web/scripts/prebuilt-pages{,.spec}.mts`
+- [ ] T941 Prebuilt e2e: the control's box is identical before and after takeover with and without annotated images; the delivered pages carry no image title and no polygon count for a signed-in device with a polygon — FR-024, FR-025, SC-005 · `apps/web/e2e/prebuilt/{takeover,no-personal-data}.prebuilt-spec.ts`
+
+## e2e
+
+- [ ] T950 NASA fixture answers `nasa_id` lookups (found, missing, failing) — plan «API contract» · `apps/web/e2e/fixtures/nasa.ts`
+- [ ] T951 User Story 1 and 2: list, counts, order, empty, opening from outside the results, no search made, focus back on the item with the panel open, an image the library lacks — FR-003–FR-016, SC-001, SC-002, SC-004 · `apps/web/e2e/annotated-images.e2e-spec.ts`
+- [ ] T952 User Story 3: keyboard only, accessibility audit with the panel open, 360 px with and without "Clear history" — FR-020–FR-022, SC-006, SC-007 · same file
+- [ ] T953 User Story 4: an image annotated on another device, sign-out, expired session, a change arriving while open — FR-011, FR-017, FR-018 · same file (sync mocks)
+- [ ] T954 User Story 5: offline mark, opening a saved and an unsaved image, the mark gone after reconnecting — FR-019 · `apps/web/e2e/pwa/offline.pwa-spec.ts`
+- [ ] T955 SC-003: 500 seeded images, first items within 200 ms, 95 % of frames under 16 ms while scrolling — measurement spec on the built output
+
+## Docs
+
+- [ ] T960 Spec and plan match the code (names, files, FRs); the plans touched (typeahead-results «Web», prerender «Build checks», polygon-editor «Effects») updated in the same commits
+- [ ] T961 `handoff/done.md`, `HANDOFF.md` → Now; deviations if any
+
+## Verification
+
+- [ ] T970 Targeted tests of the touched files — annotations, search page, nasa api, offline store, scripts (N/N)
+- [ ] T971 `pnpm verify` once at the end — web unit N/N, web e2e N/N, prebuilt e2e N/N, pwa e2e N/N, build checks ok
+- [ ] T972 `/review` — findings fixed or answered
+- [ ] T973 `/qa docs/specs/annotations/annotated-images/spec.md` — report path, BUGs fixed and re-tested
+
+## Open
+
+- Plan Q1–Q4 — the owner; they block T905 and every task marked with them.

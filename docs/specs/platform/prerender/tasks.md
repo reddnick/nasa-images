@@ -1,7 +1,7 @@
 ---
 spec: ./spec.md
 plan: ./plan.md
-status: Done
+status: In progress
 owner: '@reddnick'
 created: 2026-12-05
 updated: 2026-12-06
@@ -190,6 +190,21 @@ Owner, 2026-12-06: "A: index.csr.html for every address" — the worker answers 
 - [x] T871 The post-build steps run after `scripts/build.mts`, and the worker manifest is regenerated after them — FR-019 · `apps/web/package.json` — a422138, cb61038
 - [x] T872 SC-009: repeat visit within 1 s and offline start within 2 s on the throttled mobile profile; 20 offline starts of a signed-in device with no "not signed in" — `e2e/pwa/measure.pwa-spec.ts`, `accounts-and-limits.pwa-spec.ts` — repeat visit median 0.34 s, offline start median 0.33 s; 20/20 signed-in offline starts never "not signed in"
 - [x] T873 User Story 5: an offline start draws the search page from the device and the privacy policy is available (scenario 1), a signed-in device goes from checking to the account with "waiting — offline" (2), versions never mix (3, the PWA updates suite), a repeat visit stays under 1 s (4) — `e2e/pwa/*.pwa-spec.ts` — `pnpm --filter web test:e2e:pwa` green (see the PWA tasks T681–T685)
+
+## 2026-12-06 — FR-001: no hint sentence, the "Images with polygons" control
+
+Owner, 2026-12-06: "'Results appear as you type — no button, no Enter.' — I
+would remove that, and add a separate search-history button next to the
+clear button, so you know where polygons are already saved" — clarified as
+"images with polygons"; the control is "Always shown, no count" (Q1 of
+`annotations/annotated-images`), and the spec was "Approved, together with
+those rules" (`handoff/decisions.md`). FR-001 changed: the prebuilt search
+page has no hint sentence and shows the control at its final size, the same
+for every visitor. The work is done on the `annotations/annotated-images`
+branch.
+
+- [ ] T874 The hint sentence is gone from the prebuilt page; `checkSearchPage` refuses it; the first-page and takeover e2e pass without it — FR-001, FR-008 · done as [`annotations/annotated-images`](../../annotations/annotated-images/tasks.md) T900–T902
+- [ ] T875 The prebuilt page carries the "Images with polygons" control; `checkSearchPage` requires it; its box does not move at takeover; no image title or polygon count in the delivered pages — FR-001, FR-005, FR-008, SC-003, SC-005 · done as `annotations/annotated-images` T940–T941
 
 ## Open
 
