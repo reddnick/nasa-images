@@ -394,11 +394,15 @@ export class SyncService implements OnModuleInit, OnModuleDestroy {
         }
         this.checkDataVersion(accountId, input.dataVersion);
         const clock = pushClockOf(this.clock.now().getTime(), input.sentAt);
-        const { result, seqBefore, seqAfter } = await this.repo.transaction(accountId, async store => {
-            const batch = await PushBatch.start(store, clock);
-            const answered = await batch.run(input.changes);
-            return { result: answered, seqBefore: batch.seqBefore, seqAfter: await store.lastSeq() };
-        });
+        const { result, seqBefore, seqAfter } = await this.repo.transaction(
+            accountId,
+            async store => {
+                const batch = await PushBatch.start(store, clock);
+                const answered = await batch.run(input.changes);
+                return { result: answered, seqBefore: batch.seqBefore, seqAfter: await store.lastSeq() };
+            },
+            'sync.push',
+        );
         this.logPush(accountId, result.results, seqBefore, seqAfter);
         return { ...result, serverTime: clock.receivedAt, dataVersion: this.versions.current };
     }
@@ -413,16 +417,20 @@ export class SyncService implements OnModuleInit, OnModuleDestroy {
     async pull(accountId: string, query: PullQuery): Promise<PullResult> {
         this.checkDataVersion(accountId, query.dataVersion);
         const serverTime = this.clock.now().getTime();
-        const page = await this.repo.transaction(accountId, async store => {
-            const lastSeq = await store.lastSeq();
-            if (query.since > lastSeq) throw SyncErrors.cursorAhead();
-            const found = await store.recordsAfter(query.since, query.limit + 1);
-            const hasMore = found.length > query.limit;
-            const records = hasMore ? found.slice(0, query.limit) : found;
-            const cursor = hasMore ? (records.at(-1)?.seq ?? query.since) : lastSeq;
-            const quota = { annotatedImages: await store.annotatedImageCount(), limit: MAX_ANNOTATED_IMAGES };
-            return { records, cursor, hasMore, quota };
-        });
+        const page = await this.repo.transaction(
+            accountId,
+            async store => {
+                const lastSeq = await store.lastSeq();
+                if (query.since > lastSeq) throw SyncErrors.cursorAhead();
+                const found = await store.recordsAfter(query.since, query.limit + 1);
+                const hasMore = found.length > query.limit;
+                const records = hasMore ? found.slice(0, query.limit) : found;
+                const cursor = hasMore ? (records.at(-1)?.seq ?? query.since) : lastSeq;
+                const quota = { annotatedImages: await store.annotatedImageCount(), limit: MAX_ANNOTATED_IMAGES };
+                return { records, cursor, hasMore, quota };
+            },
+            'sync.pull',
+        );
         this.logger.log(`Pull for account ${accountId}: ${page.records.length} record(s) after seq ${query.since}`);
         return { ...page, serverTime, dataVersion: this.versions.current };
     }

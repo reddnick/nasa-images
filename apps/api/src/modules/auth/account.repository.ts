@@ -53,7 +53,7 @@ export class AccountRepository {
      * sessions alive under a new password. Returns how many sessions ended.
      */
     replacePasswordEndingOtherSessions(id: string, passwordHash: string, keptTokenHash: string): Promise<number> {
-        return inTransaction(this.db, async tx => {
+        return inTransaction(this.db, { operation: 'account.password-change', accountId: id }, async tx => {
             await tx.update(accounts).set({ passwordHash }).where(eq(accounts.id, id)).run();
             const ended = await tx
                 .delete(sessions)

@@ -368,6 +368,7 @@ every API variable has a development default. To change one, copy
 | ------------------------- | ----------------------- | -------------------------------------------------------------------------------- |
 | `PORT`                    | `3000`                  | API port                                                                         |
 | `DATABASE_URL`            | `file:data/api.sqlite`  | libSQL URL: `file:` path relative to `apps/api` (git-ignored), or `libsql://…`   |
+| `DATABASE_TIMEOUT_MS`     | `15000`                 | deadline of one transaction or the health check's query; then 503                |
 | `DATABASE_AUTH_TOKEN`     | none                    | token of a remote `libsql://` database (Turso); required then in production      |
 | `CORS_ORIGINS`            | `http://localhost:4200` | comma-separated web origins allowed with credentials                             |
 | `SESSION_COOKIE_SECURE`   | `true`                  | `false` only for a browser that refuses `Secure` cookies on `http://localhost`   |

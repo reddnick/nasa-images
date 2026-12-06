@@ -30,6 +30,11 @@ export class AppConfig {
         return this.config.get('DATABASE_AUTH_TOKEN', { infer: true });
     }
 
+    /** Deadline of one transaction or bounded query, in ms (review of chore/deploy, 2026-12-06). */
+    get databaseTimeoutMs(): number {
+        return this.config.get('DATABASE_TIMEOUT_MS', { infer: true });
+    }
+
     get corsOrigins(): readonly string[] {
         return this.config.get('CORS_ORIGINS', { infer: true });
     }

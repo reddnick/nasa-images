@@ -11,7 +11,10 @@ import { type AppDatabase, DATABASE, openDatabase } from './database.js';
             provide: DATABASE,
             inject: [AppConfig],
             useFactory: (config: AppConfig): Promise<AppDatabase> =>
-                openDatabase(config.databaseUrl, config.databaseAuthToken),
+                openDatabase(config.databaseUrl, {
+                    ...(config.databaseAuthToken === undefined ? {} : { authToken: config.databaseAuthToken }),
+                    timeoutMs: config.databaseTimeoutMs,
+                }),
         },
     ],
     exports: [DATABASE],

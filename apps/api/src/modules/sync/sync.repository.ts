@@ -462,8 +462,12 @@ export class SyncRepository {
      * commits, or — when it throws or rejects — none of it (FR-015).
      * Transactions run one at a time (`inTransaction`, ADR-0014).
      */
-    transaction<T>(accountId: string, work: (store: AccountSyncStore) => Promise<T>): Promise<T> {
-        return inTransaction(this.db, tx => work(new AccountSyncStore(tx, accountId)));
+    transaction<T>(
+        accountId: string,
+        work: (store: AccountSyncStore) => Promise<T>,
+        operation = 'sync.transaction',
+    ): Promise<T> {
+        return inTransaction(this.db, { operation, accountId }, tx => work(new AccountSyncStore(tx, accountId)));
     }
 
     /** FR-015 (ADR-0009): deletes receipts answered before `before`, of every account. Returns how many. */

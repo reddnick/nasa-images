@@ -7,6 +7,7 @@ describe('env schema', () => {
             PORT: 3000,
             API_REQUESTS_PER_MINUTE: 120,
             DATABASE_URL: 'file:data/api.sqlite',
+            DATABASE_TIMEOUT_MS: 15_000,
             CORS_ORIGINS: ['http://localhost:4200'],
             SESSION_COOKIE_SECURE: true,
             TRUST_PROXY: 0,
@@ -36,6 +37,7 @@ describe('env schema', () => {
                 IMAGE_ASSETS_MAX_IN_FLIGHT: '8',
                 IMAGE_ASSETS_MAX_IN_FLIGHT_PER_IP: '2',
                 DATABASE_AUTH_TOKEN: 'token',
+                DATABASE_TIMEOUT_MS: '5000',
             }),
         ).toEqual({
             NODE_ENV: 'production',
@@ -52,6 +54,7 @@ describe('env schema', () => {
             IMAGE_ASSETS_MAX_IN_FLIGHT: 8,
             IMAGE_ASSETS_MAX_IN_FLIGHT_PER_IP: 2,
             DATABASE_AUTH_TOKEN: 'token',
+            DATABASE_TIMEOUT_MS: 5000,
         });
     });
 
@@ -134,6 +137,13 @@ describe('env schema', () => {
         expect(parseEnv({ DATABASE_URL: 'http://127.0.0.1:8080' })).toMatchObject({
             DATABASE_URL: 'http://127.0.0.1:8080',
         });
+    });
+
+    it("review of chore/deploy: DATABASE_TIMEOUT_MS is a whole number of ms from 100 to 25 000 (under Netlify's 26 s)", () => {
+        for (const DATABASE_TIMEOUT_MS of ['99', '25001', '1.5', 'soon', '']) {
+            expect(() => parseEnv({ DATABASE_TIMEOUT_MS }), DATABASE_TIMEOUT_MS).toThrow(/DATABASE_TIMEOUT_MS/);
+        }
+        expect(parseEnv({ DATABASE_TIMEOUT_MS: '25000' })).toMatchObject({ DATABASE_TIMEOUT_MS: 25_000 });
     });
 
     it('deploy 2026-12-06: CLIENT_IP_HEADER is an optional header name', () => {

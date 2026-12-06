@@ -40,7 +40,13 @@ transaction (`BEGIN IMMEDIATE`) that commits or rolls back as one
 transaction synchronously, so two never overlapped inside the process; an
 in-process queue keeps that guarantee — transactions run one after another
 — and a local file gets a 5 s busy timeout for the statements that run
-beside one.
+beside one. Because one queue serves every account, a call to Turso that
+never answers would wedge them all, and `@libsql/client` has no timeout for
+remote URLs: every transaction, and the health check's query, has a deadline
+(`DATABASE_TIMEOUT_MS`, 15 s by default, under Netlify's 26 s proxy
+timeout). Past it the request gets `503 database.unavailable`, the client is
+replaced (a stuck call cannot be cancelled, and its stream may hold the
+write lock), and the queue moves on (review of `chore/deploy`, 2026-12-06).
 
 ## Consequences
 
@@ -57,6 +63,9 @@ beside one.
   region; the write lock is held that long.
 - ⚠️ Transactions run one at a time per API process (as before); a slow
   push delays the next one. Fine for a reference with a handful of devices.
+- ⚠️ A transaction that passes its deadline may still commit on Turso after
+  the device was told 503; the device retries the same change ids and gets
+  the stored receipts (FR-015), so nothing is applied twice.
 - ⚠️ An in-memory database has a single connection, which a transaction
   holds: tests that run requests side by side use a temporary file.
 - 💸 A third-party host for the only persisted data: its free tier, limits

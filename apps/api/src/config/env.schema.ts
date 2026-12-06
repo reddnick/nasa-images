@@ -40,6 +40,9 @@ export const envSchema = z
             .trim()
             .refine(isDatabaseUrl, 'Must be :memory:, file:<path>, libsql://…, http(s)://… or ws(s)://….')
             .optional(),
+        // Review of chore/deploy, 2026-12-06: how long one transaction or bounded query may take before the
+        // request gets 503 database.unavailable and the client is replaced. Below Netlify's 26 s proxy timeout.
+        DATABASE_TIMEOUT_MS: z.coerce.number().int().min(100).max(25_000).default(15_000),
         // ADR-0014: the token of a remote database (Turso); required in production when DATABASE_URL is remote.
         DATABASE_AUTH_TOKEN: z.string().trim().min(1).optional(),
         CORS_ORIGINS: originList.optional(),
