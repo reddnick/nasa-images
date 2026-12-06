@@ -610,12 +610,16 @@ export interface PlatformState {
   (`VERSION_READY` → `latestVersion.hash`; `VERSION_INSTALLATION_FAILED`
   is logged on the way, no stream of its own), `unrecoverable$`, `check()`
   (a failed check is logged and answers `false`) _(T651, 2026-12-06)_.
-- `data/tab-channel.ts` — `TabChannel` on `BroadcastChannel('nasa-search.app')`,
-  with the `nasa-search.app.newest-build` storage key as a fallback when
-  no channel exists: `announce(build)`, `requestSwitch()`, `newerBuild$`
-  and `switchRequested$`.
-- `data/platform-storage.ts` — the dismissed version (read, write,
-  `changes()` for other tabs).
+- `data/tab-channel.ts` — `TabChannel` on `BroadcastChannel('nasa-search.app')`;
+  `announce()` (this tab's `APP_VERSION`) also records it under
+  `nasa-search.app.newest-build` when it is the newest, so a tab that
+  starts later — or a browser without the channel — finds it:
+  `requestSwitch()`, `newerBuild$` (the record at start, the channel, the
+  record's changes; only builds newer by `builtAt`) and
+  `switchRequested$`. Without a channel, `requestSwitch()` reaches no
+  other tab _(T652, 2026-12-06)_.
+- `data/platform-storage.ts` — `PlatformStorage`: the dismissed version
+  (`dismissedVersion()`, `dismiss()`, `dismissedElsewhere$`).
 - Effects:
   - `checkForUpdates` (FR-013) — once the gate is open: `check()` at
     start, then `interval(60 min)`, both only while `online`. An error is
