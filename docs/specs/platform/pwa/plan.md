@@ -181,8 +181,11 @@ The existing keys (`nasa-search.history.v1`, `nasa-search.annotations.v1`,
 ### Build id (FR-018, FR-016)
 
 `APP_BUILD` = `{ id: '<git short sha>', builtAt: '<ISO time>' }`. It is
-injected at build time by `apps/web/scripts/build.mjs`, which runs
-`ng build --define`. The `typeof APP_BUILD === 'undefined'` fallback
+injected at build time by `apps/web/scripts/build.mts`, which runs
+`ng build --stats-json --define APP_BUILD=…` (`unknown` outside git); its
+pure parts live in `scripts/app-build.mts` with a `node:test` spec, and
+`pnpm build` chains `preload-first-page.mts` and `check-prebuilt-pages.mts`
+after it (prerender hand-off) _(T659, 2026-12-06)_. The `typeof APP_BUILD === 'undefined'` fallback
 (`{ id: 'dev', builtAt: '1970-01-01T00:00:00Z' }`) covers `ng serve` and
 `ng test`. Exposed as the `APP_VERSION` token
 (`core/config/app-version.token.ts`). Builds are ordered by `builtAt`.
@@ -713,8 +716,8 @@ cause horizontal scroll at 360 px.
 apps/web/
 ├── ngsw-config.json                                   # new — FR-001, FR-002, FR-004
 ├── angular.json                                       # production: serviceWorker
-├── package.json                                       # @angular/service-worker, fake-indexeddb (dev), build → scripts/build.mjs, test:e2e:pwa
-├── scripts/build.mjs                                  # new — ng build --define APP_BUILD (FR-018)
+├── package.json                                       # @angular/service-worker, fake-indexeddb (dev), build → scripts/build.mts, test:e2e:pwa
+├── scripts/build.mts                                  # new — ng build --define APP_BUILD (FR-018)
 ├── eslint.config.mjs                                  # platform zone; FR-029 rule
 ├── scripts/eslint-rules.spec.mts                      # new — FR-029 and platform-zone fixtures (node:test)
 ├── playwright.pwa.config.ts                           # new — two production builds, chromium + firefox (+ webkit if it runs workers)
@@ -773,7 +776,7 @@ Every new or changed `.ts` file with logic has its `.spec.ts` beside it.
 | Variable / setting                  | App | Description                                                                                                                                                  | Required | Default                                           |
 | ----------------------------------- | --- | ------------------------------------------------------------------------------------------------------------------------------------------------------------ | -------- | ------------------------------------------------- |
 | `OFFLINE_CONFIG`                    | web | limit, phrases kept, max age, proxy base, IndexedDB open wait, image download timeout (token)                                                                | —        | 50 MB, 20, 7 d, `/api/v1/image-assets`, 3 s, 20 s |
-| `APP_BUILD` (`--define`)            | web | build id and time, set by `scripts/build.mjs`                                                                                                                | no       | `dev`                                             |
+| `APP_BUILD` (`--define`)            | web | build id and time, set by `scripts/build.mts`                                                                                                                | no       | `dev`                                             |
 | `IMAGE_ASSETS_TIMEOUT_MS`           | api | upstream timeout for one image (1–60 000 ms)                                                                                                                 | no       | `15000`                                           |
 | `IMAGE_ASSETS_MAX_BYTES`            | api | largest image passed through (1 KB–50 MB)                                                                                                                    | no       | `20971520` (20 MB)                                |
 | `IMAGE_ASSETS_PER_MINUTE`           | api | image saves one IP may make per minute (1–100 000)                                                                                                           | no       | `120`                                             |
