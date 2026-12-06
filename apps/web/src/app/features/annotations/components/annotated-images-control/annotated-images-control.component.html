@@ -27,7 +27,8 @@
     </svg>
 </button>
 
-@defer (when isRequested(); prefetch on idle) {
+<!-- Prefetched by the app's own idle scheduler: Angular's `on idle` trigger would add its runtime to `main`. -->
+@defer (when isRequested(); prefetch when isIdle()) {
     <app-annotated-images-panel
         [open]="isOpen()"
         [origin]="row()"

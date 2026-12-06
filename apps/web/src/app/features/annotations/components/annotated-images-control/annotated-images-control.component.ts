@@ -18,6 +18,7 @@ import { MatIconButton } from '@angular/material/button';
 import { Store } from '@ngrx/store';
 
 import { ANNOTATED_IMAGES_CONFIG } from '../../../../core/config/annotated-images-config.token';
+import { WHEN_IDLE } from '../../../../core/lifecycle/when-idle.token';
 import { AppLogger } from '../../../../core/logging/app-logger';
 import { ANNOTATED_IMAGES_PANEL_ID } from '../../data/annotated-images.models';
 import { annotationsActions } from '../../state/annotations.actions';
@@ -70,6 +71,7 @@ export class AnnotatedImagesControlComponent {
 
     /** FR-025: the panel's code loads on the first use (or, prefetched, when the browser is idle). */
     protected readonly isRequested = signal(false);
+    protected readonly isIdle = signal(false);
     /** FR-005: the search field's row (`data-search-row`, ADR-0015), which the panel drops down from. */
     protected readonly row = signal<Element | null>(null);
     protected readonly rowWidth = signal<number | null>(null);
@@ -79,9 +81,12 @@ export class AnnotatedImagesControlComponent {
     private isMovingFocus = false;
 
     constructor() {
+        const whenIdle = inject(WHEN_IDLE);
+        let cancelPrefetch = (): void => undefined;
         afterNextRender(() => {
             this.row.set(this.host.nativeElement.closest('[data-search-row]'));
             if (this.isOpen()) this.openPanel();
+            cancelPrefetch = whenIdle(() => this.isIdle.set(true));
         });
         // FR-022, edge case "resized or rotated": the panel keeps the row's width.
         inject(ViewportRuler)
@@ -89,6 +94,7 @@ export class AnnotatedImagesControlComponent {
             .pipe(takeUntilDestroyed())
             .subscribe(() => this.measureRow());
         inject(DestroyRef).onDestroy(() => {
+            cancelPrefetch();
             if (this.isOpen()) this.store.dispatch(annotationsActions.imagesPanelToggled({ open: false }));
         });
         this.announceCounts();

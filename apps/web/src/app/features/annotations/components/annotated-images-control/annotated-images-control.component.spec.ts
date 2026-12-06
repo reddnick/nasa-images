@@ -6,6 +6,7 @@ import { By } from '@angular/platform-browser';
 import { Action, ActionsSubject, provideStore, Store } from '@ngrx/store';
 
 import { DEFAULT_ANNOTATIONS_CONFIG } from '../../../../core/config/annotations-config.token';
+import { WHEN_IDLE } from '../../../../core/lifecycle/when-idle.token';
 import { AnnotatedImage, Polygon } from '../../data/annotation.models';
 import { annotationsActions } from '../../state/annotations.actions';
 import { ANNOTATIONS_FEATURE_KEY, createAnnotationsReducer } from '../../state/annotations.reducer';
@@ -109,6 +110,16 @@ describe('AnnotatedImagesControlComponent', () => {
         await settle();
         expect(dispatched).toEqual([OPEN]);
         expect(panel()?.open()).toBe(true);
+    });
+
+    it('FR-025: the panel code is prefetched at the first idle period once the control is drawn; leaving cancels it', async () => {
+        const cancel = vi.fn();
+        const whenIdle = vi.fn<(task: () => void) => () => void>(() => cancel);
+        TestBed.overrideProvider(WHEN_IDLE, { useValue: whenIdle });
+        await render(hydrated('A'));
+        expect(whenIdle).toHaveBeenCalledTimes(1);
+        fixture.destroy();
+        expect(cancel).toHaveBeenCalledTimes(1);
     });
 
     it('FR-025: a press made before the app took over, replayed by hydration afterwards, opens nothing', async () => {
