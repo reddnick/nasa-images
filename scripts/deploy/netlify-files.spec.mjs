@@ -1,13 +1,17 @@
 import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { cpSync, mkdirSync, mkdtempSync, rmSync, unlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { after, before, describe, it } from 'node:test';
 
-import { checkBuild, topLevelRoutes } from './check-netlify.mjs';
-import { inlineScriptHashes, netlifyFiles, parseApiOrigin } from './netlify-files.mjs';
-import { headersForPath, parseHeaders, parseRedirects, resolvePath } from './netlify-rules.mjs';
+import { checkBuild, readRedirects, topLevelRoutes } from './check-netlify.mjs';
+import { inlineScriptHashes, netlifyFiles } from './netlify-files.mjs';
+import { headersForPath, parseHeaders, parseTomlRedirects, resolvePath } from './netlify-rules.mjs';
+
+const BUILD_STEP = join(import.meta.dirname, 'netlify-build.mjs');
+const REDIRECTS = readRedirects();
 
 const START_UP = 'console.log("start-up")';
 const sha = text => `'sha256-${createHash('sha256').update(text).digest('base64')}'`;
@@ -50,17 +54,24 @@ describe('netlify-files (deploy 2026-12-06)', () => {
     });
     after(() => rmSync(root, { recursive: true, force: true }));
 
-    it('a build passes every check: pages, app routes, 404s, caching, security headers, CSP, API proxy', () => {
-        assert.deepEqual(checkBuild(root, ROUTES), []);
+    it('a build passes every check: pages, app routes, 404s, caching, security headers, CSP, signed API proxy', () => {
+        assert.deepEqual(checkBuild(root, ROUTES, REDIRECTS), []);
     });
 
     it('fails the check for a top-level route that is neither prebuilt nor a client route', () => {
-        const failures = checkBuild(root, [...ROUTES, "{ path: 'gallery' }"]);
-        assert.deepEqual(failures, ['route /gallery: expected 200, got 404']);
+        const failures = checkBuild(root, [...ROUTES, "{ path: 'gallery' }"], REDIRECTS);
+        assert.deepEqual(failures, ['route /gallery: expected 200 with a page, got 404 /index.csr.html']);
+    });
+
+    it('review of chore/deploy, HIGH 3: the API proxy must stay forced and signed', () => {
+        const unsigned = REDIRECTS.map(rule => (rule.from === '/api/*' ? { ...rule, signed: undefined } : rule));
+        assert.deepEqual(checkBuild(root, ROUTES, unsigned), [
+            '/api/*: must be signed with API_SIGNATURE_TOKEN (signed = "API_SIGNATURE_TOKEN")',
+        ]);
     });
 
     it('allows exactly the inline scripts a browser runs, by hash', () => {
-        const { csp } = netlifyFiles(root, 'https://api.onrender.com');
+        const { csp } = netlifyFiles(root, REDIRECTS);
         assert.match(csp, /script-src 'self' [^;]*/);
         assert.ok(csp.includes(sha(START_UP)));
         assert.ok(csp.includes(sha('replay()')));
@@ -68,23 +79,10 @@ describe('netlify-files (deploy 2026-12-06)', () => {
         assert.ok(!/script-src[^;]*unsafe-inline/.test(csp));
     });
 
-    it('proxies /api/* to the API origin it is given', () => {
-        const { redirects } = netlifyFiles(root, 'https://nasa-images-api.onrender.com');
-        const got = resolvePath('/api/v1/sync/changes', { files: new Set(), redirects: parseRedirects(redirects) });
+    it('the repository netlify.toml proxies /api/* to Render, signed', () => {
+        const got = resolvePath('/api/v1/sync/changes', { files: new Set(), redirects: REDIRECTS });
         assert.deepEqual(got, { status: 200, proxy: 'https://nasa-images-api.onrender.com/api/v1/sync/changes' });
-    });
-
-    it('refuses an API origin that is missing, not https, or not bare', () => {
-        assert.equal(parseApiOrigin(' https://nasa-images-api.onrender.com/ '), 'https://nasa-images-api.onrender.com');
-        for (const value of [
-            undefined,
-            '',
-            'nasa-images-api.onrender.com',
-            'http://x.onrender.com',
-            'https://x.io/api',
-        ]) {
-            assert.throws(() => parseApiOrigin(value), /API_ORIGIN/, String(value));
-        }
+        assert.equal(REDIRECTS[0]?.signed, 'API_SIGNATURE_TOKEN');
     });
 
     it('hashes only executable inline scripts', () => {
@@ -99,10 +97,86 @@ describe('netlify-files (deploy 2026-12-06)', () => {
     });
 });
 
+describe('netlify-build: the last step of the Netlify build (review of chore/deploy, CRITICAL 2)', () => {
+    let root;
+    before(() => {
+        root = fakeBuild();
+    });
+    after(() => rmSync(root, { recursive: true, force: true }));
+
+    const build = dir => spawnSync(process.execPath, [BUILD_STEP, dir], { encoding: 'utf8' });
+
+    it('writes _headers and passes on a sound build', () => {
+        const run = build(root);
+        assert.equal(run.status, 0, run.stderr);
+        assert.match(run.stdout, /_headers written/);
+    });
+
+    it('fails the build — so Netlify publishes nothing — when index.csr.html is missing', () => {
+        const broken = mkdtempSync(join(tmpdir(), 'netlify-broken-'));
+        try {
+            cpSync(root, broken, { recursive: true });
+            unlinkSync(join(broken, 'index.csr.html'));
+            const run = build(broken);
+            assert.equal(run.status, 1);
+            assert.match(run.stderr, /the build has no \/index\.csr\.html/);
+            assert.match(run.stderr, /failing the deploy/);
+        } finally {
+            rmSync(broken, { recursive: true, force: true });
+        }
+    });
+
+    it('fails the build when the publish folder has a _redirects file, which would run before netlify.toml', () => {
+        const broken = mkdtempSync(join(tmpdir(), 'netlify-broken-'));
+        try {
+            cpSync(root, broken, { recursive: true });
+            writeFileSync(join(broken, '_redirects'), '/api/*  https://elsewhere.example/api/:splat  200!\n');
+            const run = build(broken);
+            assert.equal(run.status, 1);
+            assert.match(run.stderr, /_redirects file/);
+        } finally {
+            rmSync(broken, { recursive: true, force: true });
+        }
+    });
+});
+
 describe('netlify-rules: the model of Netlify', () => {
+    it('reads the [[redirects]] of a netlify.toml, in order, and refuses a line it cannot read', () => {
+        const toml = [
+            '[build]',
+            '  command = "x"',
+            '[[redirects]]  # the API',
+            '  from = "/api/*"',
+            '  to = "https://api.example/api/:splat"',
+            '  status = 200',
+            '  force = true',
+            '  signed = "API_SIGNATURE_TOKEN"',
+            '[[redirects]]',
+            '  from = "/*"',
+            '  to = "/index.csr.html"',
+            '  status = 404',
+        ].join('\n');
+        assert.deepEqual(parseTomlRedirects(toml), [
+            {
+                from: '/api/*',
+                to: 'https://api.example/api/:splat',
+                status: 200,
+                force: true,
+                signed: 'API_SIGNATURE_TOKEN',
+            },
+            { from: '/*', to: '/index.csr.html', status: 404, force: false },
+        ]);
+        assert.throws(() => parseTomlRedirects('[[redirects]]\n  headers = {X-A = "1"}'), /cannot read/);
+        assert.throws(() => parseTomlRedirects('[[redirects]]\n  from = "/a"'), /needs from, to and status/);
+    });
+
     const site = {
         files: new Set(['/index.html', '/a.js', '/docs/index.html']),
-        redirects: parseRedirects('/forced  /a.js  200!\n/docs  /index.html  200\n/*  /index.html  404\n'),
+        redirects: [
+            { from: '/forced', to: '/a.js', status: 200, force: true },
+            { from: '/docs', to: '/index.html', status: 200, force: false },
+            { from: '/*', to: '/index.html', status: 404, force: false },
+        ],
     };
 
     it('serves an existing file or folder index before an unforced rule', () => {

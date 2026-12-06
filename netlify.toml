@@ -1,19 +1,75 @@
 # Netlify: builds and serves the web app (docs/deploy.md). The API runs on Render and is
 # proxied on this origin under /api/*; the database is Turso (ADR-0014).
 #
-# Routing, caching and security headers are not written here: they depend on the build
-# (prebuilt pages, hashed file names, the inline scripts' CSP hashes) and on the API's URL,
-# so the last build step generates `_redirects` and `_headers` into the publish folder
-# (scripts/deploy/netlify-files.mjs; checked against a real build by `pnpm check:deploy`).
+# The redirects live here, not in a generated `_redirects`: the /api/* proxy is a signed proxy
+# redirect, which only this file supports, and `_redirects` rules would run before it
+# (docs/specs/auth/accounts/plan.md «Source address behind Netlify»). The headers depend on the
+# build (hashed file names, the inline scripts' CSP hashes), so the last build step generates
+# `_headers` and checks the build against these rules and those headers — a failed check fails
+# the deploy (scripts/deploy/netlify-build.mjs; `pnpm check:deploy` runs the same check in CI).
 #
-# Set in the Netlify UI, Site configuration > Environment variables (not committed):
-#   API_ORIGIN = https://nasa-images-api.onrender.com   (the Render service URL; the build fails without it)
+# Set in the Netlify UI, Site configuration > Environment variables, scope including Runtime
+# (not committed):
+#   API_SIGNATURE_TOKEN = the same random secret as EDGE_SIGNATURE_SECRET on Render
 # Node comes from .nvmrc, which Netlify reads; pnpm from PNPM_VERSION below.
 
 [build]
-  command = "pnpm build:contracts && pnpm --filter web build && node scripts/deploy/netlify-files.mjs apps/web/dist/web/browser"
+  command = "pnpm build:contracts && pnpm --filter web build && node scripts/deploy/netlify-build.mjs apps/web/dist/web/browser"
   publish = "apps/web/dist/web/browser"
 
 [build.environment]
   # Keep in step with package.json > packageManager.
   PNPM_VERSION = "12.26.0"
+
+# The API on Render, on this origin (the session cookie is host-only, SameSite=Strict). Netlify signs
+# every proxied request (X-Nf-Sign, HS256 with API_SIGNATURE_TOKEN); the API trusts the visitor's
+# address only on those. If Render gave the service another URL, change the host here.
+[[redirects]]
+  from = "/api/*"
+  to = "https://nasa-images-api.onrender.com/api/:splat"
+  status = 200
+  force = true
+  signed = "API_SIGNATURE_TOKEN"
+
+# Prebuilt pages, with and without the trailing slash.
+[[redirects]]
+  from = "/search"
+  to = "/search/index.html"
+  status = 200
+  force = true
+
+[[redirects]]
+  from = "/search/"
+  to = "/search/index.html"
+  status = 200
+  force = true
+
+[[redirects]]
+  from = "/privacy"
+  to = "/privacy/index.html"
+  status = 200
+  force = true
+
+[[redirects]]
+  from = "/privacy/"
+  to = "/privacy/index.html"
+  status = 200
+  force = true
+
+# App routes rendered in the browser (apps/web/src/app/app.routes.ts; the check fails when a
+# top-level route is missing here).
+[[redirects]]
+  from = "/account"
+  to = "/index.csr.html"
+  status = 200
+
+[[redirects]]
+  from = "/account/*"
+  to = "/index.csr.html"
+  status = 200
+
+# Anything else: the app's own "Page not found" with a 404 status — a missing file included.
+[[redirects]]
+  from = "/*"
+  to = "/index.csr.html"
+  status = 404

@@ -1,5 +1,5 @@
-// A small model of how Netlify answers a path from a publish folder and its `_redirects` and
-// `_headers` — the subset `netlify-files.mjs` writes — so the rules can be checked against a
+// A small model of how Netlify answers a path from a publish folder, its redirects (netlify.toml)
+// and `_headers` — the subset this repository uses — so the rules can be checked against a
 // real build without a Netlify account (`check-netlify.mjs`, `netlify-files.spec.mjs`).
 //
 // Modelled, from Netlify's documentation of redirects and headers:
@@ -14,17 +14,34 @@
 // Not modelled: placeholders other than `:splat`, query and country conditions, Netlify's
 // own trailing-slash redirects (the forced page rules make them moot).
 
-/** `_redirects` lines → `{ from, to, status, force }`; comments and blank lines skipped. */
-export function parseRedirects(text) {
-    return text
-        .split('\n')
-        .map(line => line.trim())
-        .filter(line => line !== '' && !line.startsWith('#'))
-        .map(line => {
-            const [from, to, code] = line.split(/\s+/);
-            if (from === undefined || to === undefined || code === undefined) throw new Error(`bad rule: ${line}`);
-            return { from, to, status: Number.parseInt(code, 10), force: code.endsWith('!') };
-        });
+/**
+ * The `[[redirects]]` tables of a netlify.toml → `{ from, to, status, force, signed }`, in order. A
+ * subset of TOML, enough for that file: `key = "string" | integer | true | false`, comments, other
+ * tables skipped. Anything else in a redirect is an error, so a typo cannot pass unnoticed.
+ */
+export function parseTomlRedirects(text) {
+    const rules = [];
+    let current = null;
+    for (const [index, raw] of text.split('\n').entries()) {
+        const line = raw.replace(/\s+#.*$/, '').trim();
+        if (line === '' || line.startsWith('#')) continue;
+        if (line.startsWith('[')) {
+            current = line === '[[redirects]]' ? { force: false } : null;
+            if (current !== null) rules.push(current);
+            continue;
+        }
+        if (current === null) continue;
+        const match = /^([A-Za-z_]+)\s*=\s*(?:"([^"]*)"|(\d+)|(true|false))$/.exec(line);
+        if (match === null) throw new Error(`netlify.toml:${index + 1}: cannot read this redirect line: ${raw}`);
+        const [, key, text_, number, bool] = match;
+        current[key] = text_ ?? (number !== undefined ? Number.parseInt(number, 10) : bool === 'true');
+    }
+    for (const rule of rules) {
+        if (typeof rule.from !== 'string' || typeof rule.to !== 'string' || typeof rule.status !== 'number') {
+            throw new Error(`netlify.toml: a redirect needs from, to and status: ${JSON.stringify(rule)}`);
+        }
+    }
+    return rules;
 }
 
 /** `_headers` → `{ path, headers }[]`. */
