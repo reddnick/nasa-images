@@ -42,9 +42,9 @@
             ADR-0015: the routes' extra control (annotated-images FR-001), after "Clear history", whose slot
             always holds its space, so the extra never moves (FR-002).
         -->
-        @if (rowExtra; as extra) {
+        @if (hasRowExtra) {
             <div data-search-row-extra class="flex h-10 w-10 shrink-0 items-center justify-center">
-                <ng-container *ngComponentOutlet="extra" />
+                <ng-container appRowExtra />
             </div>
         }
     </div>

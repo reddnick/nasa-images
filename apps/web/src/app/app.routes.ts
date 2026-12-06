@@ -1,5 +1,7 @@
 import { Routes } from '@angular/router';
 
+import { SEARCH_ROW_EXTRA } from './core/ui/search-row-extra.token';
+
 // Route files only lazy-load pages (root CLAUDE.md → Thin edges).
 export const routes: Routes = [
     {
@@ -27,6 +29,8 @@ export const routes: Routes = [
                         ...sync.SYNC_PROVIDERS,
                         // platform/pwa: connection, versions, saved-content clearing — reads the three above.
                         ...platform.PLATFORM_PROVIDERS,
+                        // ADR-0015: "Images with polygons" after "Clear history" on the search page's row.
+                        { provide: SEARCH_ROW_EXTRA, useValue: annotations.AnnotatedImagesControlComponent },
                     ],
                     children: [
                         // `/` and `/search`: the same search page (platform/prerender FR-003, Q4).

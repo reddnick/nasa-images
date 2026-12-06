@@ -50,7 +50,8 @@ design.
   [ADR-0015](../../../adr/0015-search-row-slot-filled-by-the-route.md)).
   Annotations owns the control and the panel; a `core/` token names the
   component beside "Clear history"; `app.routes.ts` fills it; the search
-  page renders it with `NgComponentOutlet`. `search` still imports no
+  page renders it with a small `RowExtraDirective`
+  (`ViewContainerRef.createComponent`). `search` still imports no
   other domain.
   - Not chosen: `search` importing `annotations/index.ts` (two domains
     depending on each other); moving the field's row out of the search
@@ -135,13 +136,13 @@ No route. The search page's row gains a slot (D4, ADR-0015):
 
 ```
 search.page.html  row: [search box][clear-history slot][images-control slot]
-                                                        └ NgComponentOutlet of SEARCH_ROW_EXTRA
+                                                        └ RowExtraDirective renders SEARCH_ROW_EXTRA
 app.routes.ts     providers: { provide: SEARCH_ROW_EXTRA, useValue: AnnotatedImagesControlComponent }
 ```
 
 | Piece                             | Kind                                          | Does                                                                                                                                                                   | FR                             |
 | --------------------------------- | --------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------ |
-| `AnnotatedImagesControlComponent` | container (like the viewer dialog)            | The always-shown icon button "Images with polygons" (`aria-expanded`, `aria-controls`); inert until the app is usable; `@defer`s the panel, prefetched on idle         | FR-001–FR-004, FR-024, FR-025  |
+| `AnnotatedImagesControlComponent` | container (like the viewer dialog)            | The always-shown icon button "Images with polygons" (`aria-expanded`, `aria-controls`); no listener before takeover; `@defer`s the panel, prefetched on idle           | FR-001–FR-004, FR-024, FR-025  |
 | `AnnotatedImagesPanelComponent`   | presentational, deferred chunk                | A `cdkConnectedOverlay` under the field's row, full row width; loading / empty / list; listbox semantics; Arrow / Home / End / Enter / Space / Escape; announces count | FR-005, FR-009, FR-020, FR-021 |
 | `AnnotatedImageItemComponent`     | presentational                                | Thumbnail (`ngSrc`, reserved box, placeholder; "Needs a connection" placeholder offline), title (cut, full in the accessible name), "N polygons", the offline mark     | FR-007, FR-008, FR-019         |
 | virtual list                      | `CdkVirtualScrollViewport`, fixed item height | Bounded rows; `scrolledIndexChange` → visible ids for lookups                                                                                                          | FR-010                         |
@@ -221,9 +222,12 @@ image"); the panel has no failed state of its own (FR-009).
 ## Prebuilt page (FR-024, FR-025; prerender FR-001 changed 2026-12-06)
 
 - The control is the same static `<button>` on the server and the client
-  (no count, no state), so hydration matches; it is inert (`disabled`
-  attribute absent, a click ignored) until the store is hydrated — the
-  panel's code is not loaded before.
+  (no count, `aria-expanded="false"`), so hydration matches. Before
+  takeover it has no listener (the app replays no events), so it opens
+  nothing (FR-025); after takeover it opens the panel, which shows its
+  loading state until the store is hydrated (FR-009 and its edge case
+  "just after takeover") — the panel's code loads on that first use or
+  when the browser is idle, never on the first page.
 - `scripts/prebuilt-pages.mts` `checkSearchPage`: requires a button with
   `aria-label="Images with polygons"`; the personal-wording list is
   unchanged (the label matches none of its patterns).

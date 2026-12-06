@@ -29,7 +29,10 @@ component. `core/ui/search-row-extra.token.ts` declares
 nothing rendered); `app.routes.ts` — which already composes the domains'
 providers for the search route — provides it with
 `AnnotatedImagesControlComponent` from `annotations/index.ts`; the search
-page renders it with `NgComponentOutlet` after the "Clear history" slot.
+page renders it after the "Clear history" slot with a small directive of
+its own (`ViewContainerRef.createComponent`; `NgComponentOutlet` was the
+first choice, but it pulled its module of `@angular/common` into the
+initial bundle, +5 kB raw — measured 2026-12-07).
 The component is self-contained (it reads its own store and opens the
 viewer itself), takes no inputs from the page and renders as one static
 button until its deferred panel is used.

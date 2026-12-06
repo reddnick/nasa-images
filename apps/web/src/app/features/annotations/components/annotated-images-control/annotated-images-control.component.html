@@ -1,0 +1,43 @@
+<!--
+    FR-024: the same button on the prebuilt page and in the browser — no count, no state (FR-003, FR-025).
+-->
+<button
+    #trigger
+    matIconButton
+    type="button"
+    aria-label="Images with polygons"
+    [attr.aria-expanded]="isOpen()"
+    [attr.aria-controls]="isOpen() ? panelId : null"
+    (mousedown)="onMouseDown($event)"
+    (click)="toggle()"
+>
+    <svg
+        class="h-5 w-5"
+        viewBox="0 0 24 24"
+        fill="none"
+        stroke="currentColor"
+        stroke-width="2"
+        stroke-linecap="round"
+        stroke-linejoin="round"
+        aria-hidden="true"
+    >
+        <rect x="7" y="7" width="14" height="14" rx="2" />
+        <path d="M17 3H5a2 2 0 0 0-2 2v12" />
+        <path d="m10 17 3-4 2 2.5 1.5-1.5 2.5 3" />
+    </svg>
+</button>
+
+@defer (when isRequested(); prefetch on idle) {
+    <app-annotated-images-panel
+        [open]="isOpen()"
+        [origin]="row()"
+        [width]="rowWidth()"
+        [view]="view()"
+        [offline]="offline()"
+        [itemHeight]="config.itemHeightPx"
+        [overscan]="config.overscanItems"
+        (chosen)="onChosen($event)"
+        (closed)="close($event)"
+        (visibleIdsChange)="onVisible($event)"
+    />
+}

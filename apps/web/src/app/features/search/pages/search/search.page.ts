@@ -1,4 +1,3 @@
-import { NgComponentOutlet } from '@angular/common';
 import {
     afterNextRender,
     Component,
@@ -40,6 +39,8 @@ import {
     selectTail,
 } from '../../state/search.selectors';
 
+import { RowExtraDirective } from './row-extra.directive';
+
 /** Row height in CSS px — must equal `--row-height` in styles.css (FR-012). */
 export const ROW_HEIGHT_PX = 88;
 
@@ -59,7 +60,7 @@ const IDLE_TAIL: Tail = { kind: 'idle' };
         PreconnectOnFocusDirective,
         MatButton,
         MatIconButton,
-        NgComponentOutlet,
+        RowExtraDirective,
     ],
     templateUrl: './search.page.html',
     styleUrl: './search.page.scss',
@@ -103,8 +104,8 @@ export class SearchPage {
     protected readonly maxLength = this.config.maxLength;
     protected readonly prefetchRows = this.config.prefetchRows;
     protected readonly rowHeight = ROW_HEIGHT_PX;
-    /** ADR-0015: what the routes put after "Clear history" (annotated-images: "Images with polygons"). */
-    protected readonly rowExtra = inject(SEARCH_ROW_EXTRA);
+    /** ADR-0015: whether the routes put something after "Clear history" (annotated-images: "Images with polygons"). */
+    protected readonly hasRowExtra = inject(SEARCH_ROW_EXTRA) !== null;
     /** SC-001: the field warms this connection on focus, so the first search skips the TLS handshake. */
     protected readonly nasaApiOrigin = new URL(inject(NASA_API_BASE_URL)).origin;
 

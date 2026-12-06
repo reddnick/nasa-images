@@ -35,3 +35,6 @@ export type ImagesPanelView =
 
 /** FR-008: the title of an image whose title is not known. */
 export const UNTITLED_IMAGE = 'Untitled image';
+
+/** FR-021: the images panel's element id, which the images control's `aria-controls` names. */
+export const ANNOTATED_IMAGES_PANEL_ID = 'annotated-images-panel';

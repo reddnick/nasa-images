@@ -18,13 +18,10 @@ import {
 } from '@angular/core';
 
 import { DEFAULT_ANNOTATED_IMAGES_CONFIG } from '../../../../core/config/annotated-images-config.token';
-import { AnnotatedImageItem, ImagesPanelView } from '../../data/annotated-images.models';
+import { ANNOTATED_IMAGES_PANEL_ID, AnnotatedImageItem, ImagesPanelView } from '../../data/annotated-images.models';
 import { AnnotatedImageItemComponent } from '../annotated-image-item/annotated-image-item.component';
 
 import { PanelHeightDirective } from './panel-height.directive';
-
-/** The panel's element id, which the images control's `aria-controls` names (FR-021). */
-export const ANNOTATED_IMAGES_PANEL_ID = 'annotated-images-panel';
 
 const OPTION_ID_PREFIX = 'annotated-image-';
 
@@ -122,14 +119,18 @@ export class AnnotatedImagesPanelComponent {
     constructor() {
         // FR-020: opened, the focus goes to the first item (or the message); FR-009: when the list
         // replaces the loading message, the focus follows it.
+        // When the last image goes, the images control takes the focus (FR-011), not the empty message.
         let wasOpen = false;
+        let previousStatus: ImagesPanelView['status'] | null = null;
         effect(() => {
             const open = this.open();
             const status = this.view().status;
             untracked(() => {
                 const isOpening = open && !wasOpen;
+                const isLoaded = previousStatus === 'loading' && status !== 'loading';
                 wasOpen = open;
-                if (!open) return;
+                previousStatus = status;
+                if (!open || (!isOpening && !isLoaded)) return;
                 if (isOpening) this.activeId.set(this.items()[0]?.id ?? null);
                 afterNextRender(() => this.focusMain(status), { injector: this.injector });
             });
