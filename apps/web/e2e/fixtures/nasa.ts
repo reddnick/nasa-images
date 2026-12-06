@@ -40,7 +40,7 @@ export const VIEWER_IMAGE = { width: 400, height: 300 } as const;
 const PAGE_SIZE = 50;
 
 /** 1×1 transparent PNG, so thumbnails "load" without a network. */
-const PIXEL = Buffer.from(
+export const PIXEL = Buffer.from(
     'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=',
     'base64',
 );
@@ -146,7 +146,7 @@ export async function mockNasa(page: Page | BrowserContext, phrases: Record<stri
 const viewerPngs = new Map<string, Buffer>();
 
 /** A solid dark PNG of the promised size, built once per size — no binary fixture in the repository. */
-function viewerPicture({ width, height }: { width: number; height: number }): Buffer {
+export function viewerPicture({ width, height }: { width: number; height: number }): Buffer {
     const key = `${width}x${height}`;
     let png = viewerPngs.get(key);
     if (!png) {

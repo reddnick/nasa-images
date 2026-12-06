@@ -1,5 +1,6 @@
 import type { BrowserContext, Page } from '@playwright/test';
 
+import { PIXEL, VIEWER_IMAGE, viewerPicture } from '../fixtures/nasa';
 import { expect } from '../fixtures/test';
 import { APP_READY } from '../prebuilt/app-scripts';
 
@@ -36,5 +37,48 @@ export async function appFileRequests(page: Page): Promise<string[]> {
             .getEntriesByType('resource')
             .map(entry => new URL(entry.name).pathname)
             .filter(path => /\.(js|css|html)$/.test(path)),
+    );
+}
+
+/**
+ * The API's image proxy (FR-011, ADR-0012), mocked for the context: a `~medium` picture at the size the
+ * NASA mock promises, a 1×1 pixel for anything else. Counts the requests.
+ */
+export async function mockImageProxy(context: BrowserContext): Promise<{ readonly requests: string[] }> {
+    const requests: string[] = [];
+    await context.route('**/api/v1/image-assets/**', async route => {
+        const url = route.request().url();
+        requests.push(new URL(url).pathname);
+        await route.fulfill({
+            status: 200,
+            contentType: 'image/png',
+            body: url.includes('~medium') ? viewerPicture(VIEWER_IMAGE) : PIXEL,
+        });
+    });
+    return { requests };
+}
+
+/** How many items the Offline Store holds (IndexedDB `nasa-search-offline`, `entries`). */
+export function savedCount(page: Page): Promise<number> {
+    return page.evaluate(
+        () =>
+            new Promise<number>(resolve => {
+                const open = indexedDB.open('nasa-search-offline');
+                open.onerror = (): void => resolve(-1);
+                open.onsuccess = (): void => {
+                    const db = open.result;
+                    if (!db.objectStoreNames.contains('entries')) {
+                        db.close();
+                        resolve(0);
+                        return;
+                    }
+                    const count = db.transaction('entries').objectStore('entries').count();
+                    count.onsuccess = (): void => {
+                        db.close();
+                        resolve(count.result);
+                    };
+                    count.onerror = (): void => resolve(-1);
+                };
+            }),
     );
 }
