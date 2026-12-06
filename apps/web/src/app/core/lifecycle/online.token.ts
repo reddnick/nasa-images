@@ -23,3 +23,17 @@ export const NETWORK_ONLINE = new InjectionToken<Observable<boolean>>('NETWORK_O
         );
     },
 });
+
+/**
+ * The same belief as `NETWORK_ONLINE`, read at the moment of the call, for
+ * checks that need the value now rather than a stream: the retry interceptor
+ * never retries offline (FR-012, FR-009), search reads saved results only
+ * offline (FR-010). No window (no browser): online.
+ */
+export const NETWORK_ONLINE_NOW = new InjectionToken<() => boolean>('NETWORK_ONLINE_NOW', {
+    providedIn: 'root',
+    factory: (): (() => boolean) => {
+        const view = inject(DOCUMENT).defaultView;
+        return (): boolean => view?.navigator.onLine ?? true;
+    },
+});
