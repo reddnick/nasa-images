@@ -5,12 +5,15 @@ import { MockStore, provideMockStore } from '@ngrx/store/testing';
 import { Observable, of, throwError } from 'rxjs';
 import { TestScheduler } from 'rxjs/testing';
 
+import { DEFAULT_OFFLINE_CONFIG } from '../../../core/config/offline-config.token';
 import { DEFAULT_SEARCH_CONFIG, SearchConfig } from '../../../core/config/search-config.token';
 import { createAppError } from '../../../core/error/app-error';
 import { AppLogger } from '../../../core/logging/app-logger';
 import { NasaImagesApi } from '../data/nasa-images.api';
+import { SavedResults } from '../data/saved-results';
 import { SearchBatch } from '../data/search.models';
 
+import { selectHistoryHydrated, selectStoredEntries } from './history.selectors';
 import { searchActions } from './search.actions';
 import { searchEffects } from './search.effects';
 import { selectLoadRequest, selectPhrase } from './search.selectors';
@@ -18,6 +21,10 @@ import { selectLoadRequest, selectPhrase } from './search.selectors';
 const CONFIG: SearchConfig = { ...DEFAULT_SEARCH_CONFIG, pauseMs: 300, minLength: 2, maxLength: 100 };
 
 const batch = (phrase: string, page: number, total: number): SearchBatch => ({ phrase, page, total, results: [] });
+
+const ONLINE = (): boolean => true;
+const OFFLINE = (): boolean => false;
+const NOTHING_SAVED = { read: vi.fn(), save: vi.fn(), keepOnly: vi.fn() } as unknown as SavedResults;
 
 describe('search effects', () => {
     let scheduler: TestScheduler;
@@ -108,7 +115,7 @@ describe('search effects', () => {
                     search: vi.fn(() => cold('--b|', { b: { batch: batch('moon', 1, 10), fetchedAt: 0 } })),
                 } as unknown as NasaImagesApi;
                 const actions$ = hot('r', { r: searchActions.searchRequested({ phrase: 'moon' }) });
-                expectObservable(searchEffects.loadFirstPage(actions$, api)).toBe('--l', {
+                expectObservable(searchEffects.loadFirstPage(actions$, api, ONLINE, NOTHING_SAVED)).toBe('--l', {
                     l: searchActions.batchLoaded({ batch: batch('moon', 1, 10), fetchedAt: 0 }),
                 });
                 scheduler.flush();
@@ -127,7 +134,7 @@ describe('search effects', () => {
                     a: searchActions.searchRequested({ phrase: 'moon' }),
                     b: searchActions.searchRequested({ phrase: 'mars' }),
                 });
-                expectObservable(searchEffects.loadFirstPage(actions$, api)).toBe('----l', {
+                expectObservable(searchEffects.loadFirstPage(actions$, api, ONLINE, NOTHING_SAVED)).toBe('----l', {
                     l: searchActions.batchLoaded({ batch: batch('mars', 1, 5), fetchedAt: 0 }),
                 });
                 expectSubscriptions(moon.subscriptions).toBe('^-!');
@@ -142,7 +149,7 @@ describe('search effects', () => {
                     a: searchActions.searchRequested({ phrase: 'moon' }),
                     c: searchActions.inputCleared(),
                 });
-                expectObservable(searchEffects.loadFirstPage(actions$, api)).toBe('');
+                expectObservable(searchEffects.loadFirstPage(actions$, api, ONLINE, NOTHING_SAVED)).toBe('');
                 expectSubscriptions(moon.subscriptions).toBe('^-!');
             });
         });
@@ -155,7 +162,7 @@ describe('search effects', () => {
                     a: searchActions.searchRequested({ phrase: 'oberon' }),
                     t: searchActions.inputTooShort({ phrase: 'o' }),
                 });
-                expectObservable(searchEffects.loadFirstPage(actions$, api)).toBe('');
+                expectObservable(searchEffects.loadFirstPage(actions$, api, ONLINE, NOTHING_SAVED)).toBe('');
                 expectSubscriptions(moon.subscriptions).toBe('^-!');
             });
         });
@@ -165,7 +172,7 @@ describe('search effects', () => {
                 const error = createAppError('network.unavailable', { status: 503, cause: new Error('raw') });
                 const api = { search: vi.fn(() => throwError(() => error)) } as unknown as NasaImagesApi;
                 const actions$ = hot('r', { r: searchActions.searchRequested({ phrase: 'moon' }) });
-                expectObservable(searchEffects.loadFirstPage(actions$, api)).toBe('f', {
+                expectObservable(searchEffects.loadFirstPage(actions$, api, ONLINE, NOTHING_SAVED)).toBe('f', {
                     f: searchActions.batchFailed({
                         phrase: 'moon',
                         page: 1,
@@ -179,7 +186,7 @@ describe('search effects', () => {
             scheduler.run(({ hot, expectObservable }) => {
                 const api = { search: vi.fn(() => throwError(() => new Error('boom'))) } as unknown as NasaImagesApi;
                 const actions$ = hot('r', { r: searchActions.searchRequested({ phrase: 'moon' }) });
-                expectObservable(searchEffects.loadFirstPage(actions$, api)).toBe('f', {
+                expectObservable(searchEffects.loadFirstPage(actions$, api, ONLINE, NOTHING_SAVED)).toBe('f', {
                     f: searchActions.batchFailed({
                         phrase: 'moon',
                         page: 1,
@@ -398,6 +405,116 @@ describe('search effects', () => {
                 'Announcement failed',
                 expect.objectContaining({ action: searchActions.batchFailed.type }),
             );
+        });
+    });
+
+    describe('PWA: offline search', () => {
+        it('FR-009, FR-010: offline, a search reads the saved results and makes no request', () => {
+            scheduler.run(({ hot, cold, expectObservable }) => {
+                const api = { search: vi.fn() } as unknown as NasaImagesApi;
+                const saved = {
+                    read: vi.fn(() => cold('-r|', { r: { batch: batch('moon', 1, 10), savedAt: 42 } })),
+                } as unknown as SavedResults;
+                const actions$ = hot('r', { r: searchActions.searchRequested({ phrase: 'moon' }) });
+                expectObservable(searchEffects.loadFirstPage(actions$, api, OFFLINE, saved)).toBe('-l', {
+                    l: searchActions.savedBatchLoaded({ batch: batch('moon', 1, 10), savedAt: 42 }),
+                });
+                scheduler.flush();
+                expect(api.search).not.toHaveBeenCalled();
+                expect(saved.read).toHaveBeenCalledWith('moon');
+            });
+        });
+
+        it('FR-009: offline, a phrase without saved results gets savedBatchMissing, with no request and no retry', () => {
+            scheduler.run(({ hot, cold, expectObservable }) => {
+                const api = { search: vi.fn() } as unknown as NasaImagesApi;
+                const saved = { read: vi.fn(() => cold('-n|', { n: null })) } as unknown as SavedResults;
+                const actions$ = hot('r', { r: searchActions.searchRequested({ phrase: 'jupiter' }) });
+                expectObservable(searchEffects.loadFirstPage(actions$, api, OFFLINE, saved)).toBe('-m', {
+                    m: searchActions.savedBatchMissing({ phrase: 'jupiter' }),
+                });
+                scheduler.flush();
+                expect(api.search).not.toHaveBeenCalled();
+            });
+        });
+
+        it('FR-010: online, saved results are never read', () => {
+            scheduler.run(({ hot, cold, expectObservable }) => {
+                const api = {
+                    search: vi.fn(() => cold('-b|', { b: { batch: batch('moon', 1, 10), fetchedAt: 7 } })),
+                } as unknown as NasaImagesApi;
+                const saved = { read: vi.fn() } as unknown as SavedResults;
+                const actions$ = hot('r', { r: searchActions.searchRequested({ phrase: 'moon' }) });
+                expectObservable(searchEffects.loadFirstPage(actions$, api, ONLINE, saved)).toBe('-l', {
+                    l: searchActions.batchLoaded({ batch: batch('moon', 1, 10), fetchedAt: 7 }),
+                });
+                scheduler.flush();
+                expect(saved.read).not.toHaveBeenCalled();
+            });
+        });
+
+        it('FR-007: the first batch from the network is saved with its fetch time; later batches are not', () => {
+            scheduler.run(({ hot, expectObservable }) => {
+                const saved = { save: vi.fn(() => Promise.resolve(true)) } as unknown as SavedResults;
+                const actions$ = hot('ab', {
+                    a: searchActions.batchLoaded({ batch: batch('moon', 1, 10), fetchedAt: 7 }),
+                    b: searchActions.batchLoaded({ batch: batch('moon', 2, 10), fetchedAt: 8 }),
+                });
+                expectObservable(searchEffects.saveFirstBatch(actions$, saved)).toBe('');
+                scheduler.flush();
+                expect(saved.save).toHaveBeenCalledTimes(1);
+                expect(saved.save).toHaveBeenCalledWith(batch('moon', 1, 10), 7);
+            });
+        });
+
+        it('FR-008: once the history is loaded, saved results are kept for its 20 most recently used phrases', () => {
+            scheduler.run(({ expectObservable }) => {
+                const entry = (phrase: string, lastUsedAt: number): unknown => ({ phrase, lastUsedAt });
+                const entries = Array.from({ length: 22 }, (_, index) => entry(`p${index}`, index));
+                const store = TestBed.configureTestingModule({
+                    providers: [
+                        provideMockStore({
+                            selectors: [
+                                { selector: selectHistoryHydrated, value: true },
+                                { selector: selectStoredEntries, value: entries },
+                            ],
+                        }),
+                    ],
+                }).inject(MockStore);
+                const saved = { keepOnly: vi.fn(() => Promise.resolve(true)) } as unknown as SavedResults;
+                expectObservable(searchEffects.pruneSavedResults(store, saved, { ...DEFAULT_OFFLINE_CONFIG })).toBe('');
+                scheduler.flush();
+                expect(saved.keepOnly).toHaveBeenCalledTimes(1);
+                expect(saved.keepOnly).toHaveBeenCalledWith(Array.from({ length: 20 }, (_, index) => `p${21 - index}`));
+            });
+        });
+
+        it('FR-008: nothing is pruned before the history is loaded, so a slow start never empties the saved results', () => {
+            scheduler.run(({ expectObservable }) => {
+                const store = TestBed.configureTestingModule({
+                    providers: [
+                        provideMockStore({
+                            selectors: [
+                                { selector: selectHistoryHydrated, value: false },
+                                { selector: selectStoredEntries, value: [] },
+                            ],
+                        }),
+                    ],
+                }).inject(MockStore);
+                const saved = { keepOnly: vi.fn() } as unknown as SavedResults;
+                expectObservable(searchEffects.pruneSavedResults(store, saved, { ...DEFAULT_OFFLINE_CONFIG })).toBe('');
+                scheduler.flush();
+                expect(saved.keepOnly).not.toHaveBeenCalled();
+            });
+        });
+
+        it('FR-009, User Story 2 scenario 6: the connection coming back is reported once per return', () => {
+            scheduler.run(({ hot, expectObservable }) => {
+                const online$ = hot('t-f-t-t-f-t', { t: true, f: false });
+                expectObservable(searchEffects.connectionReturned(online$)).toBe('----r-----r', {
+                    r: searchActions.connectionReturned(),
+                });
+            });
         });
     });
 });

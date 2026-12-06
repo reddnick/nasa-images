@@ -442,7 +442,9 @@ hasPolygons = false)` (the last for a viewer image, FR-028) maps the
   - `pruneSavedResults` — `selectStoredEntries` (history) changes,
     `debounceTime(500)` → the 20 phrases with the newest `lastUsedAt` →
     `keepOnly`. This also runs once at start, so 7-day expiry applies
-    without a search (FR-008).
+    without a search (FR-008) — but only once `selectHistoryHydrated` is
+    `true`: the empty history before hydration would remove every saved
+    batch _(T623, 2026-12-06)_.
 
 #### Offline search — FR-009, FR-010
 

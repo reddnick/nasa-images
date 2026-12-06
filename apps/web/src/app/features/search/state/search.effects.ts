@@ -6,23 +6,33 @@ import { Action, Store } from '@ngrx/store';
 import {
     catchError,
     debounce,
+    debounceTime,
+    defer,
     distinctUntilChanged,
     exhaustMap,
     filter,
+    ignoreElements,
     map,
+    mergeMap,
+    Observable,
     of,
+    pairwise,
     switchMap,
     takeUntil,
     tap,
     timer,
 } from 'rxjs';
 
+import { OFFLINE_CONFIG, OfflineConfig } from '../../../core/config/offline-config.token';
 import { SEARCH_CONFIG, SearchConfig } from '../../../core/config/search-config.token';
 import { toAppError, withoutCause } from '../../../core/error/app-error';
+import { NETWORK_ONLINE, NETWORK_ONLINE_NOW } from '../../../core/lifecycle/online.token';
 import { AppLogger } from '../../../core/logging/app-logger';
 import { NasaImagesApi } from '../data/nasa-images.api';
 import { isTooShort, normalisePhrase } from '../data/phrase';
+import { SavedResults } from '../data/saved-results';
 
+import { selectHistoryHydrated, selectStoredEntries } from './history.selectors';
 import { searchActions } from './search.actions';
 import { selectLoadRequest, selectPhrase } from './search.selectors';
 
@@ -54,21 +64,95 @@ const typeahead = createEffect(
  * Page 1 of a new phrase. `switchMap` abandons the previous phrase's
  * request — with fetch, it is really aborted (FR-005) — and so do clearing
  * the field (FR-006) and shortening it below the minimum (QA re-test,
- * 2026-12-03).
+ * 2026-12-03). PWA FR-009, FR-010: while the device reports itself offline
+ * the saved first batch is read instead, with no request; online, saved
+ * results are never read.
  */
 const loadFirstPage = createEffect(
-    (actions$ = inject(Actions), api: NasaImagesApi = inject(NasaImagesApi)) => {
+    (
+        actions$ = inject(Actions),
+        api: NasaImagesApi = inject(NasaImagesApi),
+        isOnlineNow: () => boolean = inject(NETWORK_ONLINE_NOW),
+        saved: SavedResults = inject(SavedResults),
+    ) => {
         return actions$.pipe(
             ofType(searchActions.searchRequested),
             switchMap(({ phrase }) =>
-                api.search(phrase, 1).pipe(
-                    map(({ batch, fetchedAt }) => searchActions.batchLoaded({ batch, fetchedAt })),
-                    catchError((error: unknown) =>
-                        of(searchActions.batchFailed({ phrase, page: 1, error: withoutCause(toAppError(error)) })),
-                    ),
+                (isOnlineNow() ? fromNetwork(api, phrase) : fromSaved(saved, phrase)).pipe(
                     takeUntil(actions$.pipe(ofType(searchActions.inputCleared, searchActions.inputTooShort))),
                 ),
             ),
+        );
+    },
+    { functional: true },
+);
+
+function fromNetwork(api: NasaImagesApi, phrase: string): Observable<Action> {
+    return api.search(phrase, 1).pipe(
+        map(({ batch, fetchedAt }) => searchActions.batchLoaded({ batch, fetchedAt })),
+        catchError((error: unknown) =>
+            of(searchActions.batchFailed({ phrase, page: 1, error: withoutCause(toAppError(error)) })),
+        ),
+    );
+}
+
+function fromSaved(saved: SavedResults, phrase: string): Observable<Action> {
+    return defer(() => saved.read(phrase)).pipe(
+        map(found =>
+            found
+                ? searchActions.savedBatchLoaded({ batch: found.batch, savedAt: found.savedAt })
+                : searchActions.savedBatchMissing({ phrase }),
+        ),
+    );
+}
+
+/** PWA FR-007: the first batch from the network is saved with its fetch time; the store logs a refusal (FR-027). */
+const saveFirstBatch = createEffect(
+    (actions$ = inject(Actions), saved: SavedResults = inject(SavedResults)) => {
+        return actions$.pipe(
+            ofType(searchActions.batchLoaded),
+            filter(({ batch }) => batch.page === 1),
+            mergeMap(({ batch, fetchedAt }) => defer(() => saved.save(batch, fetchedAt)).pipe(ignoreElements())),
+        );
+    },
+    { functional: true, dispatch: false },
+);
+
+/**
+ * PWA FR-008: saved results are kept only for the history's most recently used phrases — at start
+ * (so the 7-day expiry runs without a search) and whenever the history changes. Not before the
+ * history is loaded: an empty list then would remove everything.
+ */
+const pruneSavedResults = createEffect(
+    (
+        store = inject(Store),
+        saved: SavedResults = inject(SavedResults),
+        config: OfflineConfig = inject(OFFLINE_CONFIG),
+    ) => {
+        return store.select(selectHistoryHydrated).pipe(
+            filter(Boolean),
+            switchMap(() => store.select(selectStoredEntries)),
+            debounceTime(500),
+            map(entries =>
+                [...entries]
+                    .sort((a, b) => b.lastUsedAt - a.lastUsedAt)
+                    .slice(0, config.resultsKept)
+                    .map(entry => entry.phrase),
+            ),
+            distinctUntilChanged((a, b) => a.length === b.length && a.every((phrase, index) => phrase === b[index])),
+            switchMap(phrases => defer(() => saved.keepOnly(phrases)).pipe(ignoreElements())),
+        );
+    },
+    { functional: true, dispatch: false },
+);
+
+/** PWA FR-009, User Story 2 scenario 6: the device came back online — a saved list may scroll on. */
+const connectionReturned = createEffect(
+    (online$: Observable<boolean> = inject(NETWORK_ONLINE)) => {
+        return online$.pipe(
+            pairwise(),
+            filter(([before, now]) => !before && now),
+            map(() => searchActions.connectionReturned()),
         );
     },
     { functional: true },
@@ -188,4 +272,14 @@ const announce = createEffect(
     { functional: true, dispatch: false },
 );
 
-export const searchEffects = { typeahead, loadFirstPage, loadNextPage, retry, report, announce };
+export const searchEffects = {
+    typeahead,
+    loadFirstPage,
+    saveFirstBatch,
+    pruneSavedResults,
+    connectionReturned,
+    loadNextPage,
+    retry,
+    report,
+    announce,
+};
