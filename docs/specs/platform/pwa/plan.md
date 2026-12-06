@@ -330,7 +330,16 @@ which gains `...platform.PLATFORM_PROVIDERS` after `SYNC_PROVIDERS`.
   navigation never waits for the network (FR-001, SC-001). The
   production `index` option sets `preloadInitial: true`: with
   `serviceWorker` on it defaults to `false` and would drop the prebuilt
-  pages' `modulepreload` links (prerender hand-off). There are **no `dataGroups`**:
+  pages' `modulepreload` links (prerender hand-off).
+- `pnpm build` ends with `ngsw-config dist/web/browser ngsw-config.json`:
+  `preload-first-page.mts` rewrites every HTML file after `ng build`, so
+  the `ngsw.json` the builder wrote would hash the old files and the worker
+  would refuse its own version; regenerating it last keeps every hash true.
+  The builder also forces `index` to `index.csr.html` with prerender on,
+  the same file the config names. The prebuilt-page suite blocks workers
+  (`serviceWorkers: 'block'`): it checks the pages, and its self-signed
+  HTTPS server cannot register one; the worker has its own suite
+  _(T658, 2026-12-06)_. There are **no `dataGroups`**:
   the worker passes NASA and `/api` requests straight to the network and
   stores none of them (FR-004, FR-010, FR-023).
 - There is no `manifest.webmanifest` and no install prompt handling (spec
@@ -344,8 +353,8 @@ which gains `...platform.PLATFORM_PROVIDERS` after `SYNC_PROVIDERS`.
 #### Registration — FR-003
 
 `app.config.ts`: `provideServiceWorker('ngsw-worker.js')`, followed by
-`{ provide: SwRegistrationOptions, useFactory }` (the documented
-override). That gives `enabled: !isDevMode()` and a `registrationStrategy`
+`{ provide: SwRegistrationOptions, useFactory: swRegistrationOptions }`
+(the documented override, `core/pwa/sw-registration.ts`). That gives `enabled: !isDevMode()` and a `registrationStrategy`
 returning `inject(SwRegistrationGate).opened$`.
 `core/pwa/sw-registration-gate.ts` is a one-shot gate that the platform
 effect `openRegistrationGate` opens only once all of these hold: the first

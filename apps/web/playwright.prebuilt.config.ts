@@ -19,6 +19,9 @@ export default defineConfig({
     use: {
         baseURL: 'https://localhost:4401',
         ignoreHTTPSErrors: true,
+        // platform/pwa: these checks are about the prebuilt pages, and the worker cannot register over this
+        // server's self-signed certificate anyway (NG05604); the worker's own suite is playwright.pwa.config.ts.
+        serviceWorkers: 'block',
         trace: 'on-first-retry',
     },
     webServer: {

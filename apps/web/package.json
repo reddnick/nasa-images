@@ -4,7 +4,7 @@
   "scripts": {
     "ng": "ng",
     "start": "ng serve",
-    "build": "node scripts/build.mts && node scripts/preload-first-page.mts && node scripts/check-prebuilt-pages.mts",
+    "build": "node scripts/build.mts && node scripts/preload-first-page.mts && node scripts/check-prebuilt-pages.mts && ngsw-config dist/web/browser ngsw-config.json",
     "build:csr": "ng build --configuration production,csr --stats-json && node scripts/preload-first-page.mts",
     "watch": "ng build --watch --configuration development",
     "test": "ng test --watch=false && node --test 'scripts/**/*.spec.mts'",
