@@ -24,7 +24,7 @@ type — no button, no Enter." and to add a button next to "Clear history"
 every image with polygons that opens the viewer (`handoff/decisions.md`).
 The spec was approved the same day with the answers to Q1–Q8 and the two
 ordering rules. The owner answered the plan's four choices the same day
-(plan «Decisions» D1–D4, ADR-0014); tasks shaped by one name it.
+(plan «Decisions» D1–D4, ADR-0015); tasks shaped by one name it.
 
 ## Hint sentence (typeahead FR-018, prerender FR-001, changed 2026-12-06)
 
@@ -38,7 +38,7 @@ and [`platform/prerender/tasks.md`](../../platform/prerender/tasks.md).
 
 ## Decisions
 
-- [x] T905 — 0433cb5 (the four answers in `handoff/decisions.md`); folded into plan «Decisions» D1–D4 and ADR-0014 (Proposed) in the next commit · Owner answers plan Q1–Q4 → `handoff/decisions.md`, the plan's sections; an ADR for the search-row slot — plan «Decisions» · `docs/adr/0014-search-row-slot-filled-by-the-route.md`
+- [x] T905 — 0433cb5 (the four answers in `handoff/decisions.md`); folded into plan «Decisions» D1–D4 and ADR-0015 (Proposed) in the next commit · Owner answers plan Q1–Q4 → `handoff/decisions.md`, the plan's sections; an ADR for the search-row slot — plan «Decisions» · `docs/adr/0015-search-row-slot-filled-by-the-route.md`
 
 ## Web — data and state
 
@@ -57,7 +57,7 @@ and [`platform/prerender/tasks.md`](../../platform/prerender/tasks.md).
 
 ## Web — control and panel
 
-- [ ] T930 `SEARCH_ROW_EXTRA` token, the search page's slot after "Clear history", the provider in `app.routes.ts` — FR-001, FR-002, FR-022 (D4, ADR-0014) · `core/ui/search-row-extra.token.ts`, `features/search/pages/search/search.page.{ts,html,spec.ts}`, `app.routes.ts`, `eslint.config.mjs` if a zone needs it
+- [ ] T930 `SEARCH_ROW_EXTRA` token, the search page's slot after "Clear history", the provider in `app.routes.ts` — FR-001, FR-002, FR-022 (D4, ADR-0015) · `core/ui/search-row-extra.token.ts`, `features/search/pages/search/search.page.{ts,html,spec.ts}`, `app.routes.ts`, `eslint.config.mjs` if a zone needs it
 - [ ] T931 `AnnotatedImagesControlComponent` + tests: always shown, name "Images with polygons", `aria-expanded`, inert before the store is hydrated, panel `@defer`red and prefetched on idle — FR-001, FR-003, FR-004, FR-025 · `features/annotations/components/annotated-images-control/*`, `features/annotations/index.ts`
 - [ ] T932 `AnnotatedImageItemComponent` + tests: thumbnail with reserved box and placeholder, "Needs a connection" placeholder and mark offline, cut title with the full one in the accessible name, "1 polygon" / "N polygons" — FR-007, FR-008, FR-019, FR-021 · `features/annotations/components/annotated-image-item/*`
 - [ ] T933 `AnnotatedImagesPanelComponent` + tests: overlay under the field's row, full width at 360 px; loading / empty / list; virtual list with visible ids out; keyboard (Arrow, Home, End, Enter, Space, Escape), focus rules when an item leaves, `focusout` closes except into the viewer, count announced once — FR-005, FR-009, FR-010, FR-011, FR-015, FR-020, FR-021, FR-023 · `features/annotations/components/annotated-images-panel/*`
@@ -90,4 +90,4 @@ and [`platform/prerender/tasks.md`](../../platform/prerender/tasks.md).
 
 ## Open
 
-- Plan approval (status Draft) and ADR-0014 acceptance (Proposed) — the owner; they block T910 onwards.
+- Plan approval (status Draft) and ADR-0015 acceptance (Proposed) — the owner; they block T910 onwards.

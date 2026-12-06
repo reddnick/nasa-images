@@ -5,7 +5,7 @@ status: Approved
 owner: '@reddnick'
 created: 2026-12-06
 updated: 2026-12-06
-related-adrs: [ADR-0002, ADR-0003, ADR-0011, ADR-0013, ADR-0014]
+related-adrs: [ADR-0002, ADR-0003, ADR-0011, ADR-0013, ADR-0015]
 ---
 
 # Plan: Annotated Images
@@ -47,7 +47,7 @@ design.
     sign-out, `platform/pwa` FR-025); every image looked up when the panel
     opens (500 requests per opening at the account's quota).
 - **D4 — A slot on the search page** (owner: "A slot on the search page";
-  [ADR-0014](../../../adr/0014-search-row-slot-filled-by-the-route.md)).
+  [ADR-0015](../../../adr/0015-search-row-slot-filled-by-the-route.md)).
   Annotations owns the control and the panel; a `core/` token names the
   component beside "Clear history"; `app.routes.ts` fills it; the search
   page renders it with `NgComponentOutlet`. `search` still imports no
@@ -129,7 +129,7 @@ it directly), added to the search domain's existing client:
 
 ## Web
 
-No route. The search page's row gains a slot (D4, ADR-0014):
+No route. The search page's row gains a slot (D4, ADR-0015):
 
 ```
 search.page.html  row: [search box][clear-history slot][images-control slot]
@@ -333,7 +333,7 @@ Every FR is covered.
   [ADR-0003](../../../adr/0003-nasa-images-over-other-public-apis.md),
   [ADR-0011](../../../adr/0011-saved-content-in-indexeddb-through-own-wrapper.md),
   [ADR-0013](../../../adr/0013-build-time-prerender-with-hydration.md),
-  [ADR-0014](../../../adr/0014-search-row-slot-filled-by-the-route.md)
+  [ADR-0015](../../../adr/0015-search-row-slot-filled-by-the-route.md)
 - Plans touched: [`search/typeahead-results`](../../search/typeahead-results/plan.md)
   (hint, lookup), [`platform/prerender`](../../platform/prerender/plan.md)
   (build check), [`annotations/polygon-editor`](../polygon-editor/plan.md)

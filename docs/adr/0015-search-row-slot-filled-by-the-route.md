@@ -1,12 +1,12 @@
 ---
-id: ADR-0014
+id: ADR-0015
 title: Search row slot filled by the route
 status: Proposed
 date: 2026-12-06
 deciders: ['@reddnick']
 ---
 
-# ADR-0014: Search Row Slot Filled by the Route
+# ADR-0015: Search Row Slot Filled by the Route
 
 ## Context
 
