@@ -14,7 +14,7 @@ ADRs are scarce by design. First **gate**, then guide.
 - A new contributor would reasonably ask "why?" and the code cannot answer.
 
 None true → refuse: it is a routine choice that follows from the
-conventions. A one-line entry in `HANDOFF.md` → Decisions is enough.
+conventions. A one-line entry in `handoff/decisions.md` is enough.
 
 Typical ADR-worthy choices in this stack: storage (in-memory vs Postgres,
 which ORM), state management (plain signal stores vs a library), auth

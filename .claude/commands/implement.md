@@ -34,7 +34,7 @@ Implement the tasks in `$ARGUMENTS`.
 6. Tick the box with evidence: `— <short hash>` (and test counts for test
    tasks). Update `updated:` in the frontmatter.
 7. If the code had to differ from the plan, fix the plan in the same commit
-   and add a line to `HANDOFF.md` → Deviations.
+   and add a line to `handoff/deviations.md`.
 
 ## At the end
 
