@@ -41,7 +41,7 @@ services:
         sync: false
       # The Netlify site; add a custom domain here too if one is set up.
       - key: CORS_ORIGINS
-        value: https://nasa-images.netlify.app
+        value: https://nasa-image-search.netlify.app
       # Render's own proxy is the one hop in front of the process; the visitor's address comes from
       # Netlify's header below, on requests Netlify signed (docs/deploy.md, "The visitor's address").
       - key: TRUST_PROXY
