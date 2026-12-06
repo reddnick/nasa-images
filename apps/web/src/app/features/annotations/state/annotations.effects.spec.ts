@@ -1,13 +1,15 @@
 import { Component, Type } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { MatDialogConfig, MatDialogRef } from '@angular/material/dialog';
-import { Store } from '@ngrx/store';
+import { Action, Store } from '@ngrx/store';
 import { MockStore, provideMockStore } from '@ngrx/store/testing';
 import { isObservable, map, NEVER, Observable, of, shareReplay, throwError } from 'rxjs';
 import { TestScheduler } from 'rxjs/testing';
 
 import { DeviceCopyGate } from '../../../core/auth/device-copy-gate';
+import { DEFAULT_ANNOTATED_IMAGES_CONFIG } from '../../../core/config/annotated-images-config.token';
 import { DEFAULT_ANNOTATIONS_CONFIG } from '../../../core/config/annotations-config.token';
+import { createAppError } from '../../../core/error/app-error';
 import { AppLogger } from '../../../core/logging/app-logger';
 import { OfflineImages } from '../../../core/offline/offline-images';
 import { OfflineStore } from '../../../core/offline/offline-store';
@@ -18,7 +20,7 @@ import { AnnotationsSnapshot, AnnotationsStorage } from '../data/annotations-sto
 
 import { annotationsActions } from './annotations.actions';
 import { annotationsEffects } from './annotations.effects';
-import { selectAnnotationsHydrated, selectStoredAnnotations } from './annotations.selectors';
+import { selectAnnotationsHydrated, selectLookups, selectStoredAnnotations } from './annotations.selectors';
 
 const IMAGE: AnnotatedImage = { id: 'PIA1', frameWidth: 400, frameHeight: 300 };
 const POLYGON: Polygon = {
@@ -563,6 +565,177 @@ describe('annotations effects', () => {
                 expectObservable(annotationsEffects.markPolygons(store as Store, offline)).toBe('');
                 scheduler.flush();
                 expect(offline.setPolygons).not.toHaveBeenCalled();
+            });
+        });
+    });
+    describe('annotated-images: lookups of the visible items (D1, D3)', () => {
+        const ONLINE = (): boolean => true;
+        const OFFLINE = (): boolean => false;
+        const CONFIG = { ...DEFAULT_ANNOTATED_IMAGES_CONFIG, lookupConcurrency: 2 };
+        const found = (id: string): SearchResult => ({ ...result(id, 400, 300), thumbnailUrl: `thumb-${id}` });
+        const visible = (...ids: string[]): Action => annotationsActions.imagesVisible({ ids });
+
+        /** Each action the effect emits as `<frame> <what> <id>`, read off the test scheduler's clock. */
+        function timeline(effect$: Observable<Action>): string[] {
+            const seen: string[] = [];
+            effect$.subscribe(action => {
+                const id = 'imageId' in action ? String(action.imageId) : '';
+                seen.push(`${scheduler.now()} ${action.type.replace('[Annotations] ', '')} ${id}`);
+            });
+            return seen;
+        }
+
+        it('FR-010, D3: only the visible items are looked up, at most the configured number at once', () => {
+            store.overrideSelector(selectLookups, {});
+            scheduler.run(({ hot, cold, flush }) => {
+                const api = { lookup: vi.fn((id: string) => cold('--f|', { f: found(id) })) };
+                const seen = timeline(
+                    annotationsEffects.lookUpVisible(
+                        hot('v', { v: visible('A', 'B', 'C') }),
+                        store as Store,
+                        api,
+                        ONLINE,
+                        CONFIG,
+                    ),
+                );
+                flush();
+                expect(seen).toEqual([
+                    '0 Image Lookup Started A',
+                    '0 Image Lookup Started B',
+                    '2 Image Looked Up A',
+                    '2 Image Looked Up B',
+                    '3 Image Lookup Started C',
+                    '5 Image Looked Up C',
+                ]);
+            });
+        });
+
+        it('D3: an id looked up, found or missing, or still loading, is not asked for again this session', () => {
+            store.overrideSelector(selectLookups, {
+                A: { status: 'found', result: found('A') },
+                B: { status: 'missing' },
+                C: { status: 'loading' },
+            });
+            scheduler.run(({ hot, flush }) => {
+                const api = { lookup: vi.fn() };
+                const seen = timeline(
+                    annotationsEffects.lookUpVisible(
+                        hot('v', { v: visible('A', 'B', 'C') }),
+                        store as Store,
+                        api,
+                        ONLINE,
+                        CONFIG,
+                    ),
+                );
+                flush();
+                expect(seen).toEqual([]);
+                expect(api.lookup).not.toHaveBeenCalled();
+            });
+        });
+
+        it('D3: a failed lookup is tried again the next time the item is shown', () => {
+            store.overrideSelector(selectLookups, {
+                A: { status: 'failed', error: createAppError('network.unavailable', { status: 503 }) },
+            });
+            scheduler.run(({ hot, cold, flush }) => {
+                const api = { lookup: vi.fn((id: string) => cold('f|', { f: found(id) })) };
+                const seen = timeline(
+                    annotationsEffects.lookUpVisible(
+                        hot('v', { v: visible('A') }),
+                        store as Store,
+                        api,
+                        ONLINE,
+                        CONFIG,
+                    ),
+                );
+                flush();
+                expect(seen).toEqual(['0 Image Lookup Started A', '0 Image Looked Up A']);
+            });
+        });
+
+        it('FR-007: what the library answered goes into the action, null when it has no such image', () => {
+            store.overrideSelector(selectLookups, {});
+            scheduler.run(({ hot, cold, expectObservable }) => {
+                const api = { lookup: vi.fn((id: string) => cold('f|', { f: id === 'A' ? found(id) : null })) };
+                expectObservable(
+                    annotationsEffects.lookUpVisible(
+                        hot('v', { v: visible('A', 'B') }),
+                        store as Store,
+                        api,
+                        ONLINE,
+                        CONFIG,
+                    ),
+                ).toBe('(stfm)', {
+                    s: annotationsActions.imageLookupStarted({ imageId: 'A' }),
+                    f: annotationsActions.imageLookedUp({ imageId: 'A', result: found('A') }),
+                    t: annotationsActions.imageLookupStarted({ imageId: 'B' }),
+                    m: annotationsActions.imageLookedUp({ imageId: 'B', result: null }),
+                });
+            });
+        });
+
+        it('FR-016: a lookup that fails is reported as failed, without its cause, and the effect goes on', () => {
+            store.overrideSelector(selectLookups, {});
+            const error = createAppError('network.unavailable', { status: 503, cause: new Error('boom') });
+            const { cause: _cause, ...serialisable } = error;
+            scheduler.run(({ hot, cold, flush }) => {
+                const api = {
+                    lookup: vi.fn((id: string) =>
+                        id === 'A' ? cold<SearchResult>('#', undefined, error) : cold('f|', { f: found(id) }),
+                    ),
+                };
+                const actions: Action[] = [];
+                annotationsEffects
+                    .lookUpVisible(
+                        hot('a-b', { a: visible('A'), b: visible('B') }),
+                        store as Store,
+                        api,
+                        ONLINE,
+                        CONFIG,
+                    )
+                    .subscribe(action => actions.push(action));
+                flush();
+                expect(actions).toContainEqual(
+                    annotationsActions.imageLookupFailed({ imageId: 'A', error: serialisable }),
+                );
+                expect(actions).toContainEqual(annotationsActions.imageLookedUp({ imageId: 'B', result: found('B') }));
+            });
+        });
+
+        it('FR-010: an id queued but scrolled away before its turn is not asked for; queued twice, it is asked once', () => {
+            store.overrideSelector(selectLookups, {});
+            scheduler.run(({ hot, cold, flush }) => {
+                const api = { lookup: vi.fn((id: string) => cold('---f|', { f: found(id) })) };
+                const one = { ...CONFIG, lookupConcurrency: 1 };
+                const actions$ = hot('a-b', { a: visible('A', 'B', 'C'), b: visible('A', 'C') });
+                const seen = timeline(annotationsEffects.lookUpVisible(actions$, store as Store, api, ONLINE, one));
+                flush();
+                expect(seen).toEqual([
+                    '0 Image Lookup Started A',
+                    '3 Image Looked Up A',
+                    '4 Image Lookup Started C',
+                    '7 Image Looked Up C',
+                ]);
+                expect(api.lookup.mock.calls.map(([id]) => id)).toEqual(['A', 'C']);
+            });
+        });
+
+        it('FR-019, PWA FR-012: offline, nothing is looked up', () => {
+            store.overrideSelector(selectLookups, {});
+            scheduler.run(({ hot, flush }) => {
+                const api = { lookup: vi.fn() };
+                const seen = timeline(
+                    annotationsEffects.lookUpVisible(
+                        hot('v', { v: visible('A') }),
+                        store as Store,
+                        api,
+                        OFFLINE,
+                        CONFIG,
+                    ),
+                );
+                flush();
+                expect(seen).toEqual([]);
+                expect(api.lookup).not.toHaveBeenCalled();
             });
         });
     });

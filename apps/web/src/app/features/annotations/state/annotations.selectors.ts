@@ -82,7 +82,8 @@ export function selectViewerImage(imageId: string): MemoizedSelector<object, Vie
     );
 }
 
-const selectLookups = createSelector(selectAnnotationsState, state => state.lookups);
+/** Annotated-images D3: what the library said about each image looked up this session. */
+export const selectLookups = createSelector(selectAnnotationsState, state => state.lookups);
 const selectImagesPanel = createSelector(selectAnnotationsState, state => state.imagesPanel);
 const selectSavedOfflineIds = createSelector(selectImagesPanel, panel => panel.savedOfflineIds);
 

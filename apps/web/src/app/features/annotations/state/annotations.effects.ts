@@ -14,6 +14,7 @@ import {
     distinctUntilChanged,
     exhaustMap,
     filter,
+    finalize,
     first,
     from,
     ignoreElements,
@@ -29,7 +30,9 @@ import {
 } from 'rxjs';
 
 import { DeviceCopyGate } from '../../../core/auth/device-copy-gate';
+import { ANNOTATED_IMAGES_CONFIG, AnnotatedImagesConfig } from '../../../core/config/annotated-images-config.token';
 import { ANNOTATIONS_CONFIG, AnnotationsConfig } from '../../../core/config/annotations-config.token';
+import { toAppError, withoutCause } from '../../../core/error/app-error';
 import { NETWORK_ONLINE_NOW } from '../../../core/lifecycle/online.token';
 import { PAGE_LEAVE } from '../../../core/lifecycle/page-leave.token';
 import { AppLogger } from '../../../core/logging/app-logger';
@@ -37,13 +40,19 @@ import { OfflineImages } from '../../../core/offline/offline-images';
 import { OfflineStore } from '../../../core/offline/offline-store';
 import { offlineKey } from '../../../core/offline/offline.models';
 import { LazyDialog } from '../../../shared';
-import { searchActions, SearchResult, selectResultById } from '../../search';
+import { NasaImagesApi, searchActions, SearchResult, selectResultById } from '../../search';
+import { Lookup } from '../data/annotated-images.models';
 import { AnnotatedImage } from '../data/annotation.models';
 import { AnnotationsStorage } from '../data/annotations-storage';
 import { toImageTitle } from '../data/image-title';
 
 import { annotationsActions } from './annotations.actions';
-import { selectAnnotationsHydrated, selectGestureActive, selectStoredAnnotations } from './annotations.selectors';
+import {
+    selectAnnotationsHydrated,
+    selectGestureActive,
+    selectLookups,
+    selectStoredAnnotations,
+} from './annotations.selectors';
 
 /**
  * FR-016: the polygons are restored once, the moment the effects start —
@@ -308,6 +317,65 @@ const markPolygons = createEffect(
     { functional: true, dispatch: false },
 );
 
+/** Annotated-images D3: an image is asked for once per session — again only after a failure. */
+function needsLookup(lookup: Lookup | undefined): boolean {
+    return lookup === undefined || lookup.status === 'failed';
+}
+
+/**
+ * Annotated-images FR-010, D3: the library is asked about the panel's visible items only — never for an
+ * item already looked up, loading, or queued — at most `lookupConcurrency` at once. An id whose turn comes
+ * after it was scrolled away is dropped, so a fast scroll through 500 images asks for the ones it stops
+ * on. Offline nothing is asked (FR-019, PWA FR-012).
+ */
+const lookUpVisible = createEffect(
+    (
+        actions$ = inject(Actions),
+        store = inject(Store),
+        api: Pick<NasaImagesApi, 'lookup'> = inject(NasaImagesApi),
+        isOnlineNow: () => boolean = inject(NETWORK_ONLINE_NOW),
+        config: AnnotatedImagesConfig = inject(ANNOTATED_IMAGES_CONFIG),
+    ) => {
+        return defer(() => {
+            let visible: ReadonlySet<string> = new Set();
+            const queued = new Set<string>();
+            return actions$.pipe(
+                ofType(annotationsActions.imagesVisible),
+                concatLatestFrom(() => store.select(selectLookups)),
+                mergeMap(([{ ids }, lookups]) => {
+                    visible = new Set(ids);
+                    if (!isOnlineNow()) return EMPTY;
+                    const fresh = ids.filter(id => !queued.has(id) && needsLookup(lookups[id]));
+                    for (const id of fresh) queued.add(id);
+                    return from(fresh);
+                }),
+                mergeMap(
+                    imageId =>
+                        defer(() => {
+                            if (!visible.has(imageId) || !isOnlineNow()) return EMPTY;
+                            return concat(
+                                of(annotationsActions.imageLookupStarted({ imageId })),
+                                api.lookup(imageId).pipe(
+                                    map(result => annotationsActions.imageLookedUp({ imageId, result })),
+                                    catchError((error: unknown) =>
+                                        of(
+                                            annotationsActions.imageLookupFailed({
+                                                imageId,
+                                                error: withoutCause(toAppError(error)),
+                                            }),
+                                        ),
+                                    ),
+                                ),
+                            );
+                        }).pipe(finalize(() => queued.delete(imageId))),
+                    config.lookupConcurrency,
+                ),
+            );
+        });
+    },
+    { functional: true },
+);
+
 export const annotationsEffects = {
     hydrate,
     sync,
@@ -317,4 +385,5 @@ export const annotationsEffects = {
     resolveViewerImage,
     saveViewerImage,
     markPolygons,
+    lookUpVisible,
 };
