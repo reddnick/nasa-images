@@ -11,7 +11,7 @@ import { errorInterceptor } from './core/http/error.interceptor';
 import { retryInterceptor } from './core/http/retry.interceptor';
 import { sessionInterceptor } from './core/http/session.interceptor';
 import { provideTakeoverMark } from './core/lifecycle/takeover';
-import { swRegistrationOptions } from './core/pwa/sw-registration';
+import { swRegistrationOptions, WORKER_SCRIPT } from './core/pwa/sw-registration';
 import { provideDevtools } from './core/store/devtools.providers';
 import { ACCOUNT_PROVIDERS } from './features/account';
 
@@ -50,7 +50,7 @@ export const appConfig: ApplicationConfig = {
         provideDevtools(),
         // platform/pwa (ADR-0010): the Angular worker, off in development, registered once the first page is
         // usable (FR-003). The override is the documented way to compute the options.
-        provideServiceWorker('ngsw-worker.js'),
+        provideServiceWorker(WORKER_SCRIPT),
         { provide: SwRegistrationOptions, useFactory: swRegistrationOptions },
     ],
 };

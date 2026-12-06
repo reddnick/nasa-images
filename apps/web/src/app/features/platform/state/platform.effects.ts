@@ -9,6 +9,7 @@ import {
     defer,
     distinctUntilChanged,
     EMPTY,
+    exhaustMap,
     filter,
     first,
     fromEvent,
@@ -35,6 +36,7 @@ import { AppUpdates } from '../data/app-updates';
 import { PlatformStorage } from '../data/platform-storage';
 import { SwitchGuard } from '../data/switch-guard';
 import { TabChannel } from '../data/tab-channel';
+import { WorkerHealth } from '../data/worker-health';
 
 import { platformActions } from './platform.actions';
 import { selectIsOnline, selectUpdateBlocked, selectUpdateState } from './platform.selectors';
@@ -75,6 +77,35 @@ const checkForUpdates = createEffect(
             concatLatestFrom(() => store.select(selectIsOnline)),
             filter(([, isOnline]) => isOnline),
             switchMap(() => defer(() => updates.check()).pipe(ignoreElements())),
+        );
+    },
+    { functional: true, dispatch: false },
+);
+
+/**
+ * QA 2026-12-06 re-test BUG 1 (spec Edge Cases, changed 2026-12-06): with the connection there, at start —
+ * once the gate is open — and with each hourly check, a worker that stays degraded after a failed install is
+ * installed afresh, so the visit that finds it makes the app ready offline. Without the worker, nothing.
+ */
+const recoverDegradedWorker = createEffect(
+    (
+        store = inject(Store),
+        updates: AppUpdates = inject(AppUpdates),
+        health: WorkerHealth = inject(WorkerHealth),
+        gateOpened$: Observable<void> = inject(SwRegistrationGate).opened$,
+    ) => {
+        if (!updates.isEnabled) return EMPTY;
+        return gateOpened$.pipe(
+            switchMap(() => timer(0, UPDATE_CHECK_INTERVAL_MS)),
+            concatLatestFrom(() => store.select(selectIsOnline)),
+            filter(([, isOnline]) => isOnline),
+            exhaustMap(() =>
+                defer(() => health.isDegraded()).pipe(
+                    filter(Boolean),
+                    concatMap(() => defer(() => health.reinstall())),
+                ),
+            ),
+            ignoreElements(),
         );
     },
     { functional: true, dispatch: false },
@@ -373,6 +404,7 @@ export const platformEffects = {
     start,
     connection,
     checkForUpdates,
+    recoverDegradedWorker,
     versionReady,
     versionServed,
     dismiss,

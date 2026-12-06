@@ -13,6 +13,7 @@ import { AppUpdates } from '../data/app-updates';
 import { PlatformStorage } from '../data/platform-storage';
 import { SwitchGuard } from '../data/switch-guard';
 import { TabChannel } from '../data/tab-channel';
+import { WorkerHealth } from '../data/worker-health';
 
 import { platformActions } from './platform.actions';
 import { platformEffects, UPDATE_CHECK_INTERVAL_MS } from './platform.effects';
@@ -82,6 +83,66 @@ describe('platform effects', () => {
             ).toBe('');
             scheduler.flush();
             expect(check).not.toHaveBeenCalled();
+        });
+    });
+
+    describe('a degraded worker (QA 2026-12-06 re-test BUG 1)', () => {
+        // The first check waits for `timer(0)`, then for the state page's promises.
+        const settle = async (): Promise<void> => {
+            await new Promise(resolve => setTimeout(resolve, 0));
+            for (let i = 0; i < 5; i++) await Promise.resolve();
+        };
+        const healthOf = (isDegraded: boolean): WorkerHealth & { reinstall: ReturnType<typeof vi.fn> } =>
+            ({
+                isDegraded: vi.fn(() => Promise.resolve(isDegraded)),
+                reinstall: vi.fn(() => Promise.resolve()),
+            }) as unknown as WorkerHealth & { reinstall: ReturnType<typeof vi.fn> };
+        const ENABLED = { isEnabled: true } as unknown as AppUpdates;
+
+        it('QA 2026-12-06 re-test BUG 1: online, once the gate opens, a degraded worker is installed afresh', async () => {
+            store.overrideSelector(selectIsOnline, true);
+            const health = healthOf(true);
+            const gate = new Subject<void>();
+            const subscription = platformEffects
+                .recoverDegradedWorker(store as Store, ENABLED, health, gate)
+                .subscribe();
+            await settle();
+            expect(health.reinstall).not.toHaveBeenCalled();
+            gate.next();
+            await settle();
+            expect(health.reinstall).toHaveBeenCalledTimes(1);
+            subscription.unsubscribe();
+        });
+
+        it('QA 2026-12-06 re-test BUG 1: a healthy worker is left alone; offline, or without the worker, nothing is asked', async () => {
+            store.overrideSelector(selectIsOnline, true);
+            const healthy = healthOf(false);
+            const first = platformEffects
+                .recoverDegradedWorker(store as Store, ENABLED, healthy, of(undefined))
+                .subscribe();
+            await settle();
+            first.unsubscribe();
+            expect(healthy.isDegraded).toHaveBeenCalledTimes(1);
+            expect(healthy.reinstall).not.toHaveBeenCalled();
+
+            store.overrideSelector(selectIsOnline, false);
+            store.refreshState();
+            const offline = healthOf(true);
+            const second = platformEffects
+                .recoverDegradedWorker(store as Store, ENABLED, offline, of(undefined))
+                .subscribe();
+            await settle();
+            second.unsubscribe();
+            expect(offline.isDegraded).not.toHaveBeenCalled();
+
+            const off = healthOf(true);
+            const disabled = { isEnabled: false } as unknown as AppUpdates;
+            const third = platformEffects
+                .recoverDegradedWorker(store as Store, disabled, off, of(undefined))
+                .subscribe();
+            await settle();
+            third.unsubscribe();
+            expect(off.isDegraded).not.toHaveBeenCalled();
         });
     });
 

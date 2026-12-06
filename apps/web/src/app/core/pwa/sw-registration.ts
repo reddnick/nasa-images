@@ -3,6 +3,9 @@ import { SwRegistrationOptions } from '@angular/service-worker';
 
 import { SwRegistrationGate } from './sw-registration-gate';
 
+/** The Angular worker's script, as the build copies it next to the app (ADR-0010). */
+export const WORKER_SCRIPT = 'ngsw-worker.js';
+
 /**
  * The worker's registration options (docs/specs/platform/pwa/plan.md «Registration»), provided as the
  * documented `SwRegistrationOptions` override: off in development and tests (FR-020: online behaviour
