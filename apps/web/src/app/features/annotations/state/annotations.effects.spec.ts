@@ -804,4 +804,33 @@ describe('annotations effects', () => {
             });
         });
     });
+    describe('annotated-images: images saved for offline use (FR-019)', () => {
+        const known = (ids: readonly string[] | null): Action => annotationsActions.savedOfflineKnown({ ids });
+
+        it('FR-019: the panel opened offline learns which images are saved; online again, the marks go at once', () => {
+            scheduler.run(({ hot, cold, expectObservable }) => {
+                const offline = { savedImageIds: vi.fn(() => cold('-i|', { i: ['A'] })) } as unknown as OfflineStore;
+                const open$ = hot('f-t', { f: false, t: true });
+                const online$ = hot('t-f---t', { t: true, f: false });
+                expectObservable(annotationsEffects.markSavedOffline(open$, online$, offline)).toBe('n--k--n', {
+                    n: known(null),
+                    k: known(['A']),
+                });
+            });
+        });
+
+        it('FR-019: the connection lost with the panel open reads the saved images then; closed, nothing is read', () => {
+            scheduler.run(({ hot, cold, expectObservable, flush }) => {
+                const offline = { savedImageIds: vi.fn(() => cold('i|', { i: ['B'] })) } as unknown as OfflineStore;
+                const open$ = hot('t---f', { t: true, f: false });
+                const online$ = hot('t-f---', { t: true, f: false });
+                expectObservable(annotationsEffects.markSavedOffline(open$, online$, offline)).toBe('n-k', {
+                    n: known(null),
+                    k: known(['B']),
+                });
+                flush();
+                expect(offline.savedImageIds).toHaveBeenCalledTimes(1);
+            });
+        });
+    });
 });

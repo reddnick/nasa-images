@@ -265,6 +265,16 @@ describe('OfflineStore', () => {
         expect(await savedKeys()).toEqual(['image:b', 'image:d']);
     });
 
+    it('annotated-images FR-019: the ids of the saved images, and only of images', async () => {
+        configure();
+        await putImage('a', 10, true);
+        await putImage('b', 10);
+        await putThumbnail('https://images-assets.nasa.gov/image/c/c~thumb.jpg', 10);
+        await putResults('moon', []);
+
+        expect([...(await store.savedImageIds())].sort()).toEqual(['a', 'b']);
+    });
+
     it('FR-011: removing a batch by key takes its thumbnails no other batch lists', async () => {
         configure();
         await putResults('mars', ['t1']);
@@ -329,6 +339,7 @@ describe('OfflineStore', () => {
         expect(await store.keepResults([])).toBe(false);
         expect(await store.setPolygons([])).toBe(false);
         expect(await store.clear()).toBe(false);
+        expect(await store.savedImageIds()).toEqual([]);
         expect(removed).toEqual([]);
     });
 });

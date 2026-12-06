@@ -240,10 +240,11 @@ export function createAnnotationsReducer(
             ...state,
             lookups: { ...state.lookups, [imageId]: { status: 'failed', error } },
         })),
-        on(annotationsActions.savedOfflineKnown, (state, { ids }): AnnotationsState => ({
-            ...state,
-            imagesPanel: { ...state.imagesPanel, savedOfflineIds: ids },
-        })),
+        on(annotationsActions.savedOfflineKnown, (state, { ids }): AnnotationsState =>
+            ids === null && state.imagesPanel.savedOfflineIds === null
+                ? state
+                : { ...state, imagesPanel: { ...state.imagesPanel, savedOfflineIds: ids } },
+        ),
 
         // The frame stays: it is cheap and the next polygon of the image needs it.
         on(annotationsActions.imageCleared, (state, { imageId }): AnnotationsState => ({

@@ -146,6 +146,23 @@ export class OfflineStore {
         );
     }
 
+    /**
+     * Annotated-images FR-019: the result ids whose larger image is saved — what opens offline. Nothing
+     * readable (no IndexedDB, a refusal) is nothing saved.
+     */
+    async savedImageIds(): Promise<readonly string[]> {
+        const prefix = offlineKey.image('');
+        return this.db.transact(
+            ['entries'],
+            'readonly',
+            async tx => {
+                const { valid } = await readEntries(tx);
+                return valid.filter(saved => saved.kind === 'image').map(saved => saved.key.slice(prefix.length));
+            },
+            [],
+        );
+    }
+
     /** FR-025: removes every saved result and image. */
     async clear(): Promise<boolean> {
         const gone = await this.db.transact(

@@ -7,6 +7,7 @@ import { concatLatestFrom } from '@ngrx/operators';
 import { Store } from '@ngrx/store';
 import {
     catchError,
+    combineLatest,
     concat,
     debounce,
     EMPTY,
@@ -33,7 +34,7 @@ import { DeviceCopyGate } from '../../../core/auth/device-copy-gate';
 import { ANNOTATED_IMAGES_CONFIG, AnnotatedImagesConfig } from '../../../core/config/annotated-images-config.token';
 import { ANNOTATIONS_CONFIG, AnnotationsConfig } from '../../../core/config/annotations-config.token';
 import { toAppError, withoutCause } from '../../../core/error/app-error';
-import { NETWORK_ONLINE_NOW } from '../../../core/lifecycle/online.token';
+import { NETWORK_ONLINE, NETWORK_ONLINE_NOW } from '../../../core/lifecycle/online.token';
 import { PAGE_LEAVE } from '../../../core/lifecycle/page-leave.token';
 import { AppLogger } from '../../../core/logging/app-logger';
 import { OfflineImages } from '../../../core/offline/offline-images';
@@ -51,6 +52,7 @@ import {
     selectAnnotationsHydrated,
     selectGestureActive,
     selectImageEntities,
+    selectImagesPanelOpen,
     selectLookups,
     selectStoredAnnotations,
 } from './annotations.selectors';
@@ -405,6 +407,34 @@ const keepFetchedTitle = createEffect(
     { functional: true },
 );
 
+/**
+ * Annotated-images FR-019: offline, the panel marks the images whose larger image is not saved. The saved
+ * ids are read when the panel opens offline or the connection drops while it is open; online again, the
+ * marks go at once (as PWA FR-019, within 1 s).
+ */
+const markSavedOffline = createEffect(
+    (
+        panelOpen$: Observable<boolean> = inject(Store).select(selectImagesPanelOpen),
+        online$: Observable<boolean> = inject(NETWORK_ONLINE),
+        offline: Pick<OfflineStore, 'savedImageIds'> = inject(OfflineStore),
+    ) => {
+        return combineLatest([panelOpen$, online$]).pipe(
+            map(([open, online]): 'online' | 'offline-open' | 'offline-closed' =>
+                online ? 'online' : open ? 'offline-open' : 'offline-closed',
+            ),
+            distinctUntilChanged(),
+            switchMap(mode => {
+                if (mode === 'online') return of(annotationsActions.savedOfflineKnown({ ids: null }));
+                if (mode === 'offline-closed') return EMPTY;
+                return defer(() => offline.savedImageIds()).pipe(
+                    map(ids => annotationsActions.savedOfflineKnown({ ids })),
+                );
+            }),
+        );
+    },
+    { functional: true },
+);
+
 export const annotationsEffects = {
     hydrate,
     sync,
@@ -416,4 +446,5 @@ export const annotationsEffects = {
     markPolygons,
     lookUpVisible,
     keepFetchedTitle,
+    markSavedOffline,
 };

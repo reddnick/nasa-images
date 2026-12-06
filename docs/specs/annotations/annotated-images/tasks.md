@@ -47,7 +47,7 @@ and [`platform/prerender/tasks.md`](../../platform/prerender/tasks.md).
 - [x] T912 Actions + reducer (lookups, panel open, saved-offline ids) + tests for every action — FR-004, FR-007, FR-019 · `features/annotations/state/annotations.{actions,reducer,reducer.spec}.ts` — 2a9db41 (reducer 36/36, annotations + sync 581/581; three actions/rules beyond the plan, deviation)
 - [x] T913 Selectors + tests: grouping by image, order by latest `changedAt` (deleting a polygon does not move an image up), ties by title A–Z, "Untitled image", the loading / empty / ready union, the count — FR-006, FR-008, FR-009, FR-017 · `features/annotations/state/annotations.selectors{,.spec}.ts` — 733cabf (selectors 19/19)
 - [x] T914 `lookUpVisible` effect + tests: only visible ids, at most 4 at once, once per session unless failed, none offline — FR-010, FR-019 (D3) · `features/annotations/state/annotations.effects{,.spec}.ts` — f8dc14a (effects 32/32)
-- [ ] T915 `keepFetchedTitle` effect + tests: a looked-up title is written to an untitled image through the title path and reaches persistence and sync — FR-008 (D2) · same files
+- [x] T915 `keepFetchedTitle` effect + tests: a looked-up title is written to an untitled image through the title path and reaches persistence and sync — FR-008 (D2) · same files — 24620d5 (effects 34/34)
 - [ ] T916 `OfflineStore.savedImageIds()` + `markSavedOffline` effect + tests: ids known when the panel opens offline or the connection drops, cleared within 1 s of `online` — FR-019 · `core/offline/offline-store{,.spec}.ts`, annotations effects
 
 ## Web — opening an image
