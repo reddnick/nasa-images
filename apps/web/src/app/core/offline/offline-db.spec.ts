@@ -1,6 +1,7 @@
 import { DOCUMENT } from '@angular/common';
 import { TestBed } from '@angular/core/testing';
 
+import { DEFAULT_OFFLINE_CONFIG, OFFLINE_CONFIG } from '../config/offline-config.token';
 import { AppLogger } from '../logging/app-logger';
 
 import { idbRequest, OFFLINE_DB_NAME, OFFLINE_DB_VERSION, OfflineDb, upgradeOfflineDb } from './offline-db';
@@ -8,12 +9,13 @@ import { idbRequest, OFFLINE_DB_NAME, OFFLINE_DB_VERSION, OfflineDb, upgradeOffl
 describe('OfflineDb', () => {
     let logger: { warn: ReturnType<typeof vi.fn>; error: ReturnType<typeof vi.fn> };
 
-    function configure(view: unknown): OfflineDb {
+    function configure(view: unknown, openTimeoutMs = DEFAULT_OFFLINE_CONFIG.openTimeoutMs): OfflineDb {
         logger = { warn: vi.fn(), error: vi.fn() };
         TestBed.configureTestingModule({
             providers: [
                 { provide: DOCUMENT, useValue: { defaultView: view } },
                 { provide: AppLogger, useValue: logger },
+                { provide: OFFLINE_CONFIG, useValue: { ...DEFAULT_OFFLINE_CONFIG, openTimeoutMs } },
             ],
         });
         return TestBed.inject(OfflineDb);
@@ -90,6 +92,58 @@ describe('OfflineDb', () => {
 
         expect(await writeAndRead(db)).toBeNull();
         newer.close();
+    });
+
+    it('FR-016, FR-027: a tab retired by a newer version says so once, not silently', async () => {
+        const factory = new IDBFactory();
+        const db = configure({ indexedDB: factory });
+        await writeAndRead(db);
+
+        const newer = await open(factory, OFFLINE_DB_VERSION + 1, upgradeOfflineDb);
+        await writeAndRead(db);
+        await writeAndRead(db);
+
+        expect(logger.warn).toHaveBeenCalledTimes(1);
+        expect(logger.warn).toHaveBeenCalledWith(expect.stringMatching(/newer version/i), {});
+        newer.close();
+    });
+
+    /** A connection of an older tab that ignores `versionchange`, with a deletion queued behind it. */
+    async function holdTheDatabase(factory: IDBFactory): Promise<IDBDatabase> {
+        const held = await open(factory, OFFLINE_DB_VERSION, upgradeOfflineDb);
+        held.onversionchange = (): void => undefined;
+        factory.deleteDatabase(OFFLINE_DB_NAME);
+        return held;
+    }
+
+    it('FR-027: an open that does not settle answers "nothing saved" after a bounded wait, then saves once it opens', async () => {
+        const factory = new IDBFactory();
+        const held = await holdTheDatabase(factory);
+        const db = configure({ indexedDB: factory }, 20);
+
+        expect(await writeAndRead(db)).toBeNull();
+        expect(logger.warn).toHaveBeenCalledWith(expect.stringMatching(/did not open/i), {});
+
+        held.close();
+        await vi.waitFor(async () => expect(await writeAndRead(db)).toBe('body'));
+    });
+
+    it('FR-027: an open blocked by an older tab answers "nothing saved" at once, without waiting', async () => {
+        const factory = new IDBFactory();
+        const held = await holdTheDatabase(factory);
+        const realOpen = factory.open.bind(factory);
+        vi.spyOn(factory, 'open').mockImplementation((name, version) => {
+            const request = realOpen(name, version);
+            setTimeout(() =>
+                request.dispatchEvent(new IDBVersionChangeEvent('blocked', { oldVersion: 1, newVersion: 1 })),
+            );
+            return request;
+        });
+        const db = configure({ indexedDB: factory }, 60_000);
+
+        expect(await writeAndRead(db)).toBeNull();
+        expect(logger.warn).toHaveBeenCalledWith(expect.stringMatching(/older tab/i), {});
+        held.close();
     });
 
     it('FR-016, FR-017: a database already upgraded by a newer build answers "nothing saved"', async () => {

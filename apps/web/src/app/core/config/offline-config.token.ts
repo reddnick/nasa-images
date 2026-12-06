@@ -14,6 +14,11 @@ export interface OfflineConfig {
     readonly resultsMaxAgeMs: number;
     /** FR-011: the same-origin API route that passes a NASA asset through for saving (ADR-0012). */
     readonly imageProxyBase: string;
+    /**
+     * FR-027: how long saved content waits for IndexedDB to open — an older tab may hold it — before
+     * it answers "nothing saved"; a later open is still used.
+     */
+    readonly openTimeoutMs: number;
 }
 
 export const DEFAULT_OFFLINE_CONFIG: OfflineConfig = {
@@ -21,6 +26,7 @@ export const DEFAULT_OFFLINE_CONFIG: OfflineConfig = {
     resultsKept: 20,
     resultsMaxAgeMs: 7 * 24 * 60 * 60 * 1000,
     imageProxyBase: '/api/v1/image-assets',
+    openTimeoutMs: 3000,
 };
 
 export const OFFLINE_CONFIG = new InjectionToken<OfflineConfig>('OFFLINE_CONFIG', {

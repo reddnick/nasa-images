@@ -19,4 +19,8 @@ describe('OFFLINE_CONFIG', () => {
     it('FR-011: images are downloaded for saving through the same-origin proxy of the API', () => {
         expect(DEFAULT_OFFLINE_CONFIG.imageProxyBase).toBe('/api/v1/image-assets');
     });
+
+    it('FR-027: saved content never waits more than 3 s for IndexedDB to open', () => {
+        expect(DEFAULT_OFFLINE_CONFIG.openTimeoutMs).toBe(3000);
+    });
 });

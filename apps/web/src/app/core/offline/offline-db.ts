@@ -1,6 +1,7 @@
 import { DOCUMENT } from '@angular/common';
 import { inject, Injectable } from '@angular/core';
 
+import { OFFLINE_CONFIG } from '../config/offline-config.token';
 import { AppLogger } from '../logging/app-logger';
 import { describeError } from '../logging/describe-error';
 
@@ -33,7 +34,9 @@ export function idbRequest<T>(request: IDBRequest<T>): Promise<T> {
 /**
  * IndexedDB behind one small door (ADR-0011). It opens the database once, through `DOCUMENT`,
  * and closes it as soon as a newer version asks (`versionchange`), so an old tab never blocks
- * a new build's upgrade; from then on this tab saves nothing until it reloads (FR-016, FR-017).
+ * a new build's upgrade; from then on this tab saves nothing until it reloads, and says so once
+ * (FR-016, FR-017). An open that an older tab blocks, or that does not settle within
+ * `openTimeoutMs`, answers "nothing saved" meanwhile; if it opens later, later calls use it.
  *
  * No IndexedDB, a refused open or a failed transaction (private mode, quota) all answer the
  * caller's fallback — "nothing saved" — and the first failure of the session is logged once
@@ -42,6 +45,7 @@ export function idbRequest<T>(request: IDBRequest<T>): Promise<T> {
 @Injectable({ providedIn: 'root' })
 export class OfflineDb {
     private readonly logger = inject(AppLogger);
+    private readonly config = inject(OFFLINE_CONFIG);
     private readonly view = inject(DOCUMENT).defaultView;
     private connection: Promise<IDBDatabase | null> | null = null;
     private isRetired = false;
@@ -105,26 +109,51 @@ export class OfflineDb {
         }
 
         return new Promise<IDBDatabase | null>(resolve => {
+            let isSettled = false;
+            const settle = (db: IDBDatabase | null): boolean => {
+                if (isSettled) return false;
+                isSettled = true;
+                clearTimeout(timer);
+                resolve(db);
+                return true;
+            };
+            const timer = setTimeout(() => {
+                this.warnOnce('Saved content: IndexedDB did not open in time; nothing is saved until it does', null);
+                settle(null);
+            }, this.config.openTimeoutMs);
+
             let request: IDBOpenDBRequest;
             try {
                 request = factory.open(OFFLINE_DB_NAME, OFFLINE_DB_VERSION);
             } catch (error: unknown) {
                 this.warnOnce('Saved content: IndexedDB refused to open; nothing is saved this session', error);
-                resolve(null);
+                settle(null);
                 return;
             }
             request.onupgradeneeded = (): void => upgradeOfflineDb(request.result);
+            request.onblocked = (): void => {
+                this.warnOnce(
+                    'Saved content: an older tab holds the database; nothing is saved until it lets go',
+                    null,
+                );
+                settle(null);
+            };
             request.onsuccess = (): void => {
                 const db = request.result;
                 db.onversionchange = (): void => {
                     this.isRetired = true;
                     db.close();
+                    this.warnOnce(
+                        'Saved content: a newer version of the app took over; this tab saves nothing until it reloads',
+                        null,
+                    );
                 };
-                resolve(db);
+                // Opened after the bounded wait answered "nothing saved": the calls from now on use it.
+                if (!settle(db)) this.connection = Promise.resolve(db);
             };
             request.onerror = (): void => {
                 this.warnOnce('Saved content: IndexedDB refused to open; nothing is saved this session', request.error);
-                resolve(null);
+                settle(null);
             };
         });
     }
