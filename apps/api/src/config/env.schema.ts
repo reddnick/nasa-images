@@ -55,6 +55,9 @@ export const envSchema = z
             .trim()
             .regex(/^[A-Za-z0-9-]+$/, 'Must be an HTTP header name, e.g. x-nf-client-connection-ip.')
             .optional(),
+        // Review of chore/deploy, 2026-12-06: the secret Netlify signs proxied requests with (X-Nf-Sign, the
+        // value of its API_SIGNATURE_TOKEN variable); CLIENT_IP_HEADER is trusted only on requests it verifies.
+        EDGE_SIGNATURE_SECRET: z.string().trim().min(32, 'Must be at least 32 characters.').optional(),
         // Security review of the API half, 2026-12-04: pushes one account may make per sliding minute.
         SYNC_PUSHES_PER_MINUTE: z.coerce.number().int().min(1).max(100_000).default(60),
         // platform/pwa plan «Configuration» (FR-011): the image proxy's upstream timeout, largest image and per-IP rate.
@@ -81,6 +84,22 @@ export const envSchema = z
             if (env[key] === undefined) {
                 ctx.addIssue({ code: 'custom', path: [key], message: 'Required when NODE_ENV=production.' });
             }
+        }
+        // The header without the secret would never be trusted, the secret without the header never used:
+        // one of them is missing, and the per-IP limits would quietly key on the proxy.
+        if (env.CLIENT_IP_HEADER !== undefined && env.EDGE_SIGNATURE_SECRET === undefined) {
+            ctx.addIssue({
+                code: 'custom',
+                path: ['EDGE_SIGNATURE_SECRET'],
+                message: 'Required when CLIENT_IP_HEADER is set and NODE_ENV=production.',
+            });
+        }
+        if (env.EDGE_SIGNATURE_SECRET !== undefined && env.CLIENT_IP_HEADER === undefined) {
+            ctx.addIssue({
+                code: 'custom',
+                path: ['CLIENT_IP_HEADER'],
+                message: 'Required when EDGE_SIGNATURE_SECRET is set and NODE_ENV=production.',
+            });
         }
         if (env.DATABASE_URL !== undefined && isRemoteDatabaseUrl(env.DATABASE_URL) && !env.DATABASE_AUTH_TOKEN) {
             ctx.addIssue({

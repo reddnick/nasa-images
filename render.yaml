@@ -43,8 +43,15 @@ services:
       - key: CORS_ORIGINS
         value: https://nasa-images.netlify.app
       # Render's own proxy is the one hop in front of the process; the visitor's address comes from
-      # Netlify's header below (docs/deploy.md, "The visitor's address").
+      # Netlify's header below, on requests Netlify signed (docs/deploy.md, "The visitor's address").
       - key: TRUST_PROXY
         value: '1'
       - key: CLIENT_IP_HEADER
         value: x-nf-client-connection-ip
+      # Netlify signs every proxied request (X-Nf-Sign); the header above is trusted only on those. The
+      # same random value as API_SIGNATURE_TOKEN on Netlify (docs/deploy.md); 32+ characters.
+      - key: EDGE_SIGNATURE_SECRET
+        sync: false
+      # Deadline of one transaction or the health check's query; then 503 and a fresh database client.
+      - key: DATABASE_TIMEOUT_MS
+        value: '15000'

@@ -146,6 +146,34 @@ describe('env schema', () => {
         expect(parseEnv({ DATABASE_TIMEOUT_MS: '25000' })).toMatchObject({ DATABASE_TIMEOUT_MS: 25_000 });
     });
 
+    it('review of chore/deploy, HIGH 4: in production CLIENT_IP_HEADER and EDGE_SIGNATURE_SECRET come together', () => {
+        const production = {
+            NODE_ENV: 'production',
+            DATABASE_URL: 'file:/var/lib/api.sqlite',
+            CORS_ORIGINS: 'https://nasa-images.netlify.app',
+            TRUST_PROXY: '1',
+        };
+        const secret = 'x'.repeat(32);
+        expect(() => parseEnv({ ...production, CLIENT_IP_HEADER: 'x-nf-client-connection-ip' })).toThrow(
+            /EDGE_SIGNATURE_SECRET: Required when CLIENT_IP_HEADER is set/,
+        );
+        expect(() => parseEnv({ ...production, EDGE_SIGNATURE_SECRET: secret })).toThrow(
+            /CLIENT_IP_HEADER: Required when EDGE_SIGNATURE_SECRET is set/,
+        );
+        expect(
+            parseEnv({ ...production, CLIENT_IP_HEADER: 'x-nf-client-connection-ip', EDGE_SIGNATURE_SECRET: secret }),
+        ).toMatchObject({ CLIENT_IP_HEADER: 'x-nf-client-connection-ip', EDGE_SIGNATURE_SECRET: secret });
+        // Neither: TRUST_PROXY alone, as before.
+        expect(parseEnv(production)).not.toHaveProperty('EDGE_SIGNATURE_SECRET');
+    });
+
+    it('review of chore/deploy, HIGH 3: EDGE_SIGNATURE_SECRET is at least 32 characters', () => {
+        expect(() => parseEnv({ EDGE_SIGNATURE_SECRET: 'short' })).toThrow(/EDGE_SIGNATURE_SECRET/);
+        expect(parseEnv({ EDGE_SIGNATURE_SECRET: 'y'.repeat(32) })).toMatchObject({
+            EDGE_SIGNATURE_SECRET: 'y'.repeat(32),
+        });
+    });
+
     it('deploy 2026-12-06: CLIENT_IP_HEADER is an optional header name', () => {
         expect(parseEnv({})).not.toHaveProperty('CLIENT_IP_HEADER');
         expect(parseEnv({ CLIENT_IP_HEADER: 'x-nf-client-connection-ip' })).toMatchObject({

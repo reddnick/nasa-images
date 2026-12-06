@@ -52,6 +52,11 @@ export class AppConfig {
         return this.config.get('CLIENT_IP_HEADER', { infer: true });
     }
 
+    /** The secret Netlify signs proxied requests with; the header above is trusted only on those. */
+    get edgeSignatureSecret(): string | undefined {
+        return this.config.get('EDGE_SIGNATURE_SECRET', { infer: true });
+    }
+
     get syncPushesPerMinute(): number {
         return this.config.get('SYNC_PUSHES_PER_MINUTE', { infer: true });
     }

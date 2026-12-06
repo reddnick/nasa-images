@@ -56,6 +56,10 @@ class OverriddenAppConfig extends AppConfig {
     override get clientIpHeader(): string | undefined {
         return this.options.clientIpHeader ?? super.clientIpHeader;
     }
+
+    override get edgeSignatureSecret(): string | undefined {
+        return this.options.edgeSignatureSecret ?? super.edgeSignatureSecret;
+    }
 }
 
 export interface TestAppOptions {
@@ -71,6 +75,8 @@ export interface TestAppOptions {
     readonly requestsPerMinute?: number;
     /** `CLIENT_IP_HEADER`: the header an edge proxy puts the visitor's address in (e.g. Netlify's). */
     readonly clientIpHeader?: string;
+    /** `EDGE_SIGNATURE_SECRET`: the header is trusted only on requests Netlify signed with it. */
+    readonly edgeSignatureSecret?: string;
     /** Stands in for the NASA asset host; without it, a source that fails the test if asked is wired. */
     readonly nasaAssetSource?: NasaAssetSource;
     /** Image saves one source IP may make per minute (`IMAGE_ASSETS_PER_MINUTE`). */

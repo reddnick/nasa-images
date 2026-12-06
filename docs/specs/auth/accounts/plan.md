@@ -984,19 +984,20 @@ scripts/build-common-passwords.mjs
 
 Read only in `src/config/` (`apps/api/CLAUDE.md`); validated at start-up.
 
-| Variable                  | App | Description                                                                                                                                           | Required                   | Default                 |
-| ------------------------- | --- | ----------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------- | ----------------------- |
-| `NODE_ENV`                | api | `development` \| `test` \| `production`                                                                                                               | no                         | `development`           |
-| `PORT`                    | api | HTTP port                                                                                                                                             | no                         | `3000`                  |
-| `DATABASE_URL`            | api | libSQL URL: `file:<path>`, `:memory:` or `libsql://…` (changed 2026-12-06, ADR-0014)                                                                  | in production              | `file:data/api.sqlite`  |
-| `DATABASE_AUTH_TOKEN`     | api | token of a remote database (Turso) (2026-12-06, ADR-0014)                                                                                             | in production, when remote | none                    |
-| `DATABASE_TIMEOUT_MS`     | api | deadline of one transaction or the health check's query; past it `503 database.unavailable` and a fresh client (review of `chore/deploy`, 2026-12-06) | no                         | `15000`                 |
-| `CORS_ORIGINS`            | api | comma-separated web origins allowed with credentials                                                                                                  | in production              | `http://localhost:4200` |
-| `SESSION_COOKIE_SECURE`   | api | `false` only for plain-HTTP local runs; also drops the `__Host-` prefix                                                                               | no                         | `true`                  |
-| `TRUST_PROXY`             | api | number of proxy hops whose `X-Forwarded-For` is trusted for the source (FR-011)                                                                       | in production              | `0`                     |
-| `CLIENT_IP_HEADER`        | api | header an edge proxy names the visitor's address in; `req.ip` when it holds one address (2026-12-06, `docs/deploy.md`)                                | no                         | none                    |
-| `API_REQUESTS_PER_MINUTE` | api | the general throttle (FR-011): requests one source IP may make per minute, any route                                                                  | no                         | `120`                   |
-| `API_PROXY_TARGET`        | web | dev server only (`proxy.conf.mjs`): where `/api` is forwarded                                                                                         | no                         | `http://localhost:3000` |
+| Variable                  | App | Description                                                                                                                                                                        | Required                       | Default                 |
+| ------------------------- | --- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------ | ----------------------- |
+| `NODE_ENV`                | api | `development` \| `test` \| `production`                                                                                                                                            | no                             | `development`           |
+| `PORT`                    | api | HTTP port                                                                                                                                                                          | no                             | `3000`                  |
+| `DATABASE_URL`            | api | libSQL URL: `file:<path>`, `:memory:` or `libsql://…` (changed 2026-12-06, ADR-0014)                                                                                               | in production                  | `file:data/api.sqlite`  |
+| `DATABASE_AUTH_TOKEN`     | api | token of a remote database (Turso) (2026-12-06, ADR-0014)                                                                                                                          | in production, when remote     | none                    |
+| `DATABASE_TIMEOUT_MS`     | api | deadline of one transaction or the health check's query; past it `503 database.unavailable` and a fresh client (review of `chore/deploy`, 2026-12-06)                              | no                             | `15000`                 |
+| `CORS_ORIGINS`            | api | comma-separated web origins allowed with credentials                                                                                                                               | in production                  | `http://localhost:4200` |
+| `SESSION_COOKIE_SECURE`   | api | `false` only for plain-HTTP local runs; also drops the `__Host-` prefix                                                                                                            | no                             | `true`                  |
+| `TRUST_PROXY`             | api | number of proxy hops whose `X-Forwarded-For` is trusted for the source (FR-011)                                                                                                    | in production                  | `0`                     |
+| `CLIENT_IP_HEADER`        | api | header an edge proxy names the visitor's address in; `req.ip` when it holds one address **and** the request is signed by Netlify (2026-12-06, see «Source address behind Netlify») | in production, with the secret | none                    |
+| `EDGE_SIGNATURE_SECRET`   | api | secret of Netlify's signed proxy redirect (`X-Nf-Sign`, HS256), 32+ characters (review of `chore/deploy`, 2026-12-06)                                                              | in production, with the header | none                    |
+| `API_REQUESTS_PER_MINUTE` | api | the general throttle (FR-011): requests one source IP may make per minute, any route                                                                                               | no                             | `120`                   |
+| `API_PROXY_TARGET`        | web | dev server only (`proxy.conf.mjs`): where `/api` is forwarded                                                                                                                      | no                             | `http://localhost:3000` |
 
 The web app's account base URL is `environment.accountApiBaseUrl`
 (`/api/v1`, relative — same origin), read only through
@@ -1005,6 +1006,32 @@ is accepted when written out, a blank value is not. In production
 `CORS_ORIGINS` must name the deployed web origin and `TRUST_PROXY` the real
 hop count, or every client shares the proxy's address and its limits (too
 few hops), or forges its own through `X-Forwarded-For` (too many).
+
+### Source address behind Netlify (deploy 2026-12-06; review of `chore/deploy`)
+
+Deployed, Netlify proxies `/api/*` to Render, so the per-source limits
+(FR-011, the image proxy's) must key on the visitor, not on Netlify's or
+Render's proxies. Netlify names the visitor in `X-Nf-Client-Connection-Ip`
+and keeps that header on proxied requests
+([Netlify Support: headers kept on proxy requests](https://answers.netlify.com/t/upcoming-change-stripping-exposed-netlify-headers-from-function-and-proxy-requests/52665)).
+The Render URL is public, so the header alone could be forged by a direct
+call. The `/api/*` rule in `netlify.toml` is a **signed proxy redirect**
+(`signed = "API_SIGNATURE_TOKEN"`): Netlify adds `X-Nf-Sign`, a JWS (HS256,
+the variable's value as key) over `{ deploy_context, exp, iss: "netlify",
+netlify_id, site_url }`
+([Netlify docs: signed proxy redirects](https://docs.netlify.com/manage/routing/redirects/rewrites-proxies/#signed-proxy-redirects)).
+Signed redirects exist only in `netlify.toml`, not `_redirects`, and
+`_redirects` rules run before `netlify.toml` rules
+([Netlify docs: rule processing order](https://docs.netlify.com/manage/routing/redirects/overview/)),
+so every redirect lives in `netlify.toml`. The API
+(`common/http/client-ip.ts`, `edge-signature.ts`) takes the header as
+`req.ip` only when `X-Nf-Sign` verifies with `EDGE_SIGNATURE_SECRET`
+(constant-time), `iss` is `netlify`, `exp` is in the future and
+`deploy_context` is `production`; otherwise `TRUST_PROXY` decides and a
+warning names the header and the reason, at most once per reason in ten
+minutes (Render's direct health check excepted). A custom header with a
+shared secret on the redirect was the fallback; signed redirects cover it
+with an expiring token, so it was not needed.
 
 ## Edge cases & security
 
