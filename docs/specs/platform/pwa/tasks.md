@@ -52,7 +52,7 @@ were written the same day (owner: "ADR for PWA (T600–T602)").
 
 ## Search
 
-- [ ] T620 `SavedResults` + Zod schema + tests (round trip, unreadable, 7 days) — FR-007, FR-008 · `features/search/data/saved-results{,.schemas}.ts`
+- [x] T620 `SavedResults` + Zod schema + tests (round trip, unreadable, 7 days) — FR-007, FR-008 · `features/search/data/saved-results{,.schemas}.ts` — 1c829be (saved-results 7/7)
 - [ ] T621 `NasaImagesApi.search` returns `fetchedAt` (`Date` header) + api spec — FR-007 · `features/search/data/nasa-images.api.ts`
 - [ ] T622 Reducer and selectors: `offline` state, `savedAt`, `savedThumbnails`, `needs-connection` tail — tests first — FR-009 · `features/search/state/search.{actions,reducer,selectors}.ts`
 - [ ] T623 Effects: offline branch of `loadFirstPage`, `saveFirstBatch`, `pruneSavedResults`, `connectionReturned` — marble tests first — FR-007–FR-010 · `features/search/state/search.effects.ts`

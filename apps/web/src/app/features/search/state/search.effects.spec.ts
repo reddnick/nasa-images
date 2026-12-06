@@ -105,11 +105,11 @@ describe('search effects', () => {
         it('FR-008: a requested search fetches page 1 and emits the batch', () => {
             scheduler.run(({ hot, cold, expectObservable }) => {
                 const api = {
-                    search: vi.fn(() => cold('--b|', { b: batch('moon', 1, 10) })),
+                    search: vi.fn(() => cold('--b|', { b: { batch: batch('moon', 1, 10), fetchedAt: 0 } })),
                 } as unknown as NasaImagesApi;
                 const actions$ = hot('r', { r: searchActions.searchRequested({ phrase: 'moon' }) });
                 expectObservable(searchEffects.loadFirstPage(actions$, api)).toBe('--l', {
-                    l: searchActions.batchLoaded({ batch: batch('moon', 1, 10) }),
+                    l: searchActions.batchLoaded({ batch: batch('moon', 1, 10), fetchedAt: 0 }),
                 });
                 scheduler.flush();
                 expect(api.search).toHaveBeenCalledWith('moon', 1);
@@ -118,8 +118,8 @@ describe('search effects', () => {
 
         it('FR-005: a newer phrase abandons the request of the older one', () => {
             scheduler.run(({ hot, cold, expectObservable, expectSubscriptions }) => {
-                const moon = cold('----b|', { b: batch('moon', 1, 10) });
-                const mars = cold('--b|', { b: batch('mars', 1, 5) });
+                const moon = cold('----b|', { b: { batch: batch('moon', 1, 10), fetchedAt: 0 } });
+                const mars = cold('--b|', { b: { batch: batch('mars', 1, 5), fetchedAt: 0 } });
                 const api = {
                     search: vi.fn((phrase: string) => (phrase === 'moon' ? moon : mars)),
                 } as unknown as NasaImagesApi;
@@ -128,7 +128,7 @@ describe('search effects', () => {
                     b: searchActions.searchRequested({ phrase: 'mars' }),
                 });
                 expectObservable(searchEffects.loadFirstPage(actions$, api)).toBe('----l', {
-                    l: searchActions.batchLoaded({ batch: batch('mars', 1, 5) }),
+                    l: searchActions.batchLoaded({ batch: batch('mars', 1, 5), fetchedAt: 0 }),
                 });
                 expectSubscriptions(moon.subscriptions).toBe('^-!');
             });
@@ -136,7 +136,7 @@ describe('search effects', () => {
 
         it('FR-006: clearing the field abandons the page-1 request in flight', () => {
             scheduler.run(({ hot, cold, expectObservable, expectSubscriptions }) => {
-                const moon = cold('----b|', { b: batch('moon', 1, 10) });
+                const moon = cold('----b|', { b: { batch: batch('moon', 1, 10), fetchedAt: 0 } });
                 const api = { search: vi.fn(() => moon) } as unknown as NasaImagesApi;
                 const actions$ = hot('a-c', {
                     a: searchActions.searchRequested({ phrase: 'moon' }),
@@ -149,7 +149,7 @@ describe('search effects', () => {
 
         it('FR-005: shortening the phrase below the minimum abandons the page-1 request in flight (QA re-test)', () => {
             scheduler.run(({ hot, cold, expectObservable, expectSubscriptions }) => {
-                const moon = cold('----b|', { b: batch('oberon', 1, 5) });
+                const moon = cold('----b|', { b: { batch: batch('oberon', 1, 5), fetchedAt: 0 } });
                 const api = { search: vi.fn(() => moon) } as unknown as NasaImagesApi;
                 const actions$ = hot('a-t', {
                     a: searchActions.searchRequested({ phrase: 'oberon' }),
@@ -205,11 +205,11 @@ describe('search effects', () => {
             store.overrideSelector(selectLoadRequest, { phrase: 'moon', nextPage: 3, tail: 'loading' });
             scheduler.run(({ hot, cold, expectObservable }) => {
                 const api = {
-                    search: vi.fn(() => cold('-b|', { b: batch('moon', 3, 500) })),
+                    search: vi.fn(() => cold('-b|', { b: { batch: batch('moon', 3, 500), fetchedAt: 0 } })),
                 } as unknown as NasaImagesApi;
                 const actions$ = hot('m', { m: searchActions.loadMore() });
                 expectObservable(searchEffects.loadNextPage(actions$, store as Store, api)).toBe('-l', {
-                    l: searchActions.batchLoaded({ batch: batch('moon', 3, 500) }),
+                    l: searchActions.batchLoaded({ batch: batch('moon', 3, 500), fetchedAt: 0 }),
                 });
                 scheduler.flush();
                 expect(api.search).toHaveBeenCalledWith('moon', 3);
@@ -231,11 +231,11 @@ describe('search effects', () => {
             store.overrideSelector(selectLoadRequest, { phrase: 'moon', nextPage: 2, tail: 'loading' });
             scheduler.run(({ hot, cold, expectObservable }) => {
                 const api = {
-                    search: vi.fn(() => cold('----b|', { b: batch('moon', 2, 500) })),
+                    search: vi.fn(() => cold('----b|', { b: { batch: batch('moon', 2, 500), fetchedAt: 0 } })),
                 } as unknown as NasaImagesApi;
                 const actions$ = hot('m-m', { m: searchActions.loadMore() });
                 expectObservable(searchEffects.loadNextPage(actions$, store as Store, api)).toBe('----l', {
-                    l: searchActions.batchLoaded({ batch: batch('moon', 2, 500) }),
+                    l: searchActions.batchLoaded({ batch: batch('moon', 2, 500), fetchedAt: 0 }),
                 });
                 scheduler.flush();
                 expect(api.search).toHaveBeenCalledTimes(1);
@@ -245,7 +245,7 @@ describe('search effects', () => {
         it('FR-005: a new search abandons the page still loading for the old phrase', () => {
             store.overrideSelector(selectLoadRequest, { phrase: 'moon', nextPage: 2, tail: 'loading' });
             scheduler.run(({ hot, cold, expectObservable, expectSubscriptions }) => {
-                const page = cold('----b|', { b: batch('moon', 2, 500) });
+                const page = cold('----b|', { b: { batch: batch('moon', 2, 500), fetchedAt: 0 } });
                 const api = { search: vi.fn(() => page) } as unknown as NasaImagesApi;
                 const actions$ = hot('m-s', {
                     m: searchActions.loadMore(),
@@ -299,9 +299,9 @@ describe('search effects', () => {
         it('FR-007: the first page of a search reports success with the total, or emptiness', () => {
             scheduler.run(({ hot, expectObservable }) => {
                 const actions$ = hot('a-b-c', {
-                    a: searchActions.batchLoaded({ batch: batch('moon', 1, 10) }),
-                    b: searchActions.batchLoaded({ batch: batch('xqzv', 1, 0) }),
-                    c: searchActions.batchLoaded({ batch: batch('moon', 2, 10) }),
+                    a: searchActions.batchLoaded({ batch: batch('moon', 1, 10), fetchedAt: 0 }),
+                    b: searchActions.batchLoaded({ batch: batch('xqzv', 1, 0), fetchedAt: 0 }),
+                    c: searchActions.batchLoaded({ batch: batch('moon', 2, 10), fetchedAt: 0 }),
                 });
                 const now = (): number => 1_700_000_000_000;
                 expectObservable(searchEffects.report(actions$, now)).toBe('s-e', {
@@ -335,8 +335,8 @@ describe('search effects', () => {
             const a = announcer();
             const error = createAppError('network.offline', { status: 0 });
             const actions$: Observable<Action> = of(
-                searchActions.batchLoaded({ batch: batch('moon', 1, 20_299) }),
-                searchActions.batchLoaded({ batch: batch('moon', 2, 20_299) }),
+                searchActions.batchLoaded({ batch: batch('moon', 1, 20_299), fetchedAt: 0 }),
+                searchActions.batchLoaded({ batch: batch('moon', 2, 20_299), fetchedAt: 0 }),
                 searchActions.batchFailed({ phrase: 'moon', page: 1, error }),
                 searchActions.batchFailed({ phrase: 'moon', page: 2, error }),
             );
@@ -353,7 +353,12 @@ describe('search effects', () => {
             store.refreshState();
             const a = announcer();
             searchEffects
-                .announce(of(searchActions.batchLoaded({ batch: batch('xqzv', 1, 0) })), store as Store, a, logger())
+                .announce(
+                    of(searchActions.batchLoaded({ batch: batch('xqzv', 1, 0), fetchedAt: 0 })),
+                    store as Store,
+                    a,
+                    logger(),
+                )
                 .subscribe();
             expect(spokenBy(a)[0]).toMatch(/no results/i);
         });
@@ -363,7 +368,12 @@ describe('search effects', () => {
             store.refreshState();
             const a = announcer();
             searchEffects
-                .announce(of(searchActions.batchLoaded({ batch: batch('oberon', 1, 5) })), store as Store, a, logger())
+                .announce(
+                    of(searchActions.batchLoaded({ batch: batch('oberon', 1, 5), fetchedAt: 0 })),
+                    store as Store,
+                    a,
+                    logger(),
+                )
                 .subscribe();
             expect(spokenBy(a)).toEqual([]);
         });

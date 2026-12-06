@@ -17,7 +17,8 @@ export const searchActions = createActionGroup({
         'Input Too Short': props<{ phrase: string }>(),
         /** A normalised phrase settled and page 1 is wanted (FR-005). */
         'Search Requested': props<{ phrase: string }>(),
-        'Batch Loaded': props<{ batch: SearchBatch }>(),
+        /** A batch from the network; `fetchedAt` (epoch ms) is what PWA FR-007 saves with page 1. */
+        'Batch Loaded': props<{ batch: SearchBatch; fetchedAt: number }>(),
         'Batch Failed': props<{ phrase: string; page: number; error: AppError }>(),
         /** The list scrolled near its end (FR-009). */
         'Load More': emptyProps(),

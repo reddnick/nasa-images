@@ -62,7 +62,7 @@ const loadFirstPage = createEffect(
             ofType(searchActions.searchRequested),
             switchMap(({ phrase }) =>
                 api.search(phrase, 1).pipe(
-                    map(batch => searchActions.batchLoaded({ batch })),
+                    map(({ batch, fetchedAt }) => searchActions.batchLoaded({ batch, fetchedAt })),
                     catchError((error: unknown) =>
                         of(searchActions.batchFailed({ phrase, page: 1, error: withoutCause(toAppError(error)) })),
                     ),
@@ -94,7 +94,7 @@ const loadNextPage = createEffect(
             filter((request): request is LoadRequest => request !== null),
             exhaustMap(({ phrase, nextPage }) =>
                 api.search(phrase, nextPage).pipe(
-                    map(batch => searchActions.batchLoaded({ batch })),
+                    map(({ batch, fetchedAt }) => searchActions.batchLoaded({ batch, fetchedAt })),
                     catchError((error: unknown) =>
                         of(
                             searchActions.batchFailed({

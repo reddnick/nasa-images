@@ -427,9 +427,14 @@ hasPolygons = false)` (the last for a viewer image, FR-028) maps the
   `OfflineStore`): `save(batch, fetchedAt)`, `read(phrase)` (`null` when
   missing, unreadable or older than 7 days; an expired entry is removed),
   `keepOnly(phrases)`.
-- `NasaImagesApi.search` returns `fetchedAt` from the response `Date`
-  header. A batch served from the 5-minute memory cache carries its
-  original time, because the cached `HttpResponse` keeps its headers.
+- `NasaImagesApi.search` returns `FetchedBatch` (`{ batch, fetchedAt }`),
+  `fetchedAt` from the response `Date` header, and `batchLoaded` carries
+  it. A batch served from the 5-minute memory cache carries its original
+  time, because the cached `HttpResponse` keeps its headers. `Date` is not
+  a CORS-safelisted header: unless NASA lists it in
+  `Access-Control-Expose-Headers`, the app cannot read it and uses the
+  receive time, so a cache hit can be saved up to 5 minutes "younger" than
+  it is _(T621, 2026-12-06)_.
 - Effects (`search.effects.ts`):
   - `saveFirstBatch` — `batchLoaded` with `page === 1` and not from
     storage → `SavedResults.save`. Fire and forget; failures are logged

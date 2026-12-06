@@ -41,7 +41,7 @@ const reduce = (...actions: Action[]): SearchState =>
 
 const READY = reduce(
     searchActions.searchRequested({ phrase: 'moon' }),
-    searchActions.batchLoaded({ batch: batch('moon', 1, 20_299, ['a', 'b', 'c']) }),
+    searchActions.batchLoaded({ batch: batch('moon', 1, 20_299, ['a', 'b', 'c']), fetchedAt: 0 }),
     searchActions.scrollIndexSaved({ index: 42 }),
 );
 
@@ -138,7 +138,7 @@ describe('SearchPage', () => {
         await render(
             reduce(
                 searchActions.searchRequested({ phrase: 'xqzv' }),
-                searchActions.batchLoaded({ batch: batch('xqzv', 1, 0, []) }),
+                searchActions.batchLoaded({ batch: batch('xqzv', 1, 0, []), fetchedAt: 0 }),
             ),
         );
         expect(host.textContent).toContain('xqzv');

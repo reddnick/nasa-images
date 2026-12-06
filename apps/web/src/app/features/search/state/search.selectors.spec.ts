@@ -43,7 +43,7 @@ const root = (search: SearchState): { [SEARCH_FEATURE_KEY]: SearchState } => ({ 
 
 const ready = reduce(
     searchActions.searchRequested({ phrase: 'moon' }),
-    searchActions.batchLoaded({ batch: batch('moon', 1, 120, ['b', 'a', 'c']) }),
+    searchActions.batchLoaded({ batch: batch('moon', 1, 120, ['b', 'a', 'c']), fetchedAt: 0 }),
 );
 
 describe('search selectors', () => {
@@ -64,7 +64,7 @@ describe('search selectors', () => {
             reduce(searchActions.searchRequested({ phrase: 'moon' })),
             reduce(
                 searchActions.searchRequested({ phrase: 'x' }),
-                searchActions.batchLoaded({ batch: batch('x', 1, 0, []) }),
+                searchActions.batchLoaded({ batch: batch('x', 1, 0, []), fetchedAt: 0 }),
             ),
         ]) {
             expect(selectResults(root(state))).toEqual([]);
