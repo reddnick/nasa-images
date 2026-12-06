@@ -4,7 +4,7 @@ tasks: ./tasks.md
 status: Implemented
 owner: '@reddnick'
 created: 2026-12-03
-updated: 2026-12-04
+updated: 2026-12-06
 related-adrs: [ADR-0001, ADR-0002, ADR-0003, ADR-0005]
 ---
 
@@ -212,10 +212,11 @@ sends an empty phrase (FR-004).
 
 ## Web
 
-| Route     | Page         | Actions dispatched                                                                      | FR            |
-| --------- | ------------ | --------------------------------------------------------------------------------------- | ------------- |
-| `/`       | —            | `redirectTo: 'search'`                                                                  | —             |
-| `/search` | `SearchPage` | `inputChanged`, `loadMore`, `retry`, `retryTail`, `resultActivated`, `scrollIndexSaved` | FR-001–FR-024 |
+| Route     | Page           | Actions dispatched                                                                      | FR            |
+| --------- | -------------- | --------------------------------------------------------------------------------------- | ------------- |
+| `/`       | —              | `redirectTo: 'search'`                                                                  | —             |
+| `/search` | `SearchPage`   | `inputChanged`, `loadMore`, `retry`, `retryTail`, `resultActivated`, `scrollIndexSaved` | FR-001–FR-024 |
+| `/**`     | `NotFoundPage` | — (title "Page not found · NASA Image Search", link to `/search`; added 2026-12-06)     | FR-028        |
 
 The `search` route lazy-loads `SEARCH_ROUTES` with
 `providers: [provideState(searchFeature), provideEffects(searchEffects)]`.
@@ -526,6 +527,7 @@ Differences from the tree above, recorded as the code landed (docs/CLAUDE.md rul
 - QA re-test (`.qa/reports/2026-12-03-1815-search-typeahead-results-retest.md`): `loadFirstPage` and `loadNextPage` also take until `inputTooShort`; `announce` gates on `selectPhrase`; the reducer keeps `total >= loaded`. Open spec questions recorded in HANDOFF: whether punctuation counts toward the 2-character minimum (`a!` searches today).
 - 2026-12-03, owner decision on the QA re-test SPEC-GAP ("Only letters and digits", FR-004 changed): `phrase.ts` gained `isTooShort(phrase, minLength)`, which counts only `\p{L}\p{N}` characters; the typeahead effect and `HistoryStorage.load()` use it instead of `phrase.length`. `normalisePhrase` is unchanged — "a!" is still the phrase "a!", the identity of a search and of a history entry — it simply never searches, and a remembered "a!" from before the change is dropped on load like any phrase under the minimum.
 - Measured: initial 489 kB raw / 131 kB transfer; Lighthouse mobile 97 / 100 / 100; first results ≈ 835 ms with a 150 ms mocked round-trip; scrolling 2 000 rows p95 17.5 ms (vsync-bound, no dropped frame), 10 row nodes rendered. The cap (FR-011) is unit-tested only: an e2e would need 200 mocked pages.
+- 2026-12-06, FR-028 (owner: "A «Page not found» page"): `features/search/pages/not-found/not-found.page.{ts,html}` (+ `.spec.ts`), exported as `NOT_FOUND_ROUTES` from the search domain and mounted by `app.routes.ts` as `{ path: '**' }`, the last child of the app's lazy parent — inside the sync providers, so the header's sign-out behaves there as on every page. It is the search domain's because it exists to lead back to search. The search routes now carry the title `NASA Image Search` (the one `index.html` has), so the title returns after a page with its own. `app.routes.server.ts` keeps `**` as `RenderMode.Client`: the page is never prebuilt (platform/prerender FR-004). The heading takes focus on render, so Tab goes next to "Go to search". e2e: `e2e/not-found.e2e-spec.ts` (`ng serve`) and `e2e/prebuilt/not-found.prebuilt-spec.ts` (the production build answering `/nope` with `index.csr.html`).
 
 ## Related
 
