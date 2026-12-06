@@ -61,3 +61,15 @@ export const selectLoadRequest = createSelector(
 export const selectScrollIndex = createSelector(selectSearchState, state =>
     state.status === 'ready' ? state.scrollIndex : 0,
 );
+
+/** PWA FR-009: when the list on screen was fetched, if it came from saved results; null otherwise. */
+export const selectSavedAt = createSelector(selectSearchState, (state): number | null =>
+    state.status === 'ready' ? state.savedAt : null,
+);
+
+const NO_SAVED_THUMBNAILS: Readonly<Record<string, string>> = {};
+
+/** PWA FR-011: asset URL → object URL of a saved thumbnail shown offline. */
+export const selectSavedThumbnails = createSelector(selectSearchState, (state): Readonly<Record<string, string>> =>
+    state.status === 'ready' ? state.savedThumbnails : NO_SAVED_THUMBNAILS,
+);

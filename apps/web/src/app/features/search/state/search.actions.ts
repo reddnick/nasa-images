@@ -20,6 +20,14 @@ export const searchActions = createActionGroup({
         /** A batch from the network; `fetchedAt` (epoch ms) is what PWA FR-007 saves with page 1. */
         'Batch Loaded': props<{ batch: SearchBatch; fetchedAt: number }>(),
         'Batch Failed': props<{ phrase: string; page: number; error: AppError }>(),
+        /** PWA FR-009: offline, the phrase's saved first batch was read; `savedAt` is its fetch time. */
+        'Saved Batch Loaded': props<{ batch: SearchBatch; savedAt: number }>(),
+        /** PWA FR-009: offline, the phrase has no saved results — nothing was requested. */
+        'Saved Batch Missing': props<{ phrase: string }>(),
+        /** PWA FR-009: the device is online again; a list of saved results may load its next batches. */
+        'Connection Returned': emptyProps(),
+        /** PWA FR-011: saved thumbnails of `phrase`'s rows as object URLs of this session, by asset URL. */
+        'Saved Thumbnails Resolved': props<{ phrase: string; sources: Readonly<Record<string, string>> }>(),
         /** The list scrolled near its end (FR-009). */
         'Load More': emptyProps(),
         /** "Try again" on a failed first page (FR-019). */

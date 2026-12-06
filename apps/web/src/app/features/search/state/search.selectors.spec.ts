@@ -12,6 +12,8 @@ import {
     selectPhrase,
     selectResultById,
     selectResults,
+    selectSavedAt,
+    selectSavedThumbnails,
     selectScrollIndex,
     selectStatus,
     selectTail,
@@ -111,5 +113,26 @@ describe('search selectors', () => {
         );
         expect(selectError(root(failed))).toEqual(error);
         expect(selectError(root(ready))).toBeNull();
+    });
+
+    it('PWA FR-009: the saved time and saved thumbnails of a list shown offline', () => {
+        const offline = reduce(
+            searchActions.searchRequested({ phrase: 'moon' }),
+            searchActions.savedBatchLoaded({ batch: batch('moon', 1, 120, ['a']), savedAt: 42 }),
+            searchActions.savedThumbnailsResolved({ phrase: 'moon', sources: { u: 'blob:u' } }),
+        );
+        expect(selectSavedAt(root(offline))).toBe(42);
+        expect(selectSavedThumbnails(root(offline))).toEqual({ u: 'blob:u' });
+        expect(selectSavedAt(root(ready))).toBeNull();
+        expect(selectSavedThumbnails(root(initialSearchState))).toEqual({});
+    });
+
+    it('PWA FR-009: the offline state keeps its phrase', () => {
+        const offline = reduce(
+            searchActions.searchRequested({ phrase: 'jupiter' }),
+            searchActions.savedBatchMissing({ phrase: 'jupiter' }),
+        );
+        expect(selectStatus(root(offline))).toBe('offline');
+        expect(selectPhrase(root(offline))).toBe('jupiter');
     });
 });

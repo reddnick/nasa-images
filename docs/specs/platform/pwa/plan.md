@@ -476,12 +476,14 @@ export type SearchState =
     | { readonly status: 'offline'; readonly phrase: string }; // FR-009: no saved results
 ```
 
-- `loadMore` with `savedAt !== null` while offline sets the tail to
-  `needs-connection` ("More results need a connection") instead of
-  `loading`. A new `connectionReturned` action (effect on
-  `NETWORK_ONLINE`) turns a `needs-connection` tail back to `idle`, so
-  scrolling resumes (spec Edge Cases). Nothing is reloaded (User Story 2,
-  scenario 6).
+- `loadMore` with `savedAt !== null` (a saved list is shown only offline)
+  sets the tail to `needs-connection` ("More results need a connection")
+  instead of `loading`. A new `connectionReturned` action (effect on
+  `NETWORK_ONLINE`) sets `savedAt` back to `null` and turns a
+  `needs-connection` tail back to `idle`, so scrolling resumes and the
+  next batch comes from the network (spec Edge Cases). Nothing is reloaded
+  (User Story 2, scenario 6). `savedThumbnailsResolved` carries the phrase
+  and is ignored for another one _(T622, 2026-12-06)_.
 - History: `savedBatchLoaded` counts as a completed search with matches
   (the `remember` effect also listens to it, FR-005). `savedBatchMissing`
   is never remembered (FR-009).

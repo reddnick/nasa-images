@@ -237,4 +237,96 @@ describe('search reducer', () => {
             expect(reducer(ready, action)).toBe(ready);
         }
     });
+
+    describe('PWA: offline', () => {
+        const SAVED_AT = Date.UTC(2026, 11, 5, 10, 0, 0);
+        const offlineReady = (): SearchState =>
+            reduce(
+                searchActions.searchRequested({ phrase: 'moon' }),
+                searchActions.savedBatchLoaded({ batch: batch('moon', 1, 10, ['a', 'b']), savedAt: SAVED_AT }),
+            );
+
+        it('FR-009: saved results show as a ready list with the time they were saved', () => {
+            expect(offlineReady()).toMatchObject({
+                status: 'ready',
+                phrase: 'moon',
+                total: 10,
+                nextPage: 2,
+                tail: { kind: 'idle' },
+                savedAt: SAVED_AT,
+                savedThumbnails: {},
+            });
+            expect(ids(offlineReady())).toEqual(['a', 'b']);
+        });
+
+        it('FR-010: a batch from the network has no saved time', () => {
+            const state = reduce(
+                searchActions.searchRequested({ phrase: 'moon' }),
+                searchActions.batchLoaded({ batch: batch('moon', 1, 10, ['a', 'b']), fetchedAt: 0 }),
+            );
+            expect(state).toMatchObject({ savedAt: null, savedThumbnails: {} });
+        });
+
+        it('FR-009: a saved batch for a phrase the user has left is ignored', () => {
+            const state = reduce(
+                searchActions.searchRequested({ phrase: 'mars' }),
+                searchActions.savedBatchLoaded({ batch: batch('moon', 1, 10, ['a']), savedAt: SAVED_AT }),
+            );
+            expect(state).toEqual({ status: 'loading', phrase: 'mars' });
+        });
+
+        it('FR-009: a phrase with no saved results gets the offline state naming it, not an error', () => {
+            const state = reduce(
+                searchActions.searchRequested({ phrase: 'jupiter' }),
+                searchActions.savedBatchMissing({ phrase: 'jupiter' }),
+            );
+            expect(state).toEqual({ status: 'offline', phrase: 'jupiter' });
+            expect(
+                reduce(
+                    searchActions.searchRequested({ phrase: 'moon' }),
+                    searchActions.savedBatchMissing({ phrase: 'jupiter' }),
+                ),
+            ).toEqual({
+                status: 'loading',
+                phrase: 'moon',
+            });
+        });
+
+        it('FR-009: scrolling past the saved batch ends the list with "needs a connection" instead of loading', () => {
+            expect(reducer(offlineReady(), searchActions.loadMore())).toMatchObject({
+                tail: { kind: 'needs-connection' },
+            });
+        });
+
+        it('FR-009, User Story 2 scenario 6: when the connection returns, scrolling resumes and nothing is reloaded', () => {
+            const waiting = reducer(offlineReady(), searchActions.loadMore());
+            const back = reducer(waiting, searchActions.connectionReturned());
+            expect(back).toMatchObject({ tail: { kind: 'idle' }, savedAt: null, nextPage: 2 });
+            expect(ids(back)).toEqual(['a', 'b']);
+            expect(reducer(back, searchActions.loadMore())).toMatchObject({ tail: { kind: 'loading' } });
+        });
+
+        it('FR-010: a returning connection leaves a network list alone', () => {
+            const online = reduce(
+                searchActions.searchRequested({ phrase: 'moon' }),
+                searchActions.batchLoaded({ batch: batch('moon', 1, 10, ['a', 'b']), fetchedAt: 0 }),
+            );
+            expect(reducer(online, searchActions.connectionReturned())).toBe(online);
+        });
+
+        it('FR-011: saved thumbnails of the shown rows are kept by asset URL', () => {
+            const state = reducer(
+                offlineReady(),
+                searchActions.savedThumbnailsResolved({ phrase: 'moon', sources: { 'https://t/a': 'blob:a' } }),
+            );
+            const more = reducer(
+                state,
+                searchActions.savedThumbnailsResolved({ phrase: 'moon', sources: { 'https://t/b': 'blob:b' } }),
+            );
+            expect(more).toMatchObject({ savedThumbnails: { 'https://t/a': 'blob:a', 'https://t/b': 'blob:b' } });
+            expect(reducer(more, searchActions.savedThumbnailsResolved({ phrase: 'mars', sources: { x: 'y' } }))).toBe(
+                more,
+            );
+        });
+    });
 });
