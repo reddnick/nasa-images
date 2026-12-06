@@ -20,7 +20,9 @@ import {
 
 import { NETWORK_ONLINE } from '../../../core/lifecycle/online.token';
 import { PAGE_RELOAD } from '../../../core/lifecycle/page-reload.token';
+import { OfflineStore } from '../../../core/offline/offline-store';
 import { BrowserStorage } from '../../../core/storage/browser-storage';
+import { accountActions } from '../../account';
 import { AppUpdates } from '../data/app-updates';
 import { PlatformStorage } from '../data/platform-storage';
 import { TabChannel } from '../data/tab-channel';
@@ -174,7 +176,24 @@ const freezeOnNewerBuild = createEffect(
     { functional: true },
 );
 
+/**
+ * FR-025: every sign-out, online or offline, and the account's removal (here, or found by the server)
+ * empty the saved results and images — object URLs go with them (`OfflineStore.removed`). The same
+ * actions make sync remove the account's copy.
+ */
+const clearSavedContent = createEffect(
+    (actions$ = inject(Actions), offline: OfflineStore = inject(OfflineStore)) => {
+        return actions$.pipe(
+            ofType(accountActions.signedOut, accountActions.accountDeleted, accountActions.sessionLost),
+            filter(action => action.type !== accountActions.sessionLost.type || action.reason === 'account-deleted'),
+            switchMap(() => defer(() => offline.clear()).pipe(ignoreElements())),
+        );
+    },
+    { functional: true, dispatch: false },
+);
+
 export const platformEffects = {
+    clearSavedContent,
     start,
     connection,
     checkForUpdates,

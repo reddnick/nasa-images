@@ -5,7 +5,9 @@ import { NEVER } from 'rxjs';
 import { TestScheduler } from 'rxjs/testing';
 
 import { AppBuild } from '../../../core/config/app-version.token';
+import { OfflineStore } from '../../../core/offline/offline-store';
 import { BrowserStorage } from '../../../core/storage/browser-storage';
+import { accountActions } from '../../account';
 import { AppUpdates } from '../data/app-updates';
 import { PlatformStorage } from '../data/platform-storage';
 import { TabChannel } from '../data/tab-channel';
@@ -169,6 +171,23 @@ describe('platform effects', () => {
             ).toBe('');
             scheduler.flush();
             expect(updates.check).not.toHaveBeenCalled();
+        });
+    });
+
+    it('FR-025: every sign-out, online or offline, and the account\u2019s removal clear the saved results and images', () => {
+        scheduler.run(({ hot, expectObservable }) => {
+            const clear = vi.fn(() => Promise.resolve(true));
+            const actions$ = hot('abcd', {
+                a: accountActions.signedOut(),
+                b: accountActions.accountDeleted({ way: 'password' }),
+                c: accountActions.sessionLost({ reason: 'account-deleted' }),
+                d: accountActions.sessionLost({ reason: 'session-expired' }),
+            });
+            expectObservable(platformEffects.clearSavedContent(actions$, { clear } as unknown as OfflineStore)).toBe(
+                '',
+            );
+            scheduler.flush();
+            expect(clear).toHaveBeenCalledTimes(3);
         });
     });
 });
