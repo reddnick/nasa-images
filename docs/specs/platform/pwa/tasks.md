@@ -44,7 +44,7 @@ were written the same day (owner: "ADR for PWA (T600–T602)").
 - [x] T606 `OFFLINE_CONFIG`, `APP_VERSION` tokens + tests — FR-018, FR-026, FR-008 · `core/config/{offline-config,app-version}.token.ts` — 3d0e148 (offline-config + app-version 5/5)
 - [x] T607 `NETWORK_ONLINE_NOW` + tests — plan «Core › Connection» · `core/lifecycle/online.token.ts` — 9d9e4fa (online.token 5/5)
 - [x] T608 Retry interceptor: no retry offline, tests first — FR-012, FR-009 · `core/http/retry.interceptor.ts` — 2e2d966 (retry.interceptor 9/9, core/http 63/63)
-- [ ] T609 `BrowserStorage.freeze()`, tests first — FR-016 · `core/storage/browser-storage.ts`
+- [x] T609 `BrowserStorage.freeze()`, tests first — FR-016 · `core/storage/browser-storage.ts` — eec5194 (browser-storage 19/19, sync data 144/144; `trySet` changes nothing when frozen — `handoff/deviations.md`)
 - [ ] T610 `OfflineDb` (open, upgrade, `versionchange`, unavailable) + tests — FR-017, FR-027 · `core/offline/offline-db.ts`
 - [ ] T611 `OfflineStore` budget, eviction order, orphan thumbnails, `keepResults`, `setPolygons`, `clear` — tests first — FR-008, FR-011, FR-025–FR-028 · `core/offline/offline-store.ts`
 - [ ] T612 `OfflineImages`: asset URL → proxy path, download, object URLs, revocation + tests — FR-011, FR-027 · `core/offline/offline-images.ts`
