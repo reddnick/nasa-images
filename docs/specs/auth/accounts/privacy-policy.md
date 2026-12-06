@@ -1,11 +1,10 @@
 > This is a factual description of what this reference project does with
 > data, written to match [`spec.md`](./spec.md) (FR-023) — not legal
-> advice. The operator's contact below is a placeholder for whoever
-> deploys it to fill in.
+> advice. The operator's contact below is the owner's (2026-12-06).
 
 # Privacy Policy
 
-Last updated: 2026-12-04
+Last updated: 2026-12-06
 
 This app searches the NASA Image and Video Library and lets you draw
 shapes on the images. You can use all of it without an account. An
@@ -123,4 +122,4 @@ Any change is published on this page with a new date.
 
 ## Contact
 
-[operator name and contact address — fill in before deploying]
+Questions about this policy or your data: <oleh.cherednik@gmail.com>.
