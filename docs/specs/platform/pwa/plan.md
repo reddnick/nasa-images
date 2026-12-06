@@ -677,11 +677,20 @@ The same actions already make sync remove the account's copy.
 
 #### Components (`features/platform/components/`)
 
-| Component           | Where                               | FR     |
-| ------------------- | ----------------------------------- | ------ |
-| `offline-indicator` | header, `@defer (on idle)`          | FR-019 |
-| `update-notice`     | below the header, `@defer (when …)` | FR-014 |
-| `app-version`       | footer line "Version <id> · <date>" | FR-018 |
+| Component           | Where                                  | FR     |
+| ------------------- | -------------------------------------- | ------ |
+| `offline-indicator` | header, through `offline-status`       | FR-019 |
+| `update-notice`     | below the header, through `update-bar` | FR-014 |
+| `app-version`       | footer line "Version <id> · <date>"    | FR-018 |
+
+The three presentational components are reached by the shell through two
+small containers, `offline-status` and `update-bar`, which read the store
+themselves like sync's indicator, and `app-version` takes `APP_VERSION`
+from the shell. All three sit in `@defer (when accountHeader().status !==
+'checking')` blocks — the trigger the shell already pays for (`on idle`
+cost about 2 kB more of `main`) — so none of the platform domain reaches the
+initial bundle; `main` grew 419.3 → 422.2 kB raw with T605–T657
+_(T657, 2026-12-06)_.
 
 `update-notice` is a non-modal `role="status"` bar with **Reload** and a
 dismiss button (`aria-label="Dismiss"`). While `switching`, it shows

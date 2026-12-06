@@ -5,7 +5,7 @@
     <figure class="editor-figure relative overflow-hidden rounded-md bg-surface-container">
         @if (savedSrc(); as saved) {
             <!-- PWA FR-006: a saved picture is a blob: URL, which NgOptimizedImage refuses (NG02952). -->
-            <!-- eslint-disable-next-line @angular-eslint/template/prefer-ngsrc -->
+            <!-- eslint-disable @angular-eslint/template/prefer-ngsrc -->
             <img
                 [src]="saved"
                 class="absolute inset-0 h-full w-full"
@@ -13,6 +13,7 @@
                 (load)="onLoad($event)"
                 (error)="onError()"
             />
+            <!-- eslint-enable @angular-eslint/template/prefer-ngsrc -->
         }
         @for (source of sources(); track source.attempt) {
             <img [ngSrc]="source.src" fill priority [alt]="result.title" (load)="onLoad($event)" (error)="onError()" />

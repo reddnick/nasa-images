@@ -15,7 +15,8 @@ export const routes: Routes = [
                 import('./features/search'),
                 import('./features/annotations'),
                 import('./features/sync'),
-            ]).then(([search, annotations, sync]) => [
+                import('./features/platform'),
+            ]).then(([search, annotations, sync, platform]) => [
                 {
                     path: '',
                     providers: [
@@ -24,6 +25,8 @@ export const routes: Routes = [
                         ...search.HISTORY_PROVIDERS,
                         ...annotations.ANNOTATIONS_PROVIDERS,
                         ...sync.SYNC_PROVIDERS,
+                        // platform/pwa: connection, versions, saved-content clearing — reads the three above.
+                        ...platform.PLATFORM_PROVIDERS,
                     ],
                     children: [
                         // `/` and `/search`: the same search page (platform/prerender FR-003, Q4).

@@ -14,6 +14,10 @@
                 while sync is off. `when` rather than `on idle`: the account menu already brings its runtime,
                 while the idle trigger cost 2.5 kB raw of the initial bundle (T424).
             -->
+            <!-- platform/pwa FR-019: "Offline" when sync shows nothing; deferred like the sync state. -->
+            @defer (when accountHeader().status !== 'checking') {
+                <app-offline-status class="shrink-0" />
+            }
             @defer (when accountHeader().status !== 'checking') {
                 <app-sync-indicator class="shrink-0" />
             }
@@ -25,8 +29,19 @@
             />
         </div>
     </div>
+    <!-- platform/pwa FR-014: the non-modal update notice, under the header; empty unless a version is ready. -->
+    @defer (when accountHeader().status !== 'checking') {
+        <app-update-bar />
+    }
 </header>
 
 <main class="mx-auto w-full max-w-5xl px-4 py-4">
     <router-outlet />
 </main>
+
+<!-- platform/pwa FR-018: which build of the app runs. -->
+<footer class="mx-auto w-full max-w-5xl px-4 pb-4">
+    @defer (when accountHeader().status !== 'checking') {
+        <app-app-version [build]="build" />
+    }
+</footer>

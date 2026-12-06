@@ -25,10 +25,10 @@ describe('app routes (sync plan «Registration»)', () => {
     });
 
     it.each(['/search', '/privacy'])(
-        'sync FR-021, FR-022: %s runs with the history, the annotations and sync around it',
+        'sync FR-021, FR-022, PWA plan «Web»: %s runs with the history, the annotations, sync and the platform around it',
         async url => {
             await RouterTestingHarness.create(url);
-            expect(await featureKeys()).toEqual(expect.arrayContaining(['annotations', 'history', 'sync']));
+            expect(await featureKeys()).toEqual(expect.arrayContaining(['annotations', 'history', 'sync', 'platform']));
         },
     );
 
