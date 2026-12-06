@@ -4,7 +4,7 @@ domain: search
 status: Implemented
 owner: '@reddnick'
 created: 2026-12-03
-updated: 2026-12-04
+updated: 2026-12-06
 plan: ./plan.md
 related-adrs: [ADR-0002, ADR-0003, ADR-0005]
 supersedes: null
@@ -135,6 +135,10 @@ on a throttled connection; confirm each state renders and the retry works.
 5. **Given** the source rejects a request temporarily (rate limit or server
    error), **When** the request fails, **Then** it is retried automatically
    with increasing delays before any error is shown.
+6. **Given** the user opens an address the app does not have (a typo, a
+   stale link), **When** the app loads, **Then** it shows "Page not found"
+   with a link to the search page, and the address stays as typed (FR-028,
+   changed 2026-12-06).
 
 ---
 
@@ -205,6 +209,9 @@ only; run an automated accessibility audit on the page with results shown.
 - The device is narrow (360 px) → one-column rows, no horizontal scroll.
 - The user has "reduce motion" enabled → no animated transitions in the
   list.
+- The address is not one of the app's pages (`/nope`, a deeper address
+  under the search page) → "Page not found" with a link to the search page;
+  the address is kept (FR-028, changed 2026-12-06).
 
 ## Requirements _(mandatory)_
 
@@ -300,6 +307,17 @@ only; run an automated accessibility audit on the page with results shown.
 - **FR-026**: Colours SHOULD follow the system light/dark preference.
 - **FR-027**: Phrase, match count and state changes SHOULD be announced to
   assistive technology once per change.
+
+**Addresses**
+
+- **FR-028** _(changed 2026-12-06)_: Opening an address that is not one of
+  the app's pages MUST show a "Page not found" page: a heading "Page not
+  found", one sentence saying the address does not exist in the app, and a
+  link "Go to search" to the search page. The address MUST stay exactly as
+  typed — no redirect. The page MUST have its own document title, MUST be
+  usable at 360 px wide without horizontal scrolling, and its link MUST be
+  reachable and followable with the keyboard alone. The app MUST become
+  ready on it as on any other page, with no error reported.
 
 ### Key Entities _(if the feature involves data)_
 

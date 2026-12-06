@@ -112,6 +112,18 @@ rows". Changed in the spec: FR-009 (10 → 40 rows). SC-005 unchanged, since
 
 - [x] T091 — ae55c90 · `prefetchRows` 40; frames stuck at the end of the list in a 10 s fling at 5 000 px/s 353/602 → 10/602 (production build, Pixel 7, 4× CPU, slow 4G); config spec, result-list spec and the search e2e updated; SC-005 e2e passes unchanged
 
+## 2026-12-06 — FR-028 page not found
+
+QA of `platform/prerender` found `/nope` ending at `/` with an empty page,
+`NG04002` in the console and the app never ready — older than prerender:
+the routes had no catch-all. Owner: "A «Page not found» page" — a simple
+page with an explanation and a link to search; the address stays as typed.
+Added to the spec: FR-028, User Story 3 scenario 6 and an Edge Case. Branch:
+`fix/page-not-found`.
+
+- [x] T092 — 9494a54 (routes spec red first: 5 × `NG04002`; then routes + page 14/14, e2e `not-found` 8/8 on Desktop Chrome and Pixel 7, prebuilt e2e 105/105) · Tests first: the routes draw the not-found page for `/nope` and `/search/extra` without changing the address; the page has its heading, sentence, link and title; e2e on `ng serve` (Desktop Chrome and Pixel 7): the page, the address kept, the app ready, no console error, the link followed with the keyboard, no horizontal scroll at 360 px; the production build answers `/nope` the same way — FR-028 · `apps/web/src/app/app.routes.spec.ts`, `features/search/pages/not-found/not-found.page.spec.ts`, `apps/web/e2e/not-found.e2e-spec.ts`, `apps/web/e2e/prebuilt/not-found.prebuilt-spec.ts`
+- [x] T093 — 9494a54 (`pnpm verify` green: web unit 1286/1286, web e2e 248/248, prebuilt e2e 105/105, build prebuilds 3 routes, `check-prebuilt-pages` ok) · `NotFoundPage` in the search domain, a `**` route last under the app's lazy parent (inside the sync providers, so the header's sign-out works there too), titles on the search routes so the title is right again after the link; the `**` server route stays client-rendered, so the build's page check is unchanged — FR-028 · `features/search/pages/not-found/`, `features/search/search.routes.ts`, `features/search/index.ts`, `apps/web/src/app/app.routes.ts`
+
 ## Open
 
 - Resolved · Git — lifted by the owner on 2026-12-03 ("we drop git"); `git init -b main` done, first commit comes with T001.
