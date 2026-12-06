@@ -338,8 +338,9 @@ test.describe('platform/pwa: a new version arrives without breaking work', () =>
                     const top = document.elementFromPoint(box.left + 10, box.top + box.height / 2);
                     return top === element || element.contains(top);
                 }, how);
-            expect(await isOnTopAfter('page-end')).toBe(true);
-            expect(await isOnTopAfter('into-view')).toBe(true);
+            // The bar's height is measured once it is laid out (a frame): asked until then.
+            await expect.poll(() => isOnTopAfter('page-end')).toBe(true);
+            await expect.poll(() => isOnTopAfter('into-view')).toBe(true);
         });
     }
 });
