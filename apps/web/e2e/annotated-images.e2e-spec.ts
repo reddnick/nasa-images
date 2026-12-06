@@ -1,0 +1,320 @@
+import { mockNasa, NasaMock } from './fixtures/nasa';
+import { HISTORY_KEY } from './fixtures/sync-journeys';
+import { expect, Locator, Page, test } from './fixtures/test';
+
+const STORAGE_KEY = 'nasa-search.annotations.v1';
+
+interface Point {
+    readonly x: number;
+    readonly y: number;
+}
+
+const TRIANGLE: readonly Point[] = [
+    { x: 40, y: 40 },
+    { x: 140, y: 40 },
+    { x: 90, y: 120 },
+];
+
+/** An annotated image as the browser profile keeps it: `polygons` closed at the given times. */
+interface SeededImage {
+    readonly id: string;
+    readonly title?: string;
+    readonly changedAt: readonly number[];
+}
+
+function seed(images: readonly SeededImage[], plain: readonly string[] = []): object {
+    return {
+        version: 1,
+        images: [
+            ...images.map(({ id, title }) => ({
+                id,
+                frameWidth: 400,
+                frameHeight: 300,
+                ...(title === undefined ? {} : { title }),
+            })),
+            // Images opened once, whose polygons were all removed: never listed (FR-006).
+            ...plain.map(id => ({ id, frameWidth: 400, frameHeight: 300, title: id })),
+        ],
+        polygons: images.flatMap(({ id, changedAt }) =>
+            changedAt.map((at, order) => ({
+                id: `${id}-p${order}`,
+                imageId: id,
+                vertices: TRIANGLE,
+                rotation: 0,
+                colorIndex: order,
+                order,
+                createdAt: at,
+                changedAt: at,
+            })),
+        ),
+    };
+}
+
+/** A: one polygon, B: two, C: three — B changed last, A first (FR-006). */
+const THREE: readonly SeededImage[] = [
+    { id: 'moon-0', title: 'moon image 0', changedAt: [1_000] },
+    { id: 'moon-1', title: 'moon image 1', changedAt: [2_000, 5_000] },
+    { id: 'mars-0', title: 'mars image 0', changedAt: [3_000, 3_100, 3_200] },
+];
+
+async function open(page: Page, seeded?: object, path = '/search'): Promise<NasaMock> {
+    const nasa = await mockNasa(page, { moon: { total: 3 }, mars: { total: 3 } });
+    if (seeded) {
+        await page.addInitScript(
+            ({ key, value }) => {
+                if (localStorage.getItem(key) === null) localStorage.setItem(key, JSON.stringify(value));
+            },
+            { key: STORAGE_KEY, value: seeded },
+        );
+    }
+    await page.goto(path);
+    await expect(page.locator('html[data-app-ready]')).toHaveCount(1);
+    return nasa;
+}
+
+const control = (page: Page): Locator => page.getByRole('button', { name: 'Images with polygons' });
+const panelList = (page: Page): Locator => page.getByRole('listbox', { name: 'Images with polygons' });
+const items = (page: Page): Locator => panelList(page).getByRole('option');
+const field = (page: Page): Locator => page.getByRole('combobox', { name: /search phrase/i });
+const results = (page: Page): Locator => page.getByRole('listbox', { name: /search results/i });
+const viewer = (page: Page, title: RegExp | string): Locator => page.getByRole('dialog', { name: title });
+
+/** The item `aria-activedescendant` points at — the focused item of the panel (FR-020). */
+async function activeItem(page: Page): Promise<string | null> {
+    const id = await panelList(page).getAttribute('aria-activedescendant');
+    return id === null ? null : page.locator(`#${id}`).getAttribute('aria-label');
+}
+
+interface Stored {
+    readonly images: { readonly id: string; readonly title?: string }[];
+    readonly polygons: { readonly imageId: string }[];
+}
+
+function stored(page: Page): Promise<Stored> {
+    return page.evaluate(
+        key => JSON.parse(localStorage.getItem(key) ?? '{"images":[],"polygons":[]}') as Stored,
+        STORAGE_KEY,
+    );
+}
+
+async function waitForViewerPicture(dialog: Locator): Promise<void> {
+    await expect(dialog).toBeVisible();
+    await expect(dialog.getByRole('status')).toBeHidden();
+}
+
+test.describe('annotations/annotated-images: see which images have polygons (User Story 1)', () => {
+    test('US1-1, FR-006, FR-007: exactly the annotated images, with title, thumbnail and count, most recent change first', async ({
+        page,
+    }) => {
+        const nasa = await open(page, seed(THREE, ['moon-2']));
+        await control(page).click();
+
+        await expect(items(page)).toHaveCount(3);
+        expect(await items(page).evaluateAll(options => options.map(o => o.getAttribute('aria-label')))).toEqual([
+            'moon image 1, 2 polygons',
+            'mars image 0, 3 polygons',
+            'moon image 0, 1 polygon',
+        ]);
+        await expect(items(page).first()).toContainText('2 polygons');
+        // FR-007, D1: the library's thumbnails, looked up by id.
+        await expect(items(page).locator('img')).toHaveCount(3);
+        for (const img of await items(page).locator('img').all()) {
+            await expect(img).toHaveAttribute('src', /images-assets\.nasa\.gov\/image\/.+~thumb\.jpg$/);
+        }
+        expect([...nasa.lookups].sort()).toEqual(['mars-0', 'moon-0', 'moon-1']);
+        // FR-004: no search was made.
+        expect(nasa.requests).toEqual([]);
+    });
+
+    test('US1-5, FR-003, FR-009: without annotated images the control is shown with no count and says there are none yet', async ({
+        page,
+    }) => {
+        await open(page);
+        await expect(control(page)).toBeVisible();
+        await expect(control(page)).toHaveText('');
+        await control(page).click();
+        await expect(page.getByText('No images with polygons yet')).toBeVisible();
+        await expect(page.getByText('Polygons are drawn in an image opened from the results.')).toBeVisible();
+    });
+
+    test('US1-3, FR-004: Escape, the control again and a click outside each close the panel', async ({ page }) => {
+        await open(page, seed(THREE));
+        await control(page).click();
+        await expect(panelList(page)).toBeVisible();
+        await expect(control(page)).toHaveAttribute('aria-expanded', 'true');
+        await page.keyboard.press('Escape');
+        await expect(panelList(page)).toBeHidden();
+        await expect(control(page)).toBeFocused();
+        await expect(control(page)).toHaveAttribute('aria-expanded', 'false');
+
+        await control(page).click();
+        await expect(panelList(page)).toBeVisible();
+        await control(page).click();
+        await expect(panelList(page)).toBeHidden();
+
+        await control(page).click();
+        await expect(panelList(page)).toBeVisible();
+        await page.mouse.click(5, 300);
+        await expect(panelList(page)).toBeHidden();
+    });
+
+    test('US1-4, FR-004, FR-005: over shown results, opening and closing the panel changes nothing and searches nothing', async ({
+        page,
+    }) => {
+        const nasa = await open(page, seed(THREE));
+        await field(page).fill('moon');
+        await expect(results(page).getByRole('option')).toHaveCount(3);
+        const before = await results(page).boundingBox();
+        await control(page).click();
+        await expect(panelList(page)).toBeVisible();
+        // Over the page: the panel lies in an overlay pane, out of the page's flow, under the field's row.
+        const pane = await panelList(page).evaluate(element => {
+            const host = element.closest('.cdk-overlay-pane');
+            return host ? getComputedStyle(host).position : 'in flow';
+        });
+        expect(['absolute', 'fixed']).toContain(pane);
+        const row = await page.locator('[data-search-row]').boundingBox();
+        const panel = await page.locator('[data-annotated-images-panel]').boundingBox();
+        expect(panel && row && panel.y >= row.y + row.height - 1).toBe(true);
+        expect(await results(page).boundingBox()).toEqual(before);
+
+        await page.keyboard.press('Escape');
+        await expect(field(page)).toHaveValue('moon');
+        await expect(results(page).getByRole('option')).toHaveCount(3);
+        expect(nasa.requestsFor('moon')).toBe(1);
+    });
+
+    test('FR-008, D2: an untitled image reads "Untitled image" until the library names it, and keeps that title', async ({
+        page,
+    }) => {
+        const nasa = await open(page, seed([{ id: 'moon-2', changedAt: [1] }]));
+        nasa.setLookup('moon-2', { kind: 'found', title: 'Earthrise from the library', delayMs: 300 });
+        await control(page).click();
+        await expect(items(page)).toHaveAccessibleName('Untitled image, 1 polygon');
+        await expect(items(page)).toHaveAccessibleName('Earthrise from the library, 1 polygon');
+        await expect
+            .poll(async () => (await stored(page)).images.find(image => image.id === 'moon-2')?.title)
+            .toBe('Earthrise from the library');
+    });
+
+    test('FR-008: a lookup that fails leaves "Untitled image" and the placeholder; the item still opens', async ({
+        page,
+    }) => {
+        const nasa = await open(page, seed([{ id: 'moon-2', changedAt: [1] }]));
+        nasa.setLookup('moon-2', { kind: 'found', failFirst: [503, 503, 503, 503, 503, 503] });
+        await control(page).click();
+        await expect(items(page)).toHaveAccessibleName('Untitled image, 1 polygon');
+        await expect(items(page).getByTestId('thumbnail-placeholder')).toBeVisible();
+        await items(page).click();
+        await expect(viewer(page, 'Untitled image')).toBeVisible();
+    });
+});
+
+test.describe('annotations/annotated-images: open an annotated image from the panel (User Story 2)', () => {
+    test('US2-1, US2-2, US2-4, SC-001, SC-002: 20 openings from outside the results show the viewer with every polygon; nothing else moves', async ({
+        page,
+    }) => {
+        test.slow();
+        const nasa = await open(page, seed(THREE));
+        await field(page).fill('mars');
+        await expect(results(page).getByRole('option')).toHaveCount(3);
+        await results(page).evaluate(list => (list.scrollTop = 40));
+        const scrolled = await results(page).evaluate(list => list.scrollTop);
+        const searchesBefore = nasa.requests.length;
+
+        await control(page).click();
+        for (let attempt = 0; attempt < 20; attempt++) {
+            // SC-001: two activations — the control, then the item.
+            const item = items(page).filter({ hasText: 'moon image 1' });
+            await item.click();
+            const dialog = viewer(page, 'moon image 1');
+            await waitForViewerPicture(dialog);
+            await expect(dialog).toContainText('2 polygons');
+            await dialog.getByRole('button', { name: 'Close the editor' }).click();
+            await expect(dialog).toBeHidden();
+            // FR-015: the panel stays, the focus is on the chosen item.
+            await expect(panelList(page)).toBeFocused();
+            await expect.poll(() => activeItem(page)).toBe('moon image 1, 2 polygons');
+        }
+
+        expect(nasa.requests.length).toBe(searchesBefore);
+        await page.keyboard.press('Escape');
+        await expect(field(page)).toHaveValue('mars');
+        await expect(results(page).getByRole('option')).toHaveCount(3);
+        expect(await results(page).evaluate(list => list.scrollTop)).toBe(scrolled);
+    });
+
+    test('US2-5, FR-013: opening from the panel is no use of any phrase', async ({ page }) => {
+        await open(page, seed(THREE));
+        await field(page).fill('moon');
+        await expect(results(page).getByRole('option')).toHaveCount(3);
+        await field(page).fill('mars');
+        await expect(results(page).getByRole('option')).toHaveCount(3);
+        await expect.poll(() => page.evaluate(key => localStorage.getItem(key) ?? '', HISTORY_KEY)).toContain('mars');
+        const history = await page.evaluate(key => localStorage.getItem(key), HISTORY_KEY);
+
+        await control(page).click();
+        await items(page).filter({ hasText: 'moon image 0' }).click();
+        const dialog = viewer(page, 'moon image 0');
+        await waitForViewerPicture(dialog);
+        await dialog.getByRole('button', { name: 'Close the editor' }).click();
+        await page.waitForTimeout(500);
+        expect(await page.evaluate(key => localStorage.getItem(key), HISTORY_KEY)).toBe(history);
+    });
+
+    test('US2-6, FR-016: an image the library no longer has shows the viewer error; its polygons and its place stay', async ({
+        page,
+    }) => {
+        const nasa = await open(page, seed(THREE));
+        nasa.setLookup('moon-0', { kind: 'missing' });
+        await control(page).click();
+        await items(page).filter({ hasText: 'moon image 0' }).click();
+        const dialog = viewer(page, 'moon image 0');
+        await expect(dialog.getByRole('alert')).toContainText('The image could not load.');
+        await expect(dialog.getByRole('button', { name: 'Try again' })).toBeVisible();
+        await expect(dialog).toContainText('1 polygon');
+        await dialog.getByRole('button', { name: 'Close the editor' }).click();
+        await expect(items(page)).toHaveCount(3);
+        expect((await stored(page)).polygons.filter(p => p.imageId === 'moon-0')).toHaveLength(1);
+    });
+
+    test('US2-6, FR-016: the library unreachable — "Try again" asks it again and the picture arrives', async ({
+        page,
+    }) => {
+        const nasa = await open(page, seed(THREE));
+        nasa.setLookup('mars-0', { kind: 'found', failFirst: Array.from({ length: 9 }, () => 503) });
+        await control(page).click();
+        await items(page).filter({ hasText: 'mars image 0' }).click();
+        const dialog = viewer(page, 'mars image 0');
+        await expect(dialog.getByRole('alert')).toContainText('The image could not load.', { timeout: 10_000 });
+        await expect(dialog).toContainText('3 polygons');
+        nasa.setLookup('mars-0', { kind: 'found' });
+        await dialog.getByRole('button', { name: 'Try again' }).click();
+        await waitForViewerPicture(dialog);
+        await expect(dialog.getByRole('alert')).toBeHidden();
+        await expect(dialog.locator('img')).toHaveAttribute('src', /mars-0~medium\.jpg/);
+    });
+
+    test('US2-3, US2-4, SC-004, FR-011: the last polygon deleted in a viewer opened from the panel takes the image off the list; focus moves to the next', async ({
+        page,
+    }) => {
+        await open(page, seed(THREE));
+        await control(page).click();
+        await items(page).filter({ hasText: 'moon image 1' }).click();
+        const dialog = viewer(page, 'moon image 1');
+        await waitForViewerPicture(dialog);
+        await dialog.getByRole('button', { name: 'Remove all' }).click();
+        await page
+            .getByRole('dialog', { name: 'Remove every polygon?' })
+            .getByRole('button', { name: 'Remove all' })
+            .click();
+        await expect(dialog).toContainText('0 polygons');
+        const closedAt = Date.now();
+        await dialog.getByRole('button', { name: 'Close the editor' }).click();
+
+        await expect(items(page)).toHaveCount(2);
+        expect(Date.now() - closedAt).toBeLessThan(1_000);
+        await expect(panelList(page)).toBeFocused();
+        await expect.poll(() => activeItem(page)).toBe('mars image 0, 3 polygons');
+    });
+});
