@@ -1,3 +1,4 @@
+import { NgComponentOutlet } from '@angular/common';
 import {
     afterNextRender,
     Component,
@@ -17,6 +18,7 @@ import { HISTORY_CONFIG } from '../../../../core/config/history-config.token';
 import { NASA_API_BASE_URL } from '../../../../core/config/nasa-api-base-url.token';
 import { SEARCH_CONFIG } from '../../../../core/config/search-config.token';
 import { NETWORK_ONLINE } from '../../../../core/lifecycle/online.token';
+import { SEARCH_ROW_EXTRA } from '../../../../core/ui/search-row-extra.token';
 import { AsyncStateComponent, LazyDialog, PreconnectOnFocusDirective } from '../../../../shared';
 import { ResultListComponent } from '../../components/result-list/result-list.component';
 import { SearchBoxComponent } from '../../components/search-box/search-box.component';
@@ -57,6 +59,7 @@ const IDLE_TAIL: Tail = { kind: 'idle' };
         PreconnectOnFocusDirective,
         MatButton,
         MatIconButton,
+        NgComponentOutlet,
     ],
     templateUrl: './search.page.html',
     styleUrl: './search.page.scss',
@@ -100,6 +103,8 @@ export class SearchPage {
     protected readonly maxLength = this.config.maxLength;
     protected readonly prefetchRows = this.config.prefetchRows;
     protected readonly rowHeight = ROW_HEIGHT_PX;
+    /** ADR-0015: what the routes put after "Clear history" (annotated-images: "Images with polygons"). */
+    protected readonly rowExtra = inject(SEARCH_ROW_EXTRA);
     /** SC-001: the field warms this connection on focus, so the first search skips the TLS handshake. */
     protected readonly nasaApiOrigin = new URL(inject(NASA_API_BASE_URL)).origin;
 

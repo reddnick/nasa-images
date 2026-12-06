@@ -1,6 +1,6 @@
 <section class="flex h-[calc(100dvh-7.5rem)] min-h-80 flex-col gap-4">
     <!-- The clear control sits beside the field, never under the suggestion panel (which spans the field only). -->
-    <div class="flex items-center gap-2">
+    <div data-search-row class="flex items-center gap-2">
         <app-search-box
             class="min-w-0 flex-1"
             [appPreconnectOnFocus]="nasaApiOrigin"
@@ -38,6 +38,15 @@
                 </button>
             }
         </div>
+        <!--
+            ADR-0015: the routes' extra control (annotated-images FR-001), after "Clear history", whose slot
+            always holds its space, so the extra never moves (FR-002).
+        -->
+        @if (rowExtra; as extra) {
+            <div data-search-row-extra class="flex h-10 w-10 shrink-0 items-center justify-center">
+                <ng-container *ngComponentOutlet="extra" />
+            </div>
+        }
     </div>
 
     @switch (status()) {
