@@ -1,0 +1,19 @@
+# Netlify: builds and serves the web app (docs/deploy.md). The API runs on Render and is
+# proxied on this origin under /api/*; the database is Turso (ADR-0014).
+#
+# Routing, caching and security headers are not written here: they depend on the build
+# (prebuilt pages, hashed file names, the inline scripts' CSP hashes) and on the API's URL,
+# so the last build step generates `_redirects` and `_headers` into the publish folder
+# (scripts/deploy/netlify-files.mjs; checked against a real build by `pnpm check:deploy`).
+#
+# Set in the Netlify UI, Site configuration > Environment variables (not committed):
+#   API_ORIGIN = https://nasa-images-api.onrender.com   (the Render service URL; the build fails without it)
+# Node comes from .nvmrc, which Netlify reads; pnpm from PNPM_VERSION below.
+
+[build]
+  command = "pnpm build:contracts && pnpm --filter web build && node scripts/deploy/netlify-files.mjs apps/web/dist/web/browser"
+  publish = "apps/web/dist/web/browser"
+
+[build.environment]
+  # Keep in step with package.json > packageManager.
+  PNPM_VERSION = "12.26.0"
