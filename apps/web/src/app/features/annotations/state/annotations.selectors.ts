@@ -3,6 +3,7 @@ import { createFeatureSelector, createSelector, MemoizedSelector } from '@ngrx/s
 import { AnnotatedImage, Polygon } from '../data/annotation.models';
 import { AnnotationsSnapshot } from '../data/annotations-storage';
 
+import { ViewerImageSource } from './annotations.actions';
 import {
     ANNOTATIONS_FEATURE_KEY,
     AnnotationsState,
@@ -68,3 +69,10 @@ export const selectStoredAnnotations = createSelector(selectAnnotationsState, (s
     const stored = state.heldRemote === null ? state : withRemote(state, state.heldRemote);
     return { images: images.selectAll(stored.images), polygons: polygons.selectAll(stored.polygons) };
 });
+
+/** PWA FR-006, FR-012: the open viewer's picture source for `imageId`; `null` while pending. Create once per viewer. */
+export function selectViewerImage(imageId: string): MemoizedSelector<object, ViewerImageSource | null> {
+    return createSelector(selectAnnotationsState, state =>
+        state.viewerImage?.imageId === imageId ? state.viewerImage.source : null,
+    );
+}

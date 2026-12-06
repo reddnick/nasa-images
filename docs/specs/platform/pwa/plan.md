@@ -517,8 +517,11 @@ export type SearchState =
 ### Annotations — FR-006, FR-011, FR-012, FR-028
 
 - `polygon-editor-dialog`: the picture's source is a union selected from
-  the store, `{ kind: 'network'; url } | { kind: 'saved'; src } | { kind:
-'unavailable' }`. `saved` renders `<img [src]>`, `network` renders
+  the store (`selectViewerImage(id)`, `null` while pending),
+  `ViewerImageSource = { kind: 'network' } | { kind: 'saved'; src } |
+{ kind: 'unavailable' }` — `network` carries no URL, the dialog already
+  has the search result's _(T630, 2026-12-06)_. `viewerOpened` and
+  `viewerRetried` set it back to pending. `saved` renders `<img [src]>`, `network` renders
   `ngSrc` as today, and `unavailable` renders the existing error with "This
   image is not available offline" and "Try again" (User Story 2, scenario
   5). Polygons render over every kind, because they use the image's own

@@ -58,7 +58,7 @@ were written the same day (owner: "ADR for PWA (T600–T602)").
 - [x] T623 Effects: offline branch of `loadFirstPage`, `saveFirstBatch`, `pruneSavedResults`, `connectionReturned` — marble tests first — FR-007–FR-010 · `features/search/state/search.effects.ts` — 37f0647 (search.effects 31/31, search 295/295)
 - [x] T624 History remembers `savedBatchLoaded`, never `savedBatchMissing` + tests — FR-005, FR-009 · `features/search/state/history.effects.ts` — 6856044 (history.effects 24/24)
 - [x] T625 Thumbnails: `result-row` three branches + `shown`; `saveThumbnail`, `resolveSavedThumbnails` — tests first; a row never shown is never downloaded — FR-011, FR-012 · `features/search/components/result-row/`, `search.effects.ts` — 66012ff (result-row 12/12, result-list, search.effects 34/34, page; search 308/308)
-- [ ] T626 Page and tail UI: offline state, "Saved …" line, "More results need a connection" + page spec — FR-009 · `features/search/pages/search/`, `components/list-tail/`
+- [x] T626 Page and tail UI: offline state, "Saved …" line, "More results need a connection" + page spec — FR-009 · `features/search/pages/search/`, `components/list-tail/` — 64226d1 (list-tail, saved-ago 6/6, search page; search 318/318)
 
 ## Annotations
 

@@ -268,4 +268,39 @@ describe('annotations reducer', () => {
             expect(reducer(busy, annotationsActions.gestureChanged({ active: false })).gestureActive).toBe(false);
         });
     });
+
+    describe('PWA: the viewer image source', () => {
+        it('FR-006, FR-012: opening the viewer leaves its picture pending until its source is known', () => {
+            const resolved = reduce(
+                open(),
+                annotationsActions.viewerImageResolved({ imageId: 'PIA1', source: { kind: 'saved', src: 'blob:1' } }),
+            );
+            expect(resolved.viewerImage).toEqual({ imageId: 'PIA1', source: { kind: 'saved', src: 'blob:1' } });
+            expect(reducer(resolved, open({ id: 'PIA2' })).viewerImage).toBeNull();
+        });
+
+        it('FR-012: an image not saved while offline is unavailable; online it comes from the network', () => {
+            expect(
+                reduce(
+                    open(),
+                    annotationsActions.viewerImageResolved({ imageId: 'PIA1', source: { kind: 'unavailable' } }),
+                ).viewerImage,
+            ).toEqual({ imageId: 'PIA1', source: { kind: 'unavailable' } });
+            expect(
+                reduce(open(), annotationsActions.viewerImageResolved({ imageId: 'PIA1', source: { kind: 'network' } }))
+                    .viewerImage,
+            ).toEqual({ imageId: 'PIA1', source: { kind: 'network' } });
+        });
+
+        it('User Story 2 scenario 5: "Try again" sends the picture back to pending, polygons untouched', () => {
+            const state = reduce(
+                open(),
+                add('a'),
+                annotationsActions.viewerImageResolved({ imageId: 'PIA1', source: { kind: 'unavailable' } }),
+                annotationsActions.viewerRetried({ imageId: 'PIA1' }),
+            );
+            expect(state.viewerImage).toBeNull();
+            expect(state.polygons.ids).toEqual(['a']);
+        });
+    });
 });

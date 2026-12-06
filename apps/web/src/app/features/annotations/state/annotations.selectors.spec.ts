@@ -17,6 +17,7 @@ import {
     selectPersistable,
     selectPolygonCount,
     selectPolygonsForImage,
+    selectViewerImage,
 } from './annotations.selectors';
 
 const reducer = createAnnotationsReducer(DEFAULT_ANNOTATIONS_CONFIG);
@@ -100,5 +101,14 @@ describe('annotations selectors', () => {
         expect(selectGestureActive(root(STATE))).toBe(false);
         const busy = reducer(STATE, annotationsActions.gestureChanged({ active: true }));
         expect(selectGestureActive(root(busy))).toBe(true);
+    });
+
+    it("PWA FR-006, FR-012: the viewer source of one image; another image's source is not its own", () => {
+        const state = reduce(
+            annotationsActions.viewerOpened({ image: { id: 'PIA1' } }),
+            annotationsActions.viewerImageResolved({ imageId: 'PIA1', source: { kind: 'saved', src: 'blob:1' } }),
+        );
+        expect(selectViewerImage('PIA1')(root(state))).toEqual({ kind: 'saved', src: 'blob:1' });
+        expect(selectViewerImage('PIA2')(root(state))).toBeNull();
     });
 });

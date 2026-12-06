@@ -17,6 +17,13 @@ export interface RemoteAnnotations {
     readonly removedPolygonIds: readonly string[];
 }
 
+/**
+ * PWA FR-006, FR-012: where the viewer's picture comes from — the network (the search result's URL, as
+ * before), a saved copy shown through an object URL, or nowhere while offline.
+ */
+export type ViewerImageSource =
+    { readonly kind: 'network' } | { readonly kind: 'saved'; readonly src: string } | { readonly kind: 'unavailable' };
+
 /** Events of the polygon editor (ADR-0002, polygon-editor plan § Actions) — one per finished gesture. */
 export const annotationsActions = createActionGroup({
     source: 'Annotations',
@@ -61,5 +68,9 @@ export const annotationsActions = createActionGroup({
          * the end is dispatched before the gesture's fact, so held records land first.
          */
         'Gesture Changed': props<{ active: boolean }>(),
+        /** PWA FR-006, FR-012: the viewer's picture source is known. */
+        'Viewer Image Resolved': props<{ imageId: string; source: ViewerImageSource }>(),
+        /** PWA User Story 2 scenario 5: "Try again" on the viewer's picture. */
+        'Viewer Retried': props<{ imageId: string }>(),
     },
 });
