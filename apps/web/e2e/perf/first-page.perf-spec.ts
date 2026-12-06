@@ -95,8 +95,9 @@ function installProbe(): void {
                     isAccountArea: (entry.sources ?? []).every(source => {
                         const element =
                             source.node instanceof Element ? source.node : (source.node?.parentElement ?? null);
-                        // The header's right-hand group (`ml-auto`) or anything in it.
-                        return (element?.closest('header .ml-auto') ?? null) !== null;
+                        // The account area: the header group around the account button, or anything in it.
+                        const area = document.querySelector('app-account-menu')?.parentElement ?? null;
+                        return element !== null && area !== null && area.contains(element);
                     }),
                 });
     }).observe({ type: 'layout-shift', buffered: true });

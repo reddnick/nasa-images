@@ -2,7 +2,13 @@
     <div class="mx-auto flex h-14 max-w-5xl items-center gap-3 px-4">
         <a routerLink="/" class="shrink-0 text-lg font-semibold tracking-tight text-on-surface">{{ appName }}</a>
         <span class="hidden text-sm text-on-surface-variant sm:inline">images-api.nasa.gov</span>
-        <div class="ml-auto flex min-w-0 items-center gap-1">
+        <!--
+            The account area (platform/prerender FR-009, QA 2026-12-06 BUG 3): it takes all the header space
+            the title leaves, so its box is the same in every state — checking, signed out, unavailable,
+            signed in with the sync state — at every width. Its content sits at the right end and a long
+            email is cut inside it (the button's accessible name keeps the whole email).
+        -->
+        <div class="flex min-w-0 flex-1 items-center justify-end gap-1">
             <!--
                 Sync FR-020: loaded once the session is known, never in the initial bundle; it shows nothing
                 while sync is off. `when` rather than `on idle`: the account menu already brings its runtime,

@@ -339,11 +339,16 @@ change the page at takeover, and the fix for each:
 ### Account area — FR-009, FR-014, FR-015, FR-016
 
 - The header is a fixed `h-14` row. The account area is its right-hand
-  group (`ml-auto`: the deferred sync indicator and the account menu). It
-  grows or shrinks leftwards into free header space and never moves the
-  title. That is the reserved space of FR-009. e2e compares the title's,
-  the field's and the hint's boxes before takeover, after it and after the
-  session is known (T823).
+  group (the deferred sync indicator and the account menu), `flex-1` with
+  its content at the right end: it takes all the header space the title
+  leaves, so its box is the same in every state at every width — the
+  reserved space of FR-009 (QA 2026-12-06 BUG 3; before, it was `ml-auto`
+  and grew or shrank with its content: 159.6 → 111.1 / 160.4 / 368 px at
+  1280 px). A long email is cut inside it; the button's accessible name
+  keeps the whole email. e2e compares the title's, the field's and the
+  hint's boxes before takeover, after it and after the session is known
+  (T823), and the area's own box from "checking" to each final state
+  (`account-box.prebuilt-spec.ts`).
 - The prebuilt header shows the account menu's `@placeholder` button in
   `checking`: disabled, "Checking sign-in", with a 16 px spinner
   (FR-014). No email, no sign-in offer. The spinner is an inline SVG with
