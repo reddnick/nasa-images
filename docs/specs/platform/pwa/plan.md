@@ -643,7 +643,14 @@ export interface PlatformState {
 - `selectUpdateBlocked` (FR-015) = `selectGestureActive` (annotations) ∨
   `selectSuggestionsOpen` (search) ∨ `selectIsSubmitting` (account) ∨
   `selectInboxWaiting` (sync), each read through its domain's `index.ts`.
-  Every selector tolerates its feature state being absent.
+  The selectors the shell reads (`selectIsOfflineIndicatorShown`,
+  `selectUpdateNotice`, sync's two) tolerate an absent feature state;
+  `selectUpdateBlocked` is read only by the platform effects in the lazy
+  parent, where all four states are registered _(T650, 2026-12-06)_.
+- Actions (`platform.actions.ts`): `started({ isSupported })`,
+  `connectionChanged`, `versionReady`, `versionAlreadyDismissed`,
+  `noticeDismissed`, `noticeDismissedElsewhere`, `reloadClicked`,
+  `switchRequested({ reason })`.
 
 #### Clearing — FR-025
 
