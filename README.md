@@ -41,17 +41,32 @@ own branch.
 ```
 .
 ├── apps/
-│   ├── web/              # Angular 22 app (standalone, zoneless, signals, NgRx)
-│   └── api/              # NestJS 12 API (ESM): accounts, sessions, sync
+│   ├── web/                   # Angular 22 app (standalone, zoneless, signals, NgRx)
+│   └── api/                   # NestJS 12 API (ESM): accounts, sessions, sync
 ├── packages/
-│   └── contracts/        # @nasa-search/contracts — Zod schemas shared by web and api
-├── docs/
-│   ├── specs/            # <domain>/<feature>/{spec,plan,tasks}.md
-│   ├── adr/              # architectural decision records
-│   └── templates/
-├── handoff/              # journal sections: decisions, deviations, done
-├── HANDOFF.md            # work journal: now, known issues, environment traps
-└── CLAUDE.md             # repository rules (plus one per app and for docs/)
+│   └── contracts/             # @nasa-search/contracts — Zod schemas shared by web and api
+├── docs/                      # specs, plans, tasks, ADRs, templates
+├── handoff/                   # the journal's long lists: decisions.md, deviations.md, done.md
+├── scripts/
+│   ├── bootstrap.sh           # one-off: scaffolded apps/web and apps/api from the starter kit
+│   └── build-common-passwords.mjs  # regenerates the API's common-password list
+├── .claude/
+│   ├── commands/              # /new-spec, /new-plan, /new-tasks, /new-adr, /implement, /verify, /review, /qa
+│   ├── skills/                # writing guides: spec, plan, ADR, Angular feature, Nest module, tests, docs audit
+│   ├── agents/                # reviewers (TypeScript, silent failures, security), TDD guide, QA tester
+│   ├── hooks/                 # Prettier on every edit, big-file guard, QA black-box guard
+│   └── settings.json
+├── .github/
+│   ├── workflows/ci.yml       # CI: pnpm install --frozen-lockfile, then pnpm verify
+│   └── pull_request_template.md
+├── HANDOFF.md                 # work journal: now, known issues, environment traps
+├── CLAUDE.md                  # repository rules (plus one per app and one for docs/)
+├── package.json               # root scripts (dev, lint, test, verify…), git hooks, lint-staged
+├── pnpm-workspace.yaml        # workspaces: apps/*, packages/*
+├── eslint.config.mjs          # flat config, incl. the import zones between domains
+├── commitlint.config.mjs      # Conventional Commits
+├── .prettierrc                # formatting (with the Tailwind class sorter)
+└── .nvmrc                     # Node version
 ```
 
 A pnpm workspace. Code is grouped by business domain, never by technical
@@ -59,6 +74,142 @@ type at the top level: `features/<domain>/` in the web app
 (`search`, `annotations`, `account`, `sync`) and `modules/<domain>/` in the
 API (`auth`, `sync`, `health`). Each domain exposes one `index.ts`; other
 domains import only from it, and ESLint import zones enforce that.
+
+### Folder structure
+
+#### `apps/web`
+
+```
+apps/web/
+├── src/
+│   ├── main.ts                # browser entry
+│   ├── main.server.ts         # server entry, used only by the build to prerender pages
+│   ├── index.html             # shell + inline start-up script (load watchdog, stale-page reload)
+│   ├── styles.scss            # Angular Material 3 theme (Aura-like overrides)
+│   ├── styles.css             # Tailwind entry and @theme tokens mapped onto the Material theme
+│   ├── styles/                # generated theme palettes
+│   ├── environments/          # NASA and account API base URLs (nothing secret)
+│   └── app/
+│       ├── app.config.ts      # providers: router, hydration, HTTP + interceptors, root store, account state
+│       ├── app.config.server.ts   # server-only providers for prerender (no network, no session check)
+│       ├── app.routes.ts      # top-level lazy routes
+│       ├── app.routes.server.ts   # which addresses are prebuilt (/, /search, /privacy)
+│       ├── app.component.ts   # shell: header, account area, sync indicator, router outlet
+│       ├── core/              # app-wide singletons, imported once
+│       │   ├── config/        # InjectionTokens: API base URLs, search/history/annotations/sync limits
+│       │   ├── http/          # interceptors: retry, cache (LRU), session, error, no-network (prerender)
+│       │   ├── auth/          # session events, sign-out checks, gate for the device's copy
+│       │   ├── lifecycle/     # page leave/return/visible, online, idle, takeover after hydration
+│       │   ├── storage/       # safe localStorage wrapper
+│       │   ├── store/         # NgRx devtools setup (passwords redacted)
+│       │   ├── error/         # AppError type, server render error handler
+│       │   ├── logging/       # app logger
+│       │   ├── validation/    # hand checks for the few shapes in the initial bundle
+│       │   └── id/            # id generator
+│       ├── shared/            # reusable, domain-free
+│       │   ├── ui/            # async-state, confirm dialog, lazy dialog loader
+│       │   └── directives/    # preconnect on focus
+│       └── features/          # one folder per business domain
+│           ├── search/        # typeahead, virtual result list, query history, page not found
+│           │   ├── data/      # nasa-images.api.ts, *.schemas.ts, *.mapper.ts, *.models.ts, suggest.ts, history storage
+│           │   ├── state/     # NgRx: search.* and history.* actions, reducer, selectors, effects
+│           │   ├── pages/     # search/, not-found/ — routed containers (*.page.ts)
+│           │   ├── components/    # search-box, suggestion, result-list, result-row, list-tail
+│           │   ├── search.routes.ts   # lazy routes, loadComponent only
+│           │   ├── history.providers.ts   # history state and effects for the shared parent route
+│           │   └── index.ts   # the domain's public API
+│           ├── annotations/   # polygon editor: dialog, canvas, toolbar; geometry; storage
+│           ├── account/       # sign-up, sign-in, account and privacy pages; guards; account menu
+│           └── sync/          # outbox, leader tab, push/pull, combine on sign-in, sync indicator
+├── scripts/                   # build steps: first-page preloads, prebuilt-page checks (+ node:test specs)
+├── e2e/                       # Playwright
+│   ├── *.e2e-spec.ts          # browser journeys per feature (NASA and account API mocked)
+│   ├── fixtures/              # mocks for NASA, the account API and sync; the shared test fixture
+│   ├── live/                  # journeys against the real API
+│   ├── prebuilt/              # the built pages: no personal data, no-script view, takeover, a11y
+│   └── perf/                  # measurements + serve-dist.mts (serves the build like a CDN)
+├── public/                    # static files copied as is
+├── angular.json               # build (static prerender), budgets, dev server with proxy
+├── proxy.conf.mjs             # dev server: /api → the API (API_PROXY_TARGET, default :3000)
+├── playwright.config.ts       # e2e on ng serve, APIs mocked
+├── playwright.live.config.ts      # real API on :3100 + ng serve
+├── playwright.prebuilt.config.ts  # the production build on :4401
+├── playwright.first-page.config.ts    # first page and takeover on a throttled phone, :4400
+└── playwright.perf.config.ts  # frame-time and latency measurements
+```
+
+Every domain follows the same inner layout as `search/`: `data/` (API
+client, schemas, mappers, models, pure logic), `state/` (NgRx actions,
+reducer, selectors, effects), `pages/` and `components/` where it has UI,
+and an `index.ts`. Unit tests sit next to each file as `*.spec.ts`.
+
+#### `apps/api`
+
+```
+apps/api/
+├── src/
+│   ├── main.ts                # bootstrap: configure, Swagger, listen
+│   ├── app.setup.ts           # prefix /api/v1, validation, envelope, helmet, CORS, throttle, Swagger
+│   ├── app.module.ts          # config, database and domain modules
+│   ├── config/                # env.schema.ts (Zod, fail fast) and the typed AppConfig
+│   ├── database/              # SQLite connection and migration runner
+│   ├── common/
+│   │   ├── filters/           # global exception filter → { error: { code, message } }
+│   │   ├── interceptors/      # response interceptor → { data }
+│   │   ├── errors/            # AppException, base error codes
+│   │   ├── openapi/           # Swagger decorators, Standard Schema → OpenAPI
+│   │   ├── throttle/          # per-IP request limit
+│   │   ├── http/              # JSON-only request bodies
+│   │   └── clock/             # injectable clock (faked in tests)
+│   └── modules/
+│       ├── auth/              # accounts and sessions
+│       │   ├── accounts.controller.ts, sessions.controller.ts  # validate, delegate, map
+│       │   ├── account.service.ts, session.service.ts          # the rules
+│       │   ├── account.repository.ts, session.repository.ts    # the only storage access
+│       │   ├── *.entity.ts, views/   # entities in, views out
+│       │   ├── auth.schemas.ts       # Zod request schemas
+│       │   ├── auth.tables.ts        # Drizzle tables
+│       │   ├── auth.errors.ts        # stable error codes
+│       │   ├── session.guard.ts, session-cookie.ts
+│       │   ├── passwords/     # scrypt hasher, password policy, common-password list
+│       │   ├── limits/        # sign-in attempt limiter
+│       │   └── index.ts
+│       ├── sync/              # push/pull of changes: same pattern, plus conflict and effective-time rules
+│       └── health/            # GET /api/v1/health
+├── drizzle/                   # generated SQL migrations (+ meta/), applied at start-up
+├── test/                      # e2e: *.e2e-spec.ts with supertest; support/ for test app, clock, devices
+├── .env.example               # every variable with its default
+├── drizzle.config.ts          # drizzle-kit (pnpm --filter api db:generate)
+├── vitest.config.ts, vitest.config.e2e.ts
+└── AGENTS.md                  # Nest CLI notes on this Nest version
+```
+
+#### `packages/contracts`
+
+```
+packages/contracts/src/
+├── history.schemas.ts         # a remembered phrase as stored
+├── annotations.schemas.ts     # an annotated image and its polygons as stored
+├── sync.schemas.ts            # the sync wire format: push, pull, records
+├── limits.ts                  # shared limits (lengths, counts)
+└── index.ts
+```
+
+#### `docs`
+
+```
+docs/
+├── specs/
+│   ├── README.md              # every feature and the status of its spec, plan and tasks
+│   └── <domain>/<feature>/    # search/{typeahead-results,query-history}, annotations/polygon-editor,
+│       │                      # auth/accounts, sync/user-data, platform/{prerender,pwa}
+│       ├── spec.md            # WHAT and WHY: user stories, FRs, success criteria
+│       ├── plan.md            # HOW: API contract, data, files, edge cases
+│       └── tasks.md           # the checklist, each box ticked with evidence
+├── adr/                       # NNNN-<title>.md decision records + README.md index
+├── templates/                 # spec, plan, tasks and ADR templates
+└── CLAUDE.md                  # rules for docs: statuses, frontmatter, traceability
+```
 
 ### How the pieces talk
 
