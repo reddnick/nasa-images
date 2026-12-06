@@ -17,7 +17,7 @@
             [result]="result"
             [rowId]="'result-' + result.id"
             [active]="result.id === activeResultId()"
-            [savedSrc]="result.thumbnailUrl === null ? null : (savedThumbnails()[result.thumbnailUrl] ?? null)"
+            [savedSrc]="savedSources()[result.id] ?? null"
             [offline]="offline()"
             (shown)="thumbnailShown.emit($event)"
         />

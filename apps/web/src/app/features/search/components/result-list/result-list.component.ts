@@ -73,6 +73,16 @@ export class ResultListComponent {
     /** FR-013: the CDK's rendered range, which places the rows (`VirtualRowsDirective`). */
     protected readonly renderedRange = signal<ListRange>({ start: 0, end: 0 });
     protected readonly activeIndex = signal(-1);
+    /** PWA FR-011: each row's saved thumbnail by result id — derived here, not in the template. */
+    protected readonly savedSources = computed((): Readonly<Record<string, string | null>> => {
+        const saved = this.savedThumbnails();
+        return Object.fromEntries(
+            this.results().map(result => [
+                result.id,
+                result.thumbnailUrl === null ? null : (saved[result.thumbnailUrl] ?? null),
+            ]),
+        );
+    });
     protected readonly activeResultId = computed(() => this.results()[this.activeIndex()]?.id ?? null);
     protected readonly activeDescendant = computed(() => {
         const id = this.activeResultId();
