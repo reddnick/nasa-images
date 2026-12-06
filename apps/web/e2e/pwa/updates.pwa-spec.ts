@@ -216,9 +216,10 @@ test.describe('platform/pwa: a new version arrives without breaking work', () =>
                 JSON.stringify({ id: 'withdrawn', builtAt: '2999-01-01T00:00:00.000Z' }),
             ),
         );
+        // Document loads, not history changes: the router's own URL updates are not reloads.
         let navigations = 0;
-        page.on('framenavigated', frame => {
-            if (frame === page.mainFrame()) navigations++;
+        page.on('request', request => {
+            if (request.isNavigationRequest() && request.frame() === page.mainFrame()) navigations++;
         });
         await page.reload();
         await page.waitForTimeout(3_000);

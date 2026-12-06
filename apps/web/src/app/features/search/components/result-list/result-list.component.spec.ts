@@ -168,6 +168,24 @@ describe('ResultListComponent', () => {
         expect(asked).toHaveBeenCalledTimes(1);
     });
 
+    it('QA 2026-12-06 BUG 7: once a batch that needed the connection may load again, the list asks for it again', async () => {
+        fixture = TestBed.createComponent(ResultListComponent);
+        const asked = vi.fn();
+        fixture.componentInstance.loadMore.subscribe(asked);
+        fixture.componentRef.setInput('results', results(3));
+        fixture.componentRef.setInput('counts', { loaded: 3, total: 20_299 });
+        fixture.componentRef.setInput('tail', { kind: 'idle' });
+        fixture.componentRef.setInput('prefetchRows', 40);
+        await fixture.whenStable();
+        expect(asked).toHaveBeenCalledTimes(1);
+
+        fixture.componentRef.setInput('tail', { kind: 'needs-connection' });
+        await fixture.whenStable();
+        fixture.componentRef.setInput('tail', { kind: 'idle' });
+        await fixture.whenStable();
+        expect(asked).toHaveBeenCalledTimes(2);
+    });
+
     it('FR-009: no request when the tail is not idle', async () => {
         fixture = TestBed.createComponent(ResultListComponent);
         const asked = vi.fn();

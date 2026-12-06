@@ -105,8 +105,13 @@ export class ResultListComponent {
         // New rows or a tail back to idle without a scroll (a short list) must be checked too.
         effect(() => {
             this.results();
-            this.tail();
-            untracked(() => this.checkPrefetch());
+            const tail = this.tail();
+            untracked(() => {
+                // PWA FR-009 (QA 2026-12-06 BUG 7): the batch asked for at this length never came — it needed the
+                // connection, or failed — so once the tail is idle again it is asked for again.
+                if (tail.kind === 'needs-connection' || tail.kind === 'error') this.lastRequestedAt = -1;
+                this.checkPrefetch();
+            });
         });
     }
 
