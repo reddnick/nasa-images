@@ -1,7 +1,7 @@
 ---
 spec: ./spec.md
 tasks: ./tasks.md
-status: Approved
+status: Implemented
 owner: '@reddnick'
 created: 2026-12-05
 updated: 2026-12-05
@@ -20,8 +20,8 @@ now"), so it maps onto the build and routes those two branches leave:
 the modulepreload post-build step, `LazyDialog`, the lazy parent route
 around every page and sync's start-up. Grounded in the installed
 `@angular/build` 22.3.0 and `@angular/core` / `@angular/platform-browser`
-22.3.2; neither `@angular/ssr` nor `@angular/platform-server` is
-installed yet.
+22.3.2; `@angular/ssr` 22.3.0 and `@angular/platform-server` 22.3.2 were
+added by T801, with the API names below unchanged.
 
 ## Decisions (owner, 2026-12-05)
 
@@ -166,7 +166,9 @@ are built (Q3, FR-005, FR-014).
   - These go in the base options, not `production` only: `ng serve` then
     renders through the server too, so the existing e2e suites (FR-020)
     exercise hydration. The `csr` configuration
-    (`"server": false`, exact flags settled against the schema in T830)
+    (`"server": false, "ssr": false, "prerender": false`, T830; built by
+    `pnpm --filter web build:csr`, which writes a client `index.html` and
+    its preloads, without the page checks)
     builds the baseline without prerender.
 - Output (`dist/web/browser/`, directory format):
 
@@ -217,31 +219,40 @@ forbids. With Q4:
   `privacy` as today. The redirect goes. `scripts/preload-first-page.mts`
   keeps its entry list in step (T806).
 - The header link stays `routerLink="/"`, and `DEFAULT_RETURN_URL` stays
-  `/search`. `e2e/app.e2e-spec.ts` and `e2e/account-area.e2e-spec.ts`
-  (which expect `/` → `/search`) change with Q4.
+  `/search`. `e2e/app.e2e-spec.ts` expected `/` → `/search` and changes
+  with Q4 (T805). `e2e/account-area.e2e-spec.ts` only expects `/search`
+  after an account is deleted, which goes to `DEFAULT_RETURN_URL`, so it
+  stays as it is.
 
 ### Start-up code on the server — FR-005, FR-014
 
 What runs while a page is built today, and what the plan does about it:
 
-| Start-up code (file)                                                                                | Touches                                                      | On the server, unguarded                                                                                                                         | Plan                                                                                                                                          |
-| --------------------------------------------------------------------------------------------------- | ------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------- |
-| `checkSession` on `ROOT_EFFECTS_INIT` (`features/account/state/account.effects.ts`)                 | `GET /api/v1/accounts/me` through the retry interceptor      | Fails (no API at build time), so the page would say "unavailable" instead of "checking" (FR-014). Retries hold the render as a pending HTTP task | `ACCOUNT_SERVER_PROVIDERS`: an `AccountApi` whose `me()` never answers (`NEVER`, no HTTP, no pending task); header stays `checking`           |
-| Any other request made while rendering                                                              | HTTP                                                         | Would reach the network or the transfer cache                                                                                                    | Server-only `noNetworkInterceptor` (`core/http/`): throws `prerender.network-refused`, which the server error handler makes a build failure   |
-| `SYNC_GATE_PROVIDERS` initializer, `start` (`features/sync/index.ts`, `sync.effects.ts`)            | `localStorage` (sync meta, outbox) through `BrowserStorage`  | `BrowserStorage` resolves `defaultView?.localStorage ?? null` → memory only, empty                                                               | Covered by the existing guard; asserted by the HTML check (no sync wording)                                                                   |
-| History and annotations `hydrate` effects                                                           | `localStorage`                                               | Empty, as above                                                                                                                                  | Existing guard; HTML check (no phrase, no "Clear history")                                                                                    |
-| `SyncLeader` (`features/sync/data/sync-leader.ts`)                                                  | Web Locks (`this.view?.navigator.locks`), `BroadcastChannel` | `view?.navigator.locks` only guards a missing window. A partial server window without `navigator` would throw while the effects are created      | Confirmed on the first build (T804): if it throws, guard `navigator` too; the server error handler makes it a build failure, not a silent one |
-| `NETWORK_ONLINE` (`core/lifecycle/online.token.ts`)                                                 | `view.navigator.onLine`                                      | Same partial-window question                                                                                                                     | Same as above                                                                                                                                 |
-| `PAGE_LEAVE`, `PAGE_RETURN`, `PAGE_VISIBLE`, `PAGE_RELOAD`, `WHEN_IDLE`, `IdGenerator`, `SyncClock` | Window events, `requestIdleCallback`, `crypto`               | Already return `NEVER` / no-op / fallback without a window                                                                                       | None                                                                                                                                          |
-| `afterNextRender` work (search box focus, `LazyDialog.prefetchWhenIdle`, privacy heading focus)     | Focus, idle prefetch                                         | Not run on the server                                                                                                                            | Runs at takeover. Guarded for FR-011 and FR-008 (see «Takeover»)                                                                              |
-| `LiveAnnouncer` (search box)                                                                        | Appends a live region to `<body>`                            | Serialised into the page; the CDK removes the stale one on the client                                                                            | None. The hydration e2e asserts no `NG05xx` console errors                                                                                    |
-| `@defer` blocks (sync indicator `when … !== 'checking'`; account menu panel)                        | —                                                            | The server renders the placeholder (none for sync; the "Checking sign-in" button for the account)                                                | Wanted (FR-014, FR-015)                                                                                                                       |
+| Start-up code (file)                                                                                | Touches                                                      | On the server, unguarded                                                                                                                         | Plan                                                                                                                                                                                                          |
+| --------------------------------------------------------------------------------------------------- | ------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `checkSession` on `ROOT_EFFECTS_INIT` (`features/account/state/account.effects.ts`)                 | `GET /api/v1/accounts/me` through the retry interceptor      | Fails (no API at build time), so the page would say "unavailable" instead of "checking" (FR-014). Retries hold the render as a pending HTTP task | `ACCOUNT_SERVER_PROVIDERS`: an `AccountApi` whose `me()` never answers (`NEVER`, no HTTP, no pending task); header stays `checking`                                                                           |
+| Any other request made while rendering                                                              | HTTP                                                         | Would reach the network or the transfer cache                                                                                                    | Server-only `noNetworkInterceptor` (`core/http/`): refuses with `prerender.network-refused` and reports it to the server error handler, which fails the build even when the caller catches the refusal (T804) |
+| `SYNC_GATE_PROVIDERS` initializer, `start` (`features/sync/index.ts`, `sync.effects.ts`)            | `localStorage` (sync meta, outbox) through `BrowserStorage`  | `BrowserStorage` resolves `defaultView?.localStorage ?? null` → memory only, empty                                                               | Covered by the existing guard; asserted by the HTML check (no sync wording)                                                                                                                                   |
+| History and annotations `hydrate` effects                                                           | `localStorage`                                               | Empty, as above                                                                                                                                  | Existing guard; HTML check (no phrase, no "Clear history")                                                                                                                                                    |
+| `SyncLeader` (`features/sync/data/sync-leader.ts`)                                                  | Web Locks (`this.view?.navigator.locks`), `BroadcastChannel` | `view?.navigator.locks` only guards a missing window. A partial server window without `navigator` would throw while the effects are created      | Confirmed on the first build (T804): the server window has a `navigator` without `locks`, and no `BroadcastChannel`, so the existing guards hold; no change                                                   |
+| `NETWORK_ONLINE` (`core/lifecycle/online.token.ts`)                                                 | `view.navigator.onLine`                                      | Same partial-window question                                                                                                                     | T804: `navigator.onLine` is `undefined` on the server, which does not throw; only sync reads it, and sync never starts while the session is unknown; no change                                                |
+| `PAGE_LEAVE`, `PAGE_RETURN`, `PAGE_VISIBLE`, `PAGE_RELOAD`, `WHEN_IDLE`, `IdGenerator`, `SyncClock` | Window events, `requestIdleCallback`, `crypto`               | Already return `NEVER` / no-op / fallback without a window                                                                                       | None                                                                                                                                                                                                          |
+| `afterNextRender` work (search box focus, `LazyDialog.prefetchWhenIdle`, privacy heading focus)     | Focus, idle prefetch                                         | Not run on the server                                                                                                                            | Runs at takeover. Guarded for FR-011 and FR-008 (see «Takeover»)                                                                                                                                              |
+| `LiveAnnouncer` (search box)                                                                        | Appends a live region to `<body>`                            | Serialised into the page; the CDK removes the stale one on the client                                                                            | None. The hydration e2e asserts no `NG05xx` console errors                                                                                                                                                    |
+| `@defer` blocks (sync indicator `when … !== 'checking'`; account menu panel)                        | —                                                            | The server renders the placeholder (none for sync; the "Checking sign-in" button for the account)                                                | Wanted (FR-014, FR-015)                                                                                                                                                                                       |
 
 `app.config.server.ts` (Q3) adds `ACCOUNT_SERVER_PROVIDERS` (exported
 from `features/account/index.ts`, so no deep import),
-`withInterceptors([noNetworkInterceptor])` and a `ServerErrorHandler`
-(`core/error/server-error-handler.ts`) that rethrows. Angular's prerender
-reports a render error as a build error, so nothing fails silently. No
+`withInterceptors([noNetworkInterceptor])` (a second `provideHttpClient(withFetch(), …)`, whose
+interceptor list is added to the browser's) and a `ServerErrorHandler`
+(`core/error/server-error-handler.ts`). The handler logs the error,
+destroys the application and rethrows (T804). Rethrowing alone fails the
+render only when Angular itself reported the error (a component, a
+navigation). An error reported from inside an observable that the caller
+then catches would be swallowed: the session check's `catchError` turned
+the refusal into "unavailable" and the build passed. Destroying the
+application makes the builder get no page for the route, so the build
+stops with the logged error in every case. No
 storage is written on the server: every write is behind a debounce or a
 user action.
 
@@ -272,19 +283,42 @@ change the page at takeover, and the fix for each:
 
 - **Focus (FR-011).**
   - The prebuilt input carries `autofocus`, so it is focused at first paint
-    before any script runs. A line-level lint exception for
+    before any script runs. A lint exception for
     `@angular-eslint/template/no-autofocus` names typeahead User Story 1.
+    It is an `eslint-disable` / `eslint-enable` pair around the one
+    `<input>`: the rule reports the attribute's own line, inside the tag,
+    where no comment can go (T811).
   - `SearchBoxComponent`'s `afterNextRender(() => this.focus())` becomes:
-    focus only when `document.activeElement` is `<body>` or `null`.
-  - If the field already has focus at takeover, the component sets
+    focus only when `document.activeElement` is `<body>` or `null` — on the
+    app's first page only (`isFirstPage` in `core/lifecycle/takeover.ts`:
+    no `data-app-ready` yet, read when the component is created). A later
+    page, drawn by a navigation inside the app, focuses the field as before,
+    even when the header link that led there has focus (T822).
+  - The focused look (QA 2026-12-06 BUG 1): Material marks a field focused
+    only on a focus event, which a field focused by `autofocus` before
+    any script never sends. A global rule in `src/styles.scss` gives an
+    outlined field whose input has `:focus` Material's focused outline
+    (the same tokens), so the prebuilt page looks focused from the first
+    paint; and at takeover the search box dispatches a `focus` event on
+    the field when its own `focusin` never came, so Material's input marks
+    itself focused at once. A pixel comparison before and after takeover
+    (light 1280 px, dark 360 px) proves it.
+  - `autofocus` is rendered only while the page is built
+    (`[attr.autofocus]`, `''` on the server, `null` in the browser). A field
+    the browser draws after a navigation would otherwise be focused by the
+    browser between its creation and its bindings, and the autocomplete and
+    preconnect focus handlers would throw (seen in the e2e suite under
+    `ng serve`).
+  - If the field has focus at takeover (its own, or just given), the component sets
     `focused` to `true` (no `focusin` will come), so query-history's
     count announcements keep working. If the field is also empty, it opens
     the autocomplete panel, which today opens on that `focusin` (query
     history User Story 2 scenario 7; spec User Story 3 scenario 4).
 - **Privacy page (FR-008).** `PrivacyPolicyPage` focuses its heading after
   render. On a prebuilt page that would scroll a reader back to the top.
-  It becomes `focus({ preventScroll: true })`, and only when nothing else
-  has focus.
+  It becomes `focus({ preventScroll: true })`, and on the app's first page
+  only when nothing else has focus; after a navigation inside the app it
+  focuses the heading as before.
 - **"Clear history" (FR-008, FR-015), Q5.** The
   search page's field row always holds a fixed icon-sized slot. The
   `@if (historyCount() > 0)` button renders inside it, and the visible
@@ -305,14 +339,22 @@ change the page at takeover, and the fix for each:
 ### Account area — FR-009, FR-014, FR-015, FR-016
 
 - The header is a fixed `h-14` row. The account area is its right-hand
-  group (`ml-auto`: the deferred sync indicator and the account menu). It
-  grows or shrinks leftwards into free header space and never moves the
-  title. That is the reserved space of FR-009. e2e compares the title's,
-  the field's and the hint's boxes before takeover, after it and after the
-  session is known (T823).
+  group (the deferred sync indicator and the account menu), `flex-1` with
+  its content at the right end: it takes all the header space the title
+  leaves, so its box is the same in every state at every width — the
+  reserved space of FR-009 (QA 2026-12-06 BUG 3; before, it was `ml-auto`
+  and grew or shrank with its content: 159.6 → 111.1 / 160.4 / 368 px at
+  1280 px). A long email is cut inside it; the button's accessible name
+  keeps the whole email. e2e compares the title's, the field's and the
+  hint's boxes before takeover, after it and after the session is known
+  (T823), and the area's own box from "checking" to each final state
+  (`account-box.prebuilt-spec.ts`).
 - The prebuilt header shows the account menu's `@placeholder` button in
   `checking`: disabled, "Checking sign-in", with a 16 px spinner
-  (FR-014). No email, no sign-in offer.
+  (FR-014). No email, no sign-in offer. The spinner is an inline SVG with
+  `role="progressbar"` (T827): Material's spinner host is focusable
+  (`tabindex="-1"`), which axe reports as a focusable element nested in the
+  button (`nested-interactive`, serious, SC-004).
 - Personal state keeps today's start-up order. The session check still
   starts on `ROOT_EFFECTS_INIT` in the browser, so the email appears no
   later than without prerender (FR-016, SC-007). The sync indicator
@@ -335,15 +377,26 @@ change the page at takeover, and the fix for each:
   load" and a `<button type="button" data-app-reload>Reload</button>`. It
   is part of the Angular template, so hydration claims it. Hydration does
   not re-check the `hidden` attribute, so the script can toggle it. An
-  inline script in `src/index.html`, ES2017, under 1 kB, plain DOM, runs
+  inline script in `src/index.html`, ES2017, about 1.4 kB, plain DOM, runs
   before the app:
   - after 10 s, if `<html>` has no `data-app-ready`, it removes `hidden`;
   - a `MutationObserver` on `<html>` hides the message again once
     `data-app-ready` appears ("goes away by itself", 2026-12-05);
   - the button calls `location.reload()`.
 
+  - at the same 10 s, on both prebuilt pages (FR-013, FR-014 changed
+    2026-12-06, QA re-test SPEC-GAP), the account button still in
+    "checking" gets `aria-label="Account: unavailable"`, its spinner
+    `hidden` and its text node's value "Account unavailable". Only
+    attributes and a text value change, never nodes, so an app that
+    arrives later still hydrates the page; its first render writes its own
+    label and text, and the script un-hides the spinner on `data-app-ready`.
+    The privacy page has no load-failure message (FR-013 is the search
+    page's only).
+
   The script is in `index.html`, so it is also in `index.csr.html`, where
-  there is no message element and it does nothing.
+  there is no message element and no prebuilt account button, and it does
+  nothing.
 
 - **FR-018.** The prebuilt HTML and the hashed scripts it names come from
   one build, so they match by construction. A mismatch happens only when
@@ -361,11 +414,39 @@ change the page at takeover, and the fix for each:
 - `@angular/build` 22.3.0 gives the server manifest the browser metafile
   (`generateAngularServerAppManifest(…, browserMetafile, publicPath)`). Each
   prerendered route then gets `modulepreload` links for its lazy chunks.
-  T806 checks the first build. Either Angular's links cover
-  `FIRST_PAGE_ENTRIES`, and `preload-first-page.mts` keeps only the dialog
-  guard and the preloads of `index.csr.html`. Or they do not, and the
-  script adds the missing ones to every prebuilt page. This is the
-  "revisit" the spec's Assumptions ask for.
+  T806 checked the first build: they do not cover the first page. Angular
+  maps a route to its chunks only through an inline `loadComponent` /
+  `loadChildren` `import()`, so it never preloads the lazy parent's three
+  domains (one `Promise.all` of imports), and `/search` and `/` got no
+  link at all until `search.routes.ts` kept its two `import()`s inline;
+  `/privacy` got two (the account domain and the policy). So
+  `preload-first-page.mts` adds the missing ones to every HTML file of the
+  build, by `PAGE_ENTRIES` in `first-page-preloads.mts`:
+  - `index.html` and `search/index.html`: the lazy parent and the search
+    page (12 chunks, 452 kB raw);
+  - `privacy/index.html`: the lazy parent, the account domain and the
+    policy (11 chunks, 224 kB raw), not the search page;
+  - `index.csr.html`: what the client index preloaded before prerender
+    (FR-004), as `index.html` still does in the `csr` build.
+
+  A link Angular already wrote is not repeated, and an HTML file without
+  entries fails the build.
+
+- On a prebuilt page the links open the `<head>`, right after
+  `<base href="/">`, with `main` first (T834; after `<base>` since QA
+  2026-12-06 BUG 2: placed after the charset they came before `<base>`,
+  resolved under `/search/` and `/privacy/`, 404ed and set off the
+  one-time reload; relative hrefs after `<base>` match every other URL the
+  build writes and survive a later base path). Its head is most of the file (about
+  86 of 95 kB raw is the inline critical CSS), so links at the end of the
+  body started `main` only once the whole page had arrived: the
+  signed-in email then showed 15–30 ms after the client-only build's
+  (SC-007, FR-016). From the head it shows 14 ms before it (alternating
+  loads, twice), and the largest paint and "usable" do not change.
+  `index.csr.html` and the `csr` build's `index.html` keep their links
+  after `main` at the end of the body. This closes the "revisit" the spec's
+  Assumptions ask for.
+
 - The perf item 4 guard (no Material dialog code on the first page) is
   checked against every prebuilt page and `index.csr.html`.
 - Hydration code lands in the initial bundle. T833 records the initial
@@ -373,9 +454,9 @@ change the page at takeover, and the fix for each:
 
 ## Interaction with platform/pwa — FR-019, SC-009 (not planned here)
 
-The approved PWA plan (branch `docs/platform-pwa-plan`, not merged) adds
-the Angular service worker. These prerender outputs affect it, whichever
-ships second:
+The approved PWA plan (merged into `main`, not built) adds the Angular
+service worker. Prerender ships first (owner, 2026-12-05: "Prerender
+first, then PWA"), so the PWA change builds on these outputs:
 
 1. **File list.** Its `ngsw-config.json` asset group lists `/index.html`.
    With prerender it must also list `/search/index.html`,
@@ -404,18 +485,20 @@ ships second:
 ```
 apps/web/
 ├── angular.json                              # server + outputMode static (base); `csr` configuration
-├── package.json                              # @angular/ssr, @angular/platform-server; build: + check-prebuilt-pages; test:e2e:prebuilt
+├── package.json                              # @angular/ssr, @angular/platform-server; build: + check-prebuilt-pages; build:csr; test:e2e:prebuilt; perf:takeover
 ├── playwright.prebuilt.config.ts             # new: the built output on :4401 via serve-dist
 ├── scripts/
-│   ├── preload-first-page.mts                # every prebuilt page + index.csr.html; dialog guard on each
-│   ├── first-page-preloads.mts (+ .spec.mts) # per-page entries
+│   ├── preload-first-page.mts                # every HTML file of the build; dialog guard on each
+│   ├── first-page-preloads.mts (+ .spec.mts) # per-page entries (`PAGE_ENTRIES`, `preloadsByPage`)
 │   ├── prebuilt-pages.mts (+ .spec.mts)      # new: pure checks of the delivered HTML
 │   └── check-prebuilt-pages.mts              # new: runs them on dist/web/browser, fails the build
 ├── e2e/
-│   ├── app.e2e-spec.ts, account-area.e2e-spec.ts  # `/` keeps its address (Q4)
-│   ├── perf/serve-dist.mts                   # per-path prebuilt files, index.csr.html fallback
+│   ├── app.e2e-spec.ts                       # `/` keeps its address (Q4)
+│   ├── perf/serve-dist.mts                   # per-path prebuilt files, index.csr.html for app routes, 404 for a missing asset; 127.0.0.1 only; optional folder (A/B)
 │   ├── perf/first-page.perf-spec.ts          # usable = html[data-app-ready]; prerender vs csr build
 │   ├── perf/takeover.perf-spec.ts            # new: SC-006, SC-007 on the throttled profile
+│   ├── prebuilt/app-scripts.ts               # new: block or hold the app's scripts
+│   ├── prebuilt/serve-dist.prebuilt-spec.ts  # new: the test server answers as a static host (review 2026-12-06)
 │   └── prebuilt/*.prebuilt-spec.ts           # new: FR-001–FR-018 in the browser, built output
 └── src/
     ├── index.html                            # inline start-up script (FR-013 watchdog, FR-018 one reload)
@@ -425,11 +508,12 @@ apps/web/
         ├── app.config.server.ts              # new: provideServerRendering(withRoutes(…)) + Q3 providers
         ├── app.routes.ts                     # '' and 'search' → search page (Q4)
         ├── app.routes.server.ts              # new: Prerender '', 'search', 'privacy'; Client '**'
-        ├── core/lifecycle/takeover.ts (+ spec)          # new
+        ├── core/lifecycle/takeover.ts (+ spec)          # new: provideTakeoverMark(), isFirstPage()
         ├── core/http/no-network.interceptor.ts (+ spec) # new, server only
         ├── core/error/server-error-handler.ts (+ spec)  # new, server only
         ├── features/account/index.ts         # + ACCOUNT_SERVER_PROVIDERS
         ├── features/account/data/account-server.api.ts (+ spec)  # new: me() never answers
+        ├── features/account/components/account-menu/*.html  # the checking spinner as an inline SVG (T827)
         ├── features/account/pages/privacy-policy/privacy-policy.page.ts (+ spec)
         ├── features/search/search.routes.ts  # two addresses, one state
         ├── features/search/components/search-box/search-box.component.{ts,html} (+ spec)
@@ -449,7 +533,7 @@ No environment variable. Build switches only:
 | `server`                             | build options  | `src/main.server.ts`           | FR-001, FR-002                                      |
 | `outputMode`                         | build options  | `static`                       | Out of Scope: no run-time server                    |
 | `optimization.styles.inlineCritical` | production     | default `true`; T834 may flip  | SC-001, SC-003                                      |
-| `csr` configuration                  | configurations | server rendering off           | SC-002 baseline                                     |
+| `csr` configuration, `build:csr`     | configurations | server rendering off           | SC-002 baseline                                     |
 | `test:e2e:prebuilt`                  | web scripts    | Playwright on the built output | FR-001–FR-018; added to root `verify` after `build` |
 
 ## Edge cases & security
@@ -473,8 +557,8 @@ No environment variable. Build switches only:
   takeover).
 - **Clicking before takeover** — there are no rows. The header link is a
   real `href="/"`, and the account button is `disabled` while checking.
-- **Reduced motion** — takeover animates nothing. The spinner is the same
-  one as today.
+- **Reduced motion** — takeover animates nothing. The checking spinner
+  (an inline SVG since T827) stops turning under reduced motion.
 - **Screen readers** — `<title>`, the field's `aria-label` and the hint are
   in the HTML. Hydration does not re-insert them, so nothing is announced
   twice.
@@ -558,5 +642,5 @@ No environment variable. Build switches only:
   session is unknown until the browser asks),
   [ADR-0013](../../../adr/0013-build-time-prerender-with-hydration.md)
   (build-time prerender with hydration)
-- Interacts with: [`platform/pwa`](../pwa/spec.md) — plan on branch
-  `docs/platform-pwa-plan`
+- Interacts with: [`platform/pwa`](../pwa/spec.md) — plan Approved on
+  `main`; built after this feature

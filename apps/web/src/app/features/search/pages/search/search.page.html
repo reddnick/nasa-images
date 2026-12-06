@@ -13,25 +13,30 @@
             (suggestionRemoved)="onSuggestionRemoved($event)"
             (panelToggled)="onPanelToggled($event)"
         />
-        @if (historyCount() > 0) {
-            <button matButton type="button" class="shrink-0" aria-label="Clear history" (click)="onClearHistory()">
-                <svg
-                    class="h-5 w-5 sm:mr-1"
-                    viewBox="0 0 24 24"
-                    fill="none"
-                    stroke="currentColor"
-                    stroke-width="2"
-                    stroke-linecap="round"
-                    stroke-linejoin="round"
-                    aria-hidden="true"
-                >
-                    <path d="M3 12a9 9 0 1 0 3-6.7L3 8" />
-                    <path d="M3 3v5h5" />
-                    <path d="M12 7v5l3 2" />
-                </svg>
-                <span class="hidden sm:inline">Clear history</span>
-            </button>
-        }
+        <!--
+            platform/prerender FR-008 (Q5): an icon-sized slot for everyone, from the first paint, so the field
+            keeps its width when the app learns there is a history to clear.
+        -->
+        <div data-clear-history-slot class="flex h-10 w-10 shrink-0 items-center justify-center">
+            @if (historyCount() > 0) {
+                <button matIconButton type="button" aria-label="Clear history" (click)="onClearHistory()">
+                    <svg
+                        class="h-5 w-5"
+                        viewBox="0 0 24 24"
+                        fill="none"
+                        stroke="currentColor"
+                        stroke-width="2"
+                        stroke-linecap="round"
+                        stroke-linejoin="round"
+                        aria-hidden="true"
+                    >
+                        <path d="M3 12a9 9 0 1 0 3-6.7L3 8" />
+                        <path d="M3 3v5h5" />
+                        <path d="M12 7v5l3 2" />
+                    </svg>
+                </button>
+            }
+        </div>
     </div>
 
     @switch (status()) {
@@ -66,4 +71,18 @@
             }
         }
     }
+
+    <!--
+        platform/prerender: outside the states above, so the app never redraws them. FR-017 — what a visitor
+        without scripts reads (text only: with scripts on, the browser keeps it as one text node). FR-013 —
+        shown by the start-up script in index.html if the app is not usable 10 s after the page, and hidden
+        again once it is; its Reload button is wired there too.
+    -->
+    <noscript class="block py-4 text-center text-on-surface-variant"
+        >Searching needs scripts to be enabled in your browser.</noscript
+    >
+    <div data-app-load-failed hidden role="alert" class="flex flex-col items-center gap-2 py-4 text-center">
+        <p class="font-medium text-on-surface">The app could not load</p>
+        <button matButton="outlined" type="button" data-app-reload>Reload</button>
+    </div>
 </section>

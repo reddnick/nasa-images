@@ -1,5 +1,5 @@
 import { provideHttpClient } from '@angular/common/http';
-import { provideHttpClientTesting } from '@angular/common/http/testing';
+import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
 import { provideRouter, Router } from '@angular/router';
 import { RouterTestingHarness } from '@angular/router/testing';
@@ -9,7 +9,7 @@ import { firstValueFrom } from 'rxjs';
 import { routes } from './app.routes';
 import { DeviceCopyGate } from './core/auth/device-copy-gate';
 import { ACCOUNT_PROVIDERS } from './features/account';
-import { selectAllEntries } from './features/search';
+import { searchActions, selectAllEntries, selectPhrase } from './features/search';
 
 /** The feature keys registered in the root store at the moment of asking. */
 async function featureKeys(): Promise<string[]> {
@@ -32,10 +32,31 @@ describe('app routes (sync plan «Registration»)', () => {
         },
     );
 
-    it('the root still opens the search', async () => {
+    it('platform/prerender FR-003: the root draws the search page at its own address — no redirect', async () => {
         const harness = await RouterTestingHarness.create('/');
-        expect(harness.routeNativeElement).not.toBeNull();
+        expect(harness.routeNativeElement?.localName).toBe('app-search-page');
+        expect(TestBed.inject(Router).url).toBe('/');
+    });
+
+    it('platform/prerender FR-003: /search draws the same page', async () => {
+        const harness = await RouterTestingHarness.create('/search');
+        expect(harness.routeNativeElement?.localName).toBe('app-search-page');
         expect(TestBed.inject(Router).url).toBe('/search');
+    });
+
+    it('platform/prerender FR-003, typeahead FR-021: both addresses share one search state and one set of effects', async () => {
+        const harness = await RouterTestingHarness.create('/');
+        const store = TestBed.inject(Store);
+        store.dispatch(searchActions.inputChanged({ raw: 'moon', immediate: true }));
+        await harness.navigateByUrl('/search');
+        expect(await firstValueFrom(store.select(selectPhrase))).toBe('moon');
+
+        store.dispatch(searchActions.inputChanged({ raw: 'mars', immediate: true }));
+        const backend = TestBed.inject(HttpTestingController);
+        // One search per phrase: effects registered on two sibling routes would search twice.
+        expect(
+            backend.match(request => request.url.includes('/search') && request.params.get('q') === 'mars'),
+        ).toHaveLength(1);
     });
 });
 

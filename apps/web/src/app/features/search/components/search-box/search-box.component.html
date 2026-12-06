@@ -13,22 +13,29 @@
         <circle cx="11" cy="11" r="8" />
         <path d="m21 21-4.3-4.3" />
     </svg>
+    <!--
+        typeahead User Story 1 and platform/prerender FR-011: the prebuilt field has focus at first paint,
+        before any script runs. Only there: a field drawn in the browser would be focused by it before its
+        bindings exist, and the component focuses it itself.
+    -->
+    <!-- eslint-disable @angular-eslint/template/no-autofocus -- one element: the prebuilt field (FR-011) -->
     <input
         #field
         matInput
+        [attr.autofocus]="autofocus"
         type="search"
         placeholder="Search NASA images…"
         aria-label="Search phrase"
         autocomplete="off"
         spellcheck="false"
         [attr.maxlength]="maxLength()"
-        [value]="value()"
         [matAutocomplete]="panel"
         (input)="value.set(field.value)"
         (focusin)="focused.set(true)"
         (focusout)="focused.set(false)"
         (keydown.shift.delete)="onRemoveActive($event)"
     />
+    <!-- eslint-enable @angular-eslint/template/no-autofocus -->
     @if (atLimit()) {
         <mat-hint>Phrases are limited to {{ maxLength() }} characters.</mat-hint>
     }

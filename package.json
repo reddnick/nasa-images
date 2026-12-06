@@ -15,9 +15,10 @@
     "build:contracts": "pnpm --filter @nasa-search/contracts run build",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
-    "verify": "pnpm format:check && pnpm lint && pnpm typecheck && pnpm test && pnpm test:e2e && pnpm test:e2e:live && pnpm build",
+    "verify": "pnpm format:check && pnpm lint && pnpm typecheck && pnpm test && pnpm test:e2e && pnpm test:e2e:live && pnpm build && pnpm test:e2e:prebuilt",
     "prepare": "simple-git-hooks || true",
-    "test:e2e:live": "pnpm --filter web run test:e2e:live"
+    "test:e2e:live": "pnpm --filter web run test:e2e:live",
+    "test:e2e:prebuilt": "pnpm --filter web run test:e2e:prebuilt"
   },
   "simple-git-hooks": {
     "pre-commit": "pnpm exec lint-staged",

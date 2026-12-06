@@ -4,7 +4,7 @@ domain: platform
 status: Approved
 owner: '@reddnick'
 created: 2026-12-04
-updated: 2026-12-05
+updated: 2026-12-06
 plan: ./plan.md
 related-adrs: [ADR-0013]
 supersedes: null
@@ -329,10 +329,19 @@ version.
   message appears in the list area, where the scripts-disabled message of
   FR-017 sits, so nothing else moves; if the app becomes usable after it
   appeared, it goes away by itself (changed 2026-12-05).
+  The message is required on the search page only; the privacy policy
+  stays fully readable without the app and shows none. On both prebuilt
+  pages, after the same 10 s, the account area stops showing "checking":
+  its spinner stops and it reads "Account unavailable" — the app's own
+  words for an account state it cannot learn — in its text and its
+  accessible name, in the same space; once the app arrives, the account
+  area shows what the app learns. (changed 2026-12-06)
 - **FR-014**: Until the sign-in state is known, the account area MUST
   show a neutral "checking" state of fixed size — the space reserved by
   FR-009 — as it does today: never "not signed in" or the sign-in offer,
-  never an email. (resolved 2026-12-05, Q1 A)
+  never an email. (resolved 2026-12-05, Q1 A) When the app has not
+  arrived 10 s after the page was shown, "checking" gives way to "Account
+  unavailable" (FR-013). (changed 2026-12-06)
 
 **Personal state**
 
@@ -385,9 +394,22 @@ version.
 
 ## Success Criteria _(mandatory)_
 
-All timings are measured on the audit's throttled mobile profile (the
-profile of the 4.19 s measurement of 2026-12-04, recorded in the plan),
-first visit, empty cache, production build, median of 5 runs.
+All timings are measured on the audit's throttled mobile profile, the
+profile of the 4.19 s measurement of 2026-12-04 _(changed 2026-12-06:
+written out here, so a black-box measurement uses the same one)_:
+
+- a Pixel 7 class phone: its screen size, pixel density and browser
+  identification;
+- the processor slowed down 4 times;
+- a slow 4G connection: 562.5 ms round trip, 1 474.56 kbit/s down,
+  675 kbit/s up;
+- a fresh browser for every run, so nothing is cached: the first visit;
+- the image library answering every search in 700 ms, and the account
+  service unreachable;
+- the production build, served compressed from the local machine, as a
+  static host would serve it;
+- the median of 5 runs, compared with the same version built without this
+  feature.
 
 - **SC-001**: The largest paint of the search page is at most **1.8 s**.
   (target set 2026-12-04, Q6 A)
@@ -403,8 +425,18 @@ first visit, empty cache, production build, median of 5 runs.
   "critical" violations.
 - **SC-005**: The delivered search and privacy pages are byte-identical
   for a signed-in visitor with a history, a signed-out visitor and a
-  second device; a scripted search of them for the test account's email,
-  its phrases and any sign-in or sync wording finds nothing.
+  second device; a scripted search of them for personal data and for any
+  sign-in or sync state finds nothing — the test account's email, its
+  phrases, "Not signed in", "Sign in", "Sign up", "Sign out", the account
+  being unavailable, and every sync status word. Two texts are not
+  states and are expected: the neutral "checking sign-in" that FR-014
+  requires, and the privacy policy's own text that FR-002 requires. The
+  source of the inline start-up script is not searched either: it is the
+  same for every visitor and carries no visitor's state (its fallback
+  wording for FR-013/FR-014 is not a state until the 10 s have passed).
+  _(changed 2026-12-06: the "checking" state and the policy text are
+  excluded, which the earlier "any sign-in or sync wording" did not
+  allow; the inline script source is excluded, owner: "Clarify SC-005")_
 - **SC-006**: In 20 attempts of typing "moon" as soon as the field is
   shown, 100 % keep "moon" in the field after takeover and make exactly
   one search for it; 0 attempts move focus away from where the user put
@@ -461,8 +493,8 @@ first visit, empty cache, production build, median of 5 runs.
   for their addresses.
 - The interface is in English only; one prebuilt page per address.
 - The measuring method of SC-001 to SC-003 (median of 5 runs, empty
-  cache) is a proposal of this draft; the exact profile is copied from the
-  audit into the plan.
+  cache) is a proposal of this draft; the exact profile, copied from the
+  audit, is written out under Success Criteria (changed 2026-12-06).
 
 ## Out of Scope
 
@@ -531,7 +563,7 @@ Each blocks `Approved`; the owner answers, the answer goes to `HANDOFF.md`
 
 ## Related
 
-- Plan: [./plan.md](./plan.md) (Approved) · Tasks: [./tasks.md](./tasks.md) (In progress)
+- Plan: [./plan.md](./plan.md) (Implemented) · Tasks: [./tasks.md](./tasks.md) (In progress)
 - ADRs: [ADR-0013](../../../adr/0013-build-time-prerender-with-hydration.md)
   (build-time prerender with hydration)
 - Wraps: [`search/typeahead-results`](../../search/typeahead-results/spec.md)

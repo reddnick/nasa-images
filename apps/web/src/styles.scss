@@ -69,3 +69,14 @@ html {
         border-radius: 0;
     }
 }
+
+// platform/prerender, QA 2026-12-06 BUG 1 (FR-008): the prebuilt search field has focus from the first
+// paint (autofocus) but Material marks a field focused only when its script sees a focus event. Until
+// then, an outlined field whose input has focus gets exactly Material's focused outline — the same
+// tokens as `.mdc-text-field--focused .mat-mdc-notch-piece` — so takeover changes no pixel. Global
+// because the outline is inside Material's own template (no ::ng-deep, apps/web/CLAUDE.md).
+.mdc-text-field--outlined:not(.mdc-text-field--disabled):not(.mdc-text-field--focused):has(.mat-mdc-input-element:focus)
+    .mat-mdc-notch-piece {
+    border-color: var(--mat-form-field-outlined-focus-outline-color, var(--mat-sys-primary));
+    border-width: var(--mat-form-field-outlined-focus-outline-width, 2px);
+}

@@ -9,7 +9,22 @@
     [disabled]="state.status === 'checking'"
 >
     @if (state.status === 'checking') {
-        <mat-spinner diameter="16" aria-label="Checking sign-in" />
+        <!--
+            platform/prerender SC-004: not Material's spinner, whose host is focusable (tabindex -1) and so
+            nests a focusable element in this button (axe nested-interactive, serious) on the prebuilt page.
+        -->
+        <svg
+            role="progressbar"
+            aria-label="Checking sign-in"
+            class="h-4 w-4 shrink-0 animate-spin motion-reduce:animate-none"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="3"
+            stroke-linecap="round"
+        >
+            <path d="M12 3a9 9 0 1 0 9 9" />
+        </svg>
     }
     <span class="truncate">{{ text() }}</span>
 </button>

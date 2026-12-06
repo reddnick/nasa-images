@@ -1,5 +1,7 @@
 import { TestBed } from '@angular/core/testing';
 
+import { APP_READY_ATTRIBUTE } from '../../../../core/lifecycle/takeover';
+
 import { PrivacyPolicyPage } from './privacy-policy.page';
 
 describe('PrivacyPolicyPage', () => {
@@ -30,5 +32,38 @@ describe('PrivacyPolicyPage', () => {
         expect((await render()).textContent).toContain(
             'There are no analytics, no advertising and no third-party services in the account service.',
         );
+    });
+
+    describe('platform/prerender: the prebuilt policy taken over', () => {
+        afterEach(() => vi.restoreAllMocks());
+
+        it('FR-008: focuses the heading without scrolling when nothing has focus', async () => {
+            const focus = vi.spyOn(HTMLElement.prototype, 'focus');
+            const host = await render();
+            const heading = host.querySelector('h1');
+            expect(document.activeElement).toBe(heading);
+            expect(focus).toHaveBeenCalledWith({ preventScroll: true });
+        });
+
+        it('FR-008: no focus or scroll change when the reader already moved — a reader of the prebuilt page keeps their place', async () => {
+            const link = document.body.appendChild(document.createElement('a'));
+            link.href = '#contact';
+            link.focus();
+            const focus = vi.spyOn(HTMLElement.prototype, 'focus');
+            await render();
+            expect(document.activeElement).toBe(link);
+            expect(focus).not.toHaveBeenCalled();
+            link.remove();
+        });
+
+        it('auth FR-023: on a later page (a navigation inside the app) the heading takes focus as before', async () => {
+            document.documentElement.setAttribute(APP_READY_ATTRIBUTE, '');
+            const trigger = document.body.appendChild(document.createElement('button'));
+            trigger.focus();
+            const host = await render();
+            expect(document.activeElement).toBe(host.querySelector('h1'));
+            trigger.remove();
+            document.documentElement.removeAttribute(APP_READY_ATTRIBUTE);
+        });
     });
 });

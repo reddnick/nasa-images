@@ -5,11 +5,12 @@ import { defineConfig } from '@playwright/test';
  * audit 2026-12-04; `platform/prerender` SC-001–SC-003): the production
  * build as `pnpm build` leaves it, served by `e2e/perf/serve-dist.mts` on
  * :4400 (HTTPS, HTTP/2, brotli). A measurement, not a gate — build first,
- * then `pnpm --filter web perf:first-page`; the numbers go into `HANDOFF.md`.
+ * then `pnpm --filter web perf:first-page` (SC-001–SC-003) or `perf:takeover`
+ * (SC-006, SC-007); the numbers go into `HANDOFF.md`.
  */
 export default defineConfig({
     testDir: './e2e/perf',
-    testMatch: /first-page\.perf-spec\.ts$/,
+    testMatch: /(first-page|takeover)\.perf-spec\.ts$/,
     fullyParallel: false,
     workers: 1,
     retries: 0,
