@@ -149,7 +149,8 @@ transaction over both stores. It sums `bytes` over `entries` (at most about
 removed `results` entry also removes the thumbnails no other `results`
 entry still lists. An item larger than the limit on its own is not saved.
 A `QuotaExceededError`, or any IndexedDB failure, aborts the transaction:
-the item is simply not saved, and the failure is logged once per session
+the item is simply not saved, and each kind of failure is logged once per
+session (a later, different failure is logged too — review, 2026-12-06)
 (FR-027).
 
 **Versioning** (FR-017, FR-016): the database version changes with the

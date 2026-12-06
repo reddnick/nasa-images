@@ -131,7 +131,7 @@ describe('BrowserStorage', () => {
         expect(logger.warn).toHaveBeenCalledWith(expect.stringMatching(/storage/i), expect.anything());
     });
 
-    it('FR-022 (review): a read or a removal the storage refuses reads as absent and is reported once', () => {
+    it('FR-022 (review): a read or a removal the storage refuses reads as absent, each kind reported once', () => {
         const broken = {
             getItem: (): string => {
                 throw new Error('InvalidStateError');
@@ -146,7 +146,10 @@ describe('BrowserStorage', () => {
         expect(storage.get('k')).toBeNull();
         storage.remove('k');
         expect(storage.get('k2')).toBeNull();
-        expect(logger.warn).toHaveBeenCalledTimes(1);
+        storage.remove('k2');
+        expect(logger.warn).toHaveBeenCalledTimes(2);
+        expect(logger.warn).toHaveBeenCalledWith(expect.stringMatching(/read/), expect.anything());
+        expect(logger.warn).toHaveBeenCalledWith(expect.stringMatching(/removal/), expect.anything());
     });
 
     it('sync FR-005, FR-017: a write that must land whole either reaches the profile or changes nothing, not even in memory', () => {

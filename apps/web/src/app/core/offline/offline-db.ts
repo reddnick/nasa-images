@@ -39,7 +39,7 @@ export function idbRequest<T>(request: IDBRequest<T>): Promise<T> {
  * `openTimeoutMs`, answers "nothing saved" meanwhile; if it opens later, later calls use it.
  *
  * No IndexedDB, a refused open or a failed transaction (private mode, quota) all answer the
- * caller's fallback — "nothing saved" — and the first failure of the session is logged once
+ * caller's fallback — "nothing saved" — and each kind of failure is logged once per session
  * (FR-027). Nothing here throws.
  */
 @Injectable({ providedIn: 'root' })
@@ -49,7 +49,7 @@ export class OfflineDb {
     private readonly view = inject(DOCUMENT).defaultView;
     private connection: Promise<IDBDatabase | null> | null = null;
     private isRetired = false;
-    private warned = false;
+    private readonly warned = new Set<string>();
 
     /**
      * Runs `body` in one transaction over `stores` and answers its value once the transaction
@@ -158,10 +158,10 @@ export class OfflineDb {
         });
     }
 
-    /** One line per session: the first failure explains every later "nothing saved" (FR-027). */
+    /** One line per kind of failure per session: the first of each explains every later "nothing saved" (FR-027). */
     private warnOnce(message: string, error: unknown): void {
-        if (this.warned) return;
-        this.warned = true;
+        if (this.warned.has(message)) return;
+        this.warned.add(message);
         this.logger.warn(message, error === null ? {} : { error: describeError(error) });
     }
 }

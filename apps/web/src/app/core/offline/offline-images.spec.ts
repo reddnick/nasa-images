@@ -106,6 +106,22 @@ describe('OfflineImages', () => {
         expect(await store.read(offlineKey.thumbnail(ASSET))).toBeNull();
     });
 
+    it('FR-027: each kind of failure is reported once, and a different kind later is reported too', async () => {
+        for (const status of [502, 503]) {
+            const failed = images.save('thumbnail', offlineKey.thumbnail(ASSET), ASSET);
+            (await nextRequest()).flush(null, { status, statusText: 'down' });
+            await failed;
+        }
+        const notImage = images.save('thumbnail', offlineKey.thumbnail(ASSET), ASSET);
+        (await nextRequest()).flush(new Blob(['<html>'], { type: 'text/html' }));
+        await notImage;
+
+        expect(logger.warn).toHaveBeenCalledTimes(2);
+        expect(logger.warn).toHaveBeenLastCalledWith(expect.stringMatching(/other than an image/i), {
+            type: 'text/html',
+        });
+    });
+
     it('FR-027: an answer that is not an image is not saved', async () => {
         const saved = images.save('thumbnail', offlineKey.thumbnail(ASSET), ASSET);
         (await nextRequest()).flush(new Blob(['<html>'], { type: 'text/html' }));

@@ -216,6 +216,22 @@ describe('OfflineDb', () => {
         expect(logger.warn).toHaveBeenCalledTimes(1);
     });
 
+    it('FR-027: each kind of failure is reported once, and a different kind later is reported too', async () => {
+        const factory = new IDBFactory();
+        const db = configure({ indexedDB: factory });
+        const failing = (): Promise<boolean> =>
+            db.transact(['payloads'], 'readwrite', () => Promise.reject(new Error('budget scan failed')), false);
+
+        await failing();
+        await failing();
+        const newer = await open(factory, OFFLINE_DB_VERSION + 1, upgradeOfflineDb);
+        await writeAndRead(db);
+
+        expect(logger.warn).toHaveBeenCalledTimes(2);
+        expect(logger.warn).toHaveBeenLastCalledWith(expect.stringMatching(/newer version/i), {});
+        newer.close();
+    });
+
     it('FR-027: a body that throws aborts what it wrote', async () => {
         const factory = new IDBFactory();
         const db = configure({ indexedDB: factory });

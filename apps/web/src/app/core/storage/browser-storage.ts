@@ -11,14 +11,14 @@ export type StorageChange = 'written' | 'removed';
  * `localStorage` behind one small door (query history FR-021/FR-022, the
  * polygon editor FR-016/FR-017). Every call is guarded: a private window,
  * a disabled storage or a full quota degrade to an in-memory map for the
- * session, so the features keep working and nothing throws. The first
- * failure of the session is logged once — degraded mode is never silent.
+ * session, so the features keep working and nothing throws. Each kind of
+ * failure is logged once per session — degraded mode is never silent.
  * No globals — the window comes from `DOCUMENT`.
  */
 @Injectable({ providedIn: 'root' })
 export class BrowserStorage {
     private readonly logger = inject(AppLogger);
-    private warned = false;
+    private readonly warned = new Set<string>();
     private readonly view = inject(DOCUMENT).defaultView;
     private readonly storage = this.resolve(inject(DOCUMENT));
     /**
@@ -171,10 +171,10 @@ export class BrowserStorage {
         }
     }
 
-    /** One line per session: the first failure explains every later degraded call. */
+    /** One line per kind of failure per session: the first of each explains every later one like it. */
     private warnOnce(message: string, context: Readonly<Record<string, unknown>>): void {
-        if (this.warned) return;
-        this.warned = true;
+        if (this.warned.has(message)) return;
+        this.warned.add(message);
         this.logger.warn(message, context);
     }
 }

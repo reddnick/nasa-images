@@ -21,7 +21,7 @@ const MAX_DOWNLOADS_AT_ONCE = 2;
  * `save` maps an asset URL to the API's same-origin proxy, downloads it — at most two at once,
  * the rest queued, each given up after `downloadTimeoutMs` so a stalled one never holds its
  * slot — and puts the blob in the Offline Store. Any other URL, an error answer or a
- * body that is not an image means "not saved" (FR-027); the first such failure is logged once.
+ * body that is not an image means "not saved" (FR-027); each kind of failure is logged once.
  *
  * `source` gives a saved image's object URL, made once for the session and revoked as soon as
  * its entry leaves the store — evicted, pruned or cleared on sign-out (FR-025).
@@ -36,7 +36,7 @@ export class OfflineImages {
     private readonly sources = new Map<string, Promise<string | null>>();
     private readonly queue: (() => void)[] = [];
     private downloads = 0;
-    private warned = false;
+    private readonly warned = new Set<string>();
 
     constructor() {
         this.store.removed.pipe(takeUntilDestroyed(inject(DestroyRef))).subscribe(keys => this.revoke(keys));
@@ -139,10 +139,10 @@ export class OfflineImages {
         else this.downloads -= 1;
     }
 
-    /** One line per session: the first failure explains every later "not saved" (FR-027). */
+    /** One line per kind of failure per session: the first of each explains every later "not saved" (FR-027). */
     private warnOnce(message: string, context: Readonly<Record<string, unknown>>): void {
-        if (this.warned) return;
-        this.warned = true;
+        if (this.warned.has(message)) return;
+        this.warned.add(message);
         this.logger.warn(message, context);
     }
 }
