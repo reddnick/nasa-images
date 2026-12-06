@@ -124,7 +124,7 @@ every deploy and wake-up — which is why the data lives in Turso.
 
 1. Sign up at <https://netlify.com> with GitHub.
 2. **Add new site → Import an existing project → GitHub →** `reddnick/nasa-images`.
-3. Site name: `nasa-images` (→ `https://nasa-image-search.netlify.app`; another name works too —
+3. Site name: `nasa-image-search` (→ `https://nasa-image-search.netlify.app`; another name works too —
    then do step 4 of the order above).
 4. Build settings: leave them as Netlify reads them from `netlify.toml` (base directory empty,
    build command and publish directory from the file).
