@@ -20,7 +20,14 @@ import { AnnotationsSnapshot, AnnotationsStorage } from '../data/annotations-sto
 
 import { annotationsActions } from './annotations.actions';
 import { annotationsEffects } from './annotations.effects';
-import { selectAnnotationsHydrated, selectLookups, selectStoredAnnotations } from './annotations.selectors';
+import { annotationsReducer, initialAnnotationsState } from './annotations.reducer';
+import {
+    selectAnnotationsHydrated,
+    selectImageEntities,
+    selectLookups,
+    selectPersistable,
+    selectStoredAnnotations,
+} from './annotations.selectors';
 
 const IMAGE: AnnotatedImage = { id: 'PIA1', frameWidth: 400, frameHeight: 300 };
 const POLYGON: Polygon = {
@@ -736,6 +743,64 @@ describe('annotations effects', () => {
                 flush();
                 expect(seen).toEqual([]);
                 expect(api.lookup).not.toHaveBeenCalled();
+            });
+        });
+    });
+    describe('annotated-images: a fetched title is kept (D2)', () => {
+        const named = (title: string): SearchResult => ({ ...result('PIA1', 400, 300), title });
+        const lookedUp = (title: string): Action =>
+            annotationsActions.imageLookedUp({ imageId: 'PIA1', result: named(title) });
+
+        it("FR-008, D2: an untitled image takes the library's title through the title path, so it is saved and synced", () => {
+            store.overrideSelector(selectImageEntities, { PIA1: IMAGE });
+            const write = annotationsActions.frameMeasured({
+                imageId: 'PIA1',
+                width: 400,
+                height: 300,
+                title: 'Nearside of the Moon',
+            });
+            scheduler.run(({ hot, expectObservable }) => {
+                expectObservable(
+                    annotationsEffects.keepFetchedTitle(
+                        hot('l', { l: lookedUp('  Nearside of the Moon ') }),
+                        store as Store,
+                    ),
+                ).toBe('w', { w: write });
+            });
+            // The same write the viewer makes: the persisted and synced snapshot carries the title.
+            const state = [annotationsActions.hydrated({ images: [IMAGE], polygons: [POLYGON] }), write].reduce(
+                annotationsReducer,
+                initialAnnotationsState,
+            );
+            expect(selectPersistable.projector(state.images, [POLYGON]).images).toEqual([
+                { ...IMAGE, title: 'Nearside of the Moon' },
+            ]);
+        });
+
+        it('FR-008: a stored title is never replaced, a blank one is never written, a missing image changes nothing', () => {
+            scheduler.run(({ hot, expectObservable }) => {
+                store.overrideSelector(selectImageEntities, { PIA1: { ...IMAGE, title: 'Mine' } });
+                expectObservable(
+                    annotationsEffects.keepFetchedTitle(hot('l', { l: lookedUp('Library') }), store as Store),
+                ).toBe('');
+            });
+            scheduler.run(({ hot, expectObservable }) => {
+                store.overrideSelector(selectImageEntities, { PIA1: IMAGE });
+                expectObservable(
+                    annotationsEffects.keepFetchedTitle(hot('l', { l: lookedUp('   ') }), store as Store),
+                ).toBe('');
+            });
+            scheduler.run(({ hot, expectObservable }) => {
+                store.overrideSelector(selectImageEntities, {});
+                expectObservable(
+                    annotationsEffects.keepFetchedTitle(hot('l', { l: lookedUp('Library') }), store as Store),
+                ).toBe('');
+            });
+            scheduler.run(({ hot, expectObservable }) => {
+                const missing = annotationsActions.imageLookedUp({ imageId: 'PIA1', result: null });
+                expectObservable(annotationsEffects.keepFetchedTitle(hot('l', { l: missing }), store as Store)).toBe(
+                    '',
+                );
             });
         });
     });

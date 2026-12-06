@@ -50,6 +50,7 @@ import { annotationsActions } from './annotations.actions';
 import {
     selectAnnotationsHydrated,
     selectGestureActive,
+    selectImageEntities,
     selectLookups,
     selectStoredAnnotations,
 } from './annotations.selectors';
@@ -376,6 +377,34 @@ const lookUpVisible = createEffect(
     { functional: true },
 );
 
+/**
+ * Annotated-images FR-008, D2: a title the library gave an untitled image is kept — through the title path
+ * the viewer uses (`frameMeasured` with the stored frame), so the browser profile and the account get it
+ * like any title (sync FR-007). A stored title is never replaced; the write cannot lose the user's work.
+ */
+const keepFetchedTitle = createEffect(
+    (actions$ = inject(Actions), store = inject(Store)) => {
+        return actions$.pipe(
+            ofType(annotationsActions.imageLookedUp),
+            concatLatestFrom(() => store.select(selectImageEntities)),
+            mergeMap(([{ imageId, result }, images]) => {
+                const known = images[imageId];
+                const title = result === null ? undefined : toImageTitle(result.title);
+                if (!known || known.title !== undefined || title === undefined) return EMPTY;
+                return of(
+                    annotationsActions.frameMeasured({
+                        imageId,
+                        width: known.frameWidth,
+                        height: known.frameHeight,
+                        title,
+                    }),
+                );
+            }),
+        );
+    },
+    { functional: true },
+);
+
 export const annotationsEffects = {
     hydrate,
     sync,
@@ -386,4 +415,5 @@ export const annotationsEffects = {
     saveViewerImage,
     markPolygons,
     lookUpVisible,
+    keepFetchedTitle,
 };

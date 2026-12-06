@@ -23,6 +23,9 @@ const selectImagesState = createSelector(selectAnnotationsState, state => state.
 const selectPolygonsState = createSelector(selectAnnotationsState, state => state.polygons);
 const selectAllPolygons = createSelector(selectPolygonsState, polygons.selectAll);
 
+/** Every known image by id (annotated-images D2: whether one already has a title). */
+export const selectImageEntities = createSelector(selectImagesState, state => state.entities);
+
 export const selectAnnotationsHydrated = createSelector(selectAnnotationsState, state => state.hydrated);
 
 /** Sync FR-010: a gesture is under way on the canvas; records from elsewhere wait for its end. */
