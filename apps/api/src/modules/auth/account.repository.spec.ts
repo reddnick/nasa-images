@@ -9,8 +9,8 @@ describe('AccountRepository on SQLite', () => {
     let accounts: AccountRepository;
     let sessions: SessionRepository;
 
-    beforeEach(() => {
-        const db = openDatabase(':memory:');
+    beforeEach(async () => {
+        const db = await openDatabase(':memory:');
         accounts = new AccountRepository(db);
         sessions = new SessionRepository(db);
     });

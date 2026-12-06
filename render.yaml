@@ -1,0 +1,57 @@
+# Render Blueprint: the API as a free web service (docs/deploy.md). The web app is on
+# Netlify, which proxies /api/* here; the database is Turso (ADR-0014).
+# Secrets (sync: false) are asked for when the Blueprint is first applied, then set in the
+# Render dashboard; they are never committed.
+services:
+  - type: web
+    name: nasa-images-api
+    runtime: node
+    plan: free
+    # Pick the region closest to the Turso database's (docs/deploy.md): every query is a round trip.
+    region: frankfurt
+    branch: main
+    autoDeploy: true
+    # Only changes the API build reads trigger a deploy.
+    buildFilter:
+      paths:
+        - apps/api/**
+        - packages/contracts/**
+        - package.json
+        - pnpm-lock.yaml
+        - pnpm-workspace.yaml
+        - render.yaml
+        - .nvmrc
+    # Node from .nvmrc; pnpm from package.json > packageManager through Corepack. --prod=false:
+    # NODE_ENV=production below would otherwise skip the dev dependencies the build needs (nest, tsc).
+    # --filter api... installs the API and the workspace packages it depends on, not the web app.
+    buildCommand: >-
+      corepack enable pnpm &&
+      pnpm install --frozen-lockfile --prod=false --filter api... &&
+      pnpm build:contracts &&
+      pnpm --filter api build
+    startCommand: node apps/api/dist/main.js
+    healthCheckPath: /api/v1/health
+    envVars:
+      - key: NODE_ENV
+        value: production
+      # Turso: libsql://<database>-<org>.turso.io and a database token (turso db tokens create).
+      - key: DATABASE_URL
+        sync: false
+      - key: DATABASE_AUTH_TOKEN
+        sync: false
+      # The Netlify site; add a custom domain here too if one is set up.
+      - key: CORS_ORIGINS
+        value: https://nasa-images.netlify.app
+      # Render's own proxy is the one hop in front of the process; the visitor's address comes from
+      # Netlify's header below, on requests Netlify signed (docs/deploy.md, "The visitor's address").
+      - key: TRUST_PROXY
+        value: '1'
+      - key: CLIENT_IP_HEADER
+        value: x-nf-client-connection-ip
+      # Netlify signs every proxied request (X-Nf-Sign); the header above is trusted only on those. The
+      # same random value as API_SIGNATURE_TOKEN on Netlify (docs/deploy.md); 32+ characters.
+      - key: EDGE_SIGNATURE_SECRET
+        sync: false
+      # Deadline of one transaction or the health check's query; then 503 and a fresh database client.
+      - key: DATABASE_TIMEOUT_MS
+        value: '15000'

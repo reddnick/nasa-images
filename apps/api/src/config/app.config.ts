@@ -25,6 +25,16 @@ export class AppConfig {
         return this.config.get('DATABASE_URL', { infer: true });
     }
 
+    /** The token of a remote database (Turso); absent for a local file (ADR-0014). */
+    get databaseAuthToken(): string | undefined {
+        return this.config.get('DATABASE_AUTH_TOKEN', { infer: true });
+    }
+
+    /** Deadline of one transaction or bounded query, in ms (review of chore/deploy, 2026-12-06). */
+    get databaseTimeoutMs(): number {
+        return this.config.get('DATABASE_TIMEOUT_MS', { infer: true });
+    }
+
     get corsOrigins(): readonly string[] {
         return this.config.get('CORS_ORIGINS', { infer: true });
     }
@@ -35,6 +45,16 @@ export class AppConfig {
 
     get trustProxyHops(): number {
         return this.config.get('TRUST_PROXY', { infer: true });
+    }
+
+    /** The header an edge proxy names the visitor's address in (e.g. Netlify's); absent: `TRUST_PROXY` alone. */
+    get clientIpHeader(): string | undefined {
+        return this.config.get('CLIENT_IP_HEADER', { infer: true });
+    }
+
+    /** The secret Netlify signs proxied requests with; the header above is trusted only on those. */
+    get edgeSignatureSecret(): string | undefined {
+        return this.config.get('EDGE_SIGNATURE_SECRET', { infer: true });
     }
 
     get syncPushesPerMinute(): number {

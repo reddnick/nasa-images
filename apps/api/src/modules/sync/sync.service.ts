@@ -55,7 +55,8 @@ function outcomeOf(decision: Decision): 'applied' | 'superseded' {
 /**
  * One push, inside its transaction (plan § push): each change in array
  * order — receipt, effective time, decision, write — then the caps, then
- * the records the answers carry. Synchronous, as the transaction is.
+ * the records the answers carry. Each step awaits the one before it: the
+ * changes of one push are applied strictly in order (ADR-0014).
  */
 class PushBatch {
     private readonly touchedImages = new Set<string>();
@@ -63,32 +64,50 @@ class PushBatch {
     /** No author can have pulled a version this push writes: cursors are capped at the account's last seq before it. */
     private readonly seqAtStart: number;
 
-    constructor(
+    private constructor(
         private readonly store: AccountSyncStore,
         private readonly clock: PushClock,
+        seqAtStart: number,
     ) {
-        this.seqAtStart = store.lastSeq();
+        this.seqAtStart = seqAtStart;
     }
 
-    run(changes: readonly WireChange[]): { results: ChangeResult[]; trimmed: Trimmed[]; quota: SyncQuota } {
-        const answers = changes.map((change, index) => this.answer(change, index));
+    /** The account's last seq before this push. */
+    get seqBefore(): number {
+        return this.seqAtStart;
+    }
+
+    /** A batch on `store`, which knows the account's last seq before the push. */
+    static async start(store: AccountSyncStore, clock: PushClock): Promise<PushBatch> {
+        return new PushBatch(store, clock, await store.lastSeq());
+    }
+
+    async run(
+        changes: readonly WireChange[],
+    ): Promise<{ results: ChangeResult[]; trimmed: Trimmed[]; quota: SyncQuota }> {
+        // One change at a time, in array order: each reads what the one before it wrote.
+        const answers: Answer[] = [];
+        for (const [index, change] of changes.entries()) answers.push(await this.answer(change, index));
         const cause = changes.at(-1)?.id ?? '';
-        if (this.hasNewPhrases) this.capPhrases(cause);
-        const trimmed = [...this.touchedImages].flatMap(imageId => this.capPolygons(imageId, cause));
-        return { results: answers.map(answer => this.resultOf(answer)), trimmed, quota: this.quota() };
+        if (this.hasNewPhrases) await this.capPhrases(cause);
+        const trimmed: Trimmed[] = [];
+        for (const imageId of this.touchedImages) trimmed.push(...(await this.capPolygons(imageId, cause)));
+        const results: ChangeResult[] = [];
+        for (const answer of answers) results.push(await this.resultOf(answer));
+        return { results, trimmed, quota: await this.quota() };
     }
 
-    quota(): SyncQuota {
-        return { annotatedImages: this.store.annotatedImageCount(), limit: MAX_ANNOTATED_IMAGES };
+    async quota(): Promise<SyncQuota> {
+        return { annotatedImages: await this.store.annotatedImageCount(), limit: MAX_ANNOTATED_IMAGES };
     }
 
     /** FR-015, FR-019: a known change id is answered from its receipt and not applied again. */
-    private answer(change: WireChange, index: number): Answer {
-        const receipt = this.store.receipt(change.id);
+    private async answer(change: WireChange, index: number): Promise<Answer> {
+        const receipt = await this.store.receipt(change.id);
         if (receipt !== null) return { id: change.id, outcome: receipt.outcome, item: receipt.item };
-        const answer = this.apply(change, index);
+        const answer = await this.apply(change, index);
         if (answer.outcome !== 'over-quota') {
-            this.store.writeReceipt({
+            await this.store.writeReceipt({
                 changeId: change.id,
                 outcome: answer.outcome,
                 item: answer.item,
@@ -98,7 +117,7 @@ class PushBatch {
         return answer;
     }
 
-    private apply(change: WireChange, index: number): Answer {
+    private async apply(change: WireChange, index: number): Promise<Answer> {
         switch (change.op) {
             case 'phrase.put':
                 return this.putPhrase(change);
@@ -117,8 +136,8 @@ class PushBatch {
         }
     }
 
-    private version(effectiveAt: number, changeId: string): NewVersion {
-        return { seq: this.store.nextSeq(), effectiveAt, changeId };
+    private async version(effectiveAt: number, changeId: string): Promise<NewVersion> {
+        return { seq: await this.store.nextSeq(), effectiveAt, changeId };
     }
 
     private effectiveAt(change: WireChange, held: readonly (Placed | null)[]): number {
@@ -127,17 +146,17 @@ class PushBatch {
 
     // --- phrases -------------------------------------------------------------
 
-    private putPhrase(change: ChangeOf<'phrase.put'>): Answer {
+    private async putPhrase(change: ChangeOf<'phrase.put'>): Promise<Answer> {
         const key = change.phrase.phrase;
         const item: ItemRef = { kind: 'phrase', key };
-        const current = this.store.phrase(key);
-        const marker = this.store.historyCleared();
+        const current = await this.store.phrase(key);
+        const marker = await this.store.historyCleared();
         const effectiveAt = this.effectiveAt(change, [placedOf(current), marker]);
         const decision = decidePut(currentOf(current), marker?.at ?? null, effectiveAt);
         if (decision.outcome === 'superseded') {
             // The clear removed it before this put was made: its device gets the tombstone (FR-012).
             if (decision.by === 'marker' && marker !== null && current?.removed !== true) {
-                this.store.removePhrase(key, this.version(marker.at, change.id));
+                await this.store.removePhrase(key, await this.version(marker.at, change.id));
             }
             return { id: change.id, outcome: 'superseded', item };
         }
@@ -146,130 +165,147 @@ class PushBatch {
             firstUsedAt: rebase(this.clock, change.phrase.firstUsedAt),
             lastUsedAt: rebase(this.clock, change.phrase.lastUsedAt),
         };
-        this.store.putPhrase(record, this.version(effectiveAt, change.id));
+        await this.store.putPhrase(record, await this.version(effectiveAt, change.id));
         this.hasNewPhrases = true;
         return { id: change.id, outcome: 'applied', item };
     }
 
-    private removePhrase(change: ChangeOf<'phrase.remove'>): Answer {
+    private async removePhrase(change: ChangeOf<'phrase.remove'>): Promise<Answer> {
         const item: ItemRef = { kind: 'phrase', key: change.phrase };
-        const current = this.store.phrase(change.phrase);
-        const effectiveAt = this.effectiveAt(change, [placedOf(current), this.store.historyCleared()]);
+        const current = await this.store.phrase(change.phrase);
+        const effectiveAt = this.effectiveAt(change, [placedOf(current), await this.store.historyCleared()]);
         const decision = decideRemove(currentOf(current), effectiveAt);
-        if (decision.outcome === 'apply') this.store.removePhrase(change.phrase, this.version(effectiveAt, change.id));
+        if (decision.outcome === 'apply')
+            await this.store.removePhrase(change.phrase, await this.version(effectiveAt, change.id));
         return { id: change.id, outcome: outcomeOf(decision), item };
     }
 
     /** FR-012: moves the marker and tombstones every live phrase made before it. */
-    private clearHistory(change: ChangeOf<'history.clear'>): Answer {
-        const marker = this.store.historyCleared();
-        const live = this.store.livePhrases();
+    private async clearHistory(change: ChangeOf<'history.clear'>): Promise<Answer> {
+        const marker = await this.store.historyCleared();
+        const live = await this.store.livePhrases();
         const effectiveAt = this.effectiveAt(change, [marker, ...live.map(placedOf)]);
         const decision = decideClear(marker?.at ?? null, effectiveAt);
         if (decision.outcome === 'apply') {
             for (const phrase of live) {
                 if (isClearedBy(phrase.effectiveAt, effectiveAt)) {
-                    this.store.removePhrase(phrase.key, this.version(effectiveAt, change.id));
+                    await this.store.removePhrase(phrase.key, await this.version(effectiveAt, change.id));
                 }
             }
-            this.store.setHistoryCleared({ at: effectiveAt, seq: this.store.nextSeq() });
+            await this.store.setHistoryCleared({ at: effectiveAt, seq: await this.store.nextSeq() });
         }
         return { id: change.id, outcome: outcomeOf(decision), item: null };
     }
 
     // --- images and polygons -------------------------------------------------
 
-    private putImage(change: ChangeOf<'image.put'>): Answer {
+    private async putImage(change: ChangeOf<'image.put'>): Promise<Answer> {
         const item: ItemRef = { kind: 'image', key: change.image.id };
-        const current = this.store.image(change.image.id);
+        const current = await this.store.image(change.image.id);
         // A placeholder holds only a marker: it has no version to lose to.
         const held = current?.record ? current : null;
         const effectiveAt = this.effectiveAt(change, [placedOf(held)]);
         const decision = decidePut(currentOf(held), null, effectiveAt);
-        if (decision.outcome === 'apply') this.store.putImage(change.image, this.version(effectiveAt, change.id));
+        if (decision.outcome === 'apply')
+            await this.store.putImage(change.image, await this.version(effectiveAt, change.id));
         return { id: change.id, outcome: outcomeOf(decision), item };
     }
 
-    private putPolygon(change: ChangeOf<'polygon.put'>, index: number): Answer {
+    private async putPolygon(change: ChangeOf<'polygon.put'>, index: number): Promise<Answer> {
         const { polygon } = change;
         const item: ItemRef = { kind: 'polygon', key: polygon.id };
-        const current = this.store.polygon(polygon.id);
+        const current = await this.store.polygon(polygon.id);
         if (current !== null && current.imageId !== polygon.imageId) throw SyncErrors.polygonImageChanged(index);
-        const image = this.store.image(polygon.imageId);
+        const image = await this.store.image(polygon.imageId);
         const marker = image?.polygonsCleared ?? null;
         const effectiveAt = this.effectiveAt(change, [placedOf(current), marker]);
         const decision = decidePut(currentOf(current), marker?.at ?? null, effectiveAt);
         const wasLive = current !== null && !current.removed;
         if (decision.outcome === 'superseded') {
             if (decision.by === 'marker' && marker !== null && current?.removed !== true) {
-                this.tombstonePolygon(polygon.id, polygon.imageId, wasLive, this.version(marker.at, change.id));
+                await this.tombstonePolygon(
+                    polygon.id,
+                    polygon.imageId,
+                    wasLive,
+                    await this.version(marker.at, change.id),
+                );
             }
             return { id: change.id, outcome: 'superseded', item };
         }
         // FR-027: the image would become annotated while the account already holds the most it may.
         const annotatesImage = !wasLive && (image?.livePolygons ?? 0) === 0;
-        if (annotatesImage && this.store.annotatedImageCount() >= MAX_ANNOTATED_IMAGES) {
+        if (annotatesImage && (await this.store.annotatedImageCount()) >= MAX_ANNOTATED_IMAGES) {
             return { id: change.id, outcome: 'over-quota' };
         }
         // The change carries its image, so the order of changes never matters; an existing image stays.
-        if (!image?.record) this.store.putImage(change.image, this.version(effectiveAt, change.id));
+        if (!image?.record) await this.store.putImage(change.image, await this.version(effectiveAt, change.id));
         // FR-026: created no later than it changed, as every device reads it — a change made, on its device's
         // clock, before the polygon it carries was created still stores a readable polygon (owner 2026-12-05).
         const createdAt = Math.min(rebase(this.clock, polygon.createdAt), effectiveAt);
         const record = { ...polygon, createdAt, changedAt: effectiveAt };
-        this.store.putPolygon(record, this.version(effectiveAt, change.id));
-        if (!wasLive) this.store.addLivePolygons(polygon.imageId, 1);
+        await this.store.putPolygon(record, await this.version(effectiveAt, change.id));
+        if (!wasLive) await this.store.addLivePolygons(polygon.imageId, 1);
         this.touchedImages.add(polygon.imageId);
         return { id: change.id, outcome: 'applied', item };
     }
 
-    private removePolygon(change: ChangeOf<'polygon.remove'>): Answer {
+    private async removePolygon(change: ChangeOf<'polygon.remove'>): Promise<Answer> {
         const item: ItemRef = { kind: 'polygon', key: change.polygonId };
-        const current = this.store.polygon(change.polygonId);
+        const current = await this.store.polygon(change.polygonId);
         // A polygon never changes image: the stored one is the truth.
         const imageId = current?.imageId ?? change.imageId;
-        const marker = this.store.image(imageId)?.polygonsCleared ?? null;
+        const marker = (await this.store.image(imageId))?.polygonsCleared ?? null;
         const effectiveAt = this.effectiveAt(change, [placedOf(current), marker]);
         const decision = decideRemove(currentOf(current), effectiveAt);
         if (decision.outcome === 'apply') {
             const wasLive = current !== null && !current.removed;
-            this.tombstonePolygon(change.polygonId, imageId, wasLive, this.version(effectiveAt, change.id));
+            await this.tombstonePolygon(change.polygonId, imageId, wasLive, await this.version(effectiveAt, change.id));
         }
         return { id: change.id, outcome: outcomeOf(decision), item };
     }
 
     /** FR-012: moves the image's marker and tombstones every live polygon of it made before. */
-    private clearImage(change: ChangeOf<'image.clear'>): Answer {
-        const marker: Marker | null = this.store.image(change.imageId)?.polygonsCleared ?? null;
-        const live = this.store.livePolygons(change.imageId);
+    private async clearImage(change: ChangeOf<'image.clear'>): Promise<Answer> {
+        const marker: Marker | null = (await this.store.image(change.imageId))?.polygonsCleared ?? null;
+        const live = await this.store.livePolygons(change.imageId);
         const effectiveAt = this.effectiveAt(change, [marker, ...live.map(placedOf)]);
         const decision = decideClear(marker?.at ?? null, effectiveAt);
         if (decision.outcome === 'apply') {
             for (const polygon of live) {
                 if (isClearedBy(polygon.effectiveAt, effectiveAt)) {
-                    this.tombstonePolygon(polygon.key, change.imageId, true, this.version(effectiveAt, change.id));
+                    await this.tombstonePolygon(
+                        polygon.key,
+                        change.imageId,
+                        true,
+                        await this.version(effectiveAt, change.id),
+                    );
                 }
             }
-            this.store.markPolygonsCleared(change.imageId, { at: effectiveAt, seq: this.store.nextSeq() });
+            await this.store.markPolygonsCleared(change.imageId, { at: effectiveAt, seq: await this.store.nextSeq() });
         }
         return { id: change.id, outcome: outcomeOf(decision), item: null };
     }
 
-    private tombstonePolygon(polygonId: string, imageId: string, wasLive: boolean, version: NewVersion): void {
-        this.store.removePolygon(polygonId, imageId, version);
-        if (wasLive) this.store.addLivePolygons(imageId, -1);
+    private async tombstonePolygon(
+        polygonId: string,
+        imageId: string,
+        wasLive: boolean,
+        version: NewVersion,
+    ): Promise<void> {
+        await this.store.removePolygon(polygonId, imageId, version);
+        if (wasLive) await this.store.addLivePolygons(imageId, -1);
     }
 
     // --- caps (FR-006, FR-026) -------------------------------------------------
 
     /** More than 100 live phrases: the least recently changed become tombstones at their own time. */
-    private capPhrases(cause: string): void {
-        const live = this.store.livePhrases();
+    private async capPhrases(cause: string): Promise<void> {
+        const live = await this.store.livePhrases();
         const excess = live.length - MAX_PHRASES;
         if (excess <= 0) return;
         for (const phrase of live.slice(0, excess)) {
-            this.store.removePhrase(phrase.key, {
-                seq: this.store.nextSeq(),
+            await this.store.removePhrase(phrase.key, {
+                seq: await this.store.nextSeq(),
                 effectiveAt: phrase.effectiveAt,
                 changeId: cause,
             });
@@ -277,21 +313,21 @@ class PushBatch {
     }
 
     /** More than 20 live polygons on an image: the least recently changed go, and the push names the image. */
-    private capPolygons(imageId: string, cause: string): Trimmed[] {
-        const live = this.store.livePolygons(imageId);
+    private async capPolygons(imageId: string, cause: string): Promise<Trimmed[]> {
+        const live = await this.store.livePolygons(imageId);
         const excess = live.length - MAX_POLYGONS_PER_IMAGE;
         if (excess <= 0) return [];
         for (const polygon of live.slice(0, excess)) {
-            const version = { seq: this.store.nextSeq(), effectiveAt: polygon.effectiveAt, changeId: cause };
-            this.tombstonePolygon(polygon.key, imageId, true, version);
+            const version = { seq: await this.store.nextSeq(), effectiveAt: polygon.effectiveAt, changeId: cause };
+            await this.tombstonePolygon(polygon.key, imageId, true, version);
         }
-        const title = this.store.image(imageId)?.record?.title;
+        const title = (await this.store.image(imageId))?.record?.title;
         return [title === undefined ? { imageId } : { imageId, title }];
     }
 
-    private resultOf(answer: Answer): ChangeResult {
+    private async resultOf(answer: Answer): Promise<ChangeResult> {
         if (answer.outcome === 'over-quota') return { id: answer.id, outcome: 'over-quota' };
-        const record = answer.item === null ? null : this.store.record(answer.item);
+        const record = answer.item === null ? null : await this.store.record(answer.item);
         return record === null
             ? { id: answer.id, outcome: answer.outcome }
             : { id: answer.id, outcome: answer.outcome, record };
@@ -358,11 +394,15 @@ export class SyncService implements OnModuleInit, OnModuleDestroy {
         }
         this.checkDataVersion(accountId, input.dataVersion);
         const clock = pushClockOf(this.clock.now().getTime(), input.sentAt);
-        const { result, seqBefore, seqAfter } = await this.repo.transaction(accountId, store => {
-            const before = store.lastSeq();
-            const answered = new PushBatch(store, clock).run(input.changes);
-            return { result: answered, seqBefore: before, seqAfter: store.lastSeq() };
-        });
+        const { result, seqBefore, seqAfter } = await this.repo.transaction(
+            accountId,
+            async store => {
+                const batch = await PushBatch.start(store, clock);
+                const answered = await batch.run(input.changes);
+                return { result: answered, seqBefore: batch.seqBefore, seqAfter: await store.lastSeq() };
+            },
+            'sync.push',
+        );
         this.logPush(accountId, result.results, seqBefore, seqAfter);
         return { ...result, serverTime: clock.receivedAt, dataVersion: this.versions.current };
     }
@@ -377,16 +417,20 @@ export class SyncService implements OnModuleInit, OnModuleDestroy {
     async pull(accountId: string, query: PullQuery): Promise<PullResult> {
         this.checkDataVersion(accountId, query.dataVersion);
         const serverTime = this.clock.now().getTime();
-        const page = await this.repo.transaction(accountId, store => {
-            const lastSeq = store.lastSeq();
-            if (query.since > lastSeq) throw SyncErrors.cursorAhead();
-            const found = store.recordsAfter(query.since, query.limit + 1);
-            const hasMore = found.length > query.limit;
-            const records = hasMore ? found.slice(0, query.limit) : found;
-            const cursor = hasMore ? (records.at(-1)?.seq ?? query.since) : lastSeq;
-            const quota = { annotatedImages: store.annotatedImageCount(), limit: MAX_ANNOTATED_IMAGES };
-            return { records, cursor, hasMore, quota };
-        });
+        const page = await this.repo.transaction(
+            accountId,
+            async store => {
+                const lastSeq = await store.lastSeq();
+                if (query.since > lastSeq) throw SyncErrors.cursorAhead();
+                const found = await store.recordsAfter(query.since, query.limit + 1);
+                const hasMore = found.length > query.limit;
+                const records = hasMore ? found.slice(0, query.limit) : found;
+                const cursor = hasMore ? (records.at(-1)?.seq ?? query.since) : lastSeq;
+                const quota = { annotatedImages: await store.annotatedImageCount(), limit: MAX_ANNOTATED_IMAGES };
+                return { records, cursor, hasMore, quota };
+            },
+            'sync.pull',
+        );
         this.logger.log(`Pull for account ${accountId}: ${page.records.length} record(s) after seq ${query.since}`);
         return { ...page, serverTime, dataVersion: this.versions.current };
     }

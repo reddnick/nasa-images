@@ -8,6 +8,7 @@ import { Clock } from './common/clock/clock.js';
 import { AppException } from './common/errors/app.exception.js';
 import { CommonErrorCode, type FieldIssue } from './common/errors/error-codes.js';
 import { GlobalExceptionFilter } from './common/filters/global-exception.filter.js';
+import { clientIpFromEdge } from './common/http/client-ip.js';
 import { jsonOnlyBodies } from './common/http/json-only.js';
 import { ResponseInterceptor } from './common/interceptors/response.interceptor.js';
 import { withThrottleResponses } from './common/openapi/api-responses.decorators.js';
@@ -133,6 +134,20 @@ export function configureApp(app: NestExpressApplication): void {
     // The per-source limits of auth/accounts FR-011 key on req.ip; behind a
     // proxy only the configured hops are trusted to say who the client is.
     app.set('trust proxy', config.trustProxyHops);
+    // Behind Netlify (→ Render), the visitor's address in Netlify's header is req.ip for every limit below —
+    // on requests Netlify signed only (CLIENT_IP_HEADER + EDGE_SIGNATURE_SECRET, review of chore/deploy).
+    const { clientIpHeader, edgeSignatureSecret } = config;
+    if (clientIpHeader !== undefined && edgeSignatureSecret !== undefined) {
+        app.use(
+            clientIpFromEdge({
+                header: clientIpHeader,
+                secret: edgeSignatureSecret,
+                clock: app.get(Clock),
+                // Render's health check calls the API directly.
+                isQuiet: req => req.path === `/${API_PREFIX}/health`,
+            }),
+        );
+    }
     app.enableCors({
         origin: [...config.corsOrigins],
         credentials: true,

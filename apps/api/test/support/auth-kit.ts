@@ -28,7 +28,7 @@ export interface AuthKit {
 /** The auth building blocks wired by hand on a fresh in-memory database — for unit tests. */
 export async function createAuthKit(): Promise<AuthKit> {
     const clock = new FakeClock();
-    const db = openDatabase(':memory:');
+    const db = await openDatabase(':memory:');
     const accounts = new AccountRepository(db);
     const sessions = new SessionRepository(db);
     const hasher = new PasswordHasher(TEST_HASH_COST);

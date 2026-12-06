@@ -6,8 +6,8 @@ export default defineConfig({
         globals: true,
         root: './',
         include: ['**/*.e2e-spec.ts'],
-        // Every suite boots AppModule on a fresh in-memory database; each test
-        // sends its own X-Forwarded-For, trusted through one proxy hop.
+        // Every app a suite boots gets a fresh database file of its own (test/support/test-app.ts
+        // overrides DATABASE_URL); each test sends its own X-Forwarded-For, trusted through one proxy hop.
         env: {
             NODE_ENV: 'test',
             DATABASE_URL: ':memory:',

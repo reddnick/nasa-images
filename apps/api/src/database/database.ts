@@ -1,12 +1,31 @@
 import { chmodSync, closeSync, existsSync, mkdirSync, openSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 
-import Database from 'better-sqlite3';
-import { type BetterSQLite3Database, drizzle } from 'drizzle-orm/better-sqlite3';
-import { migrate } from 'drizzle-orm/better-sqlite3/migrator';
+import {
+    type Client,
+    type Config,
+    createClient,
+    type InArgs,
+    type InStatement,
+    type Replicated,
+    type ResultSet,
+    type Transaction,
+    type TransactionMode,
+} from '@libsql/client';
+import { HttpStatus, Logger } from '@nestjs/common';
+import { drizzle, type LibSQLDatabase } from 'drizzle-orm/libsql';
+import { migrate } from 'drizzle-orm/libsql/migrator';
 
-/** The Drizzle handle every repository receives (ADR-0006). */
-export type AppDatabase = BetterSQLite3Database & { $client: Database.Database };
+import { AppException } from '../common/errors/app.exception.js';
+import { CommonErrorCode } from '../common/errors/error-codes.js';
+
+import { isRemoteDatabaseUrl, localPathOf } from './database-url.js';
+
+/** The Drizzle handle every repository receives (ADR-0006, ADR-0014). */
+export type AppDatabase = LibSQLDatabase & { $client: Client };
+
+/** The transaction handle Drizzle passes to `db.transaction`. */
+export type AppTransaction = Parameters<Parameters<AppDatabase['transaction']>[0]>[0];
 
 /** Injection token of the `AppDatabase`. */
 export const DATABASE = Symbol('DATABASE');
@@ -17,13 +36,17 @@ export const DATABASE = Symbol('DATABASE');
  */
 export const MIGRATIONS_FOLDER = resolve(import.meta.dirname, '../../drizzle');
 
-const IN_MEMORY = ':memory:';
-
 /** Owner read and write only: the file holds password hashes and session hashes. */
 const DATABASE_FILE_MODE = 0o600;
 
 /**
- * Creates the database file owner-only before SQLite opens it (so it never
+ * How long a statement on a local file waits for another connection's write
+ * lock before failing with `SQLITE_BUSY` (libSQL's default is not to wait).
+ */
+const LOCAL_BUSY_TIMEOUT_MS = 5000;
+
+/**
+ * Creates the database file owner-only before libSQL opens it (so it never
  * exists with the umask default), and tightens a file — or a WAL / shared
  * memory file — left by an older run. SQLite gives the WAL and shared-memory
  * files it creates the database file's mode.
@@ -36,19 +59,292 @@ function restrictToOwner(path: string): void {
     }
 }
 
+/** How long one transaction or bounded query may take when `DATABASE_TIMEOUT_MS` is not given. */
+export const DEFAULT_DATABASE_TIMEOUT_MS = 15_000;
+
+const logger = new Logger('Database');
+
+/** What a transaction is for, for the log: `sync.push` and the account it runs for. */
+export interface TransactionContext {
+    readonly operation: string;
+    readonly accountId?: string;
+}
+
 /**
- * Opens the SQLite database at `url` (a file path, or `:memory:`) with the
- * pragmas the schema relies on — foreign keys for `ON DELETE CASCADE`
- * (auth/accounts FR-016), WAL so reads do not wait for a write — and brings
- * its schema up to date. A file-backed database is readable and writable by
- * its owner only (0600).
+ * The libSQL client behind a database, replaceable. A call to Turso that never
+ * answers cannot be cancelled, and the connection or stream it holds may hold
+ * the write lock with it; after a deadline the client is dropped and a new one
+ * opened (review of chore/deploy, 2026-12-06). Drizzle holds this object, so
+ * every later query goes through the new client.
  */
-export function openDatabase(url: string): AppDatabase {
-    if (url !== IN_MEMORY) restrictToOwner(resolve(url));
-    const client = new Database(url);
-    if (url !== IN_MEMORY) client.pragma('journal_mode = WAL');
-    client.pragma('foreign_keys = ON');
-    const db = drizzle({ client });
-    migrate(db, { migrationsFolder: MIGRATIONS_FOLDER });
-    return db;
+export class ReplaceableClient implements Client {
+    private current: Client;
+
+    constructor(private readonly open: () => Client) {
+        this.current = open();
+    }
+
+    /** Closes the current client — its calls in flight fail or are abandoned — and opens a fresh one. */
+    replace(): void {
+        const old = this.current;
+        this.current = this.open();
+        try {
+            old.close();
+        } catch {
+            // A client stuck on the network may refuse to close cleanly; it is dropped either way.
+        }
+    }
+
+    execute(stmt: InStatement): Promise<ResultSet>;
+    execute(sql: string, args?: InArgs): Promise<ResultSet>;
+    execute(stmt: InStatement | string, args?: InArgs): Promise<ResultSet> {
+        return typeof stmt === 'string' ? this.current.execute(stmt, args) : this.current.execute(stmt);
+    }
+
+    batch(stmts: Array<InStatement | [string, InArgs?]>, mode?: TransactionMode): Promise<ResultSet[]> {
+        return this.current.batch(stmts, mode);
+    }
+
+    migrate(stmts: InStatement[]): Promise<ResultSet[]> {
+        return this.current.migrate(stmts);
+    }
+
+    transaction(mode?: TransactionMode): Promise<Transaction> {
+        return this.current.transaction(mode);
+    }
+
+    executeMultiple(sql: string): Promise<void> {
+        return this.current.executeMultiple(sql);
+    }
+
+    sync(): Promise<Replicated> {
+        return this.current.sync();
+    }
+
+    close(): void {
+        this.current.close();
+    }
+
+    reconnect(): void {
+        this.current.reconnect();
+    }
+
+    get closed(): boolean {
+        return this.current.closed;
+    }
+
+    get protocol(): string {
+        return this.current.protocol;
+    }
+}
+
+/** The database's own state: its transaction queue, its deadline, and the client to replace when one passes. */
+interface DatabaseState {
+    queue: Promise<unknown>;
+    readonly timeoutMs: number;
+    readonly client: ReplaceableClient | null;
+}
+
+/**
+ * Per database: transactions run one after another. better-sqlite3 ran a
+ * transaction synchronously, so two never overlapped inside the process;
+ * libSQL's are asynchronous, and two at once would meet `SQLITE_BUSY` on a
+ * file, fail outright on the single connection of `:memory:`, and contend
+ * for Turso's write lock (ADR-0014).
+ */
+const states = new WeakMap<AppDatabase, DatabaseState>();
+
+function stateOf(db: AppDatabase): DatabaseState {
+    let state = states.get(db);
+    if (state === undefined) {
+        state = { queue: Promise.resolve(), timeoutMs: DEFAULT_DATABASE_TIMEOUT_MS, client: null };
+        states.set(db, state);
+    }
+    return state;
+}
+
+class DeadlinePassed extends Error {}
+
+/** `work`'s outcome, or `DeadlinePassed` after `ms`; `work` itself is not stopped (it cannot be). */
+function withDeadline<T>(work: Promise<T>, ms: number): Promise<T> {
+    let timer: NodeJS.Timeout | undefined;
+    const deadline = new Promise<never>((_resolve, reject) => {
+        timer = setTimeout(() => reject(new DeadlinePassed()), ms);
+    });
+    return Promise.race([work, deadline]).finally(() => clearTimeout(timer));
+}
+
+function describeContext(context: TransactionContext): string {
+    return context.accountId === undefined
+        ? context.operation
+        : `${context.operation} for account ${context.accountId}`;
+}
+
+/**
+ * An error's name and driver code (`LibsqlError: SQLITE_BUSY`) — never its message, which can carry
+ * query parameters or request data (the global filter keeps the same rule, `handoff/deviations.md` T451).
+ */
+function errorKind(error: unknown): string {
+    if (!(error instanceof Error)) return typeof error;
+    const cause: unknown = error.cause;
+    const code = (value: unknown): string | null =>
+        typeof value === 'object' && value !== null && 'code' in value && typeof value.code === 'string'
+            ? value.code
+            : null;
+    const driverCode = code(error) ?? code(cause);
+    return driverCode === null ? error.name : `${error.name} (${driverCode})`;
+}
+
+/** The deadline passed: log, replace the client so nothing waits on the stuck call, answer 503. */
+function deadlinePassed(db: AppDatabase, what: string, ms: number): AppException {
+    logger.error(`${what} timed out after ${ms} ms; the database client is replaced`);
+    stateOf(db).client?.replace();
+    return new AppException(
+        HttpStatus.SERVICE_UNAVAILABLE,
+        CommonErrorCode.DatabaseUnavailable,
+        'The database did not answer in time. Try again later.',
+    );
+}
+
+/** MEDIUM 5 of the review: where a transaction failed, with its operation; the error itself is passed on. */
+function logFailure(context: TransactionContext, error: unknown, workFailure: { error: unknown } | null): void {
+    const what = describeContext(context);
+    if (workFailure !== null && error === workFailure.error && error instanceof AppException) {
+        // A refusal the API means to send (a 4xx with its code): the work chose it, the rollback undid nothing wrong.
+        if (error.getStatus() < 500) {
+            logger.debug(`${what} refused (${error.getStatus()} ${error.code}); rolled back`);
+            return;
+        }
+    }
+    if (workFailure === null) logger.error(`${what} failed to begin or commit: ${errorKind(error)}`);
+    else if (error === workFailure.error) logger.error(`${what} failed in the work (rolled back): ${errorKind(error)}`);
+    else {
+        logger.error(
+            `${what} failed in the rollback, after the work failed: ${errorKind(error)}; the work's error: ${errorKind(workFailure.error)}`,
+        );
+    }
+}
+
+/**
+ * Runs `work` in one write transaction (`BEGIN IMMEDIATE`): all of it
+ * commits, or — when it throws — none of it. Transactions of the same
+ * database wait for each other, and each has a deadline
+ * (`DATABASE_TIMEOUT_MS`): past it the caller gets `503
+ * database.unavailable`, the client is replaced, and the queue moves on.
+ * A failure is logged with `context` and passed on unchanged.
+ *
+ * Only multi-statement work that must be atomic goes through here (the
+ * password change, a sync push or pull). A single statement is atomic on its
+ * own and does not queue behind a push: the receipt sweep, the session
+ * repository's writes and the account deletion run directly on `db` — do not
+ * "fix" them into this queue.
+ */
+export function inTransaction<T>(
+    db: AppDatabase,
+    context: TransactionContext,
+    work: (tx: AppTransaction) => Promise<T>,
+): Promise<T> {
+    const state = stateOf(db);
+    // The queue's tail never rejects (below), so `work` starts once the previous transaction settles —
+    // or once its deadline passes: the tail follows the bounded outcome, never the stuck call.
+    const run = state.queue.then(() => runBounded(db, state.timeoutMs, context, work));
+    state.queue = run.then(
+        () => undefined,
+        () => undefined,
+    );
+    return run;
+}
+
+async function runBounded<T>(
+    db: AppDatabase,
+    timeoutMs: number,
+    context: TransactionContext,
+    work: (tx: AppTransaction) => Promise<T>,
+): Promise<T> {
+    let workFailure: { error: unknown } | null = null;
+    const transaction = db.transaction(async tx => {
+        try {
+            return await work(tx);
+        } catch (error) {
+            workFailure = { error };
+            throw error;
+        }
+    });
+    try {
+        return await withDeadline(transaction, timeoutMs);
+    } catch (error) {
+        if (error instanceof DeadlinePassed) throw deadlinePassed(db, describeContext(context), timeoutMs);
+        logFailure(context, error, workFailure);
+        throw error;
+    }
+}
+
+/**
+ * One query outside a transaction, bounded by the database's deadline (or
+ * `timeoutMs`): past it, `503 database.unavailable` and a fresh client. For
+ * the health check, so a stuck database reads as unhealthy within seconds.
+ */
+export async function boundedQuery<T>(
+    db: AppDatabase,
+    operation: string,
+    query: () => Promise<T>,
+    timeoutMs: number = stateOf(db).timeoutMs,
+): Promise<T> {
+    try {
+        return await withDeadline(query(), timeoutMs);
+    } catch (error) {
+        if (error instanceof DeadlinePassed) throw deadlinePassed(db, operation, timeoutMs);
+        throw error;
+    }
+}
+
+export interface OpenDatabaseOptions {
+    /** The token of a remote database (Turso). */
+    readonly authToken?: string;
+    /** Deadline of one transaction or bounded query (`DATABASE_TIMEOUT_MS`). */
+    readonly timeoutMs?: number;
+    /** Opens a libSQL client; tests pass one that stalls. */
+    readonly createClient?: (config: Config) => Client;
+}
+
+/**
+ * Opens the database at `url` — `file:…` or `:memory:` locally, `libsql://…`
+ * (Turso) with `authToken` remotely — and brings its schema up to date.
+ * A local file is readable and writable by its owner only (0600), in WAL
+ * mode so reads do not wait for a write. Foreign keys must be on for
+ * `ON DELETE CASCADE` (auth/accounts FR-016, sync FR-023): libSQL turns them
+ * on for every connection; a database that does not is refused.
+ */
+export async function openDatabase(url: string, options: OpenDatabaseOptions = {}): Promise<AppDatabase> {
+    const path = localPathOf(url);
+    if (path !== null) restrictToOwner(path);
+    const config: Config = {
+        url,
+        ...(options.authToken === undefined ? {} : { authToken: options.authToken }),
+        ...(isRemoteDatabaseUrl(url) ? {} : { timeout: LOCAL_BUSY_TIMEOUT_MS }),
+    };
+    const open = options.createClient ?? createClient;
+    // An in-memory database lives on its one connection: a new client would be a new, empty database.
+    // It is never replaced (tests only).
+    const isInMemory = path === null && !isRemoteDatabaseUrl(url);
+    const replaceable = isInMemory ? null : new ReplaceableClient(() => open(config));
+    const client: Client = replaceable ?? open(config);
+    try {
+        if (path !== null) await client.execute('PRAGMA journal_mode = WAL');
+        const foreignKeys = await client.execute('PRAGMA foreign_keys');
+        if (foreignKeys.rows[0]?.[0] !== 1) {
+            throw new Error('The database has foreign keys off; account deletion relies on ON DELETE CASCADE.');
+        }
+        const db = drizzle({ client });
+        await migrate(db, { migrationsFolder: MIGRATIONS_FOLDER });
+        states.set(db, {
+            queue: Promise.resolve(),
+            timeoutMs: options.timeoutMs ?? DEFAULT_DATABASE_TIMEOUT_MS,
+            client: replaceable,
+        });
+        return db;
+    } catch (error) {
+        client.close();
+        throw error;
+    }
 }

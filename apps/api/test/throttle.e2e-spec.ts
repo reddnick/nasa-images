@@ -1,5 +1,7 @@
+import { Logger } from '@nestjs/common';
 import request from 'supertest';
 
+import { signEdgeRequest, TEST_EDGE_SECRET } from './support/edge-signature.js';
 import { createTestApp, newSource, type TestApp } from './support/test-app.js';
 
 describe('General request throttle (e2e, FR-011 changed 2026-12-04)', () => {
@@ -57,5 +59,59 @@ describe('General request throttle (e2e, FR-011 changed 2026-12-04)', () => {
         } finally {
             await big.close();
         }
+    });
+
+    describe('behind Netlify, which signs its proxied requests (CLIENT_IP_HEADER + EDGE_SIGNATURE_SECRET, review of chore/deploy)', () => {
+        let edge: TestApp;
+
+        beforeAll(async () => {
+            edge = await createTestApp({
+                requestsPerMinute: 2,
+                clientIpHeader: 'x-nf-client-connection-ip',
+                edgeSignatureSecret: TEST_EDGE_SECRET,
+            });
+        });
+        afterAll(() => edge.close());
+
+        const signed = (): string => signEdgeRequest(TEST_EDGE_SECRET, edge.clock.now().getTime());
+
+        it('keys the limit on the signed header: one visitor behind the same proxy address is throttled alone', async () => {
+            const server = edge.app.getHttpServer();
+            const proxy = newSource();
+            const visitor = newSource();
+            const get = (client: string): request.Test =>
+                request(server)
+                    .get('/api/v1/accounts/me')
+                    .set('X-Forwarded-For', proxy)
+                    .set('x-nf-client-connection-ip', client)
+                    .set('x-nf-sign', signed());
+
+            await get(visitor).expect(401);
+            await get(visitor).expect(401);
+            await get(visitor).expect(429);
+
+            await get(newSource()).expect(401);
+        });
+
+        it('HIGH 3: a header forged on a direct call (no or a wrong signature) is ignored — the trusted hop decides', async () => {
+            const server = edge.app.getHttpServer();
+            const caller = newSource();
+            const forged = (sign?: string): request.Test => {
+                const req = request(server)
+                    .get('/api/v1/accounts/me')
+                    .set('X-Forwarded-For', caller)
+                    .set('x-nf-client-connection-ip', newSource());
+                return sign === undefined ? req : req.set('x-nf-sign', sign);
+            };
+            vi.spyOn(Logger.prototype, 'warn').mockImplementation(() => undefined);
+
+            // A new "visitor" each time would never be throttled; one caller is.
+            await forged().expect(401);
+            await forged(signEdgeRequest('a-guessed-secret-that-is-long-enough-00', edge.clock.now().getTime())).expect(
+                401,
+            );
+            await forged('header.payload.signature').expect(429);
+            vi.restoreAllMocks();
+        });
     });
 });

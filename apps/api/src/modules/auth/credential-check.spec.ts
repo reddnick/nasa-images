@@ -21,7 +21,7 @@ describe('CredentialCheck', () => {
 
     beforeEach(async () => {
         clock = new FakeClock();
-        accounts = new AccountRepository(openDatabase(':memory:'));
+        accounts = new AccountRepository(await openDatabase(':memory:'));
         hasher = new PasswordHasher(CHEAP);
         check = new CredentialCheck(hasher, new AttemptLimiter(clock), accounts);
         await check.onModuleInit();
