@@ -26,7 +26,7 @@
 # address only on those. If Render gave the service another URL, change the host here.
 [[redirects]]
   from = "/api/*"
-  to = "https://nasa-images-api.onrender.com/api/:splat"
+  to = "https://nasa-images-api-131p.onrender.com/api/:splat"
   status = 200
   force = true
   signed = "API_SIGNATURE_TOKEN"

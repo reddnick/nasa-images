@@ -6,7 +6,7 @@ Turso — `handoff/decisions.md`), all deployed from GitHub `reddnick/nasa-image
 ```
 browser ──► Netlify  https://nasa-image-search-web.netlify.app
              │  static web app (apps/web/dist/web/browser), routing, cache and security headers
-             └─ /api/*  proxied, same origin ──► Render  https://nasa-images-api.onrender.com
+             └─ /api/*  proxied, same origin ──► Render  https://nasa-images-api-131p.onrender.com
                                                   │  apps/api (NestJS), free web service
                                                   └─► Turso  libsql://nasa-images-<org>.turso.io
                                                         the database (libSQL, ADR-0014)
@@ -41,7 +41,7 @@ else was run locally on 2026-12-06 (see [What was verified](#what-was-verified))
 
 1. **Turso** — create the database, get its URL and a token.
 2. **Render** — create the API from `render.yaml`, give it the Turso URL and token and the edge
-   secret; note its URL. If it is not `https://nasa-images-api.onrender.com`, change the `to` of
+   secret; note its URL. If it is not `https://nasa-images-api-131p.onrender.com`, change the `to` of
    the `/api/*` rule in `netlify.toml` and push.
 3. **Netlify** — create the site from the repository, give it the edge secret
    (`API_SIGNATURE_TOKEN`, scope including **Runtime**).
@@ -94,12 +94,12 @@ Turso's servers until the first start.
 4. **Apply.** The first build installs the API's dependencies, builds `packages/contracts`
    and the API, and starts `node apps/api/dist/main.js`. Render checks
    `/api/v1/health`, which answers only once the database answers.
-5. Note the service URL on the service page, e.g. `https://nasa-images-api.onrender.com`
+5. Note the service URL on the service page, e.g. `https://nasa-images-api-131p.onrender.com`
    (Render adds a suffix when the name is taken — then put that host into the `/api/*` rule of
    `netlify.toml`). Check it:
 
    ```bash
-   curl https://nasa-images-api.onrender.com/api/v1/health   # {"data":{"status":"ok"}}
+   curl https://nasa-images-api-131p.onrender.com/api/v1/health   # {"data":{"status":"ok"}}
    ```
 
 The other variables are in `render.yaml`: `NODE_ENV=production` (Swagger is not mounted,
@@ -143,7 +143,7 @@ every deploy and wake-up — which is why the data lives in Turso.
 The redirects are in `netlify.toml` (a signed proxy is only possible there, and a `_redirects`
 file would run before it):
 
-- `/api/*` → `https://nasa-images-api.onrender.com/api/:splat` (proxy, 200, forced, signed
+- `/api/*` → `https://nasa-images-api-131p.onrender.com/api/:splat` (proxy, 200, forced, signed
   with `API_SIGNATURE_TOKEN`: Netlify adds `X-Nf-Sign`);
 - `/search`, `/search/`, `/privacy`, `/privacy/` → their prebuilt pages; `/account` and
   `/account/*` → `index.csr.html` (200); anything else → `index.csr.html` with **404** — the

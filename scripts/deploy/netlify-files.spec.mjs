@@ -81,7 +81,7 @@ describe('netlify-files (deploy 2026-12-06)', () => {
 
     it('the repository netlify.toml proxies /api/* to Render, signed', () => {
         const got = resolvePath('/api/v1/sync/changes', { files: new Set(), redirects: REDIRECTS });
-        assert.deepEqual(got, { status: 200, proxy: 'https://nasa-images-api.onrender.com/api/v1/sync/changes' });
+        assert.deepEqual(got, { status: 200, proxy: 'https://nasa-images-api-131p.onrender.com/api/v1/sync/changes' });
         assert.equal(REDIRECTS[0]?.signed, 'API_SIGNATURE_TOKEN');
     });
 
