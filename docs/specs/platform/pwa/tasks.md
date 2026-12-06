@@ -47,7 +47,7 @@ were written the same day (owner: "ADR for PWA (T600–T602)").
 - [x] T609 `BrowserStorage.freeze()`, tests first — FR-016 · `core/storage/browser-storage.ts` — eec5194 (browser-storage 19/19, sync data 144/144; `trySet` changes nothing when frozen — `handoff/deviations.md`)
 - [x] T610 `OfflineDb` (open, upgrade, `versionchange`, unavailable) + tests — FR-017, FR-027 · `core/offline/offline-db.ts` — 6a17034 (offline-db 10/10)
 - [x] T611 `OfflineStore` budget, eviction order, orphan thumbnails, `keepResults`, `setPolygons`, `clear` — tests first — FR-008, FR-011, FR-025–FR-028 · `core/offline/offline-store.ts` — 2e0d32f (offline-store 19/19; `removed` stream added — `handoff/deviations.md`)
-- [ ] T612 `OfflineImages`: asset URL → proxy path, download, object URLs, revocation + tests — FR-011, FR-027 · `core/offline/offline-images.ts`
+- [x] T612 `OfflineImages`: asset URL → proxy path, download, object URLs, revocation + tests — FR-011, FR-027 · `core/offline/offline-images.ts` — 8aba361 (offline-images 17/17; `save(…, hasPolygons)` — `handoff/deviations.md`; web core 202/202, web lint and typecheck green)
 - [ ] T613 ESLint: `features/platform` zone; FR-029 `persist()` ban with a failing fixture — FR-029 · `apps/web/eslint.config.mjs`
 
 ## Search
