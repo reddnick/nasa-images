@@ -157,7 +157,7 @@ export default defineConfig(
     },
     {
         // Build scripts' tests run on node:test, whose describe/it return promises the runner awaits itself.
-        files: ['scripts/**/*.spec.mts'],
+        files: ['scripts/**/*.spec.mts', 'e2e/**/*.spec.mts'],
         rules: { '@typescript-eslint/no-floating-promises': 'off' },
     },
     {

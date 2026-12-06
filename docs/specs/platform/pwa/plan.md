@@ -947,7 +947,7 @@ Every new or changed `.ts` file with logic has its `.spec.ts` beside it.
     server's `/__build/down` dropping every request; the rest of Firefox
     is the manual matrix (T698). `e2e/pwa/serve-builds.mts` serves
     `dist/pwa/{a,b}` over plain HTTP on `localhost:4500` (a secure context,
-    no certificate), switched by `/__build/{a,b,down}`;
+    no certificate), switched by `/__build/{a,b,down}`; with `API_PROXY_TARGET` set it forwards `/api/*` to the real API unchanged (for the black-box QA, owner 2026-12-06), otherwise `/api/*` answers 503 and `down` drops it too;
     `e2e/pwa/build-pair.mts` makes both builds _(T680, 2026-12-06)_.
 - **Measurements** (`pnpm --filter web perf`): SC-001 (1 s, throttled
   mobile), SC-002 (score ≥ 90, time to typing within +5 %, compared with
