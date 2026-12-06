@@ -79,7 +79,7 @@ and [`platform/prerender/tasks.md`](../../platform/prerender/tasks.md).
 ## Docs
 
 - [x] T960 Spec and plan match the code (names, files, FRs); the plans touched (typeahead-results «Web», prerender «Build checks», polygon-editor «Effects») updated in the same commits — b8ea69d, 0a733d6 (and each task's own commit; the plan is `Implemented`)
-- [x] T961 `handoff/done.md`, `HANDOFF.md` → Now; deviations if any — this commit (Now, three Known issues, the done entry; eight deviations, each with its task's commit)
+- [x] T961 `handoff/done.md`, `HANDOFF.md` → Now; deviations if any — 56f6795 (Now, three Known issues, the done entry; eight deviations, each with its task's commit)
 
 ## Verification
 
