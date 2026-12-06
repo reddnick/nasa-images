@@ -1,3 +1,6 @@
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
+
 import type { BrowserContext, Page } from '@playwright/test';
 
 import { PIXEL, VIEWER_IMAGE, viewerPicture } from '../fixtures/nasa';
@@ -81,4 +84,25 @@ export function savedCount(page: Page): Promise<number> {
                 };
             }),
     );
+}
+
+/** The `main` script file of a build on disk (`dist/pwa/<build>/index.csr.html`). */
+export function mainOfBuild(build: 'a' | 'b'): string {
+    const html = readFileSync(resolve(__dirname, `../../dist/pwa/${build}/index.csr.html`), 'utf8');
+    const found = /main-[\w-]+\.js/.exec(html)?.[0];
+    if (!found) throw new Error(`no main script in build ${build}`);
+    return found;
+}
+
+/** The `main` script the page runs — which version of the app it is. */
+export function mainOfPage(page: Page): Promise<string> {
+    // During a reload the old document is gone: no version yet, ask again.
+    return page
+        .evaluate(
+            () =>
+                Array.from(document.scripts)
+                    .map(script => /main-[\w-]+\.js/.exec(script.src)?.[0] ?? '')
+                    .find(name => name !== '') ?? '',
+        )
+        .catch(() => '');
 }
