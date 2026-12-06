@@ -170,4 +170,30 @@ test.describe('platform/pwa: the app works offline', () => {
             `SC-004 offline: saved results ${resultsMs} ms, saved image with polygons ${imageMs} ms\n`,
         );
     });
+
+    test('QA 2026-12-06 BUG 7: offline after an online search, scrolling on says more results need a connection, and scrolling resumes once back online', async ({
+        page,
+        context,
+    }) => {
+        const nasa = await mockNasa(context, { moon: { total: 120 } });
+        await mockImageProxy(context);
+        await completeOneVisit(page);
+        await field(page).fill('moon');
+        await expect(page.locator('#result-moon-0')).toBeVisible();
+
+        await setOnline(context, false);
+        await scrollToEnd(page, 'More results need a connection');
+        expect(nasa.requests.filter(request => request.phrase === 'moon' && request.page === 2)).toEqual([]);
+
+        await setOnline(context, true);
+        await expect
+            .poll(async () => {
+                await page
+                    .locator('cdk-virtual-scroll-viewport')
+                    .evaluate(element => element.scrollTo(0, element.scrollHeight));
+                return nasa.requests.filter(request => request.phrase === 'moon' && request.page === 2).length;
+            })
+            .toBe(1);
+        await expect(page.getByText('More results need a connection')).toBeHidden();
+    });
 });

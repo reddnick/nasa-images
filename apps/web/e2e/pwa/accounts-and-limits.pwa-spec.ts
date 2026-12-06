@@ -1,8 +1,11 @@
 import { mockNasa } from '../fixtures/nasa';
 import {
     accountButton,
+    drawTriangle,
     EMAIL,
     indicator,
+    outboxSize,
+    search,
     signedIn,
     signOutFromMenu,
     storedPhrases,
@@ -241,5 +244,116 @@ test.describe('platform/pwa: accounts offline and bounded saved content', () => 
         context.on('request', request => afterClose.push(request.url()));
         await new Promise(resolve => setTimeout(resolve, 3_000));
         expect(afterClose).toEqual([]);
+    });
+
+    test('QA 2026-12-06 BUG 1: after an offline start, signing out with changes still waiting shows the warning first', async ({
+        page,
+        context,
+        account,
+        sync,
+    }) => {
+        signedIn(account);
+        await mockNasa(context, { moon: { total: 3 } });
+        await completeOneVisit(page);
+        await expect(indicator(page)).toHaveAccessibleName('Sync: Up to date');
+        sync.failAll(0);
+        await search(page, 'moon');
+        await expect.poll(() => outboxSize(page)).toBeGreaterThan(0);
+
+        await setOnline(context, false);
+        account.failAll(0);
+        await page.reload();
+        await expect(page.locator(APP_READY)).toHaveCount(1);
+        await expect(accountButton(page)).toHaveAccessibleName('Account: unavailable');
+        await signOutFromMenu(page);
+        const warning = page.getByRole('dialog', { name: 'Changes not sent yet' });
+        await expect(warning).toBeVisible();
+        expect(await outboxSize(page)).toBeGreaterThan(0);
+        await warning.getByRole('button', { name: 'Sign out anyway' }).click();
+        await expect(accountButton(page)).toHaveAccessibleName('Account: not signed in');
+    });
+
+    test('QA 2026-12-06 BUG 4: signed in, a start offline after the app was closed up to date shows "waiting — offline"', async ({
+        page,
+        context,
+        account,
+        sync,
+    }) => {
+        signedIn(account);
+        await mockNasa(context, {});
+        await completeOneVisit(page);
+        await expect(indicator(page)).toHaveAccessibleName('Sync: Up to date');
+        await page.close();
+
+        await setOnline(context, false);
+        account.failAll(0);
+        sync.failAll(0);
+        const next = await context.newPage();
+        await next.goto('/');
+        await expect(next.locator(APP_READY)).toHaveCount(1);
+        await expect(indicator(next)).toHaveAccessibleName('Sync: Waiting — offline');
+    });
+
+    test('QA 2026-12-06 BUG 5: started offline with changes waiting, they are sent within 10 s of the connection returning', async ({
+        page,
+        context,
+        account,
+        sync,
+    }) => {
+        signedIn(account);
+        await mockNasa(context, { moon: { total: 3 } });
+        await completeOneVisit(page);
+        await expect(indicator(page)).toHaveAccessibleName('Sync: Up to date');
+        sync.failAll(0);
+        await search(page, 'moon');
+        await expect.poll(() => outboxSize(page)).toBeGreaterThan(0);
+        await page.close();
+
+        await setOnline(context, false);
+        account.failAll(0);
+        const next = await context.newPage();
+        await next.goto('/');
+        await expect(next.locator(APP_READY)).toHaveCount(1);
+        await expect(accountButton(next)).toHaveAccessibleName('Account: unavailable');
+
+        account.failAll(null);
+        sync.failAll(null);
+        await setOnline(context, true);
+        await expect.poll(() => outboxSize(next), { timeout: 10_000 }).toBe(0);
+        await expect(indicator(next)).toHaveAccessibleName('Sync: Up to date');
+    });
+
+    test('QA 2026-12-06 BUG 6: signed in, a change made after the connection drops keeps "waiting — offline" and sends nothing', async ({
+        page,
+        context,
+        account,
+        sync,
+    }) => {
+        signedIn(account);
+        await mockNasa(context, { moon: { total: 3 } });
+        await mockImageProxy(context);
+        await completeOneVisit(page);
+        // Online: the first image opens, so it is saved for the drawing offline.
+        await search(page, 'moon');
+        await page.locator('#result-moon-0').click();
+        await expect(page.getByRole('dialog', { name: /moon image 0$/i }).locator('img')).toBeVisible();
+        await expect.poll(() => savedCount(page)).toBeGreaterThan(1);
+        await page.keyboard.press('Escape');
+        await expect(indicator(page)).toHaveAccessibleName('Sync: Up to date');
+        await expect.poll(() => outboxSize(page)).toBe(0);
+        const sent: string[] = [];
+        context.on('request', request => {
+            if (request.method() === 'POST' && request.url().includes('/api/v1/sync/changes')) sent.push(request.url());
+        });
+
+        await setOnline(context, false);
+        account.failAll(0);
+        sync.failAll(0);
+        await expect(indicator(page)).toHaveAccessibleName('Sync: Waiting — offline');
+        await drawTriangle(page);
+        await expect.poll(() => outboxSize(page)).toBeGreaterThan(0);
+        await page.waitForTimeout(2_500);
+        await expect(indicator(page)).toHaveAccessibleName('Sync: Waiting — offline');
+        expect(sent).toEqual([]);
     });
 });

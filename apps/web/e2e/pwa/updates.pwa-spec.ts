@@ -42,7 +42,7 @@ test.describe('platform/pwa: a new version arrives without breaking work', () =>
             'Chromium only: its routes alone reach the worker (T680); the rest is the manual matrix (T698)',
         );
         await serveBuild(page, 'a');
-        await mockNasa(context, {});
+        await mockNasa(context, { moon: { total: 3 } });
     });
 
     test.afterEach(async ({ page }) => serveBuild(page, 'a'));
@@ -155,5 +155,74 @@ test.describe('platform/pwa: a new version arrives without breaking work', () =>
         await page.waitForTimeout(2_000);
         await expect(notice(page)).toBeHidden();
         await setOnline(context, true);
+    });
+
+    test('QA 2026-12-06 SPEC-GAP, FR-015 (changed 2026-12-06): a tab with the viewer open waits until it closes, then switches', async ({
+        page,
+        context,
+    }) => {
+        await openTab(page);
+        await completeOneVisit(page);
+        await closeSuggestions(page);
+        const busy = await context.newPage();
+        await openTab(busy);
+        await busy.getByRole('combobox', { name: 'Search phrase' }).fill('moon');
+        await busy.keyboard.press('Escape');
+        await busy.locator('#result-moon-0').click();
+        const viewer = busy.getByRole('dialog', { name: /moon image 0$/i });
+        await expect(viewer).toBeVisible();
+
+        await serveBuild(page, 'b');
+        await page.reload();
+        await notice(page).getByRole('button', { name: 'Reload' }).click({ timeout: 20_000 });
+        await expect.poll(() => mainOfPage(page), { timeout: 20_000 }).toBe(mainOfBuild('b'));
+
+        // Under the viewer's layer, the notice says the switch waits (owner: "Waits until the viewer is closed").
+        await expect(busy.getByText('Updating when you finish…')).toBeVisible();
+        await busy.waitForTimeout(1_000);
+        expect(await mainOfPage(busy)).toBe(mainOfBuild('a'));
+        await busy.keyboard.press('Escape');
+        await expect(viewer).toBeHidden();
+        await expect.poll(() => mainOfPage(busy), { timeout: 20_000 }).toBe(mainOfBuild('b'));
+    });
+
+    test('QA 2026-12-06 BUG 3: a release withdrawn before Reload takes its notice with it; the tab stays on the version the server serves', async ({
+        page,
+    }) => {
+        await openTab(page);
+        await completeOneVisit(page);
+        await closeSuggestions(page);
+        await serveBuild(page, 'b');
+        await page.reload();
+        await expect(notice(page)).toBeVisible({ timeout: 20_000 });
+
+        // A is published again before anyone clicks Reload; the app's hourly check, asked for now.
+        await serveBuild(page, 'a');
+        await page.evaluate(() =>
+            navigator.serviceWorker.controller?.postMessage({ action: 'CHECK_FOR_UPDATES', nonce: 1 }),
+        );
+        await expect(notice(page)).toBeHidden({ timeout: 20_000 });
+        expect(await mainOfPage(page)).toBe(mainOfBuild('a'));
+    });
+
+    test('QA 2026-12-06 BUG 3: a newer build recorded on the device that no tab runs never makes a tab reload itself in a loop', async ({
+        page,
+    }) => {
+        await completeOneVisit(page);
+        // What a withdrawn release leaves behind: the device once ran a build newer than the one served now.
+        await page.evaluate(() =>
+            localStorage.setItem(
+                'nasa-search.app.newest-build',
+                JSON.stringify({ id: 'withdrawn', builtAt: '2999-01-01T00:00:00.000Z' }),
+            ),
+        );
+        let navigations = 0;
+        page.on('framenavigated', frame => {
+            if (frame === page.mainFrame()) navigations++;
+        });
+        await page.reload();
+        await page.waitForTimeout(3_000);
+        expect(navigations).toBe(1);
+        await expect(page.locator(APP_READY)).toHaveCount(1);
     });
 });
