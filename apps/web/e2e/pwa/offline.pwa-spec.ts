@@ -171,6 +171,93 @@ test.describe('platform/pwa: the app works offline', () => {
         );
     });
 
+    test('annotations/annotated-images User Story 5, FR-019: offline the panel lists every image, marks those not saved, opens the saved one; the marks go within 1 s online', async ({
+        page,
+        context,
+    }) => {
+        const nasa = await mockNasa(context, { moon: { total: 3 } });
+        const proxy = await mockImageProxy(context);
+        const polygon = (id: string, imageId: string, at: number): object => ({
+            id,
+            imageId,
+            vertices: [
+                { x: 200, y: 60 },
+                { x: 300, y: 60 },
+                { x: 300, y: 160 },
+            ],
+            rotation: 0,
+            colorIndex: 0,
+            order: 0,
+            createdAt: at,
+        });
+        await page.addInitScript(
+            ({ key, value }) => {
+                if (localStorage.getItem(key) === null) localStorage.setItem(key, JSON.stringify(value));
+            },
+            {
+                key: ANNOTATIONS_KEY,
+                value: {
+                    version: 1,
+                    images: [
+                        { id: 'moon-0', frameWidth: 400, frameHeight: 300, title: 'moon image 0' },
+                        { id: 'moon-1', frameWidth: 400, frameHeight: 300, title: 'moon image 1' },
+                    ],
+                    polygons: [polygon('a', 'moon-0', 2), polygon('b', 'moon-1', 1)],
+                },
+            },
+        );
+        await completeOneVisit(page);
+        const control = page.getByRole('button', { name: 'Images with polygons' });
+        const panel = page.getByRole('listbox', { name: 'Images with polygons' });
+        const item = (title: string): Locator => panel.getByRole('option', { name: new RegExp(`^${title},`) });
+
+        // Online: A is opened from the panel, so its larger image is saved (PWA FR-011) — B never is.
+        await control.click();
+        await item('moon image 0').click();
+        await expect(viewer(page, 0).locator('img')).toBeVisible();
+        await expect.poll(() => proxy.requests.some(path => path.includes('moon-0~medium'))).toBe(true);
+        await page.keyboard.press('Escape');
+        await expect(viewer(page, 0)).toBeHidden();
+        await page.keyboard.press('Escape');
+        await expect(panel).toBeHidden();
+        const lookupsOnline = nasa.lookups.length;
+
+        // Offline: the same two images; B says it needs a connection, A does not (scenario 2, 3).
+        await setOnline(context, false);
+        await control.click();
+        await expect(panel.getByRole('option')).toHaveCount(2);
+        await expect(item('moon image 1')).toHaveAccessibleName('moon image 1, 1 polygon, needs a connection');
+        await expect(item('moon image 0')).toHaveAccessibleName('moon image 0, 1 polygon');
+        await expect(item('moon image 1').getByText('Needs a connection')).toBeVisible();
+
+        // Scenario 1: A opens from its saved copy with its polygon, and drawing works.
+        await item('moon image 0').click();
+        await expect(viewer(page, 0).locator('img')).toHaveAttribute('src', /^blob:/);
+        await expect(viewer(page, 0).getByTestId('count')).toHaveText('1 polygon');
+        await drawTriangle(page, viewer(page, 0).getByRole('application', { name: /polygon editor/i }));
+        await expect(viewer(page, 0).getByTestId('count')).toHaveText('2 polygons');
+        await page.keyboard.press('Escape');
+        await expect(viewer(page, 0)).toBeHidden();
+
+        // Scenario 2: B opens on "not available offline"; Try again asks nothing; its polygon stays.
+        await item('moon image 1').click();
+        const unavailable = viewer(page, 1).getByRole('alert');
+        await expect(unavailable).toContainText('This image is not available offline');
+        await expect(viewer(page, 1).getByTestId('count')).toHaveText('1 polygon');
+        const proxied = proxy.requests.length;
+        await unavailable.getByRole('button', { name: 'Try again' }).click();
+        await expect(viewer(page, 1).getByRole('alert')).toContainText('This image is not available offline');
+        expect(proxy.requests.length).toBe(proxied);
+        expect(nasa.lookups.length).toBe(lookupsOnline);
+        await page.keyboard.press('Escape');
+        await expect(viewer(page, 1)).toBeHidden();
+
+        // Scenario 4: back online, the mark goes within 1 s.
+        await setOnline(context, true);
+        await expect(item('moon image 1')).toHaveAccessibleName('moon image 1, 1 polygon', { timeout: 1000 });
+        await expect(panel.getByText('Needs a connection')).toHaveCount(0);
+    });
+
     test('QA 2026-12-06 BUG 7: offline after an online search, scrolling on says more results need a connection, and scrolling resumes once back online', async ({
         page,
         context,
