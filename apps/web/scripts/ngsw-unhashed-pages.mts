@@ -65,7 +65,9 @@ export function withUnhashedPages(input: unknown): UnhashedPages {
     const hashTable = Object.fromEntries(Object.entries(manifest.hashTable).filter(([url]) => !PAGE.test(url)));
     // From the input, not the parsed copy: the schema would move the fields it names to the front.
     return {
-        manifest: Object.fromEntries(Object.entries(input).map(([key, value]) => [key, key === 'hashTable' ? hashTable : value])),
+        manifest: Object.fromEntries(
+            Object.entries(input).map(([key, value]) => [key, key === 'hashTable' ? hashTable : value]),
+        ),
         pages,
     };
 }
