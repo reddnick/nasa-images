@@ -92,7 +92,8 @@ export function checkSearchPage(html: string): string[] {
     if (field === undefined) problems.push('no search field with its label "Search phrase"');
     else if (!/\sautofocus(?:=""|\s|>)/.test(field)) problems.push('the search field has no autofocus (FR-011)');
     if (!html.includes('Search the NASA image library')) problems.push('no initial hint');
-    if (html.includes(DROPPED_HINT)) problems.push(`the hint still says "${DROPPED_HINT}" (FR-001, changed 2026-12-06)`);
+    if (html.includes(DROPPED_HINT))
+        problems.push(`the hint still says "${DROPPED_HINT}" (FR-001, changed 2026-12-06)`);
     // Annotated-images FR-024, FR-025: the images control from the first paint, collapsed, the same for everyone.
     const images = /<button\b[^>]*\baria-label="Images with polygons"[^>]*>/.exec(html)?.[0];
     if (images === undefined) problems.push('no "Images with polygons" button (annotated-images FR-024)');
