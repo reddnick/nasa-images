@@ -78,13 +78,13 @@ and [`platform/prerender/tasks.md`](../../platform/prerender/tasks.md).
 
 ## Docs
 
-- [ ] T960 Spec and plan match the code (names, files, FRs); the plans touched (typeahead-results «Web», prerender «Build checks», polygon-editor «Effects») updated in the same commits
-- [ ] T961 `handoff/done.md`, `HANDOFF.md` → Now; deviations if any
+- [x] T960 Spec and plan match the code (names, files, FRs); the plans touched (typeahead-results «Web», prerender «Build checks», polygon-editor «Effects») updated in the same commits — b8ea69d, 0a733d6 (and each task's own commit; the plan is `Implemented`)
+- [x] T961 `handoff/done.md`, `HANDOFF.md` → Now; deviations if any — this commit (Now, three Known issues, the done entry; eight deviations, each with its task's commit)
 
 ## Verification
 
-- [ ] T970 Targeted tests of the touched files — annotations, search page, nasa api, offline store, scripts (N/N)
-- [ ] T971 `pnpm verify` once at the end — web unit N/N, web e2e N/N, prebuilt e2e N/N, pwa e2e N/N, build checks ok
+- [x] T970 Targeted tests of the touched files — annotations, search page, nasa api, offline store, scripts (N/N) — annotations 336/336 + control 14/14, search page 40/40, nasa api 12/12, offline store 21/21, config 4/4, node:test prebuilt-pages 42/42
+- [x] T971 `pnpm verify` once at the end — web unit N/N, web e2e N/N, prebuilt e2e N/N, pwa e2e N/N, build checks ok — step by step on 7905202, re-run where 6be324f touched shipped code: format, lint, typecheck ok; web unit 1657/1657, web scripts 88/88, api 354/354, contracts 50/50, root scripts 21/21; api e2e 142/142, web e2e 286/286; live 2/2; build ok (`main` 431.38 kB raw); prebuilt 111/111; `check:deploy` ok; `test:e2e:pwa` 38 passed (64 skipped by browser, as before)
 - [ ] T972 `/review` — findings fixed or answered
 - [ ] T973 `/qa docs/specs/annotations/annotated-images/spec.md` — report path, BUGs fixed and re-tested
 
