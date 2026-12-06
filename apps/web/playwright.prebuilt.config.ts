@@ -30,7 +30,7 @@ export default defineConfig({
     },
     projects: [
         { name: 'chromium', use: { ...devices['Desktop Chrome'] } },
-        { name: 'mobile', use: { ...devices['Pixel 7'] } },
+        { name: 'mobile', testIgnore: /serve-dist\.prebuilt-spec\.ts$/, use: { ...devices['Pixel 7'] } },
         { name: 'firefox', testMatch: /no-scripts\.prebuilt-spec\.ts$/, use: { ...devices['Desktop Firefox'] } },
         { name: 'webkit', testMatch: /no-scripts\.prebuilt-spec\.ts$/, use: { ...devices['Desktop Safari'] } },
     ],

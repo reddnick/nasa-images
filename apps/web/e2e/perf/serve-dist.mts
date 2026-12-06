@@ -8,7 +8,11 @@
  * other path gets `index.csr.html` — or `index.html` in a build without
  * prerender (platform/prerender plan «Build and server rendering»).
  * `/api/*` is unreachable — the socket closes with no answer — as with a
- * static host and no API.
+ * static host and no API. A missing file with an asset's extension is a 404.
+ *
+ * Listens on 127.0.0.1 only. It sends no CSP or other security headers:
+ * those are the real static host's job, configured with the deployment
+ * (postponed), and out of scope for a local measurement server.
  *
  * Run by Playwright's `webServer` (`playwright.first-page.config.ts`):
  * `node e2e/perf/serve-dist.mts [port] [folder]` (a second build to compare
@@ -96,9 +100,37 @@ const loadedFallback = assets.get('/index.csr.html') ?? assets.get('/index.html'
 if (!loadedFallback) throw new Error(`no index.csr.html or index.html in ${ROOT} — run the production build first`);
 const fallback: Asset = loadedFallback;
 
-/** The file for an address: the file itself, a prebuilt page (directory format), or the client index. */
-function assetFor(path: string): Asset {
-    return assets.get(path) ?? assets.get(`${path.replace(/\/$/, '')}/index.html`) ?? fallback;
+/** Extensions of files a page loads: a missing one is a 404, never the HTML page (as a static host answers). */
+const ASSET_EXTENSIONS = new Set([
+    '.js',
+    '.mjs',
+    '.css',
+    '.json',
+    '.map',
+    '.txt',
+    '.webmanifest',
+    '.ico',
+    '.png',
+    '.jpg',
+    '.jpeg',
+    '.gif',
+    '.webp',
+    '.avif',
+    '.svg',
+    '.woff',
+    '.woff2',
+    '.ttf',
+    '.otf',
+]);
+
+/**
+ * The file for an address: the file itself, a prebuilt page (directory format), the client index for an
+ * address without an asset's extension (an app route), or `null` — a missing file, answered 404.
+ */
+function assetFor(path: string): Asset | null {
+    const found = assets.get(path) ?? assets.get(`${path.replace(/\/$/, '')}/index.html`);
+    if (found) return found;
+    return ASSET_EXTENSIONS.has(extname(path).toLowerCase()) ? null : fallback;
 }
 
 function respond(request: Http2ServerRequest, response: Http2ServerResponse): void {
@@ -111,6 +143,12 @@ function respond(request: Http2ServerRequest, response: Http2ServerResponse): vo
         return;
     }
     const asset = assetFor(path);
+    if (!asset) {
+        response.writeHead(404, { 'content-type': 'text/plain; charset=utf-8', 'cache-control': 'no-cache' });
+        if (request.method === 'HEAD') response.end();
+        else response.end('not found');
+        return;
+    }
     const acceptsBrotli = /\bbr\b/.test(String(request.headers['accept-encoding'] ?? ''));
     const body = acceptsBrotli && asset.br ? asset.br : asset.raw;
     response.writeHead(200, {
@@ -124,6 +162,7 @@ function respond(request: Http2ServerRequest, response: Http2ServerResponse): vo
     else response.end(body);
 }
 
-createSecureServer({ ...certificate(), allowHTTP1: true }, respond).listen(PORT, () => {
+// Loopback only: a measurement and test server, never reachable from the network (review, 2026-12-06).
+createSecureServer({ ...certificate(), allowHTTP1: true }, respond).listen(PORT, '127.0.0.1', () => {
     process.stdout.write(`serving ${ROOT} on https://localhost:${PORT} (HTTP/2, brotli)\n`);
 });

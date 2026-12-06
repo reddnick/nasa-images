@@ -465,10 +465,11 @@ apps/web/
 │   └── check-prebuilt-pages.mts              # new: runs them on dist/web/browser, fails the build
 ├── e2e/
 │   ├── app.e2e-spec.ts                       # `/` keeps its address (Q4)
-│   ├── perf/serve-dist.mts                   # per-path prebuilt files, index.csr.html fallback; optional folder (A/B)
+│   ├── perf/serve-dist.mts                   # per-path prebuilt files, index.csr.html for app routes, 404 for a missing asset; 127.0.0.1 only; optional folder (A/B)
 │   ├── perf/first-page.perf-spec.ts          # usable = html[data-app-ready]; prerender vs csr build
 │   ├── perf/takeover.perf-spec.ts            # new: SC-006, SC-007 on the throttled profile
 │   ├── prebuilt/app-scripts.ts               # new: block or hold the app's scripts
+│   ├── prebuilt/serve-dist.prebuilt-spec.ts  # new: the test server answers as a static host (review 2026-12-06)
 │   └── prebuilt/*.prebuilt-spec.ts           # new: FR-001–FR-018 in the browser, built output
 └── src/
     ├── index.html                            # inline start-up script (FR-013 watchdog, FR-018 one reload)
