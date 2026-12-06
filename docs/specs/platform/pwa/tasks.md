@@ -104,8 +104,8 @@ were written the same day (owner: "ADR for PWA (T600–T602)").
 - [x] T681 Repeat visit and every screen offline — SC-001, FR-001, FR-002, FR-004 · `e2e/pwa/app-on-device.pwa-spec.ts` — 7e415dd (pwa e2e: chromium 4/4, firefox offline start 1/1; SC-003 unthrottled 113–116 ms Chromium, 162–182 ms Firefox, 20/20 each)
 - [x] T682 Offline: history, saved results, missing phrase, tail, saved image + polygons, an unseen row's placeholder, reconnect — User Story 2, FR-005–FR-012, FR-019, SC-003–SC-005 · `e2e/pwa/offline.pwa-spec.ts` — d67c1d0 (pwa e2e offline journey 1/1, Chromium; SC-004 33 ms results, 96 ms image)
 - [x] T683 Updates with build B: notice, Reload in two tabs, busy gesture, dismissal, next start, a new tab next to an old one, the worker's own check offline — User Story 3, FR-013–FR-016, SC-006 · `e2e/pwa/updates.pwa-spec.ts` — 9ef6a8a + 995ed8a (pwa e2e updates 5/5, Chromium)
-- [ ] T684 Signed in offline, offline sign-out and pending settlement, SC-010 store scan, storage limit (1 MB), no request after close — User Stories 5 and 6, FR-022–FR-028, FR-030, SC-007, SC-009, SC-010 · `e2e/pwa/accounts-and-limits.pwa-spec.ts`
-- [ ] T685 Run the PWA suite (Chromium, Firefox; WebKit if it runs workers) — counts here
+- [x] T684 Signed in offline, offline sign-out and pending settlement, SC-010 store scan, storage limit (1 MB), no request after close — User Stories 5 and 6, FR-022–FR-028, FR-030, SC-007, SC-009, SC-010 · `e2e/pwa/accounts-and-limits.pwa-spec.ts` — b55b9a2 (pwa e2e accounts and limits 5/5, Chromium; limit test with 9 MB images against the real 50 MB — deviation)
+- [x] T685 Run the PWA suite (Chromium, Firefox; WebKit if it runs workers) — counts here — HASH (test:e2e:pwa: 17 passed — Chromium 15/15, Firefox and WebKit offline start 1/1 each — 28 skipped by design; SC-003 unthrottled 20/20 per browser: Chromium 93–120 ms, Firefox 166–191 ms, WebKit 140–172 ms)
 
 ## Docs
 

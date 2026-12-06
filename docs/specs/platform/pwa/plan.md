@@ -890,15 +890,16 @@ Every new or changed `.ts` file with logic has its `.spec.ts` beside it.
   - SC-001 / FR-001 / FR-004: a repeat visit makes zero requests for app
     files.
   - FR-002: go offline, then open `/account/sign-in` and `/privacy`.
-  - SC-003: offline start within 2 s, 20 attempts with restarts (Chromium
-    and Firefox).
+  - SC-003: offline start within 2 s, 20 attempts with restarts — in
+    Chromium, Firefox and WebKit (persistent profiles, the server down).
   - User Story 2 scenarios 1–6 and SC-004 / SC-005 (a saved image with its
     polygons).
   - User Story 3 scenarios 1, 2, 3 and 6 with build B (two pages).
   - User Story 5 and SC-009 (the existing sync mocks).
   - SC-010: after sign-in, sync and sign-out, Cache Storage and IndexedDB
     hold no `/api` URL and the store is empty.
-  - User Story 6 with a 1 MB limit.
+  - User Story 6 against the real 50 MB budget, with 9 MB images through
+    the mocked proxy (no test hook in a production build) _(T684)_.
   - FR-030: after the page closes, the mocks see no request.
   - First step (T680), answered: in **Chromium** `context.route` sees the
     worker's requests (NASA, `/api`), so the whole suite runs there; but

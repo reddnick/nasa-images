@@ -4,8 +4,8 @@ import { defineConfig, devices } from '@playwright/test';
  * The PWA suite (docs/specs/platform/pwa/plan.md «Verification»): two production builds (`pnpm
  * test:e2e:pwa` makes them with `e2e/pwa/build-pair.mts`) served by `e2e/pwa/serve-builds.mts` on
  * http://localhost:4500, where the worker registers. Outside `pnpm verify` because of the two builds.
- * Workers are allowed; their own requests reach `context.route` (Chromium). One worker per test: a test
- * owns the server's current build.
+ * Workers are allowed; their own requests reach `context.route` in Chromium only (T680), so Firefox and
+ * WebKit run only the offline start, with the server down. One worker: a test owns the server's build.
  */
 export default defineConfig({
     testDir: './e2e/pwa',
@@ -30,5 +30,6 @@ export default defineConfig({
     projects: [
         { name: 'chromium', use: { ...devices['Desktop Chrome'] } },
         { name: 'firefox', use: { ...devices['Desktop Firefox'] } },
+        { name: 'webkit', use: { ...devices['Desktop Safari'] } },
     ],
 });

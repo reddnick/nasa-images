@@ -37,7 +37,10 @@ async function closeSuggestions(page: Page): Promise<void> {
  */
 test.describe('platform/pwa: a new version arrives without breaking work', () => {
     test.beforeEach(async ({ page, context, browserName }) => {
-        test.skip(browserName !== 'chromium', 'Firefox: routes and offline emulation miss the worker (T680)');
+        test.skip(
+            browserName !== 'chromium',
+            'Chromium only: its routes alone reach the worker (T680); the rest is the manual matrix (T698)',
+        );
         await serveBuild(page, 'a');
         await mockNasa(context, {});
     });

@@ -49,7 +49,10 @@ async function drawTriangle(page: Page, surface: Locator): Promise<void> {
  */
 test.describe('platform/pwa: the app works offline', () => {
     test.beforeEach(async ({ page, browserName }) => {
-        test.skip(browserName !== 'chromium', 'Firefox: routes and offline emulation miss the worker (T680)');
+        test.skip(
+            browserName !== 'chromium',
+            'Chromium only: its routes alone reach the worker (T680); the rest is the manual matrix (T698)',
+        );
         await serveBuild(page, 'a');
     });
 

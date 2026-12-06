@@ -19,7 +19,10 @@ test.describe('platform/pwa: the app on the device', () => {
         context,
         browserName,
     }) => {
-        test.skip(browserName !== 'chromium', 'Firefox: routes miss the worker (T680) — manual matrix');
+        test.skip(
+            browserName !== 'chromium',
+            'Chromium only: its routes alone reach the worker (T680); the rest is the manual matrix (T698)',
+        );
         const nasa = await mockNasa(context, { moon: { total: 3 } });
         await completeOneVisit(page);
 
@@ -44,7 +47,10 @@ test.describe('platform/pwa: the app on the device', () => {
         context,
         browserName,
     }) => {
-        test.skip(browserName !== 'chromium', 'Firefox: routes miss the worker (T680) — manual matrix');
+        test.skip(
+            browserName !== 'chromium',
+            'Chromium only: its routes alone reach the worker (T680); the rest is the manual matrix (T698)',
+        );
         await mockNasa(context, { moon: { total: 3 } });
         await completeOneVisit(page);
         await page.getByRole('combobox', { name: 'Search phrase' }).fill('moon');
@@ -66,7 +72,10 @@ test.describe('platform/pwa: the app on the device', () => {
         context,
         browserName,
     }) => {
-        test.skip(browserName !== 'chromium', 'Firefox: offline emulation refuses the worker (T680) — manual matrix');
+        test.skip(
+            browserName !== 'chromium',
+            'Chromium only: its routes alone reach the worker (T680); the rest is the manual matrix (T698)',
+        );
         await mockNasa(context, {});
         await completeOneVisit(page);
         await setOnline(context, false);
@@ -82,7 +91,9 @@ test.describe('platform/pwa: the app on the device', () => {
         browserName,
     }) => {
         test.setTimeout(180_000);
-        const browserType = browserName === 'firefox' ? playwright.firefox : playwright.chromium;
+        const browserType = { chromium: playwright.chromium, firefox: playwright.firefox, webkit: playwright.webkit }[
+            browserName
+        ];
         const profile = mkdtempSync(join(tmpdir(), 'pwa-profile-'));
         const open = (): ReturnType<typeof browserType.launchPersistentContext> =>
             browserType.launchPersistentContext(profile, { baseURL: 'http://localhost:4500', serviceWorkers: 'allow' });
