@@ -901,8 +901,10 @@ Every new or changed `.ts` file with logic has its `.spec.ts` beside it.
   - User Story 6 with a 1 MB limit.
   - FR-030: after the page closes, the mocks see no request.
   - First step (T680), answered: in **Chromium** `context.route` sees the
-    worker's requests (NASA, `/api`) and `context.setOffline` cuts the
-    worker's network too, so the whole suite runs there. In **Firefox**
+    worker's requests (NASA, `/api`), so the whole suite runs there; but
+    `context.setOffline` does not stop a request a route answers, so a
+    test that is offline also makes the account and sync mocks refuse
+    (`failAll(0)`). In **Firefox**
     neither holds — routes miss the worker's requests (a search reached
     the real NASA API) and offline emulation refuses even a navigation the
     worker would answer — so Firefox runs only the offline start, with the
