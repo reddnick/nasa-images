@@ -407,8 +407,12 @@ change the page at takeover, and the fix for each:
   A link Angular already wrote is not repeated, and an HTML file without
   entries fails the build.
 
-- On a prebuilt page the links open the `<head>`, right after the
-  charset, with `main` first (T834). Its head is most of the file (about
+- On a prebuilt page the links open the `<head>`, right after
+  `<base href="/">`, with `main` first (T834; after `<base>` since QA
+  2026-12-06 BUG 2: placed after the charset they came before `<base>`,
+  resolved under `/search/` and `/privacy/`, 404ed and set off the
+  one-time reload; relative hrefs after `<base>` match every other URL the
+  build writes and survive a later base path). Its head is most of the file (about
   86 of 95 kB raw is the inline critical CSS), so links at the end of the
   body started `main` only once the whole page had arrived: the
   signed-in email then showed 15–30 ms after the client-only build's

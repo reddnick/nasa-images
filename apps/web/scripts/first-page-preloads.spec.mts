@@ -245,18 +245,32 @@ describe('preloadsByPage (platform/prerender FR-012)', () => {
 describe('withHeadModulePreloads (platform/prerender FR-012, SC-007)', () => {
     /** A prebuilt page: the inline critical CSS makes the head most of the file; Angular's links end the body. */
     const PREBUILT =
-        '<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><title>T</title><style>' +
+        '<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><title>T</title><base href="/"><style>' +
         'x'.repeat(200) +
         '</style></head><body><app-root ng-server-context="ssg"></app-root>' +
         '<script src="main-M.js" type="module"></script><link rel="modulepreload" href="chunk-PAGE.js"></body></html>';
 
-    it('puts main and the chunks first in the head, right after the charset, so they download while the page streams', () => {
+    it('QA 2026-12-06 BUG 2: puts main and the chunks right after <base>, so they resolve from the root on /search/ too', () => {
         const html = withHeadModulePreloads(PREBUILT, ['main-M.js', 'chunk-SEARCH.js', 'chunk-PAGE.js']);
         assert.ok(
             html.startsWith(
-                '<!DOCTYPE html><html lang="en"><head><meta charset="utf-8">' +
+                '<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><title>T</title><base href="/">' +
                     '<link rel="modulepreload" href="main-M.js"><link rel="modulepreload" href="chunk-SEARCH.js">' +
-                    '<link rel="modulepreload" href="chunk-PAGE.js"><title>T</title>',
+                    '<link rel="modulepreload" href="chunk-PAGE.js"><style>',
+            ),
+        );
+    });
+
+    it('QA 2026-12-06 BUG 2: no preload ever comes before <base>', () => {
+        const html = withHeadModulePreloads(PREBUILT, ['main-M.js', 'chunk-PAGE.js']);
+        assert.ok(html.indexOf('modulepreload') > html.indexOf('<base href="/">'));
+    });
+
+    it('without a <base>, goes right after the charset', () => {
+        const html = withHeadModulePreloads(PREBUILT.replace('<base href="/">', ''), ['main-M.js']);
+        assert.ok(
+            html.startsWith(
+                '<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><link rel="modulepreload" href="main-M.js"><title>',
             ),
         );
     });

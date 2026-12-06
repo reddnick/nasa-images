@@ -157,19 +157,22 @@ export function withModulePreloads(html: string, files: readonly string[]): stri
 
 /**
  * platform/prerender FR-012, SC-007: `html` (a prebuilt page) with a modulepreload link for each of
- * `files` — `main` first — at the top of its head, right after the charset. A prebuilt page's head is most
- * of the file (the inline critical CSS), so links at the end of the body would start these downloads only
- * once the whole page has arrived; measured, that put the signed-in email 15–30 ms after the client-only
- * build's. A link already elsewhere in the page (Angular writes one for a route's own chunk) is moved.
+ * `files` — `main` first — at the top of its head: right after `<base href>`, or after the charset when the
+ * page has none. A prebuilt page's head is most of the file (the inline critical CSS), so links at the end
+ * of the body would start these downloads only once the whole page has arrived; measured, that put the
+ * signed-in email 15–30 ms after the client-only build's. A link already elsewhere in the page (Angular
+ * writes one for a route's own chunk) is moved.
+ *
+ * After `<base>`, not before it (QA 2026-12-06 BUG 2): the hrefs stay relative like every other URL the
+ * build writes, so they resolve against the base — before it, on `/search/` they resolved under the path
+ * and 404ed. Root-absolute hrefs would also work, but would break the day the app moves under a base path.
  */
 export function withHeadModulePreloads(html: string, files: readonly string[]): string {
     const link = (file: string): string => `<link rel="modulepreload" href="${file}">`;
-    const head = /<head\b[^>]*>(\s*<meta charset="[^"]*">)?/i.exec(html);
-    if (!head) throw new Error('the page has no <head> to add the preloads to');
-    const at = head.index + head[0].length;
-    const rest = files.reduce(
-        (text, file) => text.replaceAll(`${link(file)}\n`, '').replaceAll(link(file), ''),
-        html.slice(at),
-    );
-    return html.slice(0, at) + files.map(link).join('') + rest;
+    const anchor = /<base\b[^>]*>/i.exec(html) ?? /<head\b[^>]*>(\s*<meta charset="[^"]*">)?/i.exec(html);
+    if (!anchor) throw new Error('the page has no <head> to add the preloads to');
+    const at = anchor.index + anchor[0].length;
+    const without = (text: string): string =>
+        files.reduce((rest, file) => rest.replaceAll(`${link(file)}\n`, '').replaceAll(link(file), ''), text);
+    return without(html.slice(0, at)) + files.map(link).join('') + without(html.slice(at));
 }
