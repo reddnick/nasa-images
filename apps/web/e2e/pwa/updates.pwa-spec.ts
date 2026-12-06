@@ -280,4 +280,37 @@ test.describe('platform/pwa: a new version arrives without breaking work', () =>
         const after = (await busy.evaluate(() => localStorage.getItem('nasa-search.annotations.v1') ?? '{}')) || '{}';
         expect((JSON.parse(after) as { polygons?: unknown[] }).polygons).toHaveLength(1);
     });
+
+    test('QA 2026-12-06 re-test BUG 2, FR-014: the notice never moves the search field — a click on the field focuses it, with the suggestions open', async ({
+        page,
+        context,
+    }) => {
+        await openTab(page);
+        await completeOneVisit(page);
+        await serveBuild(page, 'b');
+        await page.goto('/');
+        await expect(page.locator(APP_READY)).toHaveCount(1);
+        const field = page.getByRole('combobox', { name: 'Search phrase' });
+        // The start-up focus opens the history's suggestions by themselves (query-history US2-7).
+        await expect(page.getByRole('listbox', { name: /suggestions/i })).toBeVisible();
+        const before = await field.boundingBox();
+
+        await expect(notice(page)).toBeVisible({ timeout: 20_000 });
+        expect(await field.boundingBox()).toEqual(before);
+        const onTop = await field.evaluate(input => {
+            const box = input.getBoundingClientRect();
+            const top = document.elementFromPoint(box.left + 80, box.top + box.height / 2);
+            return top === input || input.contains(top);
+        });
+        expect(onTop).toBe(true);
+
+        const searched: string[] = [];
+        context.on('request', request => {
+            if (request.url().includes('images-api.nasa.gov/search')) searched.push(request.url());
+        });
+        await field.click({ position: { x: 80, y: 10 } });
+        await page.waitForTimeout(1_000);
+        await expect(field).toHaveValue('');
+        expect(searched).toEqual([]);
+    });
 });

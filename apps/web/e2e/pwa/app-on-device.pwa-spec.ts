@@ -138,4 +138,40 @@ test.describe('platform/pwa: the app on the device', () => {
             rmSync(profile, { recursive: true, force: true });
         }
     });
+
+    test('QA 2026-12-06 re-test BUG 1, spec Edge Cases (changed 2026-12-06): after a first visit cut short while the app was being put on the device, the next online visit makes it ready offline', async ({
+        page,
+        context,
+        browserName,
+    }) => {
+        test.skip(browserName !== 'chromium', "Chromium only: its routes alone reach the worker's requests (T680)");
+        test.setTimeout(90_000);
+        const driverState = (): Promise<string> =>
+            page
+                .evaluate(() => fetch('/ngsw/state').then(response => response.text()))
+                .then(text => text.split('\n').find(line => line.startsWith('Driver state:')) ?? '')
+                .catch(() => '');
+
+        // The first visit: the connection fails while the worker downloads the app (its requests only).
+        await context.route('**/chunk-*.js', route =>
+            route.request().serviceWorker() ? route.fulfill({ status: 504, body: '' }) : route.fallback(),
+        );
+        await page.goto('/');
+        await expect(page.locator(APP_READY)).toHaveCount(1);
+        await page.waitForFunction(async () => (await navigator.serviceWorker.ready).active !== null, undefined, {
+            timeout: 30_000,
+        });
+        await page.waitForTimeout(4_000);
+        await context.unroute('**/chunk-*.js');
+
+        // The next visit, online and complete.
+        await page.reload();
+        await expect(page.locator(APP_READY)).toHaveCount(1);
+        await expect.poll(driverState, { timeout: 30_000 }).toMatch(/^Driver state: NORMAL/);
+
+        await setOnline(context, false);
+        const offline = await context.newPage();
+        await offline.goto('/');
+        await expect(offline.locator(APP_READY)).toHaveCount(1);
+    });
 });
