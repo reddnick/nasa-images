@@ -1,6 +1,7 @@
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
+import { Title } from '@angular/platform-browser';
 import { provideRouter, Router } from '@angular/router';
 import { RouterTestingHarness } from '@angular/router/testing';
 import { provideStore, Store } from '@ngrx/store';
@@ -57,6 +58,36 @@ describe('app routes (sync plan «Registration»)', () => {
         expect(
             backend.match(request => request.url.includes('/search') && request.params.get('q') === 'mars'),
         ).toHaveLength(1);
+    });
+});
+
+describe('app routes — an unknown address (typeahead FR-028, changed 2026-12-06)', () => {
+    beforeEach(() => {
+        TestBed.configureTestingModule({
+            providers: [provideRouter(routes), provideStore(), provideHttpClient(), provideHttpClientTesting()],
+        });
+    });
+
+    it.each(['/nope', '/search/extra', '/account/nope'])(
+        'FR-028: %s draws the page-not-found page and keeps the address — no redirect',
+        async url => {
+            const harness = await RouterTestingHarness.create(url);
+            expect(harness.routeNativeElement?.localName).toBe('app-not-found-page');
+            expect(TestBed.inject(Router).url).toBe(url);
+        },
+    );
+
+    it('FR-028: the page has its own document title, and the search page sets its own again', async () => {
+        const harness = await RouterTestingHarness.create('/nope');
+        const title = TestBed.inject(Title);
+        expect(title.getTitle()).toBe('Page not found · NASA Image Search');
+        await harness.navigateByUrl('/search');
+        expect(title.getTitle()).toBe('NASA Image Search');
+    });
+
+    it('sync FR-021, FR-022: the page runs with the history, the annotations and sync around it', async () => {
+        await RouterTestingHarness.create('/nope');
+        expect(await featureKeys()).toEqual(expect.arrayContaining(['annotations', 'history', 'sync']));
     });
 });
 

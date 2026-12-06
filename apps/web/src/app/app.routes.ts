@@ -38,6 +38,10 @@ export const routes: Routes = [
                             path: 'privacy',
                             loadChildren: () => import('./features/account').then(m => m.PRIVACY_ROUTES),
                         },
+                        // Last: any other address is "Page not found" at that address (typeahead FR-028).
+                        // Inside this parent so the header's sign-out clears the account's copy there too.
+                        // Client-rendered only: `app.routes.server.ts` → `**`.
+                        { path: '**', children: search.NOT_FOUND_ROUTES },
                     ],
                 },
             ]),
