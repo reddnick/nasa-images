@@ -68,9 +68,13 @@ polygons of one image and see the panel list two.
 4. **Given** a phrase is in the field and its results are shown, **When**
    the panel opens and closes, **Then** the phrase, the results and the
    scroll position are unchanged and no search is made.
-5. **Given** the device has no annotated image, **When** the user looks for
-   them, **Then** they are told there are no images with polygons yet — how
-   is FR-003 [NEEDS CLARIFICATION: Q1].
+5. **Given** the device has no annotated image, **When** the user
+   activates "Images with polygons" — always shown, with no count — **Then**
+   the panel opens and says there are no images with polygons yet (FR-003,
+   FR-009; Q1, 2026-12-06).
+6. **Given** a polygon on B was moved after every change on A and C,
+   **When** the panel opens, **Then** B is listed first; the image whose
+   polygons changed longest ago is last (FR-006; Q3, 2026-12-06).
 
 ---
 
@@ -103,7 +107,9 @@ polygons; close it and see the "mars" results as they were.
    `annotations/polygon-editor` applies, and the panel shows A's new count
    the next time it is shown.
 4. **Given** the viewer was opened from the panel, **When** it closes,
-   **Then** focus goes where FR-015 says [NEEDS CLARIFICATION: Q4].
+   **Then** the panel is still open and focus is back on the chosen item,
+   ready for the next image; if that image lost its last polygon in the
+   viewer, focus moves as FR-011 says (FR-015; Q4, 2026-12-06).
 5. **Given** "moon" and "mars" were each used once, **When** the user opens
    an image from the panel, **Then** neither phrase gains a use
    (`search/query-history` FR-006 counts only images opened from a
@@ -187,15 +193,16 @@ sign out and see none of the account's images.
 
 ### User Story 5 — Offline (Priority: P3, depends on `platform/pwa`)
 
-Once `platform/pwa` ships, the app starts and works offline. The panel
+With `platform/pwa` the app starts and works offline. The panel
 still lists every annotated image; the ones whose larger image is saved on
 the device open and can be edited, the others say they need a connection.
 
-**Why this priority:** `platform/pwa` is Approved but not merged; this
-story applies only once it is. Its saved-image rules (its FR-006, FR-011,
-FR-012, FR-028) decide what can open offline.
+**Why this priority:** offline use is rarer than online use, and
+`platform/pwa` already decides what can open offline through its
+saved-image rules (its FR-006, FR-011, FR-012, FR-028); this story only
+makes the panel honest about it.
 
-**Independent Test:** with `platform/pwa` built, open image A in the viewer
+**Independent Test:** open image A in the viewer
 online (its larger image is saved), annotate image B on another device or
 never open it here; go offline; open the panel; open A and draw; open B and
 read the "needs a connection" message.
@@ -206,13 +213,19 @@ read the "needs a connection" message.
    the user chooses A, **Then** the viewer opens and every action works
    (`platform/pwa` FR-006).
 2. **Given** the device is offline and B's larger image is not saved,
-   **When** the panel shows B and the user chooses it, **Then** the viewer
-   shows its error with wording that says it needs a connection, and
-   nothing is retried while offline (`platform/pwa` FR-012); how B looks in
-   the list before it is chosen is FR-019 [NEEDS CLARIFICATION: Q8].
+   **When** the panel opens, **Then** B is listed with the mark "Needs a
+   connection"; **When** the user chooses B, **Then** the viewer says the
+   image is not available offline and offers "Try again", B's polygons are
+   kept, and nothing is retried while the device reports itself offline
+   (`platform/pwa` FR-012, User Story 2 scenario 5) (FR-019; Q8,
+   2026-12-06).
 3. **Given** a thumbnail is not saved on the device, **When** the panel is
-   shown offline, **Then** that item shows the thumbnail placeholder; the
-   item can still be chosen.
+   shown offline, **Then** that item shows the existing thumbnail
+   placeholder with wording that says it needs a connection
+   (`platform/pwa` FR-012); the item can still be chosen.
+4. **Given** B is marked "Needs a connection", **When** the connection
+   returns, **Then** the mark goes within 1 s (as `platform/pwa` FR-019)
+   and B opens as online.
 
 ---
 
@@ -235,16 +248,16 @@ images control before and after takeover.
 **Acceptance Scenarios:**
 
 1. **Given** a first visit, **When** the prebuilt page is shown, **Then**
-   the images control's space is already reserved at its final size, and
-   when the app takes over and learns the device's images nothing outside
-   that space moves (FR-024).
+   the images control is already drawn at its final size and place, the
+   same for every visitor, and when the app takes over and learns the
+   device's images nothing on the page moves (FR-024).
 2. **Given** a device with annotated images and one without, **When** the
    page is delivered, **Then** both get the same page, with nothing that
    tells whether there are annotated images or how many (FR-025).
 3. **Given** the page is shown but the app is not usable yet, **When** the
-   user activates the images control (if it is drawn), **Then** nothing
-   opens — no empty or wrong panel — until the app knows the device's
-   images (FR-025).
+   user activates the images control, **Then** nothing opens — no empty or
+   wrong panel — until the app is usable and knows the device's images
+   (FR-025).
 
 ---
 
@@ -265,7 +278,9 @@ images control before and after takeover.
 - **The saved polygons are unreadable** → discarded silently
   (`annotations/polygon-editor` FR-017); the panel shows its empty state.
 - **An image has no title** (annotated before titles were kept, or its
-  title was blank) → FR-008 [NEEDS CLARIFICATION: Q5].
+  title was blank) → it reads "Untitled image" until its title is fetched
+  from the library together with its thumbnail, and stays "Untitled image"
+  when that fails — also offline (FR-008; Q5, 2026-12-06).
 - **A very long title** → cut to fit the item; the full title is in the
   item's accessible name.
 - **Two images have the same title** → both are listed; the thumbnail and
@@ -278,12 +293,20 @@ images control before and after takeover.
   scenario 6); its polygons stay remembered.
 - **Many images** — the device has no limit of its own; a signed-in
   account holds up to 500 and more may wait over the quota
-  (`sync/user-data` FR-027) → the panel stays within the window, scrolls
-  inside itself and stays smooth (FR-010) [NEEDS CLARIFICATION: Q6].
+  (`sync/user-data` FR-027) → one list that scrolls inside the panel,
+  stays within the window and stays smooth (FR-010, SC-003; Q6,
+  2026-12-06).
+- **Two images whose polygons last changed at the same moment** → ordered
+  by title, A to Z (FR-006).
+- **Only a polygon of an image is deleted** → the image keeps its place,
+  ordered by its remaining polygons' latest change (FR-006).
 - **The suggestion panel is open when the images control is activated** →
   the suggestions close; only one of the two panels is open at a time.
 - **The panel is open and the user starts typing in the field** → the
   panel closes when focus leaves it (FR-020); typing searches as usual.
+- **The panel is open under a viewer opened from it** → it stays open and
+  unchanged in place; it shows the viewer's changes once the viewer closes
+  (FR-011, FR-015).
 - **A search is loading, failed or found nothing** → the panel and the
   viewer opened from it work the same; the search state is untouched.
 - **The window is resized or rotated with the panel open** → the panel
@@ -306,10 +329,10 @@ images control before and after takeover.
 - **FR-002**: The control's position MUST NOT change when "Clear history"
   appears or disappears, when the app learns whether there are annotated
   images, or when their number changes.
-- **FR-003**: When the device has no annotated image, the control MUST
-  tell the user so — [NEEDS CLARIFICATION: Q1 — the control always shown
-  and usable with an empty panel, shown with a count, hidden until there
-  is an image, or shown disabled].
+- **FR-003** _(resolved 2026-12-06, Q1 A)_: The control MUST always be
+  shown and usable, whether or not the device has annotated images, and
+  MUST NOT show a count or any other sign of how many there are. With no
+  annotated image, it opens the panel's empty state (FR-009).
 
 **The images panel**
 
@@ -318,22 +341,29 @@ images control before and after takeover.
   it. Opening it MUST close the suggestion panel. Opening or closing it
   MUST NOT change the field, the results or their scroll position, and
   MUST NOT start a search.
-- **FR-005**: The panel's form and place on the page — [NEEDS
-  CLARIFICATION: Q2 — a panel under the control row over the page, a
-  dialog in the middle of the screen, or a side sheet].
+- **FR-005** _(resolved 2026-12-06, Q2 A)_: The panel MUST drop down
+  directly under the row of the search field, over the page — like the
+  suggestion panel of `search/query-history` — without pushing anything on
+  the page down. At 360 px wide it MUST span the full width of the page's
+  content.
 - **FR-006**: The panel MUST list every annotated image the page knows —
   each image with at least one polygon — exactly once, and no image
-  without polygons, in an order [NEEDS CLARIFICATION: Q3 — most recently
-  changed first, by title, or by number of polygons].
+  without polygons. _(resolved 2026-12-06, Q3 A)_ The image whose polygons
+  changed most recently MUST come first: an image's time is the latest
+  moment one of its current polygons was closed, moved or rotated; images
+  with the same time are ordered by title, A to Z.
 - **FR-007**: Each item MUST show the image's title, a thumbnail of the
   image and its number of polygons as "1 polygon" or "N polygons". The
   thumbnail MUST reserve its space before it loads and fall back to a
   neutral placeholder of the same size when it fails or there is none.
-  Whether the thumbnail also shows the image's polygons — [NEEDS
-  CLARIFICATION: Q7].
+  _(resolved 2026-12-06, Q7 A)_ The thumbnail MUST be the library's
+  thumbnail of the image, as in a result row (`search/typeahead-results`
+  FR-022), with no polygons drawn over it.
 - **FR-008**: A title too long for the item MUST be cut to fit, with the
-  full title in the item's accessible name. An image without a known
-  title MUST be shown as [NEEDS CLARIFICATION: Q5].
+  full title in the item's accessible name. _(resolved 2026-12-06, Q5
+  B)_ An image without a known title MUST show its title from the library,
+  fetched together with its thumbnail; until it arrives, and when it
+  cannot be fetched, the item MUST read "Untitled image".
 - **FR-009**: The panel MUST render exactly one of: loading (while the
   page has not yet learned the device's polygons or, signed in, the
   account's session), empty (a message that there are no images with
@@ -344,8 +374,9 @@ images control before and after takeover.
   itself when its items do not fit, without scrolling the page behind it;
   the number of items present on screen MUST stay bounded by what is
   visible plus a small buffer, whatever the number of annotated images,
-  and thumbnails MUST load only when near the visible part. How many
-  images the panel offers at once — [NEEDS CLARIFICATION: Q6].
+  and thumbnails MUST load only when near the visible part. _(resolved
+  2026-12-06, Q6 A)_ Every annotated image MUST be in one list that
+  scrolls inside the panel — no "Show more", no cap.
 - **FR-011**: While open, the panel MUST show changes to the annotated
   images — an image gaining its first polygon, losing its last one, a
   count changing, a change from another tab or device — within 1 s of the
@@ -367,11 +398,11 @@ images control before and after takeover.
   count as a use of any phrase (`search/query-history` FR-006).
 - **FR-014**: In a viewer opened from the panel every requirement of
   `annotations/polygon-editor` and `sync/user-data` MUST hold unchanged.
-- **FR-015**: After an image is chosen, the panel and the focus when the
-  viewer closes — [NEEDS CLARIFICATION: Q4 — the panel closes and focus
-  returns to the images control, or the panel stays open and focus
-  returns to the chosen item, as `annotations/polygon-editor` FR-004
-  returns focus to the element the viewer was opened from].
+- **FR-015** _(resolved 2026-12-06, Q4 B)_: Choosing an image MUST leave
+  the panel open under the viewer. When the viewer closes, focus MUST
+  return to the chosen item (`annotations/polygon-editor` FR-004: focus
+  returns to the element the viewer was opened from); if that image no
+  longer has polygons, focus moves as FR-011 says.
 - **FR-016**: When the image cannot be loaded — the library unreachable or
   no longer holding it — the viewer MUST show its error with "Try again"
   (`annotations/polygon-editor` FR-003); the image's polygons MUST stay
@@ -388,17 +419,22 @@ images control before and after takeover.
 - **FR-018**: An image annotated on another device MUST be listed with
   its title and thumbnail and MUST open like any other (FR-012, FR-013).
 
-**Offline** (applies once `platform/pwa` ships)
+**Offline** (`platform/pwa`)
 
-- **FR-019**: Offline, the panel MUST list the same images as online.
-  Choosing an image whose larger image is saved on the device MUST open
-  the viewer with every action working (`platform/pwa` FR-006); choosing
-  one that is not saved MUST show the viewer's error with wording that it
-  needs a connection, with no retry while offline (`platform/pwa`
-  FR-012); a thumbnail that is not saved MUST show the placeholder. Whether
-  an image that cannot open offline is marked in the list before it is
-  chosen — [NEEDS CLARIFICATION: Q8]. The panel MUST NOT save images for
-  offline use beyond what `platform/pwa` FR-011 saves.
+- **FR-019** _(resolved 2026-12-06, Q8 A)_: Offline, the panel MUST list
+  the same images as online. Choosing an image whose larger image is saved
+  on the device MUST open the viewer with every action working
+  (`platform/pwa` FR-006). An image whose larger image is not saved MUST
+  be listed with the mark "Needs a connection"; choosing it MUST open the
+  viewer, which — as `platform/pwa` FR-012 requires of "an image or
+  thumbnail that is not saved" — shows "the existing placeholder or viewer
+  error, with wording that says it needs a connection", with "Try again"
+  and the polygons kept (`platform/pwa` User Story 2 scenario 5); "no
+  request MUST be retried while the device reports itself offline" (its
+  FR-012). A thumbnail that is not saved MUST show the existing
+  placeholder with the same wording. The marks MUST go within 1 s of the
+  connection returning (as `platform/pwa` FR-019). The panel MUST NOT save
+  images for offline use beyond what `platform/pwa` FR-011 saves.
 
 **Keyboard, assistive technology and presentation**
 
@@ -408,12 +444,13 @@ images control before and after takeover.
   Arrow Down / Up MUST move between items, Home / End to the first and
   last; Enter or Space MUST open the focused image; Escape MUST close the
   panel and return focus to the control; focus leaving the panel MUST
-  close it.
+  close it — except into a viewer opened from it (FR-015).
 - **FR-021**: Assistive technology MUST be told the control's name and
   whether its panel is open; on opening, the panel's name ("Images with
   polygons") and its number of images once; for each item, its title and
-  its polygon count; and, while it is open, a change in the number of
-  images once per change.
+  its polygon count, and "Needs a connection" when it is marked (FR-019);
+  and, while it is open, a change in the number of images once per
+  change.
 - **FR-022**: From 360 px wide to desktop widths, the field, "Clear
   history" and the images control MUST stay on one row, the field MUST
   stay the widest of the three, the panel MUST fit within the window's
@@ -424,17 +461,16 @@ images control before and after takeover.
 
 **The first page** (`platform/prerender`)
 
-- **FR-024**: The prebuilt search page MUST reserve the images control's
-  space from the first paint, at the size the control has once the app is
-  usable, at every width; taking over the page and learning the device's
-  annotated images MUST NOT move anything outside that space
-  (`platform/prerender` FR-008, SC-003).
+- **FR-024**: The prebuilt search page MUST show the images control from
+  the first paint, at the size and place it has once the app is usable, at
+  every width — it is the same for every visitor (FR-003); taking over the
+  page and learning the device's annotated images MUST NOT move or change
+  it or anything else (`platform/prerender` FR-008, SC-003).
 - **FR-025**: The delivered page MUST NOT tell whether the device has
-  annotated images, or how many (`platform/prerender` FR-005); any state
-  of the control that depends on them MUST appear only once the app is
-  usable and knows them (`platform/prerender` FR-015). If the control is
-  drawn before the app is usable, activating it MUST open nothing until
-  then.
+  annotated images, or how many (`platform/prerender` FR-005); the panel
+  and its contents appear only once the app is usable and knows them
+  (`platform/prerender` FR-015). Activating the control before the app is
+  usable MUST open nothing.
 
 ### Key Entities _(if the feature involves data)_
 
@@ -445,8 +481,8 @@ images control before and after takeover.
   needs more to show a thumbnail or open the viewer (Assumptions).
 - **Images Panel item**: one Annotated Image as listed — its title, a
   thumbnail, its number of Polygons, and the time its polygons last
-  changed (the latest change of any of its Polygons); derived, never
-  stored.
+  changed (the latest close, move or rotation of any of its current
+  Polygons, FR-006); derived, never stored.
 
 ## Success Criteria _(mandatory)_
 
@@ -459,8 +495,8 @@ images control before and after takeover.
   position.
 - **SC-003**: With 500 annotated images on the device, the panel shows its
   first items within 200 ms of the control being activated, and scrolling
-  it keeps 95 % of frames under 16 ms. (Targets proposed by this draft —
-  the owner confirms them with Q6.)
+  it keeps 95 % of frames under 16 ms. (Targets confirmed by the owner
+  2026-12-06, Q6.)
 - **SC-004**: After the last polygon of an image is deleted — in a viewer
   on this device, or on another signed-in device once the change has
   arrived — the image is absent from the panel in 100 % of 20 trials,
@@ -484,13 +520,16 @@ images control before and after takeover.
   image loads.
 - The image's title is kept with its polygons and travels with the
   account (`sync/user-data` FR-007 names images by title), but images
-  annotated before titles were kept may have none (Q5).
+  annotated before titles were kept may have none; they take the
+  library's title (FR-008, Q5).
 - **Today the remembered data is not enough to show a thumbnail or open
   the viewer for an image outside the current results**: the viewer opens
   from a result, which carries the image's thumbnail and larger image; an
-  annotated image keeps only its identity, size and title. Whether the
-  pictures are found again in the library by the image's identity or kept
-  with the annotated image is a plan decision; either way it must also
+  annotated image keeps only its identity, size and title. The owner's
+  answer to Q5 (the title fetched from the library with the thumbnail)
+  points at finding the image again in the library by its identity; the
+  plan decides, and whether a fetched title is then kept with the image.
+  Either way it must also
   work for images annotated before this feature and for images that
   arrived from another device. If it changes what is kept, it touches the
   account's data too, so this feature needs a plan (`docs/CLAUDE.md` rule
@@ -526,44 +565,45 @@ images control before and after takeover.
 
 ## Open Questions
 
-Each blocks `Approved`; the owner answers, the answer goes to
-`handoff/decisions.md`.
+All eight answered by the owner on 2026-12-06, each the recommended
+option (`handoff/decisions.md`). The spec stays `Draft` until the owner
+approves it.
 
-- [ ] **Q1** — The control when there is no annotated image (FR-003,
-      FR-025): (A) always shown and usable, no count; the panel says there
-      are no images with polygons yet; it can then sit in the prebuilt
-      page like the field, as it reveals nothing; (B) always shown, with
-      the number of images as a small count that appears once the app
-      knows it; (C) hidden until there is an image, its space reserved, as
-      "Clear history" is today; (D) shown but disabled, its name saying
-      there are none. Owner.
-- [ ] **Q2** — The panel's form (FR-005): (A) a panel that drops down under
-      the field's row over the page, like the suggestions, full width at
-      360 px; (B) a dialog in the middle of the screen, full screen at
-      360 px; (C) a side sheet from the edge. Owner.
-- [ ] **Q3** — The order (FR-006): (A) the image whose polygons changed
-      most recently first; (B) by title, A to Z; (C) the most polygons
-      first. Owner.
-- [ ] **Q4** — After choosing an image (FR-015): (A) the panel closes; when
-      the viewer closes, focus is on the images control; (B) the panel
-      stays open under the viewer; when the viewer closes, focus is back
-      on the chosen item, ready for the next one. Owner.
-- [ ] **Q5** — An image without a known title (FR-008): (A) "Untitled
-      image"; (B) its title from the library once it can be fetched,
-      "Untitled image" until then or when it cannot; (C) the library's
-      identifier of the image. Owner.
-- [ ] **Q6** — Many images (FR-010, SC-003): (A) all of them in one list
-      that scrolls inside the panel; (B) the first 50, with "Show more";
-      (C) only the 20 most recent, nothing else reachable. Also: are the
-      SC-003 targets (first items in 200 ms with 500 images, 95 % of
-      frames under 16 ms) right? Owner.
-- [ ] **Q7** — The thumbnail (FR-007): (A) the library's thumbnail as in a
-      result row; (B) the thumbnail with the image's polygons drawn over
-      it, so the user sees where they are. Owner.
-- [ ] **Q8** — Offline, an image that cannot open (FR-019, depends on
-      `platform/pwa`): (A) listed and marked "Needs a connection"; choosing
-      it shows the viewer's message; (B) listed unmarked; the viewer says
-      it on opening; (C) not listed while offline. Owner.
+- [x] **Q1** — Resolved 2026-12-06, A (owner: "Always shown, no
+      count"). Was: the control when there is no annotated image — (A)
+      always shown and usable, no count, the panel says there are none;
+      (B) always shown with a count; (C) hidden until there is an image,
+      space reserved; (D) shown disabled. → FR-003, FR-024, FR-025, User
+      Story 1 scenario 5.
+- [x] **Q2** — Resolved 2026-12-06, A (owner: "Dropdown under the
+      field"). Was: the panel's form — (A) drops down under the field's
+      row over the page, full width at 360 px; (B) a dialog in the middle;
+      (C) a side sheet. → FR-005.
+- [x] **Q3** — Resolved 2026-12-06, A (owner: "Most recent changes
+      first"). Was: the order — (A) the image whose polygons changed most
+      recently first; (B) by title; (C) most polygons first. → FR-006,
+      User Story 1 scenario 6.
+- [x] **Q4** — Resolved 2026-12-06, B (owner: "Panel stays, focus on the
+      item"). Was: after choosing an image — (A) the panel closes, focus
+      to the control when the viewer closes; (B) the panel stays open,
+      focus back on the chosen item. → FR-015, FR-020, User Story 2
+      scenario 4.
+- [x] **Q5** — Resolved 2026-12-06, B (owner: "Title from the NASA
+      library" — fetched with the thumbnail, "Untitled image" until then
+      or on failure). Was: an image without a known title — (A) "Untitled
+      image"; (B) the library's title once fetched; (C) the library's
+      identifier. → FR-008.
+- [x] **Q6** — Resolved 2026-12-06, A (owner: "One scrolling list"; the
+      SC-003 targets as proposed). Was: many images — (A) one list that
+      scrolls inside the panel; (B) the first 50 and "Show more"; (C) only
+      the 20 most recent. → FR-010, SC-003.
+- [x] **Q7** — Resolved 2026-12-06, A (owner: "The library's
+      thumbnail"). Was: the thumbnail — (A) the library's thumbnail as in
+      a result row; (B) with the polygons drawn over it. → FR-007.
+- [x] **Q8** — Resolved 2026-12-06, A (owner: "Listed with a 'Needs a
+      connection' mark"). Was: offline, an image that cannot open — (A)
+      listed and marked "Needs a connection"; (B) listed unmarked; (C) not
+      listed. → FR-019, User Story 5.
 
 ## Related
 
@@ -578,6 +618,6 @@ Each blocks `Approved`; the owner answers, the answer goes to
 - Interacts with: [`platform/prerender`](../../platform/prerender/spec.md)
   (FR-005, FR-008, FR-015, SC-003, SC-005),
   [`platform/pwa`](../../platform/pwa/spec.md) (FR-006, FR-011, FR-012,
-  FR-028 — its spec is on branch `feat/platform-pwa` until it merges)
+  FR-019, FR-028; User Story 2 scenario 5)
 - Owner's words: `handoff/decisions.md`, 2026-12-06 (the hint and the
   images button)
