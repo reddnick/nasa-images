@@ -10,7 +10,7 @@ export const OFFLINE_DB_NAME = 'nasa-search-offline';
 /** Changes with the stored shape (FR-017): an upgrade drops what the new shape cannot read. */
 export const OFFLINE_DB_VERSION = 1;
 
-/** `entries`: metadata, key path `key`, index `byLastUsed`; `payloads`: bodies, keyed by the entry's key. */
+/** `entries`: metadata, key path `key`; `payloads`: bodies, keyed by the entry's key. */
 export type OfflineStoreName = 'entries' | 'payloads';
 
 /**
@@ -19,7 +19,7 @@ export type OfflineStoreName = 'entries' | 'payloads';
  */
 export function upgradeOfflineDb(db: IDBDatabase): void {
     for (const name of [...db.objectStoreNames]) db.deleteObjectStore(name);
-    db.createObjectStore('entries', { keyPath: 'key' }).createIndex('byLastUsed', 'lastUsedAt');
+    db.createObjectStore('entries', { keyPath: 'key' });
     db.createObjectStore('payloads');
 }
 

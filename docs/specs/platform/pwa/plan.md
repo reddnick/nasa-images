@@ -120,7 +120,9 @@ online (FR-010).
 There are two object stores: metadata kept apart from bodies, so a budget
 scan never reads a blob.
 
-**`entries`** (key path `key`; index `byLastUsed` on `lastUsedAt`):
+**`entries`** (key path `key`; no index — the budget reads every row's
+`bytes` anyway and sorts at most about 1 100 rows by `lastUsedAt` in
+memory, _review, 2026-12-06_):
 
 | Field         | Type                                  | Constraints                                                                           | FR             |
 | ------------- | ------------------------------------- | ------------------------------------------------------------------------------------- | -------------- |

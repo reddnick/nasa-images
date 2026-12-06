@@ -63,7 +63,8 @@ describe('OfflineDb', () => {
         expect([...raw.objectStoreNames].sort()).toEqual(['entries', 'payloads']);
         const entries = raw.transaction('entries').objectStore('entries');
         expect(entries.keyPath).toBe('key');
-        expect(entries.index('byLastUsed').keyPath).toBe('lastUsedAt');
+        // The budget reads every row's bytes anyway and sorts at most ~1 100 in memory: no index to keep up.
+        expect([...entries.indexNames]).toEqual([]);
         raw.close();
     });
 
