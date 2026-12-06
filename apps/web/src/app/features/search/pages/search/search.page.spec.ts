@@ -423,4 +423,38 @@ describe('SearchPage', () => {
         expect(list.savedThumbnails()).toEqual({ 'https://t/a': 'blob:a' });
         expect(list.offline()).toBe(false);
     });
+
+    it('PWA FR-009: offline, a phrase without saved results shows an offline state naming it — not the error state', async () => {
+        await render(
+            reduce(
+                searchActions.searchRequested({ phrase: 'jupiter' }),
+                searchActions.savedBatchMissing({ phrase: 'jupiter' }),
+            ),
+        );
+        expect(host.textContent).toContain('“jupiter” needs a connection');
+        expect(host.textContent).toContain('It has not been saved for offline use.');
+        expect(host.textContent).not.toMatch(/search failed/i);
+        expect(host.querySelector('[role="listbox"]')).toBeNull();
+    });
+
+    it('PWA FR-009: saved results show when they were saved, above the rows', async () => {
+        vi.setSystemTime(Date.UTC(2026, 11, 6, 12, 0, 0));
+        await render(
+            reduce(
+                searchActions.searchRequested({ phrase: 'moon' }),
+                searchActions.savedBatchLoaded({
+                    batch: batch('moon', 1, 120, ['a', 'b']),
+                    savedAt: Date.UTC(2026, 11, 6, 10, 0, 0),
+                }),
+            ),
+        );
+        expect(host.textContent).toContain('Saved 2 hours ago');
+        expect(host.querySelector('[role="listbox"]')).not.toBeNull();
+        vi.useRealTimers();
+    });
+
+    it('PWA FR-010: a list from the network says nothing about saving', async () => {
+        await render(READY);
+        expect(host.textContent).not.toMatch(/saved/i);
+    });
 });

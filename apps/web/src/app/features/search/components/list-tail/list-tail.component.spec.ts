@@ -71,4 +71,10 @@ describe('ListTailComponent', () => {
         await render({ kind: 'idle' }, null);
         expect(host.textContent?.trim()).toBe('');
     });
+
+    it('PWA FR-009: offline past the saved batch, the tail says more results need a connection, with no retry', async () => {
+        await render({ kind: 'needs-connection' });
+        expect(host.querySelector('[role="status"]')?.textContent).toContain('More results need a connection');
+        expect(host.querySelector('button')).toBeNull();
+    });
 });

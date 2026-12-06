@@ -49,7 +49,13 @@
         @case ('empty') {
             <app-async-state kind="empty" [title]="emptyTitle()" message="Try another phrase." />
         }
+        @case ('offline') {
+            <app-async-state kind="empty" [title]="offlineTitle()" message="It has not been saved for offline use." />
+        }
         @case ('ready') {
+            @if (savedLine(); as line) {
+                <p class="-mb-2 text-sm text-on-surface-variant">{{ line }}</p>
+            }
             <app-result-list
                 class="min-h-0 flex-1"
                 [results]="results()"

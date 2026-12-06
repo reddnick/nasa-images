@@ -20,6 +20,7 @@ import { NETWORK_ONLINE } from '../../../../core/lifecycle/online.token';
 import { AsyncStateComponent, LazyDialog, PreconnectOnFocusDirective } from '../../../../shared';
 import { ResultListComponent } from '../../components/result-list/result-list.component';
 import { SearchBoxComponent } from '../../components/search-box/search-box.component';
+import { savedAgo } from '../../data/saved-ago';
 import { suggest } from '../../data/suggest';
 import { historyActions } from '../../state/history.actions';
 import { selectHistoryCount, selectWordIndex } from '../../state/history.selectors';
@@ -30,6 +31,7 @@ import {
     selectError,
     selectPhrase,
     selectResults,
+    selectSavedAt,
     selectSavedThumbnails,
     selectScrollIndex,
     selectStatus,
@@ -110,6 +112,14 @@ export class SearchPage {
     protected readonly loadingTitle = computed(() => `Searching for “${this.phrase()}”…`);
     protected readonly emptyTitle = computed(() => `No results for “${this.phrase()}”`);
     protected readonly errorMessage = computed(() => this.error()?.message ?? '');
+    /** PWA FR-009: offline, a phrase without saved results. */
+    protected readonly offlineTitle = computed(() => `“${this.phrase()}” needs a connection`);
+    private readonly savedAt = this.store.selectSignal(selectSavedAt);
+    /** PWA FR-009: a list shown from saved results says when it was fetched. */
+    protected readonly savedLine = computed(() => {
+        const savedAt = this.savedAt();
+        return savedAt === null ? null : savedAgo(savedAt, Date.now());
+    });
 
     constructor() {
         // Owner 2026-12-05 ("Yes, load in the background"): once the field is drawn — the page is usable —
