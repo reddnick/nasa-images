@@ -602,7 +602,10 @@ No environment variable. Build switches only:
     `account-server.api.spec.ts`: "FR-005", "FR-014".
 - **Build checks (node:test, `scripts/*.spec.mts`, in `pnpm test`):**
   `prebuilt-pages.spec.mts` on fixture HTML — FR-001–FR-005, FR-007
-  (no `@font-face`), FR-014, FR-017. `first-page-preloads.spec.mts` — the
+  (no `@font-face`), FR-014, FR-017. FR-001 (changed 2026-12-06):
+  `checkSearchPage` refuses a hint that still says "Results appear as you
+  type" and requires the collapsed "Images with polygons" button
+  (`aria-expanded="false"`, annotated-images FR-024, FR-025). `first-page-preloads.spec.mts` — the
   per-page entries.
 - **Browser, built output (`pnpm --filter web test:e2e:prebuilt`):**
   - FR-001–FR-004 with the app's scripts blocked;
