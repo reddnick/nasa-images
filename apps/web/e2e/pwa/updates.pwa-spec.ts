@@ -167,7 +167,8 @@ test.describe('platform/pwa: a new version arrives without breaking work', () =>
         const busy = await context.newPage();
         await openTab(busy);
         await busy.getByRole('combobox', { name: 'Search phrase' }).fill('moon');
-        await busy.keyboard.press('Escape');
+        await expect(busy.locator('#result-moon-0')).toBeVisible();
+        await closeSuggestions(busy);
         await busy.locator('#result-moon-0').click();
         const viewer = busy.getByRole('dialog', { name: /moon image 0$/i });
         await expect(viewer).toBeVisible();
@@ -230,5 +231,53 @@ test.describe('platform/pwa: a new version arrives without breaking work', () =>
         await page.reload();
         await page.waitForTimeout(2_000);
         expect(navigations).toBe(settled + 1);
+    });
+
+    test('QA 2026-12-06 BUG 2, SC-006: a polygon finished in a tab that waits for the new version is stored, then the tab switches', async ({
+        page,
+        context,
+    }) => {
+        await openTab(page);
+        await completeOneVisit(page);
+        await closeSuggestions(page);
+        const busy = await context.newPage();
+        await openTab(busy);
+        await busy.getByRole('combobox', { name: 'Search phrase' }).fill('moon');
+        await expect(busy.locator('#result-moon-0')).toBeVisible();
+        await closeSuggestions(busy);
+        await busy.locator('#result-moon-0').click();
+        const viewer = busy.getByRole('dialog', { name: /moon image 0$/i });
+        await expect(viewer).toBeVisible();
+        await expect(busy.locator('mat-dialog-container')).not.toHaveClass(/mdc-dialog--opening/);
+        const surface = viewer.getByRole('application', { name: /polygon editor/i });
+        await expect(viewer.getByRole('status')).toBeHidden();
+        const box = await surface.boundingBox();
+        if (!box) throw new Error('the editor is not laid out');
+        const at = (x: number, y: number): Promise<void> =>
+            busy.mouse.click(box.x + x * box.width, box.y + y * box.height);
+        // Two points of a polygon before the new version is applied elsewhere.
+        await at(0.2, 0.2);
+        await at(0.6, 0.2);
+
+        await serveBuild(page, 'b');
+        await page.reload();
+        await notice(page).getByRole('button', { name: 'Reload' }).click({ timeout: 20_000 });
+        await expect.poll(() => mainOfPage(page), { timeout: 20_000 }).toBe(mainOfBuild('b'));
+        await expect(busy.getByText('Updating when you finish…')).toBeVisible();
+
+        // The third point closes the polygon while the tab waits: it is stored all the same.
+        await at(0.4, 0.6);
+        await busy.keyboard.press('Enter');
+        const stored = (): Promise<string> =>
+            busy.evaluate(() => localStorage.getItem('nasa-search.annotations.v1') ?? '');
+        await expect
+            .poll(async () => (JSON.parse((await stored()) || '{}') as { polygons?: unknown[] }).polygons?.length ?? 0)
+            .toBe(1);
+
+        await busy.keyboard.press('Escape');
+        await expect(viewer).toBeHidden();
+        await expect.poll(() => mainOfPage(busy), { timeout: 20_000 }).toBe(mainOfBuild('b'));
+        const after = (await busy.evaluate(() => localStorage.getItem('nasa-search.annotations.v1') ?? '{}')) || '{}';
+        expect((JSON.parse(after) as { polygons?: unknown[] }).polygons).toHaveLength(1);
     });
 });

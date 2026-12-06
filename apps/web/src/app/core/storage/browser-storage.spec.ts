@@ -271,6 +271,60 @@ describe('BrowserStorage', () => {
             expect(storage.get('k')).toBe('newer');
         });
 
+        it('QA 2026-12-06 BUG 2: after the freeze, a key no other tab has written since this tab last knew it is still written', () => {
+            localStorage.setItem('k', 'read');
+            const storage = configure(window);
+            expect(storage.get('k')).toBe('read');
+            storage.freeze();
+
+            expect(storage.set('k', 'polygon')).toBe(true);
+            expect(localStorage.getItem('k')).toBe('polygon');
+            // Its own write is what it knows now: the next write goes too.
+            expect(storage.set('k', 'polygon 2')).toBe(true);
+            expect(localStorage.getItem('k')).toBe('polygon 2');
+        });
+
+        it('QA 2026-12-06 BUG 2: a key the newer build wrote after this tab last knew it is never overwritten, even once read', () => {
+            localStorage.setItem('k', 'read');
+            const storage = configure(window);
+            storage.get('k');
+            storage.freeze();
+            localStorage.setItem('k', 'newer');
+            expect(storage.get('k')).toBe('newer');
+
+            expect(storage.set('k', 'older')).toBe(false);
+            expect(localStorage.getItem('k')).toBe('newer');
+            expect(storage.get('k')).toBe('older');
+        });
+
+        it('QA 2026-12-06 BUG 2: a new key nobody holds (a queued change) is written after the freeze; one another tab created is not', () => {
+            const storage = configure(window);
+            storage.freeze();
+            expect(storage.trySet('outbox.1', 'change')).toBe(true);
+            expect(localStorage.getItem('outbox.1')).toBe('change');
+
+            localStorage.setItem('outbox.2', 'theirs');
+            expect(storage.trySet('outbox.2', 'mine')).toBe(false);
+            expect(localStorage.getItem('outbox.2')).toBe('theirs');
+        });
+
+        it('QA 2026-12-06 BUG 2: a removal after the freeze reaches the profile only when nobody wrote the key since', () => {
+            localStorage.setItem('mine', 'a');
+            localStorage.setItem('theirs', 'a');
+            const storage = configure(window);
+            storage.get('mine');
+            storage.get('theirs');
+            storage.freeze();
+            localStorage.setItem('theirs', 'newer');
+
+            storage.remove('mine');
+            storage.remove('theirs');
+
+            expect(localStorage.getItem('mine')).toBeNull();
+            expect(localStorage.getItem('theirs')).toBe('newer');
+            expect(storage.get('theirs')).toBeNull();
+        });
+
         it('PWA FR-016: the freeze is reported once, not silently', () => {
             const storage = configure(window);
             storage.freeze();
