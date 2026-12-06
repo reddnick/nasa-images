@@ -1,7 +1,7 @@
 ---
 id: ADR-0014
 title: libSQL through Drizzle for a hosted database
-status: Proposed
+status: Accepted
 date: 2026-12-06
 deciders: ['@reddnick']
 ---
