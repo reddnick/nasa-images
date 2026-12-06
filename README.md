@@ -364,17 +364,18 @@ Nothing is required for local development: the web app needs no keys, and
 every API variable has a development default. To change one, copy
 [`apps/api/.env.example`](apps/api/.env.example) to `apps/api/.env`.
 
-| Variable                  | Default                 | Meaning                                                                        |
-| ------------------------- | ----------------------- | ------------------------------------------------------------------------------ |
-| `PORT`                    | `3000`                  | API port                                                                       |
-| `DATABASE_URL`            | `file:data/api.sqlite`  | libSQL URL: `file:` path relative to `apps/api` (git-ignored), or `libsql://…` |
-| `DATABASE_AUTH_TOKEN`     | none                    | token of a remote `libsql://` database (Turso); required then in production    |
-| `CORS_ORIGINS`            | `http://localhost:4200` | comma-separated web origins allowed with credentials                           |
-| `SESSION_COOKIE_SECURE`   | `true`                  | `false` only for a browser that refuses `Secure` cookies on `http://localhost` |
-| `TRUST_PROXY`             | `0`                     | proxy hops whose `X-Forwarded-For` is trusted                                  |
-| `API_REQUESTS_PER_MINUTE` | `120`                   | per-IP limit, any route                                                        |
-| `SYNC_PUSHES_PER_MINUTE`  | `60`                    | sync pushes per account per minute                                             |
-| `API_PROXY_TARGET`        | `http://localhost:3000` | web dev server only: where `/api` is forwarded                                 |
+| Variable                  | Default                 | Meaning                                                                          |
+| ------------------------- | ----------------------- | -------------------------------------------------------------------------------- |
+| `PORT`                    | `3000`                  | API port                                                                         |
+| `DATABASE_URL`            | `file:data/api.sqlite`  | libSQL URL: `file:` path relative to `apps/api` (git-ignored), or `libsql://…`   |
+| `DATABASE_AUTH_TOKEN`     | none                    | token of a remote `libsql://` database (Turso); required then in production      |
+| `CORS_ORIGINS`            | `http://localhost:4200` | comma-separated web origins allowed with credentials                             |
+| `SESSION_COOKIE_SECURE`   | `true`                  | `false` only for a browser that refuses `Secure` cookies on `http://localhost`   |
+| `TRUST_PROXY`             | `0`                     | proxy hops whose `X-Forwarded-For` is trusted                                    |
+| `CLIENT_IP_HEADER`        | none                    | header an edge proxy names the visitor in (Netlify: `x-nf-client-connection-ip`) |
+| `API_REQUESTS_PER_MINUTE` | `120`                   | per-IP limit, any route                                                          |
+| `SYNC_PUSHES_PER_MINUTE`  | `60`                    | sync pushes per account per minute                                               |
+| `API_PROXY_TARGET`        | `http://localhost:3000` | web dev server only: where `/api` is forwarded                                   |
 
 With `NODE_ENV=production` the API refuses to start unless `DATABASE_URL`,
 `CORS_ORIGINS` and `TRUST_PROXY` are set explicitly.

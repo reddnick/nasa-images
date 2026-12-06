@@ -45,6 +45,13 @@ export const envSchema = z
         CORS_ORIGINS: originList.optional(),
         SESSION_COOKIE_SECURE: booleanString.default(true),
         TRUST_PROXY: hopCount.optional(),
+        // Deploy 2026-12-06: the header an edge proxy puts the visitor's address in (Netlify:
+        // x-nf-client-connection-ip); req.ip takes it when it holds one address. Unset: TRUST_PROXY alone.
+        CLIENT_IP_HEADER: z
+            .string()
+            .trim()
+            .regex(/^[A-Za-z0-9-]+$/, 'Must be an HTTP header name, e.g. x-nf-client-connection-ip.')
+            .optional(),
         // Security review of the API half, 2026-12-04: pushes one account may make per sliding minute.
         SYNC_PUSHES_PER_MINUTE: z.coerce.number().int().min(1).max(100_000).default(60),
         // platform/pwa plan «Configuration» (FR-011): the image proxy's upstream timeout, largest image and per-IP rate.

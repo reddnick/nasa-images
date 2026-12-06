@@ -58,4 +58,43 @@ describe('General request throttle (e2e, FR-011 changed 2026-12-04)', () => {
             await big.close();
         }
     });
+
+    describe('behind an edge proxy that names the visitor in a header (CLIENT_IP_HEADER, deploy 2026-12-06)', () => {
+        let edge: TestApp;
+
+        beforeAll(async () => {
+            edge = await createTestApp({ requestsPerMinute: 2, clientIpHeader: 'x-nf-client-connection-ip' });
+        });
+        afterAll(() => edge.close());
+
+        it('keys the limit on the header: one visitor behind the same proxy address is throttled alone', async () => {
+            const server = edge.app.getHttpServer();
+            const proxy = newSource();
+            const visitor = newSource();
+            const get = (client: string): request.Test =>
+                request(server)
+                    .get('/api/v1/health')
+                    .set('X-Forwarded-For', proxy)
+                    .set('x-nf-client-connection-ip', client);
+
+            await get(visitor).expect(200);
+            await get(visitor).expect(200);
+            await get(visitor).expect(429);
+
+            await get(newSource()).expect(200);
+        });
+
+        it('without the header, or with a value that is not an address, falls back to the trusted X-Forwarded-For', async () => {
+            const server = edge.app.getHttpServer();
+            const source = newSource();
+            const get = (header?: string): request.Test => {
+                const req = request(server).get('/api/v1/health').set('X-Forwarded-For', source);
+                return header === undefined ? req : req.set('x-nf-client-connection-ip', header);
+            };
+
+            await get().expect(200);
+            await get('not-an-ip').expect(200);
+            await get('1.2.3.4, 5.6.7.8').expect(429);
+        });
+    });
 });

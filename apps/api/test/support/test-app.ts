@@ -52,6 +52,10 @@ class OverriddenAppConfig extends AppConfig {
     override get apiRequestsPerMinute(): number {
         return this.options.requestsPerMinute ?? super.apiRequestsPerMinute;
     }
+
+    override get clientIpHeader(): string | undefined {
+        return this.options.clientIpHeader ?? super.clientIpHeader;
+    }
 }
 
 export interface TestAppOptions {
@@ -65,6 +69,8 @@ export interface TestAppOptions {
     readonly syncPushesPerMinute?: number;
     /** The general throttle's rate (the e2e env raises it so suites never meet it). */
     readonly requestsPerMinute?: number;
+    /** `CLIENT_IP_HEADER`: the header an edge proxy puts the visitor's address in (e.g. Netlify's). */
+    readonly clientIpHeader?: string;
     /** Stands in for the NASA asset host; without it, a source that fails the test if asked is wired. */
     readonly nasaAssetSource?: NasaAssetSource;
     /** Image saves one source IP may make per minute (`IMAGE_ASSETS_PER_MINUTE`). */

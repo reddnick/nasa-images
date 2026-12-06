@@ -42,6 +42,11 @@ export class AppConfig {
         return this.config.get('TRUST_PROXY', { infer: true });
     }
 
+    /** The header an edge proxy names the visitor's address in (e.g. Netlify's); absent: `TRUST_PROXY` alone. */
+    get clientIpHeader(): string | undefined {
+        return this.config.get('CLIENT_IP_HEADER', { infer: true });
+    }
+
     get syncPushesPerMinute(): number {
         return this.config.get('SYNC_PUSHES_PER_MINUTE', { infer: true });
     }

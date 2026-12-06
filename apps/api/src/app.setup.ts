@@ -8,6 +8,7 @@ import { Clock } from './common/clock/clock.js';
 import { AppException } from './common/errors/app.exception.js';
 import { CommonErrorCode, type FieldIssue } from './common/errors/error-codes.js';
 import { GlobalExceptionFilter } from './common/filters/global-exception.filter.js';
+import { clientIpFromHeader } from './common/http/client-ip.js';
 import { jsonOnlyBodies } from './common/http/json-only.js';
 import { ResponseInterceptor } from './common/interceptors/response.interceptor.js';
 import { withThrottleResponses } from './common/openapi/api-responses.decorators.js';
@@ -133,6 +134,10 @@ export function configureApp(app: NestExpressApplication): void {
     // The per-source limits of auth/accounts FR-011 key on req.ip; behind a
     // proxy only the configured hops are trusted to say who the client is.
     app.set('trust proxy', config.trustProxyHops);
+    // Behind an edge proxy that names the visitor in a header of its own (Netlify → Render), that address
+    // is req.ip for every limit below (CLIENT_IP_HEADER, deploy 2026-12-06).
+    const clientIpHeader = config.clientIpHeader;
+    if (clientIpHeader !== undefined) app.use(clientIpFromHeader(clientIpHeader));
     app.enableCors({
         origin: [...config.corsOrigins],
         credentials: true,

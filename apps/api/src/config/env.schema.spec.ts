@@ -136,6 +136,16 @@ describe('env schema', () => {
         });
     });
 
+    it('deploy 2026-12-06: CLIENT_IP_HEADER is an optional header name', () => {
+        expect(parseEnv({})).not.toHaveProperty('CLIENT_IP_HEADER');
+        expect(parseEnv({ CLIENT_IP_HEADER: 'x-nf-client-connection-ip' })).toMatchObject({
+            CLIENT_IP_HEADER: 'x-nf-client-connection-ip',
+        });
+        for (const CLIENT_IP_HEADER of ['', 'x nf', 'x-ip: 1']) {
+            expect(() => parseEnv({ CLIENT_IP_HEADER }), CLIENT_IP_HEADER).toThrow(/CLIENT_IP_HEADER/);
+        }
+    });
+
     it('refuses a TRUST_PROXY that is not a whole number of hops from 0 to 10', () => {
         for (const TRUST_PROXY of ['-1', '11', '1.5', 'yes', '']) {
             expect(() => parseEnv({ TRUST_PROXY }), TRUST_PROXY).toThrow(/TRUST_PROXY/);
