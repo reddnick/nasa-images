@@ -64,7 +64,7 @@ were written the same day (owner: "ADR for PWA (T600–T602)").
 
 - [x] T630 Viewer image source union in state + selectors + tests — FR-006, FR-012 · `features/annotations/state/annotations.{actions,reducer,selectors}.ts` — 1bfd62c (annotations reducer + selectors; annotations 237/237)
 - [x] T631 Effects `resolveViewerImage`, `saveViewerImage`, `markPolygons` — marble tests first — FR-006, FR-011, FR-028 · `features/annotations/state/annotations.effects.ts` — 98ccefb (annotations.effects +7; annotations 244/244)
-- [ ] T632 Dialog renders `network` / `saved` / `unavailable`; offline "Try again" makes no request — component spec — FR-006, FR-012, User Story 2 scenario 5 · `features/annotations/components/polygon-editor-dialog/`
+- [x] T632 Dialog renders `network` / `saved` / `unavailable`; offline "Try again" makes no request — component spec — FR-006, FR-012, User Story 2 scenario 5 · `features/annotations/components/polygon-editor-dialog/` — ad02308 (polygon-editor-dialog 27/27; annotations 248/248)
 
 ## Account and sync seams
 
