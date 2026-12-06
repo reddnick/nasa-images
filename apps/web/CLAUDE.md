@@ -10,14 +10,19 @@ How to build a feature step by step: the `angular-feature` skill.
 proxy.conf.mjs                 # dev server: /api → API_PROXY_TARGET (default :3000), one origin for the cookie
 playwright.config.ts           # e2e, NASA and account API mocked (e2e/fixtures/test.ts)
 playwright.live.config.ts      # one journey against the real API (:3100) — pnpm test:e2e:live
-playwright.first-page.config.ts  # first page on the audit's mobile profile, built output on :4400 — pnpm perf:first-page
-scripts/                       # build steps run by `pnpm build` (preload-first-page.mts), node:test specs in `pnpm test`
+playwright.first-page.config.ts  # first page and takeover on the audit's mobile profile, built output on :4400 — pnpm perf:first-page, perf:takeover
+playwright.prebuilt.config.ts  # the prebuilt pages in the browser, built output on :4401 — pnpm test:e2e:prebuilt (in `pnpm verify`)
+scripts/                       # build steps run by `pnpm build` (preload-first-page.mts, check-prebuilt-pages.mts), node:test specs in `pnpm test`
 src/
 ├── main.ts
+├── main.server.ts             # server entry: the build renders the prebuilt pages with it (ADR-0013), never shipped
+├── index.html                 # + the inline start-up script: load watchdog (FR-013), one reload on a stale page (FR-018)
 ├── styles/                    # styles.css: Tailwind + tailwindcss-primeui + @theme tokens (ADR-0004)
 └── app/
-    ├── app.config.ts          # providers: router, http + interceptors, error handler
+    ├── app.config.ts          # providers: router, hydration, takeover mark, http + interceptors, error handler
+    ├── app.config.server.ts   # + server-only providers: no session check, no network, render errors fail the build
     ├── app.routes.ts          # top-level routes — lazy-loads each feature's routes
+    ├── app.routes.server.ts   # what is prebuilt: `''`, `search`, `privacy`; everything else client-only
     ├── app.component.ts       # shell: header, <router-outlet>, global toasts
     ├── core/                  # app-wide singletons, imported once
     │   ├── config/            # NASA_API_BASE_URL, ACCOUNT_API_BASE_URL and other InjectionTokens
@@ -49,6 +54,26 @@ its own `data/*.schemas.ts`, which re-exports them (and `core/config/**`
 for limits); ESLint refuses the import anywhere else. After editing
 `packages/contracts/src`, run `pnpm build:contracts` before an app-only
 command.
+
+## Prebuilt pages (ADR-0013)
+
+`pnpm build` prerenders `/`, `/search` and `/privacy` and the browser
+hydrates them; every other address starts from `index.csr.html`. Rules
+that follow:
+
+- **Start-up code renders on the server without HTTP, storage or a
+  window**, or is provided browser-only in `app.config.server.ts`. A
+  request while a page is built is refused and fails the build
+  (`core/http/no-network.interceptor.ts`, `core/error/server-error-handler.ts`).
+- What a prebuilt page draws must be what the browser draws on its first
+  render, or hydration fails (`NG05xx`): no `[value]` on a field the user
+  may already have typed in, no state that only the browser knows in
+  the first render.
+- Code that reacts to the first page (focus, typed text) checks
+  `isFirstPage` (`core/lifecycle/takeover.ts`); later pages behave as
+  before.
+- `pnpm build` fails if a prebuilt page carries personal data, redirects
+  or loses its autofocus or scripts message (`scripts/check-prebuilt-pages.mts`).
 
 ## Layers
 
@@ -214,5 +239,8 @@ pnpm --filter web typecheck    # tsc --noEmit for app and spec configs
 pnpm --filter web build        # production build
 pnpm --filter web test:e2e     # Playwright on :4300, APIs mocked
 pnpm --filter web test:e2e:live  # one journey: real API on :3100 + ng serve on :4301
-pnpm --filter web perf:first-page  # after a build: FCP, LCP, usable, CLS, rounds — median of 5 cold runs
+pnpm --filter web build:csr    # the same commit without prerender — the baseline for the perf runs
+pnpm --filter web test:e2e:prebuilt  # after a build: the prebuilt pages in Chromium, Pixel 7 (+ Firefox, WebKit without scripts)
+pnpm --filter web perf:first-page  # after a build: FCP, LCP, usable, CLS, takeover shift, rounds — median of 5 cold runs
+pnpm --filter web perf:takeover    # after a build: typing and the account area at takeover, 20 attempts each
 ```

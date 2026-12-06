@@ -9,7 +9,7 @@ Steps:
 
 1. Follow the `adr-author` skill **first** to gate ADR-worthiness. If the
    decision is routine (no credible alternative ruled out, cheap to
-   reverse), refuse and say why — it belongs in `HANDOFF.md` → Decisions.
+   reverse), refuse and say why — it belongs in `handoff/decisions.md`.
 2. Validate `$ARGUMENTS` is kebab-case (`a-z0-9-`).
 3. Next number: the highest `docs/adr/[0-9]*.md` + 1, zero-padded to 4 digits.
 4. Copy `docs/templates/adr.md` to `docs/adr/NNNN-$ARGUMENTS.md`. Frontmatter:

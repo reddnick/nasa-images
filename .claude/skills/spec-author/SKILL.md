@@ -26,7 +26,7 @@ WHAT and WHY; `plan.md` says HOW.
    submit button".
 4. **Mark unknowns** — `[NEEDS CLARIFICATION: …]`. Never guess a limit, a
    rule or a behaviour the owner has not stated; collect them and ask the
-   owner in one message. Answers go to `HANDOFF.md` → Decisions.
+   owner in one message. Answers go to `handoff/decisions.md`.
 5. **Key Entities** in domain language, with their important attributes
    and relationships — no types, no tables.
 6. **Success Criteria** — measurable (time, count, percentage). Refuse

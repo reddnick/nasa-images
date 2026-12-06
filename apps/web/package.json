@@ -4,7 +4,8 @@
   "scripts": {
     "ng": "ng",
     "start": "ng serve",
-    "build": "ng build --stats-json && node scripts/preload-first-page.mts",
+    "build": "ng build --stats-json && node scripts/preload-first-page.mts && node scripts/check-prebuilt-pages.mts",
+    "build:csr": "ng build --configuration production,csr --stats-json && node scripts/preload-first-page.mts",
     "watch": "ng build --watch --configuration development",
     "test": "ng test --watch=false && node --test 'scripts/**/*.spec.mts'",
     "dev": "ng serve",
@@ -13,8 +14,10 @@
     "typecheck": "tsc -p tsconfig.app.json --noEmit && tsc -p tsconfig.spec.json --noEmit && tsc -p e2e/tsconfig.json --noEmit && tsc -p scripts/tsconfig.json --noEmit",
     "test:e2e": "playwright test",
     "perf": "playwright test --config playwright.perf.config.ts",
-    "perf:first-page": "playwright test --config playwright.first-page.config.ts",
-    "test:e2e:live": "playwright test --config playwright.live.config.ts"
+    "perf:first-page": "playwright test --config playwright.first-page.config.ts first-page",
+    "perf:takeover": "playwright test --config playwright.first-page.config.ts takeover",
+    "test:e2e:live": "playwright test --config playwright.live.config.ts",
+    "test:e2e:prebuilt": "playwright test --config playwright.prebuilt.config.ts"
   },
   "private": true,
   "dependencies": {
@@ -25,8 +28,10 @@
     "@angular/forms": "^22.3.0",
     "@angular/material": "22.3.2",
     "@angular/platform-browser": "^22.3.0",
+    "@angular/platform-server": "22.3.2",
     "@angular/router": "^22.3.0",
     "@angular/service-worker": "22.3.2",
+    "@angular/ssr": "22.3.0",
     "@nasa-search/contracts": "workspace:*",
     "@ngrx/effects": "^22.0.1",
     "@ngrx/entity": "^22.0.1",

@@ -24,6 +24,8 @@ pnpm verify                   # format + lint + typecheck + unit + e2e + build �
 pnpm --filter web test        # unit tests (Vitest, jsdom)
 pnpm --filter web test:e2e    # browser tests (Playwright, NASA mocked, desktop + Pixel 7)
 pnpm --filter web perf        # measurements: scroll frames, time to first results (production build)
+pnpm --filter web test:e2e:prebuilt  # after a build: the prebuilt pages in the browser (in `pnpm verify`)
+pnpm --filter web perf:first-page    # after a build: the first page on a throttled phone
 ```
 
 No API key, no backend and no licence key are needed: the web app talks to
@@ -32,14 +34,15 @@ and every dependency is MIT.
 
 ## Stack
 
-| Part        | Choice                                                                                                                              | Why                                                                                  |
-| ----------- | ----------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------ |
-| Framework   | Angular 22 — standalone, zoneless, signals, OnPush                                                                                  | the assignment                                                                       |
-| State       | NgRx Store, Effects, Entity ([ADR-0002](docs/adr/0002-ngrx-store-over-signal-store.md))                                             | the assignment asks for actions, effects, reducers, selectors and the entity adapter |
-| UI          | Angular Material 3 themed after Aura + Tailwind 4 ([ADR-0005](docs/adr/0005-angular-material-over-primeng-after-licence-change.md)) | MIT; the owner liked Aura's look; CDK for virtual scroll and accessibility helpers   |
-| Data source | NASA Image and Video Library ([ADR-0003](docs/adr/0003-nasa-images-over-other-public-apis.md))                                      | no key, CORS, totals and page-based batches, image dimensions                        |
-| Validation  | Zod (`zod/mini`) at the API boundary                                                                                                | one malformed item never fails a batch; the classic build is 20× larger              |
-| Tests       | Vitest + Angular TestBed, Playwright, axe                                                                                           | every FR has a test that names it                                                    |
+| Part        | Choice                                                                                                                               | Why                                                                                  |
+| ----------- | ------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------ |
+| Framework   | Angular 22 — standalone, zoneless, signals, OnPush                                                                                   | the assignment                                                                       |
+| State       | NgRx Store, Effects, Entity ([ADR-0002](docs/adr/0002-ngrx-store-over-signal-store.md))                                              | the assignment asks for actions, effects, reducers, selectors and the entity adapter |
+| UI          | Angular Material 3 themed after Aura + Tailwind 4 ([ADR-0005](docs/adr/0005-angular-material-over-primeng-after-licence-change.md))  | MIT; the owner liked Aura's look; CDK for virtual scroll and accessibility helpers   |
+| Data source | NASA Image and Video Library ([ADR-0003](docs/adr/0003-nasa-images-over-other-public-apis.md))                                       | no key, CORS, totals and page-based batches, image dimensions                        |
+| Validation  | Zod (`zod/mini`) at the API boundary                                                                                                 | one malformed item never fails a batch; the classic build is 20× larger              |
+| Rendering   | Build-time prerender of `/`, `/search`, `/privacy` with hydration ([ADR-0013](docs/adr/0013-build-time-prerender-with-hydration.md)) | the first page paints after one round trip on a slow phone; no server at run time    |
+| Tests       | Vitest + Angular TestBed, Playwright, axe                                                                                            | every FR has a test that names it                                                    |
 
 ## What is built
 
@@ -131,6 +134,37 @@ URL sync, image proxy, deploy) follow; the order is in `HANDOFF.md`.
 
 Frame times come from `requestAnimationFrame` deltas and are bound by the
 60 Hz refresh (16.7 ms); a dropped frame would show as ≥ 33 ms.
+
+### First page on a slow phone (`platform/prerender`, measured 2026-12-05)
+
+The audit's profile: Pixel 7, 4× CPU, slow 4G (562.5 ms round trip,
+1.47 Mbps), empty cache, NASA answering in 700 ms, the account API
+unreachable; median of 5 (`pnpm --filter web perf:first-page`). The same
+commit is built with prerender (`pnpm build`) and without
+(`pnpm --filter web build:csr`).
+
+| Measure (target)                         | Prerendered `/`                                                  | Same commit, client only  |
+| ---------------------------------------- | ---------------------------------------------------------------- | ------------------------- |
+| Largest paint (≤ 1.8 s)                  | **0.74 s** — 1 round, 12.8 kB before it                          | 2.84 s — 2 rounds, 236 kB |
+| Usable (≤ 3.0 s, ≤ 5 % over client only) | **2.82 s** (−0.4 %)                                              | 2.83 s                    |
+| Layout shift until usable (≤ 0.02)       | **0**                                                            | 0                         |
+| Shift caused by takeover (0)             | **0** — 0.0004 inside the account area, as it says "unavailable" | 0.0005                    |
+
+Before prerender (2026-12-05, perf items 1–6): largest paint 2.80 s,
+usable 2.80 s.
+
+Around takeover on the same profile (`pnpm --filter web perf:takeover`, 20
+attempts each): "moon" typed as soon as the field shows is kept 20/20,
+searched once 20/20, focus never moved; a signed-in device never shows the
+sign-in offer (0/20), and its email shows 14 ms before the client-only
+build's (loads alternating between the two builds).
+
+| Size                                           | Before prerender (`main` 61bdaa0)        | With prerender                                                           |
+| ---------------------------------------------- | ---------------------------------------- | ------------------------------------------------------------------------ |
+| Initial bundle (budget warn 600, error 700 kB) | 433.8 kB raw / 114.8 kB transfer         | 446.8 kB raw / 120.2 kB transfer (hydration; Material's spinner left it) |
+| `/` and `/search`                              | `index.html` 17.2 kB raw / 3.0 kB brotli | 95.5 kB raw / 12.8 kB brotli each (inline critical CSS)                  |
+| `/privacy`                                     | (same `index.html`)                      | 31.0 kB raw / 7.4 kB brotli                                              |
+| Any other address (`index.csr.html`)           | —                                        | 19.0 kB raw / 3.8 kB brotli                                              |
 
 Two measured cuts worth copying: `zod/mini` instead of the chainable Zod
 build took the data chunk from 444 kB to 34 kB raw, and moving from PrimeNG
