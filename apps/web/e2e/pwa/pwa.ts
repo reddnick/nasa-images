@@ -1,5 +1,5 @@
 import { readFileSync } from 'node:fs';
-import { resolve } from 'node:path';
+import { resolve as resolvePath } from 'node:path';
 
 import type { BrowserContext, Page } from '@playwright/test';
 
@@ -88,7 +88,7 @@ export function savedCount(page: Page): Promise<number> {
 
 /** The `main` script file of a build on disk (`dist/pwa/<build>/index.csr.html`). */
 export function mainOfBuild(build: 'a' | 'b'): string {
-    const html = readFileSync(resolve(__dirname, `../../dist/pwa/${build}/index.csr.html`), 'utf8');
+    const html = readFileSync(resolvePath(__dirname, `../../dist/pwa/${build}/index.csr.html`), 'utf8');
     const found = /main-[\w-]+\.js/.exec(html)?.[0];
     if (!found) throw new Error(`no main script in build ${build}`);
     return found;
