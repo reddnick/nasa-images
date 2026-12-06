@@ -199,6 +199,11 @@ describe('checkPersonalData', () => {
         ['Your account', 'Your account'],
         ['Account unavailable', 'Account unavailable'],
         ['Sync: Up to date', 'Sync'],
+        // SC-005 (changed 2026-12-06): every sync status word, also without the "Sync:" prefix.
+        ['Up to date', 'Up to date'],
+        ['Sending…', 'Sending'],
+        ['Waiting — offline', 'Waiting'],
+        ['Offline', 'Offline'],
     ] as const) {
         it(`FR-005, FR-014: "${shown}" in the page is refused`, () => {
             const html = SEARCH.replace('Checking sign-in</span>', `${shown}</span>`);

@@ -4,7 +4,7 @@ domain: platform
 status: Approved
 owner: '@reddnick'
 created: 2026-12-04
-updated: 2026-12-05
+updated: 2026-12-06
 plan: ./plan.md
 related-adrs: [ADR-0013]
 supersedes: null
@@ -385,9 +385,22 @@ version.
 
 ## Success Criteria _(mandatory)_
 
-All timings are measured on the audit's throttled mobile profile (the
-profile of the 4.19 s measurement of 2026-12-04, recorded in the plan),
-first visit, empty cache, production build, median of 5 runs.
+All timings are measured on the audit's throttled mobile profile, the
+profile of the 4.19 s measurement of 2026-12-04 _(changed 2026-12-06:
+written out here, so a black-box measurement uses the same one)_:
+
+- a Pixel 7 class phone: its screen size, pixel density and browser
+  identification;
+- the processor slowed down 4 times;
+- a slow 4G connection: 562.5 ms round trip, 1 474.56 kbit/s down,
+  675 kbit/s up;
+- a fresh browser for every run, so nothing is cached: the first visit;
+- the image library answering every search in 700 ms, and the account
+  service unreachable;
+- the production build, served compressed from the local machine, as a
+  static host would serve it;
+- the median of 5 runs, compared with the same version built without this
+  feature.
 
 - **SC-001**: The largest paint of the search page is at most **1.8 s**.
   (target set 2026-12-04, Q6 A)
@@ -403,8 +416,15 @@ first visit, empty cache, production build, median of 5 runs.
   "critical" violations.
 - **SC-005**: The delivered search and privacy pages are byte-identical
   for a signed-in visitor with a history, a signed-out visitor and a
-  second device; a scripted search of them for the test account's email,
-  its phrases and any sign-in or sync wording finds nothing.
+  second device; a scripted search of them for personal data and for any
+  sign-in or sync state finds nothing — the test account's email, its
+  phrases, "Not signed in", "Sign in", "Sign up", "Sign out", the account
+  being unavailable, and every sync status word. Two texts are not
+  states and are expected: the neutral "checking sign-in" that FR-014
+  requires, and the privacy policy's own text that FR-002 requires.
+  _(changed 2026-12-06: the "checking" state and the policy text are
+  excluded, which the earlier "any sign-in or sync wording" did not
+  allow)_
 - **SC-006**: In 20 attempts of typing "moon" as soon as the field is
   shown, 100 % keep "moon" in the field after takeover and make exactly
   one search for it; 0 attempts move focus away from where the user put
@@ -461,8 +481,8 @@ first visit, empty cache, production build, median of 5 runs.
   for their addresses.
 - The interface is in English only; one prebuilt page per address.
 - The measuring method of SC-001 to SC-003 (median of 5 runs, empty
-  cache) is a proposal of this draft; the exact profile is copied from the
-  audit into the plan.
+  cache) is a proposal of this draft; the exact profile, copied from the
+  audit, is written out under Success Criteria (changed 2026-12-06).
 
 ## Out of Scope
 

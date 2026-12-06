@@ -7,8 +7,24 @@ const EMAIL = 'ann@example.com';
 const PHRASES = ['moon landing', 'mars rover'];
 const ADDRESSES = ['/', '/search', '/privacy'] as const;
 
-/** Account and sync wording a shared page must not carry (FR-005, FR-014) — in the header of every page. */
-const PERSONAL = [/not signed in/i, /signed in as/i, /\bsign in\b/i, /\bsign up\b/i, /\bsync\b/i, /clear history/i];
+/**
+ * Account and sync states a shared page must not carry (FR-005, FR-014, SC-005 changed 2026-12-06) — in the
+ * header of every page; not "checking sign-in" (FR-014) and not the policy's own text (FR-002).
+ */
+const PERSONAL = [
+    /not signed in/i,
+    /signed in as/i,
+    /\bsign in\b/i,
+    /\bsign up\b/i,
+    /\bsign out\b/i,
+    /\bunavailable\b/i,
+    /\bsync\b/i,
+    /\bup to date\b/i,
+    /\bsending\b/i,
+    /\bwaiting\b/i,
+    /\boffline\b/i,
+    /clear history/i,
+];
 
 /** The bytes each address delivers to this browser context — the page as it arrives, before any script. */
 async function delivered(context: BrowserContext): Promise<string[]> {

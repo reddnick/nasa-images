@@ -20,7 +20,11 @@ export const SCRIPTS_MESSAGE = 'Searching needs scripts to be enabled in your br
 /** FR-014: the only account wording a prebuilt page may carry. */
 const CHECKING = 'Checking sign-in';
 
-/** FR-005, FR-014: account and sync wording that would be a guess (or someone's state) on a shared page. */
+/**
+ * FR-005, FR-014, SC-005 (changed 2026-12-06): account and sync **states** that would be a guess (or
+ * someone's state) on a shared page. Not the neutral "Checking sign-in" FR-014 requires, and — scanned in
+ * the header only — not the privacy policy's own text FR-002 requires.
+ */
 const PERSONAL_WORDING: readonly (readonly [string, RegExp])[] = [
     ['Not signed in', /\bnot signed in\b/i],
     ['Signed in', /\bsigned in\b/i],
@@ -30,6 +34,10 @@ const PERSONAL_WORDING: readonly (readonly [string, RegExp])[] = [
     ['Your account', /\byour account\b/i],
     ['Account unavailable', /\bunavailable\b/i],
     ['Sync', /\bsync\b/i],
+    ['Up to date', /\bup to date\b/i],
+    ['Sending', /\bsending\b/i],
+    ['Waiting', /\bwaiting\b/i],
+    ['Offline', /\boffline\b/i],
     ['Clear history', /\bclear history\b/i],
 ];
 
