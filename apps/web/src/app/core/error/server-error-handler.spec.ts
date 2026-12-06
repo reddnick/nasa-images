@@ -43,6 +43,16 @@ describe('ServerErrorHandler (server only)', () => {
         expect(error).toHaveBeenCalledWith(expect.stringContaining('cannot be built'), { error: failure });
     });
 
+    it('review LOW: an app that fails to destroy does not hide the render error behind its own', () => {
+        destroy.mockImplementation(() => {
+            throw new Error('destroy failed');
+        });
+        const failure = new Error('the render error');
+
+        expect(() => TestBed.inject(ServerErrorHandler).handleError(failure)).toThrow(failure);
+        expect(destroy).toHaveBeenCalledTimes(1);
+    });
+
     it('does not destroy an app twice', () => {
         app.destroyed = true;
 

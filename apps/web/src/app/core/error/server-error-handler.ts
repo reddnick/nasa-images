@@ -18,7 +18,12 @@ export class ServerErrorHandler implements ErrorHandler {
         this.logger.error('The prebuilt page cannot be built (platform/prerender)', { error });
         // Read lazily: the application injects its error handler while it is being created.
         const app = this.injector.get(ApplicationRef);
-        if (!app.destroyed) app.destroy();
+        try {
+            if (!app.destroyed) app.destroy();
+        } catch (destroyError: unknown) {
+            // The render error is the one to report; a failed teardown is logged beside it, never instead.
+            this.logger.error('The app could not be destroyed after a render error', { error: destroyError });
+        }
         throw error;
     }
 }
