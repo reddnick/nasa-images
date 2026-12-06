@@ -43,10 +43,14 @@ describe('platform selectors', () => {
     });
 
     it('FR-015: a gesture, open suggestions, an account form being sent or held account records each block the switch', () => {
-        expect(selectUpdateBlocked.projector(false, false, false, false)).toBe(false);
-        expect(selectUpdateBlocked.projector(true, false, false, false)).toBe(true);
-        expect(selectUpdateBlocked.projector(false, true, false, false)).toBe(true);
-        expect(selectUpdateBlocked.projector(false, false, true, false)).toBe(true);
-        expect(selectUpdateBlocked.projector(false, false, false, true)).toBe(true);
+        expect(selectUpdateBlocked.projector(false, false, false, false, false)).toBe(false);
+        expect(selectUpdateBlocked.projector(true, false, false, false, false)).toBe(true);
+        expect(selectUpdateBlocked.projector(false, true, false, false, false)).toBe(true);
+        expect(selectUpdateBlocked.projector(false, false, true, false, false)).toBe(true);
+        expect(selectUpdateBlocked.projector(false, false, false, true, false)).toBe(true);
+    });
+
+    it('QA 2026-12-06 SPEC-GAP: an open viewer is focused work — the switch waits until it closes', () => {
+        expect(selectUpdateBlocked.projector(false, false, false, false, true)).toBe(true);
     });
 });

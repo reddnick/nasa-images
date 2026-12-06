@@ -390,8 +390,11 @@ polygon is still there.
   while a polygon is being drawn, moved or rotated, while a suggestion
   list is open and the user has interacted with it (typed, moved through
   it with the keyboard or pointed at it — a list opened by itself when the
-  page starts does not count), or while an account form is being
-  submitted; it MUST wait until the action ends.
+  page starts does not count), while the image viewer is open, or while
+  an account form is being submitted; it MUST wait until the action ends.
+  The notice stays shown while the viewer is open — under the viewer, not
+  usable from it — and can be used once the viewer closes (owner,
+  2026-12-06, QA SPEC-GAP).
 - **FR-016**: Once a new version is applied in one tab, every other open
   tab of the app MUST switch to it as well, each as soon as no action of
   FR-015 is in progress in it; no tab MUST keep running the old version

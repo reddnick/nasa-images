@@ -33,6 +33,8 @@ export interface AnnotationsState {
     readonly heldRemote: RemoteAnnotations | null;
     /** PWA FR-006, FR-012: the open viewer's picture source; `null` while it is being found. */
     readonly viewerImage: { readonly imageId: string; readonly source: ViewerImageSource } | null;
+    /** PWA FR-015 (QA 2026-12-06 SPEC-GAP): the viewer is open — focused work an update waits for. */
+    readonly isViewerOpen: boolean;
 }
 
 export const initialAnnotationsState: AnnotationsState = {
@@ -42,6 +44,7 @@ export const initialAnnotationsState: AnnotationsState = {
     gestureActive: false,
     heldRemote: null,
     viewerImage: null,
+    isViewerOpen: false,
 };
 
 /**
@@ -107,9 +110,11 @@ export function createAnnotationsReducer(
             viewerImage: { imageId, source },
         })),
         on(annotationsActions.viewerRetried, (state): AnnotationsState => ({ ...state, viewerImage: null })),
+        on(annotationsActions.viewerClosed, (state): AnnotationsState => ({ ...state, isViewerOpen: false })),
         on(annotationsActions.viewerOpened, (opened, { image }): AnnotationsState => {
             // PWA FR-006: a newly opened viewer's picture is pending until its source is found.
-            const state: AnnotationsState = opened.viewerImage === null ? opened : { ...opened, viewerImage: null };
+            const isUnchanged = opened.viewerImage === null && opened.isViewerOpen;
+            const state: AnnotationsState = isUnchanged ? opened : { ...opened, viewerImage: null, isViewerOpen: true };
             const known = state.images.entities[image.id];
             if (known) {
                 if (image.title === undefined || known.title === image.title) return state;

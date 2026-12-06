@@ -78,7 +78,7 @@ online (FR-010).
   It checks on open and hourly while online, shows the "New version —
   Reload" notice and records a dismissal per version. Tabs coordinate over
   a `BroadcastChannel` and wait for the busy gate (gesture, suggestions
-  open, account form pending, sync inbox waiting) before they reload. A tab
+  open, viewer open, account form pending, sync inbox waiting) before they reload. A tab
   that sees a newer build freezes its `localStorage` writes. The build id
   is shown in the footer.
 - **Accounts offline** (FR-022–FR-025, FR-030): sign-out while the device
@@ -688,7 +688,10 @@ export interface PlatformState {
 - `selectUpdateBlocked` (FR-015) = `selectGestureActive` (annotations) ∨
   `selectSuggestionsInUse` (search: open and used — `historyActions.suggestionsUsed`
   from the search box's `panelUsed` on typing, `optionActivated` or a pointer
-  over an option; changed 2026-12-06) ∨ `selectIsSubmitting` (account) ∨
+  over an option; changed 2026-12-06) ∨ `selectViewerOpen` (annotations:
+  `viewerOpened` → `viewerClosed`, dispatched by `openViewer` when the
+  dialog closes; QA 2026-12-06 SPEC-GAP, owner "Waits until the viewer
+  is closed") ∨ `selectIsSubmitting` (account) ∨
   `selectInboxWaiting` (sync), each read through its domain's `index.ts`.
   The selectors the shell reads (`selectIsOfflineIndicatorShown`,
   `selectUpdateNotice`, sync's two) tolerate an absent feature state;

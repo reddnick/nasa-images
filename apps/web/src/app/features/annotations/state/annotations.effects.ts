@@ -192,7 +192,8 @@ const openViewer = createEffect(
                     switchMap(ref =>
                         concat(
                             of(annotationsActions.viewerOpened({ image: imageOf(result) })),
-                            ref.afterClosed().pipe(ignoreElements()),
+                            // PWA FR-015: an update waiting for the viewer goes ahead once it closes.
+                            ref.afterClosed().pipe(map(() => annotationsActions.viewerClosed())),
                         ),
                     ),
                     // A chunk that will not load (a new deploy, offline) or a dialog that throws must not end

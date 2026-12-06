@@ -26,6 +26,9 @@ export const selectAnnotationsHydrated = createSelector(selectAnnotationsState, 
 /** Sync FR-010: a gesture is under way on the canvas; records from elsewhere wait for its end. */
 export const selectGestureActive = createSelector(selectAnnotationsState, state => state.gestureActive);
 
+/** PWA FR-015 (QA 2026-12-06 SPEC-GAP, owner: "Waits until the viewer is closed"): the viewer is open. */
+export const selectViewerOpen = createSelector(selectAnnotationsState, state => state.isViewerOpen);
+
 /** The frame of one image, or `null` while it is not known (FR-002, FR-023). Create once per viewer. */
 export function selectImage(imageId: string): MemoizedSelector<object, AnnotatedImage | null> {
     return createSelector(selectImagesState, state => state.entities[imageId] ?? null);

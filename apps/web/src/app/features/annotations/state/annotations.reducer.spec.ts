@@ -5,7 +5,7 @@ import { AnnotatedImage, Polygon, Vertex } from '../data/annotation.models';
 
 import { annotationsActions, NewPolygon } from './annotations.actions';
 import { AnnotationsState, createAnnotationsReducer, initialAnnotationsState } from './annotations.reducer';
-import { selectStoredAnnotations } from './annotations.selectors';
+import { selectStoredAnnotations, selectViewerOpen } from './annotations.selectors';
 
 const reducer = createAnnotationsReducer({ ...DEFAULT_ANNOTATIONS_CONFIG, maxPolygonsPerImage: 3, maxVertices: 5 });
 const reduce = (...actions: Action[]): AnnotationsState =>
@@ -302,5 +302,11 @@ describe('annotations reducer', () => {
             expect(state.viewerImage).toBeNull();
             expect(state.polygons.ids).toEqual(['a']);
         });
+    });
+
+    it('QA 2026-12-06 SPEC-GAP: the viewer is open from its opening to its closing (PWA FR-015)', () => {
+        expect(selectViewerOpen.projector(reduce(open()))).toBe(true);
+        expect(selectViewerOpen.projector(reduce(open(), annotationsActions.viewerClosed()))).toBe(false);
+        expect(selectViewerOpen.projector(initialAnnotationsState)).toBe(false);
     });
 });

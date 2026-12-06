@@ -313,9 +313,33 @@ describe('annotations effects', () => {
                     QUIET,
                     SILENT,
                 ),
-            ).toBe('-v-----v', { v: opened });
+            ).toBe('-v--c--v--c', { v: opened, c: annotationsActions.viewerClosed() });
             scheduler.flush();
             expect(calls).toHaveLength(2);
+        });
+    });
+
+    it('QA 2026-12-06 SPEC-GAP: the viewer says when it closes — an update waits for that (PWA FR-015)', () => {
+        const find = (): Observable<SearchResult | null> => of(result('PIA1', 640, 480));
+        scheduler.run(({ hot, cold, expectObservable }) => {
+            const { dialog } = fakeDialog(() => cold('---c|', { c: undefined }));
+            const actions$ = hot('-a', { a: searchActions.resultActivated({ id: 'PIA1' }) });
+            expectObservable(
+                annotationsEffects.openViewer(
+                    actions$,
+                    dialog,
+                    () => of(FakeEditorComponent),
+                    false,
+                    find,
+                    QUIET,
+                    SILENT,
+                ),
+            ).toBe('-v--c', {
+                v: annotationsActions.viewerOpened({
+                    image: { id: 'PIA1', frameWidth: 640, frameHeight: 480, title: 'Title PIA1' },
+                }),
+                c: annotationsActions.viewerClosed(),
+            });
         });
     });
 

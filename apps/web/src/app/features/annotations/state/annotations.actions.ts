@@ -1,4 +1,4 @@
-import { createActionGroup, props } from '@ngrx/store';
+import { createActionGroup, emptyProps, props } from '@ngrx/store';
 
 import { AnnotatedImage, Polygon, Vertex } from '../data/annotation.models';
 
@@ -35,6 +35,8 @@ export const annotationsActions = createActionGroup({
          * FR-002), and its title is the search result's (sync FR-007).
          */
         'Viewer Opened': props<{ image: AnnotatedImage | { readonly id: string; readonly title?: string } }>(),
+        /** PWA FR-015 (QA 2026-12-06 SPEC-GAP): the viewer closed — an update waiting for it may go ahead. */
+        'Viewer Closed': emptyProps(),
         /**
          * The picture loaded and its natural size is the authority for the frame (FR-002, FR-023, FR-024);
          * `title` names an image first known here (sync FR-007).
