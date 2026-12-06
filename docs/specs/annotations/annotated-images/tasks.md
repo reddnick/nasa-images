@@ -70,7 +70,7 @@ and [`platform/prerender/tasks.md`](../../platform/prerender/tasks.md).
 ## e2e
 
 - [x] T950 NASA fixture answers `nasa_id` lookups (found, missing, failing) — plan «API contract» · `apps/web/e2e/fixtures/nasa.ts` — 2fd8ac8 (used by T951–T953)
-- [ ] T951 User Story 1 and 2: list, counts, order, empty, opening from outside the results, no search made, focus back on the item with the panel open, an image the library lacks — FR-003–FR-016, SC-001, SC-002, SC-004 · `apps/web/e2e/annotated-images.e2e-spec.ts`
+- [x] T951 User Story 1 and 2: list, counts, order, empty, opening from outside the results, no search made, focus back on the item with the panel open, an image the library lacks — FR-003–FR-016, SC-001, SC-002, SC-004 · `apps/web/e2e/annotated-images.e2e-spec.ts` — e8fc187 (11 journeys × Chromium and Pixel 7, 22/22; SC-002 20/20 openings)
 - [ ] T952 User Story 3: keyboard only, accessibility audit with the panel open, 360 px with and without "Clear history" — FR-020–FR-022, SC-006, SC-007 · same file
 - [ ] T953 User Story 4: an image annotated on another device, sign-out, expired session, a change arriving while open — FR-011, FR-017, FR-018 · same file (sync mocks)
 - [ ] T954 User Story 5: offline mark, opening a saved and an unsaved image, the mark gone after reconnecting — FR-019 · `apps/web/e2e/pwa/offline.pwa-spec.ts`

@@ -1,3 +1,5 @@
+import AxeBuilder from '@axe-core/playwright';
+
 import { mockNasa, NasaMock } from './fixtures/nasa';
 import { HISTORY_KEY } from './fixtures/sync-journeys';
 import { expect, Locator, Page, test } from './fixtures/test';
@@ -317,4 +319,97 @@ test.describe('annotations/annotated-images: open an annotated image from the pa
         await expect(panelList(page)).toBeFocused();
         await expect.poll(() => activeItem(page)).toBe('mars image 0, 3 polygons');
     });
+});
+
+test.describe('annotations/annotated-images: keyboard, screen reader and a narrow screen (User Story 3)', () => {
+    test('US3-1, US3-2, SC-006, FR-020: the whole journey with the keyboard alone', async ({ page }) => {
+        await open(page, seed(THREE));
+        await field(page).fill('moon');
+        await expect(results(page).getByRole('option')).toHaveCount(3);
+        await field(page).focus();
+        await page.keyboard.press('Escape');
+        await page.keyboard.press('Tab');
+        await expect(page.getByRole('button', { name: 'Clear history' })).toBeFocused();
+        await page.keyboard.press('Tab');
+        await expect(control(page)).toBeFocused();
+        await page.keyboard.press('Enter');
+        await expect(panelList(page)).toBeFocused();
+        await expect.poll(() => activeItem(page)).toBe('moon image 1, 2 polygons');
+
+        await page.keyboard.press('ArrowDown');
+        await expect.poll(() => activeItem(page)).toBe('mars image 0, 3 polygons');
+        await page.keyboard.press('End');
+        await expect.poll(() => activeItem(page)).toBe('moon image 0, 1 polygon');
+        await page.keyboard.press('Home');
+        await expect.poll(() => activeItem(page)).toBe('moon image 1, 2 polygons');
+        await page.keyboard.press('ArrowDown');
+        await page.keyboard.press('Space');
+        const dialog = viewer(page, 'mars image 0');
+        await waitForViewerPicture(dialog);
+        // The viewer takes the focus once its opening animation is over (polygon-editor FR-004).
+        await expect(dialog.getByRole('application', { name: /polygon editor/i })).toBeFocused();
+        await page.keyboard.press('Escape');
+        await expect(dialog).toBeHidden();
+        await expect(panelList(page)).toBeFocused();
+        await expect.poll(() => activeItem(page)).toBe('mars image 0, 3 polygons');
+
+        await page.keyboard.press('Escape');
+        await expect(panelList(page)).toBeHidden();
+        await expect(control(page)).toBeFocused();
+        await page.keyboard.press('Space');
+        await expect(panelList(page)).toBeFocused();
+        // FR-020: Tab out of the panel closes it.
+        await page.keyboard.press('Tab');
+        await expect(panelList(page)).toBeHidden();
+    });
+
+    test('US3-3, SC-006, FR-021: the control names its panel and state; the panel passes an accessibility audit', async ({
+        page,
+    }) => {
+        await open(page, seed(THREE));
+        await expect(control(page)).toHaveAttribute('aria-expanded', 'false');
+        await control(page).click();
+        await expect(control(page)).toHaveAttribute('aria-expanded', 'true');
+        await expect(control(page)).toHaveAttribute('aria-controls', 'annotated-images-panel');
+        await expect(page.locator('#annotated-images-panel')).toBeVisible();
+        await expect(page.locator('[aria-live]').filter({ hasText: '3 images with polygons' })).toHaveCount(1);
+        const audit = await new AxeBuilder({ page }).analyze();
+        const serious = audit.violations.filter(v => v.impact === 'serious' || v.impact === 'critical');
+        expect(serious.map(v => `${v.id}: ${v.nodes.map(n => n.target.join(' ')).join(', ')}`)).toEqual([]);
+    });
+
+    for (const withHistory of [true, false]) {
+        test(`US3-4, SC-007, FR-005, FR-022: at 360 px ${withHistory ? 'with' : 'without'} "Clear history", one row, the panel fits and nothing scrolls sideways`, async ({
+            page,
+        }) => {
+            await page.setViewportSize({ width: 360, height: 740 });
+            await open(page, seed(THREE));
+            if (withHistory) {
+                await field(page).fill('moon');
+                await expect(page.getByRole('button', { name: 'Clear history' })).toBeVisible();
+            }
+            const boxes = async (): Promise<{ x: number; y: number; width: number; height: number }[]> => {
+                const found = [await field(page).boundingBox(), await control(page).boundingBox()];
+                return found.filter((box): box is NonNullable<typeof box> => box !== null);
+            };
+            const [fieldBox, controlBox] = await boxes();
+            expect(fieldBox && controlBox).toBeTruthy();
+            if (!fieldBox || !controlBox) return;
+            // One row: the control sits beside the field, which stays the widest.
+            expect(Math.abs(fieldBox.y + fieldBox.height / 2 - (controlBox.y + controlBox.height / 2))).toBeLessThan(
+                fieldBox.height / 2,
+            );
+            expect(fieldBox.width).toBeGreaterThan(controlBox.width * 3);
+            const sideways = (): Promise<boolean> =>
+                page.evaluate(() => document.documentElement.scrollWidth > document.documentElement.clientWidth);
+            expect(await sideways()).toBe(false);
+
+            await control(page).click();
+            await expect(panelList(page)).toBeVisible();
+            const panel = await page.locator('[data-annotated-images-panel]').boundingBox();
+            expect(panel && panel.x >= 0 && panel.x + panel.width <= 360).toBe(true);
+            expect(await sideways()).toBe(false);
+            expect(await control(page).boundingBox()).toEqual(controlBox);
+        });
+    }
 });
