@@ -4,7 +4,7 @@ domain: annotations
 status: Approved
 owner: '@reddnick'
 created: 2026-12-06
-updated: 2026-12-06
+updated: 2026-12-07
 plan: ./plan.md
 related-adrs: []
 supersedes: null
@@ -503,7 +503,12 @@ images control before and after takeover.
   page's own work per frame well under one frame, as
   `annotations/polygon-editor` SC-004 is: frame intervals read off an
   automated browser jitter around one frame even with nothing to do
-  (owner, 2026-12-07: "Accept"). Measured 2026-12-07: NUMBERS_PLACEHOLDER
+  (owner, 2026-12-07: "Accept"). Measured 2026-12-07 on the built app
+  with 500 images, two runs each: first items in 13–14 ms (median) on a
+  desktop and 19–20 ms with the processor slowed four times (first
+  opening 14–36 ms); scrolling the whole list, 0 of 239 frames dropped,
+  1.6–2.1 ms of the page's own work per frame on the desktop and
+  2.3–3.0 ms slowed four times.
 - **SC-004**: After the last polygon of an image is deleted — in a viewer
   on this device, or on another signed-in device once the change has
   arrived — the image is absent from the panel in 100 % of 20 trials,

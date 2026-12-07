@@ -85,11 +85,11 @@ and [`platform/prerender/tasks.md`](../../platform/prerender/tasks.md).
 
 - [x] T970 Targeted tests of the touched files — annotations, search page, nasa api, offline store, scripts (N/N) — annotations 336/336 + control 14/14, search page 40/40, nasa api 12/12, offline store 21/21, config 4/4, node:test prebuilt-pages 42/42
 - [x] T971 `pnpm verify` once at the end — web unit N/N, web e2e N/N, prebuilt e2e N/N, pwa e2e N/N, build checks ok — step by step on 7905202, re-run where 6be324f touched shipped code: format, lint, typecheck ok; web unit 1657/1657, web scripts 88/88, api 354/354, contracts 50/50, root scripts 21/21; api e2e 142/142, web e2e 286/286; live 2/2; build ok (`main` 431.38 kB raw); prebuilt 111/111; `check:deploy` ok; `test:e2e:pwa` 38 passed (64 skipped by browser, as before)
-- [ ] T972 `/review` — findings fixed or answered
+- [x] T972 `/review` — findings fixed or answered — owner 2026-12-07 "fix all" (no CRITICAL; 2 HIGH, 4 MEDIUM, 1 LOW): 3eb5cd1 (HIGH 2), 56e0ed7 (HIGH 1), fc26cc2 (MEDIUM 3), 711319f (MEDIUM 4), c0c0e54 (MEDIUM 5), 0cf0c0b (MEDIUM 6, LOW 7); verify green again (web unit 1666/1666, web e2e 286/286, prebuilt 111/111, pwa 38 passed); SC-003 changed in the spec (owner: "Accept")
 - [ ] T973 `/qa docs/specs/annotations/annotated-images/spec.md` — report path, BUGs fixed and re-tested
 
 ## Open
 
 - ~~Plan approval~~ — approved 2026-12-06 ("Approved, implementation after the deploy", `handoff/decisions.md`).
 - ~~ADR-0015 `Proposed`~~ — `Accepted` 2026-12-07 with the review's fixes (owner: "fix all", the ADR accepted with this merge).
-- SC-003's "95 % of frames under 16 ms" cannot be read off headless Chromium's frame intervals, which jitter by a few ms even with nothing to do (75 % "within one vsync" with every lookup blocked); measured instead: no frame dropped, 1.6–2.5 ms of main-thread work per frame (T955). The owner may want the frame check on a real device.
+- ~~SC-003's frame target~~ — owner 2026-12-07: "Accept"; the spec's SC-003 (changed 2026-12-07) is measured as no dropped frames plus main-thread work per frame.
