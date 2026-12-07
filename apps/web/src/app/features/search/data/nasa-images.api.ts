@@ -7,6 +7,7 @@ import { SEARCH_CONFIG } from '../../../core/config/search-config.token';
 import { createAppError } from '../../../core/error/app-error';
 import { CACHE_POLICY, RETRY_POLICY } from '../../../core/http/http-context.tokens';
 import { AppLogger } from '../../../core/logging/app-logger';
+import { isRecord } from '../../../core/validation/checked';
 
 import { toSearchBatch, toSearchResult } from './nasa-images.mapper';
 import { nasaItemSchema, nasaSearchResponseSchema } from './nasa-images.schemas';
@@ -79,9 +80,16 @@ export class NasaImagesApi {
                     return throwError(() => createAppError('response.invalid', { cause: parsed.error }));
                 }
                 for (const raw of parsed.data.collection.items) {
+                    if (!claims(raw, id)) continue;
                     const item = nasaItemSchema.safeParse(raw);
                     const result = item.success ? toSearchResult(item.data) : null;
                     if (result?.id === id) return of(result);
+                    // The library has the image but the app cannot read it: a failure, asked again later —
+                    // never "missing", which the panel would keep for the session (review HIGH 2).
+                    this.logger.warn('NASA lookup answer had the image but the app could not read it', { id });
+                    return throwError(() =>
+                        createAppError('response.invalid', { cause: item.success ? 'no data entry' : item.error }),
+                    );
                 }
                 return of(null);
             }),
@@ -106,4 +114,12 @@ export class NasaImagesApi {
 function fetchedAt(response: HttpResponse<unknown>): number {
     const date = Date.parse(response.headers.get('Date') ?? '');
     return Number.isNaN(date) ? Date.now() : date;
+}
+
+/** Whether a raw item, valid or not, says it is the image `id` — its first data entry's `nasa_id`. */
+function claims(raw: unknown, id: string): boolean {
+    if (!isRecord(raw)) return false;
+    const data: unknown = raw['data'];
+    const entry: unknown = Array.isArray(data) ? data.at(0) : undefined;
+    return isRecord(entry) && entry['nasa_id'] === id;
 }

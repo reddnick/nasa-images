@@ -165,6 +165,28 @@ describe('NasaImagesApi', () => {
             await expect(call).resolves.toBeNull();
         });
 
+        it('review HIGH 2: the image listed but unreadable is a logged, retryable failure — not "missing"', async () => {
+            const logger = TestBed.inject(AppLogger);
+            const call = firstValueFrom(api.lookup('PIA12235'));
+            backend.expectOne(isSearch).flush({
+                collection: {
+                    metadata: { total_hits: 2 },
+                    items: [item('PIA12235-B'), { data: [{ nasa_id: 'PIA12235', title: 42 }], links: [] }],
+                },
+            });
+            const error: unknown = await call.catch((e: unknown) => e);
+            expect(isAppError(error) && error.code).toBe('response.invalid');
+            expect(logger.warn).toHaveBeenCalledWith(expect.stringMatching(/could not read/), { id: 'PIA12235' });
+        });
+
+        it('review HIGH 2: an item without a data entry for the id is still "missing", without a warning', async () => {
+            const logger = TestBed.inject(AppLogger);
+            const call = firstValueFrom(api.lookup('PIA12235'));
+            backend.expectOne(isSearch).flush(answer(item('PIA12235-B')));
+            await expect(call).resolves.toBeNull();
+            expect(logger.warn).not.toHaveBeenCalled();
+        });
+
         it('FR-016: an answer that does not match the schema fails as response.invalid', async () => {
             const call = firstValueFrom(api.lookup('PIA12235'));
             backend.expectOne(isSearch).flush({ reason: 'nope' });

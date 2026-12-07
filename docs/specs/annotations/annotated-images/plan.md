@@ -122,7 +122,9 @@ it directly), added to the search domain's existing client:
 
 - Validated with `nasaSearchResponseSchema`, mapped with `toSearchResult`;
   the first item whose `nasa_id` equals `id` → `SearchResult`; no such
-  item → `null` (`missing`).
+  item → `null` (`missing`); an item that says it is `id` but fails
+  `nasaItemSchema` → a logged `response.invalid` failure, asked again the
+  next time it is shown (review 2026-12-07).
 - `CACHE_POLICY { group: 'nasa_id', ttlMs: cacheTtlMs }` — one group for
   every lookup, so a long panel never evicts the search's phrases (the
   cache keeps 50 groups) — and the search's `RETRY_POLICY` (typeahead

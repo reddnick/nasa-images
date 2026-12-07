@@ -495,10 +495,15 @@ images control before and after takeover.
   current results, 20 show the viewer with all of its polygons, and 0
   start a search or change the field, the results or their scroll
   position.
-- **SC-003**: With 500 annotated images on the device, the panel shows its
-  first items within 200 ms of the control being activated, and scrolling
-  it keeps 95 % of frames under 16 ms. (Targets confirmed by the owner
-  2026-12-06, Q6.)
+- **SC-003** _(changed 2026-12-07)_: With 500 annotated images on the
+  device, the panel shows its first items within 200 ms of the control
+  being activated, and scrolling it keeps 95 % of frames under 16 ms.
+  (Targets confirmed by the owner 2026-12-06, Q6.) The frame target is
+  measured as no dropped frame while scrolling the whole list plus the
+  page's own work per frame well under one frame, as
+  `annotations/polygon-editor` SC-004 is: frame intervals read off an
+  automated browser jitter around one frame even with nothing to do
+  (owner, 2026-12-07: "Accept"). Measured 2026-12-07: NUMBERS_PLACEHOLDER
 - **SC-004**: After the last polygon of an image is deleted — in a viewer
   on this device, or on another signed-in device once the change has
   arrived — the image is absent from the panel in 100 % of 20 trials,
