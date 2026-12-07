@@ -350,6 +350,36 @@ test.describe('annotations/annotated-images: open an annotated image from the pa
     });
 });
 
+test.describe('annotations/annotated-images: the panel scrolls inside itself (FR-010)', () => {
+    test('QA 2026-12-07 BUG 3: opening the panel adds no page height; wheeling past its end scrolls nothing behind it', async ({
+        page,
+    }) => {
+        const many = Array.from({ length: 60 }, (_, n) => ({
+            id: `moon-${n}`,
+            title: `moon image ${n}`,
+            changedAt: [n + 1],
+        }));
+        await open(page, seed(many));
+        const page$ = (): Promise<{ height: number; y: number }> =>
+            page.evaluate(() => ({ height: document.documentElement.scrollHeight, y: scrollY }));
+        const before = await page$();
+        await control(page).click();
+        await expect(items(page).first()).toBeVisible();
+        // The live announcer says the count; its element must not lengthen the page.
+        await expect(page.locator('[aria-live]').filter({ hasText: '60 images with polygons' })).toHaveCount(1);
+        expect((await page$()).height).toBe(before.height);
+
+        const list = panelList(page);
+        const box = await list.boundingBox();
+        if (!box) throw new Error('the panel is not laid out');
+        await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+        await list.evaluate(element => element.scrollTo(0, element.scrollHeight));
+        await page.mouse.wheel(0, 400);
+        await page.waitForTimeout(400);
+        expect((await page$()).y).toBe(0);
+    });
+});
+
 test.describe('annotations/annotated-images: keyboard, screen reader and a narrow screen (User Story 3)', () => {
     test('US3-1, US3-2, SC-006, FR-020: the whole journey with the keyboard alone', async ({ page }) => {
         await open(page, seed(THREE));

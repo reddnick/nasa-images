@@ -3,8 +3,13 @@
 // scheme, Inter-or-system type, compact density, 6 px corners.
 // Tailwind gets these colours through the `@theme inline` tokens in
 // styles.css — no colour is written anywhere else.
+@use '@angular/cdk' as cdk;
 @use '@angular/material' as mat;
 @use './styles/theme-colors' as palette;
+
+// `.cdk-visually-hidden` for the CDK's live announcer, which reads the panel's and the viewer's counts:
+// without it its element sat at the end of <body> and lengthened the page (QA 2026-12-07 BUG 3).
+@include cdk.a11y-visually-hidden();
 
 $font-family: ('Inter', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif);
 
