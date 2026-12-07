@@ -131,7 +131,7 @@ Owner, on the SPEC-GAP (a move after rotation left a vertex outside): "The shift
 
 Owner: "it is worth adding … how to save a polygon, Enter for example"; "Static + while drawing". Branch: `feat/annotations-finish-hint`.
 
-- [ ] T301 The action line names Enter, a double-click and the first point and says a closed polygon is saved at once; while drawing it says what finishes or discards the draft (fewer than three vertices / from three); a refused-close or limit hint still wins — FR-029 (changed 2026-12-07) · `polygon-canvas.component.ts` (`draftSize` output), `polygon-editor-dialog.component.ts`, `editor-toolbar.component.ts`
+- [x] T301 The action line names Enter, a double-click and the first point and says a closed polygon is saved at once; while drawing it says what finishes or discards the draft (fewer than three vertices / from three); a refused-close or limit hint still wins — FR-029 (changed 2026-12-07) · `polygon-canvas.component.ts` (`draftSize` output), `polygon-editor-dialog.component.ts`, `editor-toolbar.component.ts` — 6ad6089 (docs da2ef36; phone room 2ccd45a) — canvas, dialog and toolbar 4 new unit tests, e2e FR-029 journey (desktop and Pixel 7); `pnpm verify` green: web unit 1688/1688, api 354/354 + 142/142, contracts 50/50, web e2e 294/294, live 2/2, prebuilt 111/111, `check:deploy`
 
 ## Open
 
