@@ -7,15 +7,22 @@ import { SEARCH_CONFIG } from '../../../core/config/search-config.token';
 import { createAppError } from '../../../core/error/app-error';
 import { CACHE_POLICY, RETRY_POLICY } from '../../../core/http/http-context.tokens';
 import { AppLogger } from '../../../core/logging/app-logger';
+import { isRecord } from '../../../core/validation/checked';
 
-import { toSearchBatch } from './nasa-images.mapper';
-import { nasaSearchResponseSchema } from './nasa-images.schemas';
-import { FetchedBatch, SearchBatch } from './search.models';
+import { toSearchBatch, toSearchResult } from './nasa-images.mapper';
+import { nasaItemSchema, nasaSearchResponseSchema } from './nasa-images.schemas';
+import { FetchedBatch, SearchBatch, SearchResult } from './search.models';
+
+/**
+ * annotations/annotated-images D3: every lookup by id shares one cache group, so scrolling a long list of
+ * annotated images never evicts the phrases the search keeps (typeahead FR-014 caps the groups at 50).
+ */
+const LOOKUP_CACHE_GROUP = 'nasa_id';
 
 /**
  * The only place that talks to the NASA Image Library (ADR-0003, plan § API
- * contract). One method, one endpoint: a page of still images for a
- * normalised phrase. The request opts into the response cache, grouped by
+ * contract). One endpoint: a page of still images for a normalised phrase,
+ * or one image by its id (annotations/annotated-images D1). The request opts into the response cache, grouped by
  * phrase (FR-014), and into retries of transient failures (FR-017); the
  * answer is validated before it becomes a batch.
  */
@@ -41,7 +48,7 @@ export class NasaImagesApi {
             },
         });
         const context = new HttpContext()
-            .set(CACHE_POLICY, { group: phrase, ttlMs: this.config.cacheTtlMs })
+            .set(CACHE_POLICY, { group: phrase, ttlMs: this.config.cacheTtlMs, isValid: isSearchAnswer })
             .set(RETRY_POLICY, { delaysMs: this.config.retryDelaysMs });
 
         return this.http
@@ -53,6 +60,40 @@ export class NasaImagesApi {
                     ),
                 ),
             );
+    }
+
+    /**
+     * annotations/annotated-images D1: the library's item for an image id — its title, thumbnail and
+     * larger picture — or `null` when the library no longer has it (FR-016). The search by `nasa_id` is
+     * a text search, so only an exact id counts.
+     */
+    lookup(id: string): Observable<SearchResult | null> {
+        const params = new HttpParams({ fromObject: { nasa_id: id, media_type: 'image' } });
+        const context = new HttpContext()
+            .set(CACHE_POLICY, { group: LOOKUP_CACHE_GROUP, ttlMs: this.config.cacheTtlMs, isValid: isSearchAnswer })
+            .set(RETRY_POLICY, { delaysMs: this.config.retryDelaysMs });
+
+        return this.http.get<unknown>(`${this.baseUrl}/search`, { params, context }).pipe(
+            mergeMap(body => {
+                const parsed = nasaSearchResponseSchema.safeParse(body);
+                if (!parsed.success) {
+                    return throwError(() => createAppError('response.invalid', { cause: parsed.error }));
+                }
+                for (const raw of parsed.data.collection.items) {
+                    if (!claims(raw, id)) continue;
+                    const item = nasaItemSchema.safeParse(raw);
+                    const result = item.success ? toSearchResult(item.data) : null;
+                    if (result?.id === id) return of(result);
+                    // The library has the image but the app cannot read it: a failure, asked again later —
+                    // never "missing", which the panel would keep for the session (review HIGH 2).
+                    this.logger.warn('NASA lookup answer had the image but the app could not read it', { id });
+                    return throwError(() =>
+                        createAppError('response.invalid', { cause: item.success ? 'no data entry' : item.error }),
+                    );
+                }
+                return of(null);
+            }),
+        );
     }
 
     /** AppError stays a plain object (it lives in NgRx state), so it is raised as a notification, never thrown. */
@@ -73,4 +114,17 @@ export class NasaImagesApi {
 function fetchedAt(response: HttpResponse<unknown>): number {
     const date = Date.parse(response.headers.get('Date') ?? '');
     return Number.isNaN(date) ? Date.now() : date;
+}
+
+/** Whether a raw item, valid or not, says it is the image `id` — its first data entry's `nasa_id`. */
+function claims(raw: unknown, id: string): boolean {
+    if (!isRecord(raw)) return false;
+    const data: unknown = raw['data'];
+    const entry: unknown = Array.isArray(data) ? data.at(0) : undefined;
+    return isRecord(entry) && entry['nasa_id'] === id;
+}
+
+/** Review MEDIUM 3: only an answer of the search envelope's shape is kept in the response cache. */
+function isSearchAnswer(body: unknown): boolean {
+    return nasaSearchResponseSchema.safeParse(body).success;
 }

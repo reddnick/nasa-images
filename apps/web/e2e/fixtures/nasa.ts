@@ -25,13 +25,31 @@ export interface PhraseFixture {
 }
 
 export interface NasaMock {
-    /** Every search request the app made, in order. */
+    /** Every search request the app made, in order (lookups by id are in `lookups`). */
     readonly requests: { phrase: string; page: number }[];
+    /** Annotated-images D1: every lookup by `nasa_id` the app made, in order. */
+    readonly lookups: string[];
+    /**
+     * Annotated-images: how the library answers a lookup of `id` — `found` (an image of a phrase fixture,
+     * or one added with a title), `missing` (the library no longer has it), or HTTP statuses to answer
+     * before the first success (`0` aborts the connection), as `failFirst`.
+     */
+    setLookup(id: string, answer: LookupFixture): void;
     /** Count of search requests for one phrase. */
     requestsFor(phrase: string): number;
     /** Change a phrase's behaviour mid-test (e.g. stop failing). */
     set(phrase: string, fixture: PhraseFixture): void;
 }
+
+/** Annotated-images: what a lookup by id answers; ids of phrase fixtures are found by default. */
+export type LookupFixture =
+    | {
+          readonly kind: 'found';
+          readonly title?: string;
+          readonly failFirst?: readonly number[];
+          readonly delayMs?: number;
+      }
+    | { readonly kind: 'missing' };
 
 const ASSETS = 'https://images-assets.nasa.gov/image';
 
@@ -45,8 +63,7 @@ export const PIXEL = Buffer.from(
     'base64',
 );
 
-function item(phrase: string, index: number, fixture: PhraseFixture): NasaItem {
-    const id = `${phrase.replace(/\s+/g, '-')}-${index}`;
+function item(phrase: string, index: number, fixture: PhraseFixture, id = idOf(phrase, index)): NasaItem {
     const image = fixture.image ?? VIEWER_IMAGE;
     const preview = fixture.sizedOnlyOnPreview
         ? { width: Math.round(image.width / 2), height: Math.round(image.height / 2) }
@@ -68,6 +85,16 @@ function item(phrase: string, index: number, fixture: PhraseFixture): NasaItem {
     };
 }
 
+function retitled(found: NasaItem, title: string | undefined): NasaItem {
+    if (title === undefined) return found;
+    const [entry] = found.data;
+    return { ...found, data: [{ ...entry, title }] };
+}
+
+function idOf(phrase: string, index: number): string {
+    return `${phrase.replace(/\s+/g, '-')}-${index}`;
+}
+
 /**
  * Routes every NASA call of the page to deterministic answers. Phrases not
  * listed answer zero matches, so the empty state is the default. A browser
@@ -86,9 +113,64 @@ export async function mockNasa(page: Page | BrowserContext, phrases: Record<stri
     };
     const pendingFailures = new Map<string, number[]>();
     const requests: { phrase: string; page: number }[] = [];
+    const lookups: string[] = [];
+    const lookupFixtures = new Map<string, LookupFixture>();
+    const pendingLookupFailures = new Map<string, number[]>();
+
+    /** The item a phrase fixture would list under `id`, if any (`<phrase>-<n>` with `n` below its total). */
+    const fromPhrases = (id: string): NasaItem | null => {
+        for (const [phrase, fixture] of fixtures) {
+            const prefix = `${phrase.replace(/\s+/g, '-')}-`;
+            if (!id.startsWith(prefix)) continue;
+            const index = Number(id.slice(prefix.length));
+            if (!Number.isInteger(index) || index < 0 || index >= fixture.total) continue;
+            return item(phrase, index, fixture);
+        }
+        return null;
+    };
+
+    /** Annotated-images D1: `?nasa_id=<id>&media_type=image` — a text search, so a near id comes first. */
+    async function answerLookup(route: Route, id: string): Promise<void> {
+        lookups.push(id);
+        const fixture = lookupFixtures.get(id) ?? { kind: 'found' };
+        const respond = async (items: NasaItem[]): Promise<void> =>
+            route.fulfill({
+                status: 200,
+                contentType: 'application/json',
+                headers: { 'access-control-allow-origin': '*' },
+                body: JSON.stringify({
+                    collection: { version: '1.1', metadata: { total_hits: items.length }, items },
+                }),
+            });
+        if (fixture.kind === 'missing') {
+            await respond([]);
+            return;
+        }
+        if (fixture.delayMs) await new Promise(resolve => setTimeout(resolve, fixture.delayMs));
+        const failures = pendingLookupFailures.get(id) ?? [...(fixture.failFirst ?? [])];
+        pendingLookupFailures.set(id, failures);
+        const status = failures.shift();
+        if (status === 0) {
+            await route.abort('failed');
+            return;
+        }
+        if (status !== undefined) {
+            await route.fulfill({ status, contentType: 'application/json', body: '{"reason":"mocked failure"}' });
+            return;
+        }
+        const exact = retitled(fromPhrases(id) ?? item('lookup', 0, { total: 1 }, id), fixture.title);
+        // The library's search by id matches text: another id may come first; only the exact one counts.
+        const near = item('lookup', 0, { total: 1 }, `${id}-B`);
+        await respond([near, exact]);
+    }
 
     await page.route('https://images-api.nasa.gov/search**', async (route: Route) => {
         const url = new URL(route.request().url());
+        const lookupId = url.searchParams.get('nasa_id');
+        if (lookupId !== null) {
+            await answerLookup(route, lookupId);
+            return;
+        }
         const phrase = url.searchParams.get('q') ?? '';
         const pageNumber = Number(url.searchParams.get('page') ?? '1');
         requests.push({ phrase, page: pageNumber });
@@ -135,6 +217,11 @@ export async function mockNasa(page: Page | BrowserContext, phrases: Record<stri
 
     return {
         requests,
+        lookups,
+        setLookup: (id, answer) => {
+            lookupFixtures.set(id, answer);
+            pendingLookupFailures.delete(id);
+        },
         requestsFor: phrase => requests.filter(r => r.phrase === phrase).length,
         set: (phrase, fixture) => {
             fixtures.set(phrase, fixture);

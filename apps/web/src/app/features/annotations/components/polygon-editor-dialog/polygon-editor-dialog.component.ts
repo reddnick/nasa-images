@@ -20,8 +20,9 @@ import { ANNOTATIONS_CONFIG } from '../../../../core/config/annotations-config.t
 import { IdGenerator } from '../../../../core/id/id-generator';
 import { AppLogger } from '../../../../core/logging/app-logger';
 import { SearchResult } from '../../../search';
+import { UNTITLED_IMAGE } from '../../data/annotated-images.models';
 import { Frame, Vertex } from '../../data/annotation.models';
-import { toImageTitle } from '../../data/image-title';
+import { knownTitle, toImageTitle } from '../../data/image-title';
 import { annotationsActions } from '../../state/annotations.actions';
 import { selectImage, selectPolygonsForImage, selectViewerImage } from '../../state/annotations.selectors';
 import { EditorToolbarComponent } from '../editor-toolbar/editor-toolbar.component';
@@ -29,6 +30,8 @@ import { PolygonCanvasComponent, PolygonMove, PolygonTurn } from '../polygon-can
 
 export interface PolygonEditorData {
     readonly result: SearchResult;
+    /** Annotated-images FR-012, FR-016: opened from the images panel — the picture comes from a lookup. */
+    readonly isFromPanel?: boolean;
 }
 
 type ImageStatus = 'loading' | 'ready' | 'error';
@@ -79,7 +82,8 @@ export class PolygonEditorDialogComponent {
     private readonly announcer = inject(LiveAnnouncer);
     private readonly logger = inject(AppLogger);
     protected readonly config = inject(ANNOTATIONS_CONFIG);
-    protected readonly result = inject<PolygonEditorData>(MAT_DIALOG_DATA).result;
+    private readonly data = inject<PolygonEditorData>(MAT_DIALOG_DATA);
+    protected readonly result = this.data.result;
 
     private readonly image = this.store.selectSignal(selectImage(this.result.id));
     protected readonly polygons = this.store.selectSignal(selectPolygonsForImage(this.result.id));
@@ -96,13 +100,35 @@ export class PolygonEditorDialogComponent {
         const source = this.viewerImage();
         return source?.kind === 'saved' ? source.src : null;
     });
+    /**
+     * The network picture: the result's, or — opened from the images panel — the library lookup's
+     * (annotated-images FR-012); `null` when there is none, which is the viewer's error (FR-016).
+     */
+    private readonly networkImage = computed(() => {
+        const source = this.viewerImage();
+        return source?.kind === 'network' ? (source.image ?? this.result.image) : null;
+    });
     protected readonly picture = computed((): PictureState => {
         const source = this.viewerImage();
         if (source === null) return 'loading';
         if (source.kind === 'unavailable') return 'unavailable';
-        if (source.kind === 'network' && !this.result.image) return 'error';
+        if (source.kind === 'network' && !this.networkImage()) return 'error';
         return this.status();
     });
+    /**
+     * FR-003: "Try again" when another attempt can help — a picture that failed, or (annotated-images
+     * FR-016) a viewer opened from the panel, whose lookup is asked again.
+     */
+    protected readonly canRetry = computed(
+        () => this.sources().length > 0 || this.savedSrc() !== null || this.data.isFromPanel === true,
+    );
+    /**
+     * The stored title, else the result's; an image opened from the panel without one reads "Untitled
+     * image" — and takes the library's the moment it is kept (annotated-images FR-008, D2).
+     */
+    protected readonly title = computed(
+        () => knownTitle(this.image()?.title) ?? knownTitle(this.result.title) ?? UNTITLED_IMAGE,
+    );
     private readonly attempt = signal(0);
     protected readonly selectedId = signal<string | null>(null);
     protected readonly angle = signal<number | null>(null);
@@ -149,8 +175,8 @@ export class PolygonEditorDialogComponent {
      * list on purpose but tripped Angular's NG0956 dev warning on every retry.
      */
     protected readonly sources = computed((): readonly ImageSource[] => {
-        const url = this.result.image?.url;
-        if (!url || this.viewerImage()?.kind !== 'network') return [];
+        const url = this.networkImage()?.url;
+        if (!url) return [];
         const attempt = this.attempt();
         return [{ attempt, src: attempt === 0 ? url : `${url}${url.includes('?') ? '&' : '?'}r=${attempt}` }];
     });
@@ -193,8 +219,8 @@ export class PolygonEditorDialogComponent {
         }
         this.status.set('ready');
         // PWA FR-011: a picture from the network is saved for offline use; a saved one already is.
-        const url = this.result.image?.url;
-        if (url && this.viewerImage()?.kind === 'network') {
+        const url = this.networkImage()?.url;
+        if (url) {
             this.store.dispatch(annotationsActions.imageLoaded({ resultId: this.result.id, url }));
         }
     }

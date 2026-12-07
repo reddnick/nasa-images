@@ -17,6 +17,7 @@ import { HISTORY_CONFIG } from '../../../../core/config/history-config.token';
 import { NASA_API_BASE_URL } from '../../../../core/config/nasa-api-base-url.token';
 import { SEARCH_CONFIG } from '../../../../core/config/search-config.token';
 import { NETWORK_ONLINE } from '../../../../core/lifecycle/online.token';
+import { SEARCH_ROW_EXTRA } from '../../../../core/ui/search-row-extra.token';
 import { AsyncStateComponent, LazyDialog, PreconnectOnFocusDirective } from '../../../../shared';
 import { ResultListComponent } from '../../components/result-list/result-list.component';
 import { SearchBoxComponent } from '../../components/search-box/search-box.component';
@@ -38,6 +39,8 @@ import {
     selectTail,
 } from '../../state/search.selectors';
 
+import { RowExtraDirective } from './row-extra.directive';
+
 /** Row height in CSS px — must equal `--row-height` in styles.css (FR-012). */
 export const ROW_HEIGHT_PX = 88;
 
@@ -57,6 +60,7 @@ const IDLE_TAIL: Tail = { kind: 'idle' };
         PreconnectOnFocusDirective,
         MatButton,
         MatIconButton,
+        RowExtraDirective,
     ],
     templateUrl: './search.page.html',
     styleUrl: './search.page.scss',
@@ -100,6 +104,8 @@ export class SearchPage {
     protected readonly maxLength = this.config.maxLength;
     protected readonly prefetchRows = this.config.prefetchRows;
     protected readonly rowHeight = ROW_HEIGHT_PX;
+    /** ADR-0015: whether the routes put something after "Clear history" (annotated-images: "Images with polygons"). */
+    protected readonly hasRowExtra = inject(SEARCH_ROW_EXTRA) !== null;
     /** SC-001: the field warms this connection on focus, so the first search skips the TLS handshake. */
     protected readonly nasaApiOrigin = new URL(inject(NASA_API_BASE_URL)).origin;
 
@@ -107,9 +113,6 @@ export class SearchPage {
         this.status() === 'too-short'
             ? `Type at least ${this.config.minLength} characters`
             : 'Search the NASA image library',
-    );
-    protected readonly hintMessage = computed(() =>
-        this.status() === 'too-short' ? '' : 'Results appear as you type — no button, no Enter.',
     );
     protected readonly loadingTitle = computed(() => `Searching for “${this.phrase()}”…`);
     protected readonly emptyTitle = computed(() => `No results for “${this.phrase()}”`);

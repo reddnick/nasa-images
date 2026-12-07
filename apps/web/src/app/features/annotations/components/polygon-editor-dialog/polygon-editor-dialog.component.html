@@ -1,5 +1,5 @@
 <!-- Important: the unlayered Material title padding would beat a layered utility (QA BUG-5). -->
-<h2 mat-dialog-title class="pr-14!">{{ result.title }}</h2>
+<h2 mat-dialog-title class="pr-14!">{{ title() }}</h2>
 
 <mat-dialog-content>
     <figure class="editor-figure relative overflow-hidden rounded-md bg-surface-container">
@@ -9,14 +9,14 @@
             <img
                 [src]="saved"
                 class="absolute inset-0 h-full w-full"
-                [alt]="result.title"
+                [alt]="title()"
                 (load)="onLoad($event)"
                 (error)="onError()"
             />
             <!-- eslint-enable @angular-eslint/template/prefer-ngsrc -->
         }
         @for (source of sources(); track source.attempt) {
-            <img [ngSrc]="source.src" fill priority [alt]="result.title" (load)="onLoad($event)" (error)="onError()" />
+            <img [ngSrc]="source.src" fill priority [alt]="title()" (load)="onLoad($event)" (error)="onError()" />
         }
 
         @if (frame(); as frame) {
@@ -49,7 +49,7 @@
                     class="absolute inset-0 grid place-content-center gap-3 bg-surface-container text-center text-sm"
                 >
                     <p>The image could not load.</p>
-                    @if (sources().length > 0 || savedSrc() !== null) {
+                    @if (canRetry()) {
                         <button matButton="outlined" type="button" (click)="retry()">Try again</button>
                     }
                 </div>

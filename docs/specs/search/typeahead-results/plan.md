@@ -4,7 +4,7 @@ tasks: ./tasks.md
 status: Implemented
 owner: '@reddnick'
 created: 2026-12-03
-updated: 2026-12-06
+updated: 2026-12-07
 related-adrs: [ADR-0001, ADR-0002, ADR-0003, ADR-0005]
 ---
 
@@ -139,8 +139,18 @@ reaches the store (root `CLAUDE.md` → "validate at every boundary").
 | `page`       | `1…200`           | `page × page_size ≤ 10 000` or the API refuses |
 | `page_size`  | `50`              | `SEARCH_CONFIG.batchSize`                      |
 
-`HttpContext`: `CACHE_POLICY = { group: phrase, ttlMs: cacheTtlMs }`,
-`RETRY_POLICY = { delaysMs: retryDelaysMs }`.
+`HttpContext`: `CACHE_POLICY = { group: phrase, ttlMs: cacheTtlMs, isValid }`,
+`RETRY_POLICY = { delaysMs: retryDelaysMs }`. `isValid` (2026-12-07,
+annotated-images review MEDIUM 3): the interceptor keeps only an answer
+that passes `nasaSearchResponseSchema`, so a malformed body is never
+replayed from the cache.
+
+**Lookup by id** (`NasaImagesApi.lookup(id)`, for `annotations/annotated-images`
+D1, 2026-12-07): the same endpoint with `nasa_id=<id>&media_type=image`;
+the item whose `nasa_id` is exactly `id` → `SearchResult` (`toSearchResult`),
+none → `null`; `CACHE_POLICY = { group: 'nasa_id', … }` (one group for every
+lookup, so they never evict a phrase) and the same `RETRY_POLICY`.
+Exported through `features/search/index.ts`.
 
 **Response `200`** (fields used; `nasaSearchResponseSchema` in
 `nasa-images.schemas.ts`, `passthrough` on unknown fields):
@@ -304,7 +314,11 @@ tail, status }`), `selectCounts` (`{ loaded, total }` for FR-010),
 
 UI states on the page: hint (`idle`, `too-short`) · loading · error
 (retry) · empty · data (with tail states). Each state is one `@switch`
-branch on `status()`.
+branch on `status()`. The hint is its title alone (FR-018 changed
+2026-12-06: no "Results appear as you type" sentence). The field's row
+ends with the routes' slot (`SEARCH_ROW_EXTRA`, rendered by
+`RowExtraDirective`, ADR-0015) — `annotations/annotated-images`'
+"Images with polygons" — after "Clear history".
 
 ### Keyboard model (FR-024)
 

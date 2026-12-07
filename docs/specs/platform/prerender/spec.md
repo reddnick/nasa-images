@@ -273,11 +273,18 @@ version.
 
 **What is prebuilt**
 
-- **FR-001**: The search page in its initial state — the header with the
-  app's title and the account area, the search field with focus and its
-  label, and the initial hint of `search/typeahead-results` FR-018 — MUST
-  be delivered already built, so that it is shown before any of the app's
-  scripts run.
+- **FR-001** _(changed 2026-12-06)_: The search page in its initial state
+  — the header with the app's title and the account area, the search field
+  with focus and its label, and the initial hint of
+  `search/typeahead-results` FR-018 — MUST be delivered already built, so
+  that it is shown before any of the app's scripts run. The initial hint
+  is the title "Search the NASA image library" alone; the prebuilt page
+  MUST NOT carry the sentence "Results appear as you type — no button, no
+  Enter." (owner, 2026-12-06: "I would remove that"). The prebuilt page
+  MUST also show the "Images with polygons" control of
+  `annotations/annotated-images` at its final size and place, the same for
+  every visitor — it carries no count and no state (that spec's FR-003,
+  FR-024, FR-025) (changed 2026-12-06).
 - **FR-002**: The privacy policy page (`auth/accounts` FR-023) MUST be
   delivered already built, with its full text.
 - **FR-003**: Opening the app's root address MUST deliver the prebuilt
@@ -579,7 +586,9 @@ Each blocks `Approved`; the owner answers, the answer goes to `HANDOFF.md`
   [`search/query-history`](../../search/query-history/spec.md) (User
   Story 2), [`auth/accounts`](../../auth/accounts/spec.md) (FR-009,
   FR-020, FR-023), [`sync/user-data`](../../sync/user-data/spec.md)
-  (FR-017, FR-020)
+  (FR-017, FR-020),
+  [`annotations/annotated-images`](../../annotations/annotated-images/spec.md)
+  (FR-003, FR-024, FR-025; changed 2026-12-06)
 - Interacts with: [`platform/pwa`](../pwa/spec.md) (FR-002, FR-016,
   FR-017, FR-019, FR-020, FR-022, SC-001, SC-003)
 - Owner's words: `HANDOFF.md` → Decisions, 2026-12-04 (the eight audit

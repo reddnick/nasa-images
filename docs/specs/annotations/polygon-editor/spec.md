@@ -4,7 +4,7 @@ domain: annotations
 status: Implemented
 owner: '@reddnick'
 created: 2026-12-03
-updated: 2026-12-04
+updated: 2026-12-07
 plan: ./plan.md
 related-adrs: [ADR-0002, ADR-0003]
 supersedes: null
@@ -354,8 +354,11 @@ bracket keys.
   polygon exactly as it was left — vertices, colour, angle, order.
 - **FR-016**: Remembered polygons MUST survive a reload and a browser
   restart on the same device and browser profile.
-- **FR-017**: Unreadable or outdated saved polygons MUST be discarded
-  silently; the viewer MUST open with none and keep working.
+- **FR-017** _(changed 2026-12-07)_: Unreadable or outdated saved polygons
+  MUST be discarded silently; the viewer MUST open with none and keep
+  working. A saved image title that is empty or only spaces is not
+  unreadable: it counts as no title, and the image and its polygons are
+  kept (owner, 2026-12-07, `annotations/annotated-images`).
 
 **Moving**
 

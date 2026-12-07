@@ -32,8 +32,9 @@ function page(main: string, state = NG_STATE): string {
 const SEARCH_MAIN =
     '<app-search-page><section><div><app-search-box><mat-form-field>' +
     '<input matinput="" type="search" placeholder="Search NASA images…" aria-label="Search phrase" autofocus="" maxlength="100">' +
-    '</mat-form-field></app-search-box></div>' +
-    '<app-async-state kind="hint"><p>Search the NASA image library</p><p>Results appear as you type — no button, no Enter.</p></app-async-state>' +
+    '</mat-form-field></app-search-box>' +
+    '<div data-search-row-extra=""><app-annotated-images-control><button type="button" aria-label="Images with polygons" aria-expanded="false"></button></app-annotated-images-control></div></div>' +
+    '<app-async-state kind="hint"><p>Search the NASA image library</p></app-async-state>' +
     '<noscript>Searching needs scripts to be enabled in your browser.</noscript>' +
     '<div data-app-load-failed="" hidden="" role="alert">The app could not load <button type="button" data-app-reload="">Reload</button></div>' +
     '</section></app-search-page>';
@@ -133,6 +134,24 @@ describe('checkSearchPage', () => {
 
     it('FR-001: a page without the initial hint is refused', () => {
         assert.ok(checkSearchPage(SEARCH.replace('Search the NASA image library', '')).some(p => /hint/.test(p)));
+    });
+
+    it('FR-001 (changed 2026-12-06): a hint that still says "Results appear as you type" is refused', () => {
+        const withSentence = SEARCH.replace(
+            '<p>Search the NASA image library</p>',
+            '<p>Search the NASA image library</p><p>Results appear as you type — no button, no Enter.</p>',
+        );
+        assert.ok(checkSearchPage(withSentence).some(p => /Results appear as you type/.test(p)));
+    });
+
+    it('FR-001, annotated-images FR-024: a page without the "Images with polygons" button is refused', () => {
+        const without = SEARCH.replace(' aria-label="Images with polygons"', '');
+        assert.ok(checkSearchPage(without).some(p => /Images with polygons/.test(p)));
+    });
+
+    it('annotated-images FR-025: the button is drawn collapsed, the same for every visitor', () => {
+        const open = SEARCH.replace('aria-expanded="false"', 'aria-expanded="true"');
+        assert.ok(checkSearchPage(open).some(p => /Images with polygons/.test(p)));
     });
 
     it('FR-003: a meta refresh is refused', () => {

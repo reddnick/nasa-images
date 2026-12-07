@@ -16,6 +16,7 @@
     "perf": "playwright test --config playwright.perf.config.ts",
     "perf:first-page": "playwright test --config playwright.first-page.config.ts first-page",
     "perf:takeover": "playwright test --config playwright.first-page.config.ts takeover",
+    "perf:annotated-images": "playwright test --config playwright.first-page.config.ts annotated-images",
     "test:e2e:live": "playwright test --config playwright.live.config.ts",
     "test:e2e:pwa": "node e2e/pwa/build-pair.mts && playwright test --config playwright.pwa.config.ts",
     "test:e2e:prebuilt": "playwright test --config playwright.prebuilt.config.ts"

@@ -18,6 +18,7 @@ export const ANNOTATIONS_PROVIDERS: EnvironmentProviders[] = [
 ];
 
 export type { AnnotatedImage, Polygon } from './data/annotation.models';
+export { AnnotatedImagesControlComponent } from './components/annotated-images-control/annotated-images-control.component';
 export { AnnotationsStorage } from './data/annotations-storage';
 export type { AnnotationsSnapshot } from './data/annotations-storage';
 export { annotationsActions } from './state/annotations.actions';

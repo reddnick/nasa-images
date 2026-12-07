@@ -12,7 +12,8 @@ test.describe('platform/prerender: the first page before any of the app runs (Us
         await expect(field).toBeVisible();
         await expect(field).toBeFocused();
         await expect(page.getByText('Search the NASA image library')).toBeVisible();
-        await expect(page.getByText('Results appear as you type — no button, no Enter.')).toBeVisible();
+        // FR-001 (changed 2026-12-06): the hint is its title alone.
+        await expect(page.getByText('Results appear as you type')).toHaveCount(0);
     });
 
     test('FR-003: / and /search are the same page, each in one document request with no redirect', async ({ page }) => {

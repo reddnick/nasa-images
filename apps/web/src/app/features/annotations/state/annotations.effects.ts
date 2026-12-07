@@ -4,16 +4,20 @@ import { inject, Type } from '@angular/core';
 import type { MatDialogConfig } from '@angular/material/dialog';
 import { Actions, createEffect, ofType } from '@ngrx/effects';
 import { concatLatestFrom } from '@ngrx/operators';
-import { Store } from '@ngrx/store';
+import { Action, Store } from '@ngrx/store';
 import {
     catchError,
+    combineLatest,
     concat,
     debounce,
+    debounceTime,
     EMPTY,
     defer,
     distinctUntilChanged,
     exhaustMap,
     filter,
+    finalize,
+    forkJoin,
     first,
     from,
     ignoreElements,
@@ -25,25 +29,38 @@ import {
     switchMap,
     take,
     tap,
+    throwError,
+    timeout,
     timer,
 } from 'rxjs';
 
 import { DeviceCopyGate } from '../../../core/auth/device-copy-gate';
+import { ANNOTATED_IMAGES_CONFIG, AnnotatedImagesConfig } from '../../../core/config/annotated-images-config.token';
 import { ANNOTATIONS_CONFIG, AnnotationsConfig } from '../../../core/config/annotations-config.token';
-import { NETWORK_ONLINE_NOW } from '../../../core/lifecycle/online.token';
+import { createAppError, toAppError, withoutCause } from '../../../core/error/app-error';
+import { NETWORK_ONLINE, NETWORK_ONLINE_NOW } from '../../../core/lifecycle/online.token';
 import { PAGE_LEAVE } from '../../../core/lifecycle/page-leave.token';
 import { AppLogger } from '../../../core/logging/app-logger';
 import { OfflineImages } from '../../../core/offline/offline-images';
 import { OfflineStore } from '../../../core/offline/offline-store';
 import { offlineKey } from '../../../core/offline/offline.models';
 import { LazyDialog } from '../../../shared';
-import { searchActions, SearchResult, selectResultById } from '../../search';
+import { NasaImagesApi, searchActions, SearchImage, SearchResult, selectResultById } from '../../search';
+import { Lookup } from '../data/annotated-images.models';
 import { AnnotatedImage } from '../data/annotation.models';
 import { AnnotationsStorage } from '../data/annotations-storage';
-import { toImageTitle } from '../data/image-title';
+import { knownTitle, toImageTitle } from '../data/image-title';
 
 import { annotationsActions } from './annotations.actions';
-import { selectAnnotationsHydrated, selectGestureActive, selectStoredAnnotations } from './annotations.selectors';
+import {
+    selectAnnotatedImageItems,
+    selectAnnotationsHydrated,
+    selectGestureActive,
+    selectImageEntities,
+    selectImagesPanelOpen,
+    selectLookups,
+    selectStoredAnnotations,
+} from './annotations.selectors';
 
 /**
  * FR-016: the polygons are restored once, the moment the effects start —
@@ -154,10 +171,88 @@ function imageOf(result: SearchResult): AnnotatedImage | { readonly id: string; 
 }
 
 /**
- * FR-001: an activated result opens the editor over the page — one at a
- * time (`exhaustMap` waits for it to close). Focus goes back to the row on
- * close (`restoreFocus`, FR-004); with reduced motion it neither animates in
- * nor out (plan § Styling).
+ * The viewer's dialog, the same from the results and from the images panel: as wide as the window allows
+ * (the picture is capped by the height, QA BUG-4), focus back where it was on close (`restoreFocus`,
+ * FR-004; annotated-images FR-015), and with reduced motion no animation in or out (plan § Styling).
+ */
+function editorConfig(
+    result: SearchResult,
+    reducedMotion: boolean,
+    isFromPanel: boolean,
+): MatDialogConfig<{ result: SearchResult; isFromPanel?: boolean }> {
+    return {
+        data: isFromPanel ? { result, isFromPanel } : { result },
+        width: '96vw',
+        maxWidth: '96vw',
+        panelClass: 'app-polygon-editor',
+        restoreFocus: true,
+        autoFocus: 'first-tabbable',
+        // Anchored to the top: a change of the toolbar's height never moves the picture.
+        position: { top: '24px' },
+        ...(reducedMotion ? { enterAnimationDuration: 0, exitAnimationDuration: 0 } : {}),
+    };
+}
+
+/** What opening the editor needs besides the result and what to say once it is open. */
+interface EditorOpening {
+    readonly dialog: Pick<LazyDialog, 'open'>;
+    readonly load: () => Promise<Type<unknown>> | Observable<Type<unknown>>;
+    readonly reducedMotion: boolean;
+    readonly logger: AppLogger;
+    readonly announcer: Pick<LiveAnnouncer, 'announce'>;
+    /** Annotated-images FR-012: chosen in the images panel. */
+    readonly isFromPanel?: boolean;
+}
+
+/**
+ * Opens the editor and says `opened`, then `viewerClosed` when it closes. The editor and Material's dialog
+ * code load together on the first open (perf item 4). A chunk that will not load (a new deploy, offline)
+ * or a dialog that throws must not end the effect: the choice is answered, logged, and the next one tries
+ * again (review).
+ */
+function openEditor(result: SearchResult, opened: Action, opening: EditorOpening): Observable<Action> {
+    const { dialog, load, reducedMotion, logger, announcer, isFromPanel = false } = opening;
+    return defer(() => dialog.open(from(load()), editorConfig(result, reducedMotion, isFromPanel))).pipe(
+        switchMap(ref =>
+            concat(
+                of(opened),
+                // PWA FR-015: an update waiting for the viewer goes ahead once it closes.
+                ref.afterClosed().pipe(map(() => annotationsActions.viewerClosed())),
+            ),
+        ),
+        catchError((error: unknown) => {
+            logger.warn('The image editor could not open', { id: result.id, error });
+            announcer
+                .announce('The image editor could not open. Try again.')
+                .catch((announceError: unknown) => logger.warn('Announcement failed', { announceError }));
+            return EMPTY;
+        }),
+    );
+}
+
+/** What opening the viewer needs: the result it shows and what `viewerOpened` says. */
+interface ViewerRequest {
+    readonly result: SearchResult;
+    readonly opened: Action;
+    readonly isFromPanel: boolean;
+}
+
+/**
+ * Annotated-images FR-012: what the viewer gets for an image chosen in the panel — the library's item when
+ * the lookup found it, else a stand-in from the stored image (no picture yet: `resolveViewerImage` looks
+ * it up). A stand-in's blank title is no title (the viewer reads "Untitled image").
+ */
+function chosenResult(imageId: string, stored: AnnotatedImage | undefined, lookup: Lookup | undefined): SearchResult {
+    if (lookup?.status === 'found') return lookup.result;
+    return { id: imageId, title: stored?.title ?? '', dateCreated: '', center: null, thumbnailUrl: null, image: null };
+}
+
+/**
+ * FR-001: an activated result opens the editor over the page. Annotated-images FR-012–FR-015: an image
+ * chosen in the images panel opens the same viewer, with its stored frame, whether or not it is among the
+ * results; it never goes through `resultActivated`, so no search starts and no phrase gains a use
+ * (query-history FR-006). Both requests share one `exhaustMap`, so one viewer is open at a time whichever
+ * asked first (review MEDIUM 4) — the next opens after it closes.
  */
 const openViewer = createEffect(
     (
@@ -168,45 +263,38 @@ const openViewer = createEffect(
         findResult: (id: string) => Observable<SearchResult | null> = resultsIn(inject<Store>(Store)),
         logger: AppLogger = inject(AppLogger),
         announcer: Pick<LiveAnnouncer, 'announce'> = inject(LiveAnnouncer),
+        store: Store = inject<Store>(Store),
     ) => {
-        return actions$.pipe(
+        const fromResults: Observable<ViewerRequest | null> = actions$.pipe(
             ofType(searchActions.resultActivated),
             concatLatestFrom(({ id }) => findResult(id).pipe(take(1))),
-            map(([, result]) => result),
-            filter((result): result is SearchResult => result !== null),
-            exhaustMap(result => {
-                const config: MatDialogConfig<{ result: SearchResult }> = {
-                    data: { result },
-                    // As wide as the window allows; the picture is capped by the height (QA BUG-4).
-                    width: '96vw',
-                    maxWidth: '96vw',
-                    panelClass: 'app-polygon-editor',
-                    restoreFocus: true,
-                    autoFocus: 'first-tabbable',
-                    // Anchored to the top: a change of the toolbar's height never moves the picture.
-                    position: { top: '24px' },
-                    ...(reducedMotion ? { enterAnimationDuration: 0, exitAnimationDuration: 0 } : {}),
+            map(([, result]) =>
+                result === null
+                    ? null
+                    : {
+                          result,
+                          opened: annotationsActions.viewerOpened({ image: imageOf(result) }),
+                          isFromPanel: false,
+                      },
+            ),
+        );
+        const fromPanel: Observable<ViewerRequest> = actions$.pipe(
+            ofType(annotationsActions.annotatedImageChosen),
+            concatLatestFrom(() => [store.select(selectImageEntities), store.select(selectLookups)]),
+            map(([{ imageId }, images, lookups]) => {
+                const stored = images[imageId];
+                return {
+                    result: chosenResult(imageId, stored, lookups[imageId]),
+                    opened: annotationsActions.viewerOpened({ image: stored ?? { id: imageId }, isFromPanel: true }),
+                    isFromPanel: true,
                 };
-                // The editor and Material's dialog code load together on the first open (perf item 4).
-                return defer(() => dialog.open(from(load()), config)).pipe(
-                    switchMap(ref =>
-                        concat(
-                            of(annotationsActions.viewerOpened({ image: imageOf(result) })),
-                            // PWA FR-015: an update waiting for the viewer goes ahead once it closes.
-                            ref.afterClosed().pipe(map(() => annotationsActions.viewerClosed())),
-                        ),
-                    ),
-                    // A chunk that will not load (a new deploy, offline) or a dialog that throws must not end
-                    // the effect: the click is answered, logged, and the next one tries again (review).
-                    catchError((error: unknown) => {
-                        logger.warn('The image editor could not open', { id: result.id, error });
-                        announcer
-                            .announce('The image editor could not open. Try again.')
-                            .catch((announceError: unknown) => logger.warn('Announcement failed', { announceError }));
-                        return EMPTY;
-                    }),
-                );
             }),
+        );
+        return merge(fromResults, fromPanel).pipe(
+            filter((request): request is ViewerRequest => request !== null),
+            exhaustMap(({ result, opened, isFromPanel }) =>
+                openEditor(result, opened, { dialog, load, reducedMotion, logger, announcer, isFromPanel }),
+            ),
         );
     },
     { functional: true },
@@ -235,38 +323,86 @@ const confirmClear = createEffect(
 );
 
 /**
- * PWA FR-006, FR-012: where the viewer's picture comes from. Online, the network as before; offline,
- * the saved copy, or "not available offline". "Try again" looks again — offline without a request.
+ * Annotated-images FR-012, FR-016: the network picture of a viewer opened from the panel — the found
+ * lookup's, or the library is asked now (the panel keeps the answer too). No picture — the library no
+ * longer has the image, or the lookup failed — leaves the viewer on its error with "Try again".
+ */
+function lookedUpPicture(
+    imageId: string,
+    lookup: Lookup | undefined,
+    api: Pick<NasaImagesApi, 'lookup'>,
+    withinMs: number,
+): Observable<Action> {
+    const resolved = (image: SearchImage | null | undefined): Action =>
+        annotationsActions.viewerImageResolved({
+            imageId,
+            source: image ? { kind: 'network', image } : { kind: 'network' },
+        });
+    if (lookup?.status === 'found') return of(resolved(lookup.result.image));
+    return concat(
+        of(annotationsActions.imageLookupStarted({ imageId })),
+        lookUp(api, imageId, withinMs).pipe(
+            mergeMap(result => [annotationsActions.imageLookedUp({ imageId, result }), resolved(result?.image)]),
+            catchError((error: unknown) =>
+                of(
+                    annotationsActions.imageLookupFailed({ imageId, error: withoutCause(toAppError(error)) }),
+                    resolved(null),
+                ),
+            ),
+        ),
+    );
+}
+
+/**
+ * PWA FR-006, FR-012: where the viewer's picture comes from. Online, the network as before — for a viewer
+ * opened from the images panel, through the library lookup (annotated-images FR-012, FR-016); offline,
+ * the saved copy, or "not available offline" (annotated-images FR-019 alike). "Try again" looks again —
+ * offline without a request.
  */
 const resolveViewerImage = createEffect(
     (
         actions$ = inject(Actions),
         isOnlineNow: () => boolean = inject(NETWORK_ONLINE_NOW),
         images: OfflineImages = inject(OfflineImages),
+        store: Store = inject<Store>(Store),
+        api: Pick<NasaImagesApi, 'lookup'> = inject(NasaImagesApi),
+        config: AnnotatedImagesConfig = inject(ANNOTATED_IMAGES_CONFIG),
     ) => {
-        return merge(
-            actions$.pipe(
-                ofType(annotationsActions.viewerOpened),
-                map(({ image }) => image.id),
-            ),
-            actions$.pipe(
-                ofType(annotationsActions.viewerRetried),
-                map(({ imageId }) => imageId),
-            ),
-        ).pipe(
-            switchMap(imageId =>
-                isOnlineNow()
-                    ? of(annotationsActions.viewerImageResolved({ imageId, source: { kind: 'network' } }))
-                    : defer(() => images.source(offlineKey.image(imageId))).pipe(
-                          map(src =>
-                              annotationsActions.viewerImageResolved({
-                                  imageId,
-                                  source: src === null ? { kind: 'unavailable' } : { kind: 'saved', src },
-                              }),
-                          ),
-                      ),
-            ),
-        );
+        return defer(() => {
+            /** The open viewer came from the panel: its "Try again" asks the library again. */
+            let panelImageId: string | null = null;
+            return merge(
+                actions$.pipe(
+                    ofType(annotationsActions.viewerOpened),
+                    map(({ image, isFromPanel }) => {
+                        panelImageId = isFromPanel === true ? image.id : null;
+                        return image.id;
+                    }),
+                ),
+                actions$.pipe(
+                    ofType(annotationsActions.viewerRetried),
+                    map(({ imageId }) => imageId),
+                ),
+            ).pipe(
+                concatLatestFrom(() => store.select(selectLookups)),
+                switchMap(([imageId, lookups]) => {
+                    if (!isOnlineNow()) {
+                        return defer(() => images.source(offlineKey.image(imageId))).pipe(
+                            map(src =>
+                                annotationsActions.viewerImageResolved({
+                                    imageId,
+                                    source: src === null ? { kind: 'unavailable' } : { kind: 'saved', src },
+                                }),
+                            ),
+                        );
+                    }
+                    if (imageId === panelImageId) {
+                        return lookedUpPicture(imageId, lookups[imageId], api, config.lookupTimeoutMs);
+                    }
+                    return of(annotationsActions.viewerImageResolved({ imageId, source: { kind: 'network' } }));
+                }),
+            );
+        });
     },
     { functional: true },
 );
@@ -308,6 +444,172 @@ const markPolygons = createEffect(
     { functional: true, dispatch: false },
 );
 
+/**
+ * Review MEDIUM 5: a lookup bounded in time — one that never answers fails as `network.unavailable`
+ * (retryable), so its item is asked again the next time it is shown instead of loading for the session.
+ */
+function lookUp(
+    api: Pick<NasaImagesApi, 'lookup'>,
+    imageId: string,
+    withinMs: number,
+): Observable<SearchResult | null> {
+    return api
+        .lookup(imageId)
+        .pipe(timeout({ first: withinMs, with: () => throwError(() => createAppError('network.unavailable')) }));
+}
+
+/** Annotated-images D3: an image is asked for once per session — again only after a failure. */
+function needsLookup(lookup: Lookup | undefined): boolean {
+    return lookup === undefined || lookup.status === 'failed';
+}
+
+/**
+ * Annotated-images FR-010, D3: the library is asked about the panel's visible items only, once the list
+ * rests (`lookupPauseMs`, SC-003) — never for an
+ * item already looked up, loading, or queued — at most `lookupConcurrency` at once. An id whose turn comes
+ * after it was scrolled away is dropped, so a fast scroll through 500 images asks for the ones it stops
+ * on. Offline nothing is asked (FR-019, PWA FR-012).
+ */
+const lookUpVisible = createEffect(
+    (
+        actions$ = inject(Actions),
+        store = inject(Store),
+        api: Pick<NasaImagesApi, 'lookup'> = inject(NasaImagesApi),
+        isOnlineNow: () => boolean = inject(NETWORK_ONLINE_NOW),
+        config: AnnotatedImagesConfig = inject(ANNOTATED_IMAGES_CONFIG),
+    ) => {
+        return defer(() => {
+            let visible: ReadonlySet<string> = new Set();
+            const queued = new Set<string>();
+            return actions$.pipe(
+                ofType(annotationsActions.imagesVisible),
+                // SC-003: nothing is asked while the list scrolls; the items it rests on are.
+                debounceTime(config.lookupPauseMs),
+                concatLatestFrom(() => store.select(selectLookups)),
+                mergeMap(([{ ids }, lookups]) => {
+                    visible = new Set(ids);
+                    if (!isOnlineNow()) return EMPTY;
+                    const fresh = ids.filter(id => !queued.has(id) && needsLookup(lookups[id]));
+                    for (const id of fresh) queued.add(id);
+                    return from(fresh);
+                }),
+                mergeMap(
+                    imageId =>
+                        defer(() => {
+                            if (!visible.has(imageId) || !isOnlineNow()) return EMPTY;
+                            return concat(
+                                of(annotationsActions.imageLookupStarted({ imageId })),
+                                lookUp(api, imageId, config.lookupTimeoutMs).pipe(
+                                    map(result => annotationsActions.imageLookedUp({ imageId, result })),
+                                    catchError((error: unknown) =>
+                                        of(
+                                            annotationsActions.imageLookupFailed({
+                                                imageId,
+                                                error: withoutCause(toAppError(error)),
+                                            }),
+                                        ),
+                                    ),
+                                ),
+                            );
+                        }).pipe(finalize(() => queued.delete(imageId))),
+                    config.lookupConcurrency,
+                ),
+            );
+        });
+    },
+    { functional: true },
+);
+
+/**
+ * Annotated-images FR-008, D2: a title the library gave an untitled image is kept — through the title path
+ * the viewer uses (`frameMeasured` with the stored frame), so the browser profile and the account get it
+ * like any title (sync FR-007). A stored title is never replaced; the write cannot lose the user's work.
+ */
+const keepFetchedTitle = createEffect(
+    (actions$ = inject(Actions), store = inject(Store)) => {
+        return actions$.pipe(
+            ofType(annotationsActions.imageLookedUp),
+            concatLatestFrom(() => store.select(selectImageEntities)),
+            mergeMap(([{ imageId, result }, images]) => {
+                const known = images[imageId];
+                const title = result === null ? undefined : toImageTitle(result.title);
+                if (!known || knownTitle(known.title) !== undefined || title === undefined) return EMPTY;
+                return of(
+                    annotationsActions.frameMeasured({
+                        imageId,
+                        width: known.frameWidth,
+                        height: known.frameHeight,
+                        title,
+                    }),
+                );
+            }),
+        );
+    },
+    { functional: true },
+);
+
+/**
+ * Annotated-images FR-019: offline, the panel marks the images whose larger image is not saved, and shows
+ * the annotated images' thumbnails saved on the device (FR-007, QA 2026-12-07 BUG 1) — the placeholder
+ * only for the others. Both are read when the panel opens offline or the connection drops while it is
+ * open; online again, they go at once (as PWA FR-019, within 1 s).
+ */
+const markSavedOffline = createEffect(
+    (
+        panelOpen$: Observable<boolean> = inject(Store).select(selectImagesPanelOpen),
+        online$: Observable<boolean> = inject(NETWORK_ONLINE),
+        offline: Pick<OfflineStore, 'savedImageIds' | 'savedThumbnailUrls'> = inject(OfflineStore),
+        images: Pick<OfflineImages, 'source'> = inject(OfflineImages),
+        annotatedIds$: Observable<readonly string[]> = inject(Store)
+            .select(selectAnnotatedImageItems)
+            .pipe(map(items => items.map(item => item.id))),
+    ) => {
+        return combineLatest([panelOpen$, online$]).pipe(
+            map(([open, online]): 'online' | 'offline-open' | 'offline-closed' =>
+                online ? 'online' : open ? 'offline-open' : 'offline-closed',
+            ),
+            distinctUntilChanged(),
+            switchMap(mode => {
+                if (mode === 'online') return of(annotationsActions.savedOfflineKnown({ ids: null, thumbnails: {} }));
+                if (mode === 'offline-closed') return EMPTY;
+                return forkJoin([
+                    defer(() => offline.savedImageIds()),
+                    defer(() => offline.savedThumbnailUrls()),
+                    annotatedIds$.pipe(take(1)),
+                ]).pipe(
+                    switchMap(([ids, thumbnailUrls, annotated]) => {
+                        const wanted = annotated.flatMap(id => {
+                            const url = thumbnailUrls[id];
+                            return url === undefined ? [] : [[id, url] as const];
+                        });
+                        const sources =
+                            wanted.length === 0
+                                ? of([])
+                                : forkJoin(
+                                      wanted.map(([id, url]) =>
+                                          defer(() => images.source(offlineKey.thumbnail(url))).pipe(
+                                              map(src => [id, src] as const),
+                                          ),
+                                      ),
+                                  );
+                        return sources.pipe(
+                            map(pairs =>
+                                annotationsActions.savedOfflineKnown({
+                                    ids,
+                                    thumbnails: Object.fromEntries(
+                                        pairs.flatMap(([id, src]) => (src === null ? [] : [[id, src]])),
+                                    ),
+                                }),
+                            ),
+                        );
+                    }),
+                );
+            }),
+        );
+    },
+    { functional: true },
+);
+
 export const annotationsEffects = {
     hydrate,
     sync,
@@ -317,4 +619,7 @@ export const annotationsEffects = {
     resolveViewerImage,
     saveViewerImage,
     markPolygons,
+    lookUpVisible,
+    keepFetchedTitle,
+    markSavedOffline,
 };

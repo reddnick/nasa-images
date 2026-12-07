@@ -10,6 +10,8 @@
 @theme {
     --row-height: 88px;
     --thumb-size: 72px;
+    /* annotated-images FR-010: one item of the images panel — `ANNOTATED_IMAGES_CONFIG.itemHeightPx`. */
+    --annotated-item-height: 72px;
     --z-sticky: 10;
 }
 

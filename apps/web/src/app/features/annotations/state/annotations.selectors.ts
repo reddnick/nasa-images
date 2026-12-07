@@ -1,7 +1,9 @@
 import { createFeatureSelector, createSelector, MemoizedSelector } from '@ngrx/store';
 
+import { AnnotatedImageItem, ImagesPanelView, Lookup, UNTITLED_IMAGE } from '../data/annotated-images.models';
 import { AnnotatedImage, Polygon } from '../data/annotation.models';
 import { AnnotationsSnapshot } from '../data/annotations-storage';
+import { knownTitle, toImageTitle } from '../data/image-title';
 
 import { ViewerImageSource } from './annotations.actions';
 import {
@@ -20,6 +22,9 @@ const polygons = polygonsAdapter.getSelectors();
 const selectImagesState = createSelector(selectAnnotationsState, state => state.images);
 const selectPolygonsState = createSelector(selectAnnotationsState, state => state.polygons);
 const selectAllPolygons = createSelector(selectPolygonsState, polygons.selectAll);
+
+/** Every known image by id (annotated-images D2: whether one already has a title). */
+export const selectImageEntities = createSelector(selectImagesState, state => state.entities);
 
 export const selectAnnotationsHydrated = createSelector(selectAnnotationsState, state => state.hydrated);
 
@@ -79,3 +84,88 @@ export function selectViewerImage(imageId: string): MemoizedSelector<object, Vie
         state.viewerImage?.imageId === imageId ? state.viewerImage.source : null,
     );
 }
+
+/** Annotated-images D3: what the library said about each image looked up this session. */
+export const selectLookups = createSelector(selectAnnotationsState, state => state.lookups);
+const selectImagesPanel = createSelector(selectAnnotationsState, state => state.imagesPanel);
+const selectSavedOfflineIds = createSelector(selectImagesPanel, panel => panel.savedOfflineIds);
+const selectSavedOfflineThumbnails = createSelector(selectImagesPanel, panel => panel.savedOfflineThumbnails);
+
+/** Annotated-images FR-004: the images panel is open. */
+export const selectImagesPanelOpen = createSelector(selectImagesPanel, panel => panel.isOpen);
+
+/** Annotated-images FR-019: the device is offline and the panel knows which images are saved on it. */
+export const selectImagesPanelOffline = createSelector(selectSavedOfflineIds, ids => ids !== null);
+
+/** Annotated-images FR-007, D3: what the library said about one image this session, if it was asked. */
+export function selectLookup(imageId: string): MemoizedSelector<object, Lookup | null> {
+    return createSelector(selectLookups, lookups => lookups[imageId] ?? null);
+}
+
+/**
+ * Annotated-images FR-006–FR-008, FR-017, FR-019: every image the page shows with at least one polygon,
+ * the one changed most recently first — its time is its current polygons' latest `changedAt`, so deleting
+ * a polygon never moves an image up — then by title, A to Z. Memoised on the collections it reads.
+ */
+export const selectAnnotatedImageItems = createSelector(
+    selectImagesState,
+    selectAllPolygons,
+    selectLookups,
+    selectSavedOfflineIds,
+    selectSavedOfflineThumbnails,
+    (imageState, all, lookups, savedIds, savedThumbnails): readonly AnnotatedImageItem[] => {
+        const groups = new Map<string, { count: number; changedAt: number }>();
+        for (const polygon of all) {
+            const group = groups.get(polygon.imageId);
+            if (group) {
+                group.count += 1;
+                group.changedAt = Math.max(group.changedAt, polygon.changedAt);
+            } else {
+                groups.set(polygon.imageId, { count: 1, changedAt: polygon.changedAt });
+            }
+        }
+        const saved = savedIds === null ? null : new Set(savedIds);
+        const items: AnnotatedImageItem[] = [];
+        for (const [id, { count, changedAt }] of groups) {
+            const lookup = lookups[id];
+            const found = lookup?.status === 'found' ? lookup.result : null;
+            items.push({
+                id,
+                title:
+                    knownTitle(imageState.entities[id]?.title) ??
+                    (found === null ? undefined : toImageTitle(found.title)) ??
+                    UNTITLED_IMAGE,
+                polygonCount: count,
+                changedAt,
+                thumbnailUrl: found?.thumbnailUrl ?? null,
+                savedThumbnail: saved === null ? null : (savedThumbnails[id] ?? null),
+                needsConnection: saved !== null && !saved.has(id),
+            });
+        }
+        return items.sort(byRecentChange);
+    },
+);
+
+function byRecentChange(a: AnnotatedImageItem, b: AnnotatedImageItem): number {
+    if (a.changedAt !== b.changedAt) return b.changedAt - a.changedAt;
+    const byTitle = a.title.localeCompare(b.title, 'en');
+    if (byTitle !== 0) return byTitle;
+    if (a.id === b.id) return 0;
+    return a.id < b.id ? -1 : 1;
+}
+
+/** Annotated-images FR-021: how many images are listed. */
+export const selectAnnotatedImageCount = createSelector(selectAnnotatedImageItems, items => items.length);
+
+/**
+ * Annotated-images FR-009: loading until the device's polygons — and, signed in, the account's session
+ * (the device copy gate holds hydration) — are known; never "empty" before that.
+ */
+export const selectImagesPanelView = createSelector(
+    selectAnnotationsHydrated,
+    selectAnnotatedImageItems,
+    (hydrated, items): ImagesPanelView => {
+        if (!hydrated) return { status: 'loading' };
+        return items.length === 0 ? { status: 'empty' } : { status: 'ready', items };
+    },
+);

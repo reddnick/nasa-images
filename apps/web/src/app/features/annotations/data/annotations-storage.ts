@@ -4,6 +4,7 @@ import { Observable } from 'rxjs';
 import { ANNOTATIONS_CONFIG } from '../../../core/config/annotations-config.token';
 import { AppLogger } from '../../../core/logging/app-logger';
 import { BrowserStorage, StorageChange } from '../../../core/storage/browser-storage';
+import { isRecord } from '../../../core/validation/checked';
 
 import { AnnotatedImage, Polygon } from './annotation.models';
 import { PersistedAnnotations, persistedAnnotationsSchema } from './annotations.schemas';
@@ -41,7 +42,7 @@ export class AnnotationsStorage {
     read(raw: string | null): AnnotationsSnapshot {
         if (raw === null) return EMPTY_SNAPSHOT;
 
-        const parsed = persistedAnnotationsSchema.safeParse(parseJson(raw));
+        const parsed = persistedAnnotationsSchema.safeParse(withoutBlankTitles(parseJson(raw)));
         if (!parsed.success) {
             this.logger.warn('Stored annotations are unreadable; starting without any', {
                 key: this.config.storageKey,
@@ -74,6 +75,25 @@ export class AnnotationsStorage {
     changes(): Observable<StorageChange> {
         return this.storage.changes(this.config.storageKey);
     }
+}
+
+/**
+ * Annotated-images (owner 2026-12-07: "Treat \"\" as a missing title"), polygon-editor FR-017 (changed
+ * 2026-12-07): an empty or whitespace-only title is no title, not unreadable data — removed before the
+ * schema (which wants 1–500 characters) reads the image, so the image and its polygons are kept and the
+ * library's title is fetched as for any untitled image.
+ */
+function withoutBlankTitles(document: unknown): unknown {
+    if (!isRecord(document) || !Array.isArray(document['images'])) return document;
+    const images: unknown[] = document['images'];
+    return {
+        ...document,
+        images: images.map(image => {
+            if (!isRecord(image) || typeof image['title'] !== 'string' || image['title'].trim() !== '') return image;
+            const { title: _blank, ...untitled } = image;
+            return untitled;
+        }),
+    };
 }
 
 /** A syntax error is not an exception here — it is a document the schema will refuse. */

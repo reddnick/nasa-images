@@ -9,3 +9,11 @@ export function toImageTitle(raw: string): string | undefined {
     const title = raw.trim().slice(0, MAX_IMAGE_TITLE_LENGTH);
     return title.length > 0 ? title : undefined;
 }
+
+/**
+ * A stored title as it may be shown: `undefined` when there is none — or only whitespace, from older data
+ * or another device (annotated-images FR-008, QA 2026-12-07 BUG 2).
+ */
+export function knownTitle(title: string | undefined): string | undefined {
+    return title === undefined ? undefined : toImageTitle(title);
+}

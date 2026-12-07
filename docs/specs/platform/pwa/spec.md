@@ -4,7 +4,7 @@ domain: platform
 status: Approved
 owner: '@reddnick'
 created: 2026-12-04
-updated: 2026-12-06
+updated: 2026-12-07
 plan: ./plan.md
 related-adrs: [ADR-0010, ADR-0012]
 supersedes: null
@@ -377,8 +377,11 @@ polygon is still there.
   offline. Online, a search MUST behave exactly as `search/typeahead-results`
   specifies, including its 5-minute in-memory rule, and MUST never show
   saved results — not first, not as a fallback.
-- **FR-011** _(changed 2026-12-05)_: The larger image of every result
-  opened in the viewer, and the thumbnail of every row of saved results
+- **FR-011** _(changed 2026-12-05, 2026-12-07)_: The larger image of
+  every result opened in the viewer — and of every image opened in the
+  viewer from `annotations/annotated-images`' images panel, which counts as
+  opened in the viewer (owner, 2026-12-07: "Yes, save it") — and the
+  thumbnail of every row of saved results
   once that row has been shown on screen, MUST be saved for offline use
   within the limits of FR-026; no other image MUST be saved, and the
   thumbnail of a row never shown MUST NOT be downloaded for saving. A

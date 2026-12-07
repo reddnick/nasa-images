@@ -9,7 +9,7 @@ import { CACHE_POLICY } from './http-context.tokens';
  * Serves GETs that carry a `CACHE_POLICY` from memory (FR-014) and merges
  * identical requests that are still in flight into one network call
  * (FR-015). Everything else passes straight through. Errors are never
- * cached; the in-flight entry is dropped on completion, error or when the
+ * cached, nor an answer the policy's `isValid` refuses; the in-flight entry is dropped on completion, error or when the
  * last subscriber abandons it — one tick later, so a `switchMap` that
  * drops a phrase and re-requests the same phrase in the same turn (clear,
  * retype) joins the request instead of aborting and repeating it (QA bug,
@@ -36,7 +36,11 @@ export const cacheInterceptor: HttpInterceptorFn = (request, next) => {
 
     const shared = next(request).pipe(
         filter((event): event is HttpResponse<unknown> => event instanceof HttpResponse),
-        tap(response => cache.set(policy.group, key, response, policy.ttlMs)),
+        tap(response => {
+            if (policy.isValid === undefined || policy.isValid(response.body)) {
+                cache.set(policy.group, key, response, policy.ttlMs);
+            }
+        }),
         finalize(() => cache.untrack(key)),
         share({
             connector: () => new ReplaySubject<HttpResponse<unknown>>(1),

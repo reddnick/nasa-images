@@ -8,6 +8,28 @@ type Box = { x: number; y: number; width: number; height: number } | null;
 const title = (page: Page): Locator => page.getByRole('link', { name: 'NASA Image Search' });
 const field = (page: Page): Locator => page.getByRole('combobox', { name: 'Search phrase' });
 const hint = (page: Page): Locator => page.getByText('Search the NASA image library');
+const imagesControl = (page: Page): Locator => page.getByRole('button', { name: 'Images with polygons' });
+
+/** Annotated-images: one polygon on a titled image, as the browser profile keeps it. */
+const ANNOTATED = {
+    version: 1,
+    images: [{ id: 'moon-0', frameWidth: 400, frameHeight: 300, title: 'Secret title of an annotated image' }],
+    polygons: [
+        {
+            id: 'p1',
+            imageId: 'moon-0',
+            vertices: [
+                { x: 0, y: 0 },
+                { x: 10, y: 0 },
+                { x: 5, y: 8 },
+            ],
+            rotation: 0,
+            colorIndex: 0,
+            order: 0,
+            createdAt: 1,
+        },
+    ],
+};
 
 /** Hydration's own errors (NG05xx) say the page the app took over was not the page it would draw. */
 function hydrationErrors(page: Page): string[] {
@@ -57,6 +79,48 @@ test.describe('platform/prerender: the app takes over the shown page (User Story
         expect(after).toEqual(before);
         await expect(field(page)).toBeFocused();
         expect(errors).toEqual([]);
+    });
+
+    for (const device of ['with annotated images', 'without annotated images'] as const) {
+        test(`annotated-images FR-024, SC-005: "Images with polygons" keeps its box at takeover, ${device}`, async ({
+            page,
+        }) => {
+            const errors = hydrationErrors(page);
+            await mockNasa(page, {});
+            if (device === 'with annotated images') {
+                await page.addInitScript(value => {
+                    localStorage.setItem('nasa-search.annotations.v1', value);
+                }, JSON.stringify(ANNOTATED));
+            }
+            const { release } = await openHeld(page);
+            await expect(imagesControl(page)).toBeVisible();
+            await expect(imagesControl(page)).toHaveAttribute('aria-expanded', 'false');
+            const before: Box[] = [await field(page).boundingBox(), await imagesControl(page).boundingBox()];
+
+            await release();
+
+            const after: Box[] = [await field(page).boundingBox(), await imagesControl(page).boundingBox()];
+            expect(after).toEqual(before);
+            await expect(imagesControl(page)).toHaveAttribute('aria-expanded', 'false');
+            await expect(field(page)).toBeFocused();
+            expect(errors).toEqual([]);
+        });
+    }
+
+    test('annotated-images FR-025: the control pressed before takeover opens nothing; after it, the panel opens', async ({
+        page,
+    }) => {
+        await mockNasa(page, {});
+        const { release } = await openHeld(page);
+        await imagesControl(page).click();
+        await expect(page.getByRole('listbox', { name: 'Images with polygons' })).toHaveCount(0);
+        await expect(page.getByText('No images with polygons yet')).toHaveCount(0);
+
+        await release();
+
+        await expect(imagesControl(page)).toHaveAttribute('aria-expanded', 'false');
+        await imagesControl(page).click();
+        await expect(page.getByText('No images with polygons yet')).toBeVisible();
     });
 
     test('FR-010: "moon" typed before takeover is kept with its caret and searched once', async ({ page }) => {

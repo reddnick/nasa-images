@@ -8,6 +8,11 @@ import { HttpContextToken } from '@angular/common/http';
 export interface CachePolicy {
     readonly group: string;
     readonly ttlMs?: number;
+    /**
+     * Whether a successful answer has the shape its caller expects; one that does not is passed on but
+     * never kept, so a malformed body is not replayed for the whole TTL (review MEDIUM 3). Absent: kept.
+     */
+    readonly isValid?: (body: unknown) => boolean;
 }
 
 export const CACHE_POLICY = new HttpContextToken<CachePolicy | null>(() => null);

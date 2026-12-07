@@ -265,6 +265,27 @@ describe('OfflineStore', () => {
         expect(await savedKeys()).toEqual(['image:b', 'image:d']);
     });
 
+    it('annotated-images FR-019: the ids of the saved images, and only of images', async () => {
+        configure();
+        await putImage('a', 10, true);
+        await putImage('b', 10);
+        await putThumbnail('https://images-assets.nasa.gov/image/c/c~thumb.jpg', 10);
+        await putResults('moon', []);
+
+        expect([...(await store.savedImageIds())].sort()).toEqual(['a', 'b']);
+    });
+
+    it('QA 2026-12-07 BUG 1: the saved thumbnails by the image they show, read off their asset URLs', async () => {
+        configure();
+        const thumb = (id: string): string => `https://images-assets.nasa.gov/image/${id}/${id}~thumb.jpg`;
+        await putResults('moon', [thumb('a'), thumb('b')]);
+        await putThumbnail(thumb('a'), 10);
+        await putThumbnail(thumb('b'), 10);
+        await putImage('c', 10);
+
+        expect(await store.savedThumbnailUrls()).toEqual({ a: thumb('a'), b: thumb('b') });
+    });
+
     it('FR-011: removing a batch by key takes its thumbnails no other batch lists', async () => {
         configure();
         await putResults('mars', ['t1']);
@@ -329,6 +350,8 @@ describe('OfflineStore', () => {
         expect(await store.keepResults([])).toBe(false);
         expect(await store.setPolygons([])).toBe(false);
         expect(await store.clear()).toBe(false);
+        expect(await store.savedImageIds()).toEqual([]);
+        expect(await store.savedThumbnailUrls()).toEqual({});
         expect(removed).toEqual([]);
     });
 });

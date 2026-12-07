@@ -1,5 +1,7 @@
 import { createActionGroup, emptyProps, props } from '@ngrx/store';
 
+import { AppError } from '../../../core/error/app-error';
+import { SearchImage, SearchResult } from '../../search';
 import { AnnotatedImage, Polygon, Vertex } from '../data/annotation.models';
 
 /** A polygon as the editor closes it; the reducer gives it its rotation, colour and place in the stack. */
@@ -19,10 +21,14 @@ export interface RemoteAnnotations {
 
 /**
  * PWA FR-006, FR-012: where the viewer's picture comes from — the network (the search result's URL, as
- * before), a saved copy shown through an object URL, or nowhere while offline.
+ * before), a saved copy shown through an object URL, or nowhere while offline. Annotated-images FR-012,
+ * FR-016: a viewer opened from the images panel takes its network picture from the library lookup
+ * (`image`); without one it has none, and shows its error.
  */
 export type ViewerImageSource =
-    { readonly kind: 'network' } | { readonly kind: 'saved'; readonly src: string } | { readonly kind: 'unavailable' };
+    | { readonly kind: 'network'; readonly image?: SearchImage }
+    | { readonly kind: 'saved'; readonly src: string }
+    | { readonly kind: 'unavailable' };
 
 /** Events of the polygon editor (ADR-0002, polygon-editor plan § Actions) — one per finished gesture. */
 export const annotationsActions = createActionGroup({
@@ -34,7 +40,11 @@ export const annotationsActions = createActionGroup({
          * The viewer opened an image; its frame is known when the search result had dimensions (FR-001,
          * FR-002), and its title is the search result's (sync FR-007).
          */
-        'Viewer Opened': props<{ image: AnnotatedImage | { readonly id: string; readonly title?: string } }>(),
+        'Viewer Opened': props<{
+            image: AnnotatedImage | { readonly id: string; readonly title?: string };
+            /** Annotated-images FR-012: opened from the images panel, so its picture comes from a lookup. */
+            isFromPanel?: boolean;
+        }>(),
         /** PWA FR-015 (QA 2026-12-06 SPEC-GAP): the viewer closed — an update waiting for it may go ahead. */
         'Viewer Closed': emptyProps(),
         /**
@@ -76,5 +86,25 @@ export const annotationsActions = createActionGroup({
         'Image Loaded': props<{ resultId: string; url: string }>(),
         /** PWA User Story 2 scenario 5: "Try again" on the viewer's picture. */
         'Viewer Retried': props<{ imageId: string }>(),
+        /** Annotated-images FR-004: the images panel was opened or closed. */
+        'Images Panel Toggled': props<{ open: boolean }>(),
+        /** Annotated-images FR-010 (D3): the panel's items near the visible part, top to bottom. */
+        'Images Visible': props<{ ids: readonly string[] }>(),
+        /** Annotated-images D1, D3: the library is being asked for one image. */
+        'Image Lookup Started': props<{ imageId: string }>(),
+        /** Annotated-images FR-007, FR-008, FR-016: the library's item for the image, `null` when it has none. */
+        'Image Looked Up': props<{ imageId: string; result: SearchResult | null }>(),
+        /** Annotated-images D3: the lookup failed; it is tried again the next time the item is shown. */
+        'Image Lookup Failed': props<{ imageId: string; error: AppError }>(),
+        /** Annotated-images FR-012, FR-013: an image was chosen in the panel — the viewer opens, no search. */
+        'Annotated Image Chosen': props<{ imageId: string }>(),
+        /**
+         * Annotated-images FR-019: offline, the images saved on the device (`null` online again) and the saved
+         * thumbnails of the annotated images, by image id, as object URLs (QA 2026-12-07 BUG 1; `{}` online).
+         */
+        'Saved Offline Known': props<{
+            ids: readonly string[] | null;
+            thumbnails: Readonly<Record<string, string>>;
+        }>(),
     },
 });

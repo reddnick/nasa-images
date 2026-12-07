@@ -151,6 +151,21 @@ describe('cacheInterceptor', () => {
         await expect(second).resolves.toEqual({ recovered: true });
     });
 
+    it('review MEDIUM 3: an answer the policy says is not valid is passed on but never cached', async () => {
+        const isValid = (body: unknown): boolean => typeof body === 'object' && body !== null && 'ok' in body;
+        const policy = { context: new HttpContext().set(CACHE_POLICY, { group: 'moon', isValid }) };
+        const first = firstValueFrom(http.get('/search?q=moon', policy));
+        backend.expectOne('/search?q=moon').flush({ broken: true });
+        await expect(first).resolves.toEqual({ broken: true });
+
+        const second = firstValueFrom(http.get('/search?q=moon', policy));
+        backend.expectOne('/search?q=moon').flush({ ok: 1 });
+        await expect(second).resolves.toEqual({ ok: 1 });
+        const third = firstValueFrom(http.get('/search?q=moon', policy));
+        backend.expectNone('/search?q=moon');
+        await expect(third).resolves.toEqual({ ok: 1 });
+    });
+
     it('FR-014: non-GET requests are never cached or shared', async () => {
         const first = firstValueFrom(http.post('/search', {}, cached('moon')));
         const second = firstValueFrom(http.post('/search', {}, cached('moon')));

@@ -1,9 +1,11 @@
+import { Component } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { By } from '@angular/platform-browser';
 import { Action } from '@ngrx/store';
 import { MockStore, provideMockStore } from '@ngrx/store/testing';
 
 import { createAppError } from '../../../../core/error/app-error';
+import { SEARCH_ROW_EXTRA } from '../../../../core/ui/search-row-extra.token';
 import { LazyDialog } from '../../../../shared';
 import { ResultListComponent } from '../../components/result-list/result-list.component';
 import { SearchBoxComponent } from '../../components/search-box/search-box.component';
@@ -51,6 +53,12 @@ const HISTORY: HistoryState = [
     historyActions.remembered({ phrase: 'moon landing', matchCount: 5, at: 1_000 }),
     historyActions.remembered({ phrase: 'mars rover', matchCount: 3, at: 2_000 }),
 ].reduce((state, action) => historyReducer(state, action), initialHistoryState);
+
+@Component({
+    selector: 'app-row-extra-stub',
+    template: '<button type="button" aria-label="Images with polygons"></button>',
+})
+class RowExtraStubComponent {}
 
 describe('SearchPage', () => {
     let fixture: ComponentFixture<SearchPage>;
@@ -108,8 +116,37 @@ describe('SearchPage', () => {
 
     it('FR-018: idle shows a hint and no list', async () => {
         await render(initialSearchState);
-        expect(host.textContent).toMatch(/as you type/i);
+        expect(host.textContent).toContain('Search the NASA image library');
+        // FR-018 (changed 2026-12-06): the owner dropped the sentence that explained searching by typing.
+        expect(host.textContent).not.toMatch(/results appear as you type/i);
         expect(host.querySelector('[role="listbox"]')).toBeNull();
+    });
+
+    describe("annotated-images FR-001, FR-002 (ADR-0015): the row's extra slot", () => {
+        const rowButtons = (): string[] =>
+            Array.from(host.querySelectorAll('[data-search-row] button')).map(b => b.getAttribute('aria-label') ?? '');
+
+        it('renders what the routes put in the slot, after "Clear history", on the field\'s row', async () => {
+            TestBed.overrideProvider(SEARCH_ROW_EXTRA, { useValue: RowExtraStubComponent });
+            await render(initialSearchState, HISTORY);
+            const row = host.querySelector('[data-search-row]');
+            expect(row?.querySelector('input[type="search"]')).not.toBeNull();
+            expect(rowButtons()).toEqual(['Clear history', 'Images with polygons']);
+        });
+
+        it('keeps its place when "Clear history" is not shown', async () => {
+            TestBed.overrideProvider(SEARCH_ROW_EXTRA, { useValue: RowExtraStubComponent });
+            await render(initialSearchState);
+            expect(rowButtons()).toEqual(['Images with polygons']);
+            // The history slot still holds its space, so the extra never moves (FR-002).
+            expect(host.querySelector('[data-clear-history-slot]')).not.toBeNull();
+        });
+
+        it('renders nothing extra when the routes put nothing there', async () => {
+            await render(initialSearchState, HISTORY);
+            expect(rowButtons()).toEqual(['Clear history']);
+            expect(host.querySelector('[data-search-row-extra]')).toBeNull();
+        });
     });
 
     it('FR-004: a too-short phrase shows the minimum length', async () => {

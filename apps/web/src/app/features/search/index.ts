@@ -2,6 +2,7 @@
 // Other domains import from here and nowhere deeper.
 export type { SearchBatch, SearchImage, SearchResult } from './data/search.models';
 export { normalisePhrase } from './data/phrase';
+export { NasaImagesApi } from './data/nasa-images.api';
 export { NOT_FOUND_ROUTES, SEARCH_ROUTES } from './search.routes';
 export { searchActions } from './state/search.actions';
 export { selectPhrase, selectResultById } from './state/search.selectors';

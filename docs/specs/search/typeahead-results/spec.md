@@ -62,6 +62,9 @@ results; clear the field and confirm the list returns to its initial state.
 7. **Given** the user searched "moon", moved on to "mars", and returns to
    "moon" within the cache lifetime, **When** they pause, **Then** the
    "moon" results appear immediately, without a new request.
+8. **Given** the page has just loaded, **When** nothing has been typed,
+   **Then** the list area shows the title "Search the NASA image library"
+   and no sentence about how results appear (FR-018, changed 2026-12-06).
 
 ---
 
@@ -279,10 +282,14 @@ only; run an automated accessibility audit on the page with results shown.
 
 **States and feedback**
 
-- **FR-018**: The list area MUST render exactly one of: initial hint,
-  loading, results (with optional "loading more", "end", "maximum reached"
-  or "batch failed" tail), empty, error. Each state MUST be visually
-  distinct and keep the layout stable.
+- **FR-018** _(changed 2026-12-06)_: The list area MUST render exactly one
+  of: initial hint, loading, results (with optional "loading more", "end",
+  "maximum reached" or "batch failed" tail), empty, error. Each state MUST
+  be visually distinct and keep the layout stable. The initial hint MUST
+  be the title "Search the NASA image library" alone; it MUST NOT carry
+  the sentence "Results appear as you type — no button, no Enter." (owner,
+  2026-12-06: "I would remove that"). Searching from typing alone (FR-001)
+  is unchanged; only the sentence that described it goes.
 - **FR-019**: Every error state MUST offer a "Try again" action that repeats
   only the failed search or batch.
 - **FR-020**: The empty state MUST name the phrase that matched nothing.
