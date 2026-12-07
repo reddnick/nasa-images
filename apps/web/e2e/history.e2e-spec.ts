@@ -363,8 +363,14 @@ test.describe('query history', () => {
         page,
         context,
     }) => {
-        // The dev server serves `@angular/material/dialog` as its own dependency file; the prefetch asks for it.
-        const prefetched = page.waitForResponse(response => /material_dialog/.test(response.url()));
+        // The prefetch asks for the script that holds the dialog's code. Which file that is depends on the dev
+        // server: its own dependency file when dependencies are prebundled, a lazy chunk when they are not
+        // (on CI, where the Angular CLI turns its disk cache off) — so the script is found by its content.
+        const prefetched = page.waitForResponse(
+            async response =>
+                response.request().resourceType() === 'script' &&
+                (await response.text()).includes('mat-mdc-dialog-container'),
+        );
         await openSearch(page, SEEDED);
         await prefetched;
         await page.waitForLoadState('networkidle');
