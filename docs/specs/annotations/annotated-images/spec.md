@@ -423,7 +423,7 @@ images control before and after takeover.
 
 **Offline** (`platform/pwa`)
 
-- **FR-019** _(resolved 2026-12-06, Q8 A)_: Offline, the panel MUST list
+- **FR-019** _(resolved 2026-12-06, Q8 A; changed 2026-12-07)_: Offline, the panel MUST list
   the same images as online. Choosing an image whose larger image is saved
   on the device MUST open the viewer with every action working
   (`platform/pwa` FR-006). An image whose larger image is not saved MUST
@@ -437,6 +437,10 @@ images control before and after takeover.
   placeholder with the same wording. The marks MUST go within 1 s of the
   connection returning (as `platform/pwa` FR-019). The panel MUST NOT save
   images for offline use beyond what `platform/pwa` FR-011 saves.
+  _(changed 2026-12-07)_ An image opened from the panel counts as opened
+  in the viewer: its larger image MUST be saved for offline use exactly as
+  `platform/pwa` FR-011 saves a result's (owner, 2026-12-07: "Yes, save
+  it"); showing the panel saves nothing.
 
 **Keyboard, assistive technology and presentation**
 

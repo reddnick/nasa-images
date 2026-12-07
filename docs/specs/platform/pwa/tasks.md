@@ -123,6 +123,12 @@ were written the same day (owner: "ADR for PWA (T600–T602)").
 - [x] T699 `/review` — findings fixed or answered — typescript, silent-failure and security reviews, no CRITICAL; owner 2026-12-06: fix all. HIGH 1–2 b8e3bed + 3bf0b9e (platform 63/63), HIGH 3 23ddb3e, HIGH 4 0d86a10, MEDIUM 5 01a5268 (account 293/293), MEDIUM 6 a180607, MEDIUM 7 478b430 (search 329/329), MEDIUM 8 ecf096c, MEDIUM 9 dbecfad. The two open points answered: offline sign-out after an offline start 976af25 + 9286ba9 (e2e), suggestions busy only after use cc6e0d9. `pnpm verify` green after them (web 1523/1523, scripts 73/73, web e2e 248/248, prebuilt 105/105, api 317/317 + 140/140); `test:e2e:pwa` 19 passed
 - [x] T700 `/qa docs/specs/platform/pwa/spec.md` — report path, BUGs fixed and re-tested — run 1: `.qa/reports/2026-12-06-platform-pwa.md` (9 BUG, 1 SPEC-GAP); SPEC-GAP and BUGs 1, 3–7 fixed in `60d13f4..3fecd81` (8 browser journeys red on 479fc05, then green); BUG 2 fixed by compare-and-set (owner: "Compare-and-set", `c724a78` red, then green); BUGs 8, 9 and the rest of BUG 3 accepted into the spec (owner); re-test: `.qa/reports/2026-12-06-platform-pwa-retest.md` (f524fd0) — earlier findings fixed or as amended, 2 new BUGs fixed (journeys red in `231fb5b`, then green); re-test 2: `.qa/reports/2026-12-06-platform-pwa-retest-2.md` (c87388a) — every earlier finding fixed, 1 new BUG (Low, the bar covered the footer's version) fixed (journey red in `0605f85`, then green in `a87d1b8`)
 
+## 2026-12-07 — FR-011: an image opened from the images panel is saved
+
+Owner, 2026-12-07 (QA SPEC-GAP of `annotations/annotated-images`): "Yes, save it" — an image opened from the images panel counts as opened in the viewer, so its larger image is saved exactly as for a result. The code already did (`saveViewerImage` saves what `imageLoaded` reports, the looked-up URL for a panel viewer); FR-011 is reworded.
+
+- [x] T701 FR-011 says an image opened from the images panel is saved like a result — done as [`annotations/annotated-images`](../../annotations/annotated-images/tasks.md) (the PWA journey of its User Story 5 opens one from the panel online and offline, 1a882e5)
+
 ## Open
 
 - ~~The plan is Approved (owner, 2026-12-05: "Approved, implementation after the sync merge"); implementation starts once sync is on main.~~ Done: the plan is Implemented (2026-12-06).
