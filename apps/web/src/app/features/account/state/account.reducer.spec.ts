@@ -120,6 +120,11 @@ describe('account reducer', () => {
             expect(next.session).toEqual({ status: 'checking' });
         });
 
+        it('FR-025: an automatic re-check of an unavailable account is silent — it stays "unavailable"', () => {
+            const state = withSession(SESSIONS.unavailable);
+            expect(reduce(state, accountActions.sessionRecheckDue())).toBe(state);
+        });
+
         it.each([SESSIONS.checking, SESSIONS['signed-in'], SESSIONS['signed-out']])(
             'a re-check from %o is silent',
             session => {

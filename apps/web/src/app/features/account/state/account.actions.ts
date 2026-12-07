@@ -26,6 +26,8 @@ export const accountActions = createActionGroup({
         'Session Confirmed': props<{ account: Account }>(),
         'Session Absent': props<{ reason: AbsentReason }>(),
         'Session Check Failed': props<{ error: AccountError }>(),
+        /** FR-025: the automatic re-check of an account found unavailable — silent, unlike a requested one. */
+        'Session Recheck Due': emptyProps(),
         /** The server stopped accepting the session while in use (sync FR-017, FR-024). */
         'Session Lost': props<{ reason: 'session-expired' | 'account-deleted' }>(),
         /**

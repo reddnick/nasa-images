@@ -22,6 +22,7 @@ import {
     takeUntil,
     tap,
     throwError,
+    timer,
     withLatestFrom,
 } from 'rxjs';
 
@@ -107,6 +108,7 @@ function endedIn(value: string | null): SessionEndedElsewhere | null {
 const CHECK_TRIGGERS: ReadonlySet<string> = new Set([
     ROOT_EFFECTS_INIT,
     accountActions.sessionCheckRequested.type,
+    accountActions.sessionRecheckDue.type,
     accountActions.sessionChangedElsewhere.type,
 ]);
 
@@ -408,6 +410,33 @@ const recheckSessionWhenOnline = createEffect(
     { functional: true },
 );
 
+/** FR-025: how long after a failed check an account found unavailable is asked about again. */
+export const UNAVAILABLE_RECHECK_MS = 15_000;
+
+/**
+ * FR-025 (added 2026-12-07, owner: "Ping + auto-retry"): a free API instance wakes from sleep in about a
+ * minute, longer than a check waits. While online, an account still unavailable after a failed check is
+ * asked about again 15 s later; a failed re-check schedules the next, an answer ends the chain. Offline the
+ * chain stops — `recheckSessionWhenOnline` starts it again when the connection returns.
+ */
+const recheckWhileUnavailable = createEffect(
+    (
+        actions$ = inject(Actions),
+        session$: Observable<Session> = inject(Store).select(selectSession),
+        isOnlineNow: () => boolean = inject(NETWORK_ONLINE_NOW),
+        afterMs: number = UNAVAILABLE_RECHECK_MS,
+    ) => {
+        return actions$.pipe(
+            ofType(accountActions.sessionCheckFailed),
+            switchMap(() => timer(afterMs)),
+            withLatestFrom(session$),
+            filter(([, session]) => session.status === 'unavailable' && isOnlineNow()),
+            map(() => accountActions.sessionRecheckDue()),
+        );
+    },
+    { functional: true },
+);
+
 /** FR-013 */
 const signOutOthers = createEffect(
     (actions$ = inject(Actions), api: AccountApi = inject(AccountApi), logger: AppLogger = inject(AppLogger)) => {
@@ -633,6 +662,7 @@ export const accountEffects = {
     signOut,
     settlePendingSignOut,
     recheckSessionWhenOnline,
+    recheckWhileUnavailable,
     signOutOthers,
     changePassword,
     deleteAccount,

@@ -81,6 +81,14 @@ describe('account effects', () => {
             run(init, cold => cold('--a|', { a: ANN }), accountActions.sessionConfirmed({ account: ANN }));
         });
 
+        it('FR-025: an automatic re-check asks the server like any other check', () => {
+            run(
+                accountActions.sessionRecheckDue(),
+                cold => cold('--a|', { a: ANN }),
+                accountActions.sessionConfirmed({ account: ANN }),
+            );
+        });
+
         it.each([
             ['auth.not-signed-in', 'none'],
             ['auth.session-expired', 'session-expired'],
@@ -1023,6 +1031,66 @@ describe('account effects', () => {
                 const online$ = hot('f--t', { t: true, f: false });
                 const session$ = hot('s', { s: SIGNED_IN });
                 expectObservable(accountEffects.recheckSessionWhenOnline(online$, session$)).toBe('');
+            });
+        });
+    });
+
+    describe('FR-025: an unavailable account is asked about again while online', () => {
+        const UNAVAILABLE: Session = {
+            status: 'unavailable',
+            error: { reason: 'unavailable', message: 'x', fieldIssues: [], retryAfterSeconds: null },
+        };
+        const SIGNED_IN: Session = { status: 'signed-in', account: ANN };
+        const failed = accountActions.sessionCheckFailed({
+            error: { reason: 'unavailable', message: 'x', fieldIssues: [], retryAfterSeconds: null },
+        });
+        const recheck = (
+            actions$: Observable<Action>,
+            session$: Observable<Session>,
+            isOnlineNow: () => boolean,
+        ): Observable<Action> => accountEffects.recheckWhileUnavailable(actions$, session$, isOnlineNow, 15_000);
+
+        it('FR-025: 15 s after a check that left the account unavailable, it asks again', () => {
+            scheduler.run(({ hot, expectObservable }) => {
+                const actions$ = hot('f', { f: failed });
+                const session$ = hot('u', { u: UNAVAILABLE });
+                expectObservable(recheck(actions$, session$, () => true)).toBe('15000ms r', {
+                    r: accountActions.sessionRecheckDue(),
+                });
+            });
+        });
+
+        it('FR-025: each failed re-check schedules the next one', () => {
+            scheduler.run(({ hot, expectObservable }) => {
+                const actions$ = hot('f 15999ms f', { f: failed });
+                const session$ = hot('u', { u: UNAVAILABLE });
+                expectObservable(recheck(actions$, session$, () => true)).toBe('15000ms r 15999ms r', {
+                    r: accountActions.sessionRecheckDue(),
+                });
+            });
+        });
+
+        it('FR-025: offline it does not ask (the connection returning does, User Story 5 scenario 3)', () => {
+            scheduler.run(({ hot, expectObservable }) => {
+                const actions$ = hot('f', { f: failed });
+                const session$ = hot('u', { u: UNAVAILABLE });
+                expectObservable(recheck(actions$, session$, () => false)).toBe('');
+            });
+        });
+
+        it('FR-025: an answer that arrives meanwhile ends the re-checks', () => {
+            scheduler.run(({ hot, expectObservable }) => {
+                const actions$ = hot('f', { f: failed });
+                const session$ = hot('u 9999ms s', { u: UNAVAILABLE, s: SIGNED_IN });
+                expectObservable(recheck(actions$, session$, () => true)).toBe('');
+            });
+        });
+
+        it('FR-025: a failed refresh of a known session is not re-checked this way (review finding 1 keeps it)', () => {
+            scheduler.run(({ hot, expectObservable }) => {
+                const actions$ = hot('f', { f: failed });
+                const session$ = hot('s', { s: SIGNED_IN });
+                expectObservable(recheck(actions$, session$, () => true)).toBe('');
             });
         });
     });
