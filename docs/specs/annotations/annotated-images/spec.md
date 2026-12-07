@@ -509,10 +509,10 @@ images control before and after takeover.
   automated browser jitter around one frame even with nothing to do
   (owner, 2026-12-07: "Accept"). Measured 2026-12-07 on the built app
   with 500 images, two runs each: first items in 13–14 ms (median) on a
-  desktop and 19–20 ms with the processor slowed four times (first
-  opening 14–36 ms); scrolling the whole list, 0 of 239 frames dropped,
-  1.6–2.1 ms of the page's own work per frame on the desktop and
-  2.3–3.0 ms slowed four times.
+  desktop and 19–35 ms with the processor slowed four times (first
+  opening 14–51 ms); scrolling the whole list, 0 of 239 frames dropped,
+  1.4–2.1 ms of the page's own work per frame on the desktop and
+  2.3–4.4 ms slowed four times.
 - **SC-004**: After the last polygon of an image is deleted — in a viewer
   on this device, or on another signed-in device once the change has
   arrived — the image is absent from the panel in 100 % of 20 trials,
