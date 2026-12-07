@@ -170,8 +170,10 @@ Effects:
   `failed` one, not already queued → `mergeMap(…, lookupConcurrency = 4)`
   over `NasaImagesApi.lookup`; an id scrolled away before its turn is
   dropped; offline: nothing (FR-019, PWA FR-012) (D3).
-  `selectAnnotatedImageItems` keeps the object of an item whose fields did
-  not change, so an answered lookup re-renders that item only (SC-003).
+  `AnnotatedImageItemComponent` takes its item's fields as values (title,
+  count, thumbnail, mark), so a list rebuilt after an answered lookup
+  changes the inputs of that item only (SC-003); the selector stays pure
+  (review HIGH 1, 2026-12-07).
 - `keepFetchedTitle` — `imageLookedUp` for an image without a stored title
   → `frameMeasured`-style title write (`toImageTitle`), so persistence and
   sync carry it as today (D2).

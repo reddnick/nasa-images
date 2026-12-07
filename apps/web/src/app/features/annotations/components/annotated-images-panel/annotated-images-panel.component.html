@@ -48,7 +48,10 @@
                 >
                     <app-annotated-image-item
                         *cdkVirtualFor="let item of items(); trackBy: trackById"
-                        [item]="item"
+                        [title]="item.title"
+                        [polygonCount]="item.polygonCount"
+                        [thumbnailUrl]="item.thumbnailUrl"
+                        [needsConnection]="item.needsConnection"
                         [optionId]="optionId(item)"
                         [active]="activeDescendant() === optionId(item)"
                         [offline]="offline()"

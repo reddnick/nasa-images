@@ -46,10 +46,10 @@
 </div>
 
 <div class="min-w-0" aria-hidden="true">
-    <p data-testid="title" class="truncate font-medium text-on-surface">{{ item().title }}</p>
+    <p data-testid="title" class="truncate font-medium text-on-surface">{{ title() }}</p>
     <p class="truncate text-sm text-on-surface-variant">
         {{ count() }}
-        @if (item().needsConnection) {
+        @if (needsConnection()) {
             <span class="ml-1 rounded-sm bg-surface-container-high px-1.5 py-0.5 text-xs text-on-surface">
                 Needs a connection
             </span>

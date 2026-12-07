@@ -251,22 +251,14 @@ describe('annotated-images selectors', () => {
         expect(selectImagesPanelOffline(online)).toBe(false);
     });
 
-    it("SC-003: a lookup answered for one image keeps the other items' objects, so only that item re-renders", () => {
-        const state = reduce(
-            annotationsActions.hydrated({
-                images: [image('A', 'A'), image('B', 'B')],
-                polygons: [polygon('a', 'A', 2), polygon('b', 'B', 1)],
-            }),
+    it('review HIGH 1: the selector holds no state of its own — two stores never share an item', () => {
+        const data = { images: [image('A', 'A')], polygons: [polygon('a', 'A', 1)] };
+        const first = selectAnnotatedImageItems(root(reduce(annotationsActions.hydrated(data))));
+        const second = selectAnnotatedImageItems(
+            root(reduce(annotationsActions.gestureChanged({ active: true }), annotationsActions.hydrated(data))),
         );
-        const before = selectAnnotatedImageItems(root(state));
-        const result = { id: 'B', title: 'B', dateCreated: '', center: null, thumbnailUrl: 'thumb-B', image: null };
-        const after = selectAnnotatedImageItems(
-            root(reducer(state, annotationsActions.imageLookedUp({ imageId: 'B', result }))),
-        );
-        expect(after).not.toBe(before);
-        expect(after[0]).toBe(before[0]);
-        expect(after[1]).not.toBe(before[1]);
-        expect(after[1]?.thumbnailUrl).toBe('thumb-B');
+        expect(second).toEqual(first);
+        expect(second[0]).not.toBe(first[0]);
     });
 
     it('FR-011: the list is memoised — an unrelated change keeps the same items', () => {

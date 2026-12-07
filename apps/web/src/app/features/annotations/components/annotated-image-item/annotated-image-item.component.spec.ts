@@ -22,7 +22,10 @@ describe('AnnotatedImageItemComponent', () => {
         options: { active?: boolean; offline?: boolean } = {},
     ): Promise<void> {
         fixture = TestBed.createComponent(AnnotatedImageItemComponent);
-        fixture.componentRef.setInput('item', item);
+        fixture.componentRef.setInput('title', item.title);
+        fixture.componentRef.setInput('polygonCount', item.polygonCount);
+        fixture.componentRef.setInput('thumbnailUrl', item.thumbnailUrl);
+        fixture.componentRef.setInput('needsConnection', item.needsConnection);
         fixture.componentRef.setInput('optionId', `annotated-image-${item.id}`);
         fixture.componentRef.setInput('active', options.active ?? false);
         fixture.componentRef.setInput('offline', options.offline ?? false);
@@ -90,6 +93,24 @@ describe('AnnotatedImageItemComponent', () => {
         await render({ ...ITEM, needsConnection: true }, { offline: true });
         expect(host.textContent).toContain('Needs a connection');
         expect(host.getAttribute('aria-label')).toBe('Nearside of the Moon, 3 polygons, needs a connection');
+    });
+
+    it('SC-003, review HIGH 1: values in, so an equal item from a new list changes nothing on screen', async () => {
+        await render(ITEM);
+        const img = host.querySelector('img');
+        fixture.componentRef.setInput('title', 'Nearside of the Moon');
+        fixture.componentRef.setInput('thumbnailUrl', ITEM.thumbnailUrl);
+        await fixture.whenStable();
+        expect(host.querySelector('img')).toBe(img);
+    });
+
+    it('FR-007: an item recycled for another image forgets a failed thumbnail', async () => {
+        await render(ITEM);
+        host.querySelector('img')?.dispatchEvent(new Event('error'));
+        await fixture.whenStable();
+        fixture.componentRef.setInput('thumbnailUrl', 'https://images-assets.nasa.gov/image/PIA2/PIA2~thumb.jpg');
+        await fixture.whenStable();
+        expect(host.querySelector('img')?.getAttribute('src')).toContain('PIA2');
     });
 
     it('FR-020: the active item is the selected option', async () => {
