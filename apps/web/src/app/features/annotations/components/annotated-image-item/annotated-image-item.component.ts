@@ -3,8 +3,9 @@ import { Component, computed, input, linkedSignal } from '@angular/core';
 
 /**
  * One item of the images panel (annotated-images FR-007, FR-008, FR-019, FR-021): a fixed-height listbox
- * option with the library's thumbnail in a reserved box — a placeholder when there is none, it fails, or
- * the device is offline (then saying it needs a connection, as a result row does, PWA FR-012) — the
+ * option with the library's thumbnail in a reserved box — offline, the copy saved on the device, else a
+ * placeholder saying it needs a connection (as a result row does, PWA FR-011, FR-012); a placeholder too
+ * when there is none or it fails — the
  * title cut to one line, the polygon count and, offline, the "Needs a connection" mark. Its accessible
  * name carries the full title. Presentational: the panel owns activation and the keyboard. Its inputs are
  * values, not the item object: a list rebuilt with an equal item changes no input, so nothing re-renders
@@ -31,6 +32,8 @@ export class AnnotatedImageItemComponent {
     readonly thumbnailUrl = input<string | null>(null);
     /** FR-019: offline, and its larger image is not saved on the device. */
     readonly needsConnection = input(false);
+    /** FR-007, FR-019 (QA 2026-12-07 BUG 1): offline, the object URL of its thumbnail saved on the device. */
+    readonly savedSrc = input<string | null>(null);
     /** The id `aria-activedescendant` points at. */
     readonly optionId = input.required<string>();
     readonly active = input(false);

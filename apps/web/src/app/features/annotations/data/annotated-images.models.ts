@@ -23,6 +23,8 @@ export interface AnnotatedImageItem {
     readonly changedAt: number;
     /** FR-007: the library's thumbnail, `null` until looked up or when it has none. */
     readonly thumbnailUrl: string | null;
+    /** FR-007, FR-019 (QA 2026-12-07 BUG 1): offline, its thumbnail saved on the device, as an object URL. */
+    readonly savedThumbnail: string | null;
     /** FR-019: offline, and its larger image is not saved on the device. */
     readonly needsConnection: boolean;
 }

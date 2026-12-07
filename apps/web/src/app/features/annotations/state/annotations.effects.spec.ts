@@ -906,31 +906,57 @@ describe('annotations effects', () => {
         });
     });
     describe('annotated-images: images saved for offline use (FR-019)', () => {
-        const known = (ids: readonly string[] | null): Action => annotationsActions.savedOfflineKnown({ ids });
+        const known = (ids: readonly string[] | null, thumbnails: Record<string, string> = {}): Action =>
+            annotationsActions.savedOfflineKnown({ ids, thumbnails });
+        const NO_IMAGES = { source: vi.fn() } as unknown as OfflineImages;
+        const thumb = (id: string): string => `https://images-assets.nasa.gov/image/${id}/${id}~thumb.jpg`;
 
         it('FR-019: the panel opened offline learns which images are saved; online again, the marks go at once', () => {
             scheduler.run(({ hot, cold, expectObservable }) => {
-                const offline = { savedImageIds: vi.fn(() => cold('-i|', { i: ['A'] })) } as unknown as OfflineStore;
+                const offline = {
+                    savedImageIds: vi.fn(() => cold('-(i|)', { i: ['A'] })),
+                    savedThumbnailUrls: vi.fn(() => cold('(t|)', { t: {} })),
+                } as unknown as OfflineStore;
                 const open$ = hot('f-t', { f: false, t: true });
                 const online$ = hot('t-f---t', { t: true, f: false });
-                expectObservable(annotationsEffects.markSavedOffline(open$, online$, offline)).toBe('n--k--n', {
-                    n: known(null),
-                    k: known(['A']),
-                });
+                expectObservable(
+                    annotationsEffects.markSavedOffline(open$, online$, offline, NO_IMAGES, of(['A'])),
+                ).toBe('n--k--n', { n: known(null), k: known(['A']) });
             });
         });
 
         it('FR-019: the connection lost with the panel open reads the saved images then; closed, nothing is read', () => {
             scheduler.run(({ hot, cold, expectObservable, flush }) => {
-                const offline = { savedImageIds: vi.fn(() => cold('i|', { i: ['B'] })) } as unknown as OfflineStore;
+                const offline = {
+                    savedImageIds: vi.fn(() => cold('(i|)', { i: ['B'] })),
+                    savedThumbnailUrls: vi.fn(() => cold('(t|)', { t: {} })),
+                } as unknown as OfflineStore;
                 const open$ = hot('t---f', { t: true, f: false });
                 const online$ = hot('t-f---', { t: true, f: false });
-                expectObservable(annotationsEffects.markSavedOffline(open$, online$, offline)).toBe('n-k', {
-                    n: known(null),
-                    k: known(['B']),
-                });
+                expectObservable(
+                    annotationsEffects.markSavedOffline(open$, online$, offline, NO_IMAGES, of(['B'])),
+                ).toBe('n-k', { n: known(null), k: known(['B']) });
                 flush();
                 expect(offline.savedImageIds).toHaveBeenCalledTimes(1);
+            });
+        });
+
+        it('QA 2026-12-07 BUG 1: offline, the saved thumbnails of the annotated images are shown from the device', () => {
+            scheduler.run(({ hot, cold, expectObservable, flush }) => {
+                const offline = {
+                    savedImageIds: vi.fn(() => cold('(i|)', { i: [] })),
+                    savedThumbnailUrls: vi.fn(() => cold('(t|)', { t: { A: thumb('A'), X: thumb('X') } })),
+                } as unknown as OfflineStore;
+                const images = { source: vi.fn(() => cold('(s|)', { s: 'blob:A' })) } as unknown as OfflineImages;
+                const open$ = hot('t', { t: true });
+                const online$ = hot('f', { f: false });
+                expectObservable(
+                    annotationsEffects.markSavedOffline(open$, online$, offline, images, of(['A', 'B'])),
+                ).toBe('k', { k: known([], { A: 'blob:A' }) });
+                flush();
+                // Only the annotated images' thumbnails are read, not every saved one.
+                expect(images.source).toHaveBeenCalledTimes(1);
+                expect(images.source).toHaveBeenCalledWith(`thumbnail:${thumb('A')}`);
             });
         });
     });

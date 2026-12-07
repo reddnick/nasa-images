@@ -1,10 +1,14 @@
 <!--
-    The thumbnail follows the panel-wide offline(): the panel never shows a saved thumbnail, so offline every
-    one needs a connection. The badge follows needsConnection(): whether this image's larger picture is saved
-    (FR-019, PWA FR-012).
+    Offline the thumbnail is the copy saved on the device, when a shown result row saved it (PWA FR-011), else
+    the placeholder for the whole panel's offline(); the badge follows needsConnection(): whether this
+    image's larger picture is saved (FR-019, PWA FR-012).
 -->
 <div data-testid="thumbnail-box" class="relative h-14 w-14 overflow-hidden rounded-md bg-surface-container-high">
-    @if (offline()) {
+    @if (savedSrc(); as saved) {
+        <!-- A saved thumbnail is a blob: URL, which NgOptimizedImage refuses (NG02952). -->
+        <!-- eslint-disable-next-line @angular-eslint/template/prefer-ngsrc -->
+        <img [src]="saved" alt="" class="absolute inset-0 h-full w-full object-cover" />
+    } @else if (offline()) {
         <div
             data-testid="thumbnail-placeholder"
             title="Needs a connection"

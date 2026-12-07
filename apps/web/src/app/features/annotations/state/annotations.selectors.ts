@@ -89,6 +89,7 @@ export function selectViewerImage(imageId: string): MemoizedSelector<object, Vie
 export const selectLookups = createSelector(selectAnnotationsState, state => state.lookups);
 const selectImagesPanel = createSelector(selectAnnotationsState, state => state.imagesPanel);
 const selectSavedOfflineIds = createSelector(selectImagesPanel, panel => panel.savedOfflineIds);
+const selectSavedOfflineThumbnails = createSelector(selectImagesPanel, panel => panel.savedOfflineThumbnails);
 
 /** Annotated-images FR-004: the images panel is open. */
 export const selectImagesPanelOpen = createSelector(selectImagesPanel, panel => panel.isOpen);
@@ -111,7 +112,8 @@ export const selectAnnotatedImageItems = createSelector(
     selectAllPolygons,
     selectLookups,
     selectSavedOfflineIds,
-    (imageState, all, lookups, savedIds): readonly AnnotatedImageItem[] => {
+    selectSavedOfflineThumbnails,
+    (imageState, all, lookups, savedIds, savedThumbnails): readonly AnnotatedImageItem[] => {
         const groups = new Map<string, { count: number; changedAt: number }>();
         for (const polygon of all) {
             const group = groups.get(polygon.imageId);
@@ -136,6 +138,7 @@ export const selectAnnotatedImageItems = createSelector(
                 polygonCount: count,
                 changedAt,
                 thumbnailUrl: found?.thumbnailUrl ?? null,
+                savedThumbnail: saved === null ? null : (savedThumbnails[id] ?? null),
                 needsConnection: saved !== null && !saved.has(id),
             });
         }

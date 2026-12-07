@@ -98,7 +98,13 @@ export const annotationsActions = createActionGroup({
         'Image Lookup Failed': props<{ imageId: string; error: AppError }>(),
         /** Annotated-images FR-012, FR-013: an image was chosen in the panel — the viewer opens, no search. */
         'Annotated Image Chosen': props<{ imageId: string }>(),
-        /** Annotated-images FR-019: offline, the images saved on the device; `null` online again. */
-        'Saved Offline Known': props<{ ids: readonly string[] | null }>(),
+        /**
+         * Annotated-images FR-019: offline, the images saved on the device (`null` online again) and the saved
+         * thumbnails of the annotated images, by image id, as object URLs (QA 2026-12-07 BUG 1; `{}` online).
+         */
+        'Saved Offline Known': props<{
+            ids: readonly string[] | null;
+            thumbnails: Readonly<Record<string, string>>;
+        }>(),
     },
 });

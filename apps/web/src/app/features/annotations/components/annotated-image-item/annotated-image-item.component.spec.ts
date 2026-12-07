@@ -10,6 +10,7 @@ const ITEM: AnnotatedImageItem = {
     polygonCount: 3,
     changedAt: 1,
     thumbnailUrl: 'https://images-assets.nasa.gov/image/PIA12235/PIA12235~thumb.jpg',
+    savedThumbnail: null,
     needsConnection: false,
 };
 
@@ -26,6 +27,7 @@ describe('AnnotatedImageItemComponent', () => {
         fixture.componentRef.setInput('polygonCount', item.polygonCount);
         fixture.componentRef.setInput('thumbnailUrl', item.thumbnailUrl);
         fixture.componentRef.setInput('needsConnection', item.needsConnection);
+        fixture.componentRef.setInput('savedSrc', item.savedThumbnail);
         fixture.componentRef.setInput('optionId', `annotated-image-${item.id}`);
         fixture.componentRef.setInput('active', options.active ?? false);
         fixture.componentRef.setInput('offline', options.offline ?? false);
@@ -87,6 +89,12 @@ describe('AnnotatedImageItemComponent', () => {
         expect(host.querySelector('[data-testid="thumbnail-placeholder"]')?.getAttribute('title')).toBe(
             'Needs a connection',
         );
+    });
+
+    it('QA 2026-12-07 BUG 1: offline, a thumbnail saved on the device is shown from it, not the placeholder', async () => {
+        await render({ ...ITEM, savedThumbnail: 'blob:saved-thumb' }, { offline: true });
+        expect(host.querySelector('img')?.getAttribute('src')).toBe('blob:saved-thumb');
+        expect(host.querySelector('[data-testid="thumbnail-placeholder"]')).toBeNull();
     });
 
     it('FR-019, FR-021: an image not saved offline is marked "Needs a connection", in its accessible name too', async () => {

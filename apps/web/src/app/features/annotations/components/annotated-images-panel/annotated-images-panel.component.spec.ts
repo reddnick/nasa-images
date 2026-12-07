@@ -11,6 +11,7 @@ const item = (n: number): AnnotatedImageItem => ({
     polygonCount: 1,
     changedAt: 1_000 - n,
     thumbnailUrl: null,
+    savedThumbnail: null,
     needsConnection: false,
 });
 const ready = (count: number): ImagesPanelView => ({

@@ -48,6 +48,8 @@ export interface ImagesPanelState {
     readonly isOpen: boolean;
     /** FR-019: offline, the ids of the images saved on the device; `null` online or not known yet. */
     readonly savedOfflineIds: readonly string[] | null;
+    /** FR-007, FR-019 (QA 2026-12-07 BUG 1): offline, the saved thumbnails by image id (object URLs). */
+    readonly savedOfflineThumbnails: Readonly<Record<string, string>>;
 }
 
 export const initialAnnotationsState: AnnotationsState = {
@@ -59,7 +61,7 @@ export const initialAnnotationsState: AnnotationsState = {
     viewerImage: null,
     isViewerOpen: false,
     lookups: {},
-    imagesPanel: { isOpen: false, savedOfflineIds: null },
+    imagesPanel: { isOpen: false, savedOfflineIds: null, savedOfflineThumbnails: {} },
 };
 
 /** Annotated-images FR-017: a new copy of the polygons keeps only the lookups of the images it holds. */
@@ -242,10 +244,17 @@ export function createAnnotationsReducer(
             ...state,
             lookups: { ...state.lookups, [imageId]: { status: 'failed', error } },
         })),
-        on(annotationsActions.savedOfflineKnown, (state, { ids }): AnnotationsState =>
+        on(annotationsActions.savedOfflineKnown, (state, { ids, thumbnails }): AnnotationsState =>
             ids === null && state.imagesPanel.savedOfflineIds === null
                 ? state
-                : { ...state, imagesPanel: { ...state.imagesPanel, savedOfflineIds: ids } },
+                : {
+                      ...state,
+                      imagesPanel: {
+                          ...state.imagesPanel,
+                          savedOfflineIds: ids,
+                          savedOfflineThumbnails: ids === null ? {} : thumbnails,
+                      },
+                  },
         ),
 
         // The frame stays: it is cheap and the next polygon of the image needs it.

@@ -323,7 +323,10 @@ describe('annotations reducer', () => {
         const error = createAppError('network.unavailable', { status: 503 });
 
         it('starts with no lookups, the panel closed and no saved ids known', () => {
-            expect(reduce()).toMatchObject({ lookups: {}, imagesPanel: { isOpen: false, savedOfflineIds: null } });
+            expect(reduce()).toMatchObject({
+                lookups: {},
+                imagesPanel: { isOpen: false, savedOfflineIds: null, savedOfflineThumbnails: {} },
+            });
         });
 
         it('FR-004: the panel opens and closes; the same state again changes nothing', () => {
@@ -367,10 +370,19 @@ describe('annotations reducer', () => {
         });
 
         it('FR-019: the ids saved for offline use are known while offline and forgotten online', () => {
-            const offline = reduce(annotationsActions.savedOfflineKnown({ ids: ['PIA1'] }));
+            const offline = reduce(
+                annotationsActions.savedOfflineKnown({ ids: ['PIA1'], thumbnails: { PIA1: 'blob:1' } }),
+            );
             expect(offline.imagesPanel.savedOfflineIds).toEqual(['PIA1']);
+            // QA 2026-12-07 BUG 1: and the saved thumbnails, gone again online.
+            expect(offline.imagesPanel.savedOfflineThumbnails).toEqual({ PIA1: 'blob:1' });
             expect(
-                reducer(offline, annotationsActions.savedOfflineKnown({ ids: null })).imagesPanel.savedOfflineIds,
+                reducer(offline, annotationsActions.savedOfflineKnown({ ids: null, thumbnails: {} })).imagesPanel
+                    .savedOfflineThumbnails,
+            ).toEqual({});
+            expect(
+                reducer(offline, annotationsActions.savedOfflineKnown({ ids: null, thumbnails: {} })).imagesPanel
+                    .savedOfflineIds,
             ).toBe(null);
         });
 

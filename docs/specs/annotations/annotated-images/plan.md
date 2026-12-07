@@ -92,21 +92,23 @@ New in the annotations state (memory only):
 
 ### `imagesPanel`
 
-| Field             | Type                        | FR                                    |
-| ----------------- | --------------------------- | ------------------------------------- |
-| `isOpen`          | `boolean`                   | FR-004                                |
-| `savedOfflineIds` | `readonly string[] \| null` | FR-019 (null: not known yet / online) |
+| Field                    | Type                         | FR                                                 |
+| ------------------------ | ---------------------------- | -------------------------------------------------- |
+| `isOpen`                 | `boolean`                    | FR-004                                             |
+| `savedOfflineIds`        | `readonly string[] \| null`  | FR-019 (null: not known yet / online)              |
+| `savedOfflineThumbnails` | `Record<imageId, objectUrl>` | FR-007, FR-019 (offline only; QA 2026-12-07 BUG 1) |
 
 ### `AnnotatedImageItem` (view model, derived — never stored)
 
-| Field             | Source                                                         | FR     |
-| ----------------- | -------------------------------------------------------------- | ------ |
-| `id`              | the image id                                                   | FR-006 |
-| `title`           | stored title, else the lookup's title, else `"Untitled image"` | FR-008 |
-| `polygonCount`    | polygons of the image                                          | FR-007 |
-| `changedAt`       | max `changedAt` of its current polygons                        | FR-006 |
-| `thumbnailUrl`    | the lookup's `thumbnailUrl`, `null` until found / when none    | FR-007 |
-| `needsConnection` | offline and `id` not in `savedOfflineIds`                      | FR-019 |
+| Field             | Source                                                                | FR             |
+| ----------------- | --------------------------------------------------------------------- | -------------- |
+| `id`              | the image id                                                          | FR-006         |
+| `title`           | stored title, else the lookup's title, else `"Untitled image"`        | FR-008         |
+| `polygonCount`    | polygons of the image                                                 | FR-007         |
+| `changedAt`       | max `changedAt` of its current polygons                               | FR-006         |
+| `thumbnailUrl`    | the lookup's `thumbnailUrl`, `null` until found / when none           | FR-007         |
+| `savedThumbnail`  | offline, the thumbnail saved on the device (`savedOfflineThumbnails`) | FR-007, FR-019 |
+| `needsConnection` | offline and `id` not in `savedOfflineIds`                             | FR-019         |
 
 Panel view state (one union, FR-009):
 `{ status: 'loading' } | { status: 'empty' } | { status: 'ready'; items: readonly AnnotatedImageItem[] }`
@@ -201,8 +203,12 @@ null`, title as FR-008); `restoreFocus` returns to the item (FR-015).
   URL, so a larger image opened from the panel is saved too (PWA FR-011).
 - `markSavedOffline` — panel opened while offline, or the connection lost
   with it open → `OfflineStore.savedImageIds()` (new: the ids of `image:`
-  entries) → `savedOfflineKnown`; online again → cleared within 1 s via
-  `NETWORK_ONLINE` (FR-019).
+  entries) and `OfflineStore.savedThumbnailUrls()` (new: saved thumbnails
+  by the image id in their asset URL) → object URLs (`OfflineImages.source`)
+  of the annotated images' saved thumbnails → `savedOfflineKnown { ids,
+thumbnails }`; the item shows a saved thumbnail offline, the placeholder
+  only without one (QA 2026-12-07 BUG 1); online again → cleared within
+  1 s via `NETWORK_ONLINE` (FR-019).
 
 Focus rules in the panel (FR-011, FR-015, FR-020): the focused item is
 tracked by id; when it leaves the list, focus goes to the next, the

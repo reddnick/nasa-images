@@ -211,6 +211,12 @@ test.describe('platform/pwa: the app works offline', () => {
         const panel = page.getByRole('listbox', { name: 'Images with polygons' });
         const item = (title: string): Locator => panel.getByRole('option', { name: new RegExp(`^${title},`) });
 
+        // QA 2026-12-07 BUG 1: online, "moon" is searched, so the shown rows' thumbnails are saved (PWA FR-011).
+        await field(page).fill('moon');
+        await expect(page.locator('#result-moon-0')).toBeVisible();
+        await expect.poll(() => proxy.requests.filter(path => path.includes('~thumb')).length).toBeGreaterThan(1);
+        await field(page).fill('');
+
         // Online: A is opened from the panel, so its larger image is saved (PWA FR-011) — B never is.
         await control.click();
         await item('moon image 0').click();
@@ -229,6 +235,9 @@ test.describe('platform/pwa: the app works offline', () => {
         await expect(item('moon image 1')).toHaveAccessibleName('moon image 1, 1 polygon, needs a connection');
         await expect(item('moon image 0')).toHaveAccessibleName('moon image 0, 1 polygon');
         await expect(item('moon image 1').getByText('Needs a connection')).toBeVisible();
+        // QA 2026-12-07 BUG 1: a thumbnail saved on the device is shown offline, not the placeholder.
+        await expect(item('moon image 0').locator('img')).toHaveAttribute('src', /^blob:/);
+        await expect(item('moon image 0').getByTestId('thumbnail-placeholder')).toHaveCount(0);
 
         // Scenario 1: A opens from its saved copy with its polygon, and drawing works.
         await item('moon image 0').click();

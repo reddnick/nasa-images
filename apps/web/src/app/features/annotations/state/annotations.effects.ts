@@ -17,6 +17,7 @@ import {
     exhaustMap,
     filter,
     finalize,
+    forkJoin,
     first,
     from,
     ignoreElements,
@@ -52,6 +53,7 @@ import { knownTitle, toImageTitle } from '../data/image-title';
 
 import { annotationsActions } from './annotations.actions';
 import {
+    selectAnnotatedImageItems,
     selectAnnotationsHydrated,
     selectGestureActive,
     selectImageEntities,
@@ -547,15 +549,20 @@ const keepFetchedTitle = createEffect(
 );
 
 /**
- * Annotated-images FR-019: offline, the panel marks the images whose larger image is not saved. The saved
- * ids are read when the panel opens offline or the connection drops while it is open; online again, the
- * marks go at once (as PWA FR-019, within 1 s).
+ * Annotated-images FR-019: offline, the panel marks the images whose larger image is not saved, and shows
+ * the annotated images' thumbnails saved on the device (FR-007, QA 2026-12-07 BUG 1) — the placeholder
+ * only for the others. Both are read when the panel opens offline or the connection drops while it is
+ * open; online again, they go at once (as PWA FR-019, within 1 s).
  */
 const markSavedOffline = createEffect(
     (
         panelOpen$: Observable<boolean> = inject(Store).select(selectImagesPanelOpen),
         online$: Observable<boolean> = inject(NETWORK_ONLINE),
-        offline: Pick<OfflineStore, 'savedImageIds'> = inject(OfflineStore),
+        offline: Pick<OfflineStore, 'savedImageIds' | 'savedThumbnailUrls'> = inject(OfflineStore),
+        images: Pick<OfflineImages, 'source'> = inject(OfflineImages),
+        annotatedIds$: Observable<readonly string[]> = inject(Store)
+            .select(selectAnnotatedImageItems)
+            .pipe(map(items => items.map(item => item.id))),
     ) => {
         return combineLatest([panelOpen$, online$]).pipe(
             map(([open, online]): 'online' | 'offline-open' | 'offline-closed' =>
@@ -563,10 +570,39 @@ const markSavedOffline = createEffect(
             ),
             distinctUntilChanged(),
             switchMap(mode => {
-                if (mode === 'online') return of(annotationsActions.savedOfflineKnown({ ids: null }));
+                if (mode === 'online') return of(annotationsActions.savedOfflineKnown({ ids: null, thumbnails: {} }));
                 if (mode === 'offline-closed') return EMPTY;
-                return defer(() => offline.savedImageIds()).pipe(
-                    map(ids => annotationsActions.savedOfflineKnown({ ids })),
+                return forkJoin([
+                    defer(() => offline.savedImageIds()),
+                    defer(() => offline.savedThumbnailUrls()),
+                    annotatedIds$.pipe(take(1)),
+                ]).pipe(
+                    switchMap(([ids, thumbnailUrls, annotated]) => {
+                        const wanted = annotated.flatMap(id => {
+                            const url = thumbnailUrls[id];
+                            return url === undefined ? [] : [[id, url] as const];
+                        });
+                        const sources =
+                            wanted.length === 0
+                                ? of([])
+                                : forkJoin(
+                                      wanted.map(([id, url]) =>
+                                          defer(() => images.source(offlineKey.thumbnail(url))).pipe(
+                                              map(src => [id, src] as const),
+                                          ),
+                                      ),
+                                  );
+                        return sources.pipe(
+                            map(pairs =>
+                                annotationsActions.savedOfflineKnown({
+                                    ids,
+                                    thumbnails: Object.fromEntries(
+                                        pairs.flatMap(([id, src]) => (src === null ? [] : [[id, src]])),
+                                    ),
+                                }),
+                            ),
+                        );
+                    }),
                 );
             }),
         );

@@ -163,6 +163,28 @@ export class OfflineStore {
         );
     }
 
+    /**
+     * Annotated-images FR-007, FR-019 (QA 2026-12-07 BUG 1): the saved thumbnails by the image they show —
+     * `image/<id>/<file>` in their asset URL — so the images panel shows them offline as the rows do.
+     */
+    async savedThumbnailUrls(): Promise<Readonly<Record<string, string>>> {
+        return this.db.transact(
+            ['entries'],
+            'readonly',
+            async tx => {
+                const { valid } = await readEntries(tx);
+                const byImage: Record<string, string> = {};
+                for (const saved of valid) {
+                    if (saved.kind !== 'thumbnail') continue;
+                    const id = imageIdOf(saved.url);
+                    if (id !== null && !(id in byImage)) byImage[id] = saved.url;
+                }
+                return byImage;
+            },
+            {},
+        );
+    }
+
     /** FR-025: removes every saved result and image. */
     async clear(): Promise<boolean> {
         const gone = await this.db.transact(
@@ -270,4 +292,16 @@ function orphanThumbnails(entries: readonly OfflineEntry[]): string[] {
 function toRecord(entry: OfflineEntry, payload: unknown): OfflineRecord | null {
     if (entry.kind === 'results') return typeof payload === 'string' ? { entry, payload } : null;
     return payload instanceof Blob ? { entry, payload } : null;
+}
+
+/** `https://images-assets.nasa.gov/image/<id>/<file>` → `<id>`; anything else: `null`. */
+function imageIdOf(assetUrl: string): string | null {
+    let url: URL;
+    try {
+        url = new URL(assetUrl);
+    } catch {
+        return null;
+    }
+    const [root, kind, id, file, ...rest] = url.pathname.split('/');
+    return root === '' && kind === 'image' && id && file && rest.length === 0 ? decodeURIComponent(id) : null;
 }

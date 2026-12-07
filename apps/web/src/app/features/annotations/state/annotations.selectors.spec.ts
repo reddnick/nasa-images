@@ -144,8 +144,24 @@ describe('annotated-images selectors', () => {
             [polygon('a1', 'A', 10), polygon('b1', 'B', 20), polygon('b2', 'B', 5)],
         );
         expect(selectAnnotatedImageItems(state)).toEqual([
-            { id: 'B', title: 'Beta', polygonCount: 2, changedAt: 20, thumbnailUrl: null, needsConnection: false },
-            { id: 'A', title: 'Alpha', polygonCount: 1, changedAt: 10, thumbnailUrl: null, needsConnection: false },
+            {
+                id: 'B',
+                title: 'Beta',
+                polygonCount: 2,
+                changedAt: 20,
+                thumbnailUrl: null,
+                savedThumbnail: null,
+                needsConnection: false,
+            },
+            {
+                id: 'A',
+                title: 'Alpha',
+                polygonCount: 1,
+                changedAt: 10,
+                thumbnailUrl: null,
+                savedThumbnail: null,
+                needsConnection: false,
+            },
         ]);
     });
 
@@ -258,13 +274,18 @@ describe('annotated-images selectors', () => {
         const offline = hydrate(
             [image('A', 'A'), image('B', 'B')],
             [polygon('a', 'A', 2), polygon('b', 'B', 1)],
-            annotationsActions.savedOfflineKnown({ ids: ['A'] }),
+            annotationsActions.savedOfflineKnown({ ids: ['A'], thumbnails: { B: 'blob:B' } }),
         );
         expect(selectAnnotatedImageItems(offline).map(item => [item.id, item.needsConnection])).toEqual([
             ['A', false],
             ['B', true],
         ]);
         expect(selectImagesPanelOffline(offline)).toBe(true);
+        // QA 2026-12-07 BUG 1: a thumbnail saved on the device is the item's offline.
+        expect(selectAnnotatedImageItems(offline).map(item => [item.id, item.savedThumbnail])).toEqual([
+            ['A', null],
+            ['B', 'blob:B'],
+        ]);
         const online = hydrate([image('B', 'B')], [polygon('b', 'B', 1)]);
         expect(selectAnnotatedImageItems(online)[0]?.needsConnection).toBe(false);
         expect(selectImagesPanelOffline(online)).toBe(false);
