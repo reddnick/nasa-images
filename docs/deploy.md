@@ -291,8 +291,12 @@ Check the current terms; as of this writing:
   monthly allowance of instance hours (enough for one service running all month), no
   persistent disk. Through Netlify's proxy, the first request after a sleep can time out
   (Netlify waits 26 s for a proxied response); the app shows the account as
-  unavailable and its retry works once the API is awake. An external uptime monitor calling
-  `/api/v1/health` every 10 minutes keeps it awake, within the free hours.
+  unavailable and asks again on its own every 15 s while online (`auth/accounts` FR-025), so
+  it shows the account once the API is awake. The scheduled workflow
+  `.github/workflows/keep-api-awake.yml` calls `/api/v1/health` through the proxy every 10
+  minutes, which keeps the API awake within the free hours (owner, 2026-12-07); GitHub may delay
+  a scheduled run and pauses the schedule after 60 days without repository activity — re-enable
+  it under Actions, or run it by hand (`workflow_dispatch`).
 - **Netlify free:** a monthly allowance of bandwidth and build minutes; one build per push.
 - **Turso free:** limits on storage and rows read/written per month — ample for a reference.
 - Every API query is a round trip to Turso; a large sync push takes seconds. Keep Render and

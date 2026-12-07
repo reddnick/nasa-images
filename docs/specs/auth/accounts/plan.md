@@ -521,6 +521,16 @@ User Story 2 scenario 4). The check carries `RETRY_POLICY` (one retry after
 1 s) — it is a safe `GET`; no other account request is retried
 automatically. Nothing about the session is persisted in the browser.
 
+FR-025 (added 2026-12-07): `recheckWhileUnavailable` waits
+`UNAVAILABLE_RECHECK_MS` (15 s) after each `sessionCheckFailed` that leaves
+the session `unavailable` and, if it still is and the browser says it is
+online (`NETWORK_ONLINE_NOW`), dispatches `sessionRecheckDue` — a check
+trigger like `sessionCheckRequested`, but the reducer leaves `unavailable`
+as it is, so the header does not flicker through "Checking". A failed
+re-check dispatches `sessionCheckFailed` again, which schedules the next;
+an answer ends the chain. Offline the chain stops, and
+`recheckSessionWhenOnline` starts it again when the connection returns.
+
 ### Session lost while in use (sync FR-017, FR-024)
 
 `core/http/session.interceptor.ts` watches every response that is an
