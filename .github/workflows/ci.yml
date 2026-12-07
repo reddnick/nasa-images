@@ -20,4 +20,7 @@ jobs:
           node-version-file: .nvmrc
           cache: pnpm
       - run: pnpm install --frozen-lockfile
+      # The e2e suites in `pnpm verify` run in Chromium (desktop and Pixel 7), and the prebuilt pages'
+      # no-scripts check also in Firefox and WebKit; the runner has none of Playwright's browsers.
+      - run: pnpm --filter web exec playwright install --with-deps chromium firefox webkit
       - run: pnpm verify
