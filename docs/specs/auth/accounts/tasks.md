@@ -149,7 +149,7 @@ after the FR it proves.
 
 "Ping + auto-retry": the first visit after the free API instance slept read "Account unavailable". Built on `feat/auth-session-recheck`.
 
-- [ ] T349 While online, an account found unavailable is asked about again every 15 s, silently, until an answer arrives; never offline — FR-025 · `state/account.actions.ts`, `account.reducer.ts`, `account.effects.ts`
+- [x] T349 While online, an account found unavailable is asked about again every 15 s, silently, until an answer arrives; never offline — FR-025 · `state/account.actions.ts`, `account.reducer.ts`, `account.effects.ts` — ec03d56 (docs 43d8427; ping b9cd653) — account state 7 new tests; `pnpm verify` green: web unit 1684/1684, api 354/354 + 142/142, contracts 50/50, web e2e 292/292, live 2/2, prebuilt 111/111, `check:deploy`
 
 ## Open
 
