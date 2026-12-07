@@ -256,6 +256,19 @@ describe('PolygonCanvasComponent', () => {
         expect(moved).toEqual([{ id: 'p1', vertices: SQUARE.map(v => ({ x: v.x + 10, y: v.y })) }]);
     });
 
+    it('FR-029 (changed 2026-12-07): reports how many points the open draft has, and null once it closes or is discarded', async () => {
+        await render();
+        const sizes: (number | null)[] = [];
+        fixture.componentInstance.draftSize.subscribe(size => sizes.push(size));
+        press(10, 10);
+        press(100, 10);
+        press(50, 80);
+        key('keydown', 'Enter');
+        press(10, 10);
+        key('keydown', 'Escape');
+        expect(sizes).toEqual([1, 2, 3, null, 1, null]);
+    });
+
     it('FR-007 (changed 2026-12-03): a refused close reports the hint, and the next point takes it away', async () => {
         await render();
         const hints: (string | null)[] = [];

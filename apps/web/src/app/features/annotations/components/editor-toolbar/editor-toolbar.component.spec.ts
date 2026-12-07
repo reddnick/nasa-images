@@ -33,8 +33,14 @@ describe('EditorToolbarComponent', () => {
     it('QA re-test BUG-2 (FR-029): the hint names every action — add points, close, move, rotate, delete', async () => {
         await render({});
         const hint = host.querySelector('[data-testid="hint"]')?.textContent ?? '';
-        for (const action of [/add points/i, /close/i, /drag to move/i, /rotate/i, /delete/i])
+        for (const action of [/add points/i, /finishes the polygon/i, /drag to move/i, /rotate/i, /delete/i])
             expect(hint).toMatch(action);
+    });
+
+    it('FR-029 (changed 2026-12-07): the hint names every way to finish a polygon and that it is saved at once', async () => {
+        await render({});
+        const hint = host.querySelector('[data-testid="hint"]')?.textContent ?? '';
+        for (const way of [/enter/i, /double-click/i, /first point/i, /saved at once/i]) expect(hint).toMatch(way);
     });
 
     it('FR-029: a short hint of the actions shows by default; a message from the editor replaces it', async () => {

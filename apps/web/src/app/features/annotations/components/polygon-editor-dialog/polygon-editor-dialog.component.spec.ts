@@ -224,6 +224,29 @@ describe('PolygonEditorDialogComponent', () => {
         expect(toolbar().hint()).toBeNull();
     });
 
+    it('FR-029 (changed 2026-12-07): while drawing, the hint line says what ends the draft', async () => {
+        await render(OPENED);
+        await load();
+        canvas().draftSize.emit(2);
+        await fixture.whenStable();
+        expect(toolbar().hint()).toBe('Add at least 3 points · Escape discards');
+        canvas().draftSize.emit(3);
+        await fixture.whenStable();
+        expect(toolbar().hint()).toBe('Enter or the first point finishes this polygon · Escape discards it');
+        canvas().draftSize.emit(null);
+        await fixture.whenStable();
+        expect(toolbar().hint()).toBeNull();
+    });
+
+    it("FR-029 (changed 2026-12-07): the editor's message about a refused close wins over the drawing line", async () => {
+        await render(OPENED);
+        await load();
+        canvas().draftSize.emit(2);
+        canvas().hint.emit('A polygon needs at least three points');
+        await fixture.whenStable();
+        expect(toolbar().hint()).toBe('A polygon needs at least three points');
+    });
+
     it("FR-011, FR-029: the editor's messages reach the hint line", async () => {
         await render(OPENED);
         await load();

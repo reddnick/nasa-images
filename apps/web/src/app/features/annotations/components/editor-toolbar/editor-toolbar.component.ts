@@ -1,9 +1,14 @@
 import { Component, computed, input, output } from '@angular/core';
 import { MatButton } from '@angular/material/button';
 
-/** FR-029: what the editor can do, in one line that never covers the picture. */
+/** FR-029 (changed 2026-12-07): what the editor can do, in one line that never covers the picture. */
 export const DEFAULT_HINT =
-    'Click to add points, click the first point to close. Drag to move, use the handle to rotate, Delete removes the selected one.';
+    'Click to add points. Enter, a double-click or the first point finishes the polygon; it is saved at once. ' +
+    'Drag to move, the handle rotates, Delete removes the selected one.';
+/** FR-029 (changed 2026-12-07): the line while a draft has fewer than three vertices. */
+export const DRAFT_HINT_FEW = 'Add at least 3 points · Escape discards';
+/** FR-029 (changed 2026-12-07): the line once the draft can close. */
+export const DRAFT_HINT_CLOSABLE = 'Enter or the first point finishes this polygon · Escape discards it';
 
 /**
  * The line under the picture (plan § Components): the hint or the editor's

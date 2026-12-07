@@ -81,6 +81,8 @@ export class PolygonCanvasComponent {
      * reported before the gesture's fact, so changes held back meanwhile land first (sync FR-010).
      */
     readonly interactionChanged = output<boolean>();
+    /** How many vertices the open draft has, `null` without one: the hint line says what ends it (FR-029). */
+    readonly draftSize = output<number | null>();
 
     protected readonly label =
         'Polygon editor. Click to add points, click the first point or press Enter to close. ' +
@@ -212,10 +214,13 @@ export class PolygonCanvasComponent {
         const context = this.context();
         if (!context) return;
         const wasBusy = this.interaction().kind !== 'idle';
+        const wasDraftSize = draftSizeOf(this.interaction());
         const next = step(this.interaction(), event, context);
         this.interaction.set(next.state);
         const isBusy = next.state.kind !== 'idle';
         if (isBusy !== wasBusy) this.interactionChanged.emit(isBusy);
+        const draftSize = draftSizeOf(next.state);
+        if (draftSize !== wasDraftSize) this.draftSize.emit(draftSize);
         for (const fact of next.emit) this.announce(fact);
     }
 
@@ -298,4 +303,8 @@ export class PolygonCanvasComponent {
             config: this.config(),
         });
     }
+}
+
+function draftSizeOf(interaction: Interaction): number | null {
+    return interaction.kind === 'drawing' ? interaction.vertices.length : null;
 }
