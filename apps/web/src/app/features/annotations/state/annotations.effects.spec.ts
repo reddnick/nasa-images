@@ -494,7 +494,14 @@ describe('annotations effects', () => {
                 const images = { source: vi.fn() } as unknown as OfflineImages;
                 const actions$ = hot('o', { o: annotationsActions.viewerOpened({ image: IMAGE }) });
                 expectObservable(
-                    annotationsEffects.resolveViewerImage(actions$, ONLINE, images, store as Store, NO_LOOKUP),
+                    annotationsEffects.resolveViewerImage(
+                        actions$,
+                        ONLINE,
+                        images,
+                        store as Store,
+                        NO_LOOKUP,
+                        DEFAULT_ANNOTATED_IMAGES_CONFIG,
+                    ),
                 ).toBe('r', {
                     r: annotationsActions.viewerImageResolved({ imageId: 'PIA1', source: { kind: 'network' } }),
                 });
@@ -508,7 +515,14 @@ describe('annotations effects', () => {
                 const images = { source: vi.fn(() => cold('-s|', { s: 'blob:1' })) } as unknown as OfflineImages;
                 const actions$ = hot('o', { o: annotationsActions.viewerOpened({ image: IMAGE }) });
                 expectObservable(
-                    annotationsEffects.resolveViewerImage(actions$, OFFLINE, images, store as Store, NO_LOOKUP),
+                    annotationsEffects.resolveViewerImage(
+                        actions$,
+                        OFFLINE,
+                        images,
+                        store as Store,
+                        NO_LOOKUP,
+                        DEFAULT_ANNOTATED_IMAGES_CONFIG,
+                    ),
                 ).toBe('-r', {
                     r: annotationsActions.viewerImageResolved({
                         imageId: 'PIA1',
@@ -532,7 +546,14 @@ describe('annotations effects', () => {
                     source: { kind: 'unavailable' },
                 });
                 expectObservable(
-                    annotationsEffects.resolveViewerImage(actions$, OFFLINE, images, store as Store, NO_LOOKUP),
+                    annotationsEffects.resolveViewerImage(
+                        actions$,
+                        OFFLINE,
+                        images,
+                        store as Store,
+                        NO_LOOKUP,
+                        DEFAULT_ANNOTATED_IMAGES_CONFIG,
+                    ),
                 ).toBe('-u--u', {
                     u: unavailable,
                 });
@@ -770,6 +791,29 @@ describe('annotations effects', () => {
                 const seen = timeline(annotationsEffects.lookUpVisible(actions$, store as Store, api, ONLINE, resting));
                 flush();
                 expect(seen).toEqual(['7 Image Lookup Started C', '7 Image Looked Up C']);
+            });
+        });
+
+        it('review MEDIUM 5: a lookup that never answers fails as retryable after the configured time', () => {
+            store.overrideSelector(selectLookups, {});
+            scheduler.run(({ hot, expectObservable }) => {
+                const api = { lookup: vi.fn(() => NEVER) };
+                const patient = { ...CONFIG, lookupTimeoutMs: 10 };
+                expectObservable(
+                    annotationsEffects.lookUpVisible(
+                        hot('v', { v: visible('A') }),
+                        store as Store,
+                        api,
+                        ONLINE,
+                        patient,
+                    ),
+                ).toBe('s 9ms f', {
+                    s: annotationsActions.imageLookupStarted({ imageId: 'A' }),
+                    f: annotationsActions.imageLookupFailed({
+                        imageId: 'A',
+                        error: createAppError('network.unavailable'),
+                    }),
+                });
             });
         });
 
@@ -1038,6 +1082,7 @@ describe('annotations effects', () => {
                         {} as OfflineImages,
                         store as Store,
                         api,
+                        DEFAULT_ANNOTATED_IMAGES_CONFIG,
                     ),
                 ).toBe('n', { n: network() });
                 scheduler.flush();
@@ -1056,6 +1101,7 @@ describe('annotations effects', () => {
                         {} as OfflineImages,
                         store as Store,
                         api,
+                        DEFAULT_ANNOTATED_IMAGES_CONFIG,
                     ),
                 ).toBe('s(ln)', {
                     s: annotationsActions.imageLookupStarted({ imageId: 'PIA1' }),
@@ -1082,11 +1128,36 @@ describe('annotations effects', () => {
                         {} as OfflineImages,
                         store as Store,
                         api,
+                        DEFAULT_ANNOTATED_IMAGES_CONFIG,
                     ),
                 ).toBe('(smn)(sfn)', {
                     s: annotationsActions.imageLookupStarted({ imageId: 'PIA1' }),
                     m: annotationsActions.imageLookedUp({ imageId: 'PIA1', result: null }),
                     f: annotationsActions.imageLookupFailed({ imageId: 'PIA1', error }),
+                    n: network(null),
+                });
+            });
+        });
+
+        it('review MEDIUM 5: a lookup that never answers leaves the viewer on its error, not loading for ever', () => {
+            store.overrideSelector(selectLookups, {});
+            scheduler.run(({ hot, expectObservable }) => {
+                const api = { lookup: vi.fn(() => NEVER) };
+                expectObservable(
+                    annotationsEffects.resolveViewerImage(
+                        hot('o', { o: fromPanel }),
+                        ONLINE,
+                        {} as OfflineImages,
+                        store as Store,
+                        api,
+                        { ...DEFAULT_ANNOTATED_IMAGES_CONFIG, lookupTimeoutMs: 10 },
+                    ),
+                ).toBe('s 9ms (fn)', {
+                    s: annotationsActions.imageLookupStarted({ imageId: 'PIA1' }),
+                    f: annotationsActions.imageLookupFailed({
+                        imageId: 'PIA1',
+                        error: createAppError('network.unavailable'),
+                    }),
                     n: network(null),
                 });
             });
@@ -1098,7 +1169,14 @@ describe('annotations effects', () => {
                 const api = { lookup: vi.fn() };
                 const actions$ = hot('o-t', { o: annotationsActions.viewerOpened({ image: IMAGE }), t: retried });
                 expectObservable(
-                    annotationsEffects.resolveViewerImage(actions$, ONLINE, {} as OfflineImages, store as Store, api),
+                    annotationsEffects.resolveViewerImage(
+                        actions$,
+                        ONLINE,
+                        {} as OfflineImages,
+                        store as Store,
+                        api,
+                        DEFAULT_ANNOTATED_IMAGES_CONFIG,
+                    ),
                 ).toBe('n-n', { n: network(null) });
                 scheduler.flush();
                 expect(api.lookup).not.toHaveBeenCalled();
@@ -1117,6 +1195,7 @@ describe('annotations effects', () => {
                         images,
                         store as Store,
                         api,
+                        DEFAULT_ANNOTATED_IMAGES_CONFIG,
                     ),
                 ).toBe('u', {
                     u: annotationsActions.viewerImageResolved({ imageId: 'PIA1', source: { kind: 'unavailable' } }),

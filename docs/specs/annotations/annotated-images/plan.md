@@ -290,7 +290,10 @@ apps/web/e2e/
 No environment variable. `ANNOTATED_IMAGES_CONFIG` (core/config):
 `lookupConcurrency: 4`, `itemHeightPx: 72`, `overscanItems: 5`,
 `lookupPauseMs: 150` (the list rests this long before its visible items
-are looked up — none mid-scroll, SC-003). The
+are looked up — none mid-scroll, SC-003), `lookupTimeoutMs: 15000` (a
+lookup unanswered by then, retries included, fails as
+`network.unavailable` and is asked again the next time its item is
+shown; review MEDIUM 5). The
 lookup reuses `SEARCH_CONFIG.cacheTtlMs` and `retryDelaysMs`.
 
 ## Edge cases & security

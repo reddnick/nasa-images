@@ -14,6 +14,8 @@ export interface AnnotatedImagesConfig {
     readonly overscanItems: number;
     /** FR-010, SC-003: the list rests this long before its visible items are looked up — none mid-scroll. */
     readonly lookupPauseMs: number;
+    /** Review MEDIUM 5: a lookup still unanswered after this long (retries included) has failed. */
+    readonly lookupTimeoutMs: number;
 }
 
 export const DEFAULT_ANNOTATED_IMAGES_CONFIG: AnnotatedImagesConfig = {
@@ -21,6 +23,7 @@ export const DEFAULT_ANNOTATED_IMAGES_CONFIG: AnnotatedImagesConfig = {
     itemHeightPx: 72,
     overscanItems: 5,
     lookupPauseMs: 150,
+    lookupTimeoutMs: 15_000,
 };
 
 export const ANNOTATED_IMAGES_CONFIG = new InjectionToken<AnnotatedImagesConfig>('ANNOTATED_IMAGES_CONFIG', {

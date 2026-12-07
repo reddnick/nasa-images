@@ -16,6 +16,10 @@ describe('ANNOTATED_IMAGES_CONFIG', () => {
         expect(DEFAULT_ANNOTATED_IMAGES_CONFIG.overscanItems).toBe(5);
     });
 
+    it('review MEDIUM 5: a lookup that has not answered in 15 s has failed, and is asked again later', () => {
+        expect(DEFAULT_ANNOTATED_IMAGES_CONFIG.lookupTimeoutMs).toBe(15_000);
+    });
+
     it('FR-010, SC-003: the visible items are looked up once the list rests for 150 ms, not mid-scroll', () => {
         expect(DEFAULT_ANNOTATED_IMAGES_CONFIG.lookupPauseMs).toBe(150);
     });

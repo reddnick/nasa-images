@@ -28,13 +28,15 @@ import {
     switchMap,
     take,
     tap,
+    throwError,
+    timeout,
     timer,
 } from 'rxjs';
 
 import { DeviceCopyGate } from '../../../core/auth/device-copy-gate';
 import { ANNOTATED_IMAGES_CONFIG, AnnotatedImagesConfig } from '../../../core/config/annotated-images-config.token';
 import { ANNOTATIONS_CONFIG, AnnotationsConfig } from '../../../core/config/annotations-config.token';
-import { toAppError, withoutCause } from '../../../core/error/app-error';
+import { createAppError, toAppError, withoutCause } from '../../../core/error/app-error';
 import { NETWORK_ONLINE, NETWORK_ONLINE_NOW } from '../../../core/lifecycle/online.token';
 import { PAGE_LEAVE } from '../../../core/lifecycle/page-leave.token';
 import { AppLogger } from '../../../core/logging/app-logger';
@@ -327,6 +329,7 @@ function lookedUpPicture(
     imageId: string,
     lookup: Lookup | undefined,
     api: Pick<NasaImagesApi, 'lookup'>,
+    withinMs: number,
 ): Observable<Action> {
     const resolved = (image: SearchImage | null | undefined): Action =>
         annotationsActions.viewerImageResolved({
@@ -336,7 +339,7 @@ function lookedUpPicture(
     if (lookup?.status === 'found') return of(resolved(lookup.result.image));
     return concat(
         of(annotationsActions.imageLookupStarted({ imageId })),
-        api.lookup(imageId).pipe(
+        lookUp(api, imageId, withinMs).pipe(
             mergeMap(result => [annotationsActions.imageLookedUp({ imageId, result }), resolved(result?.image)]),
             catchError((error: unknown) =>
                 of(
@@ -361,6 +364,7 @@ const resolveViewerImage = createEffect(
         images: OfflineImages = inject(OfflineImages),
         store: Store = inject<Store>(Store),
         api: Pick<NasaImagesApi, 'lookup'> = inject(NasaImagesApi),
+        config: AnnotatedImagesConfig = inject(ANNOTATED_IMAGES_CONFIG),
     ) => {
         return defer(() => {
             /** The open viewer came from the panel: its "Try again" asks the library again. */
@@ -390,7 +394,9 @@ const resolveViewerImage = createEffect(
                             ),
                         );
                     }
-                    if (imageId === panelImageId) return lookedUpPicture(imageId, lookups[imageId], api);
+                    if (imageId === panelImageId) {
+                        return lookedUpPicture(imageId, lookups[imageId], api, config.lookupTimeoutMs);
+                    }
                     return of(annotationsActions.viewerImageResolved({ imageId, source: { kind: 'network' } }));
                 }),
             );
@@ -436,6 +442,20 @@ const markPolygons = createEffect(
     { functional: true, dispatch: false },
 );
 
+/**
+ * Review MEDIUM 5: a lookup bounded in time — one that never answers fails as `network.unavailable`
+ * (retryable), so its item is asked again the next time it is shown instead of loading for the session.
+ */
+function lookUp(
+    api: Pick<NasaImagesApi, 'lookup'>,
+    imageId: string,
+    withinMs: number,
+): Observable<SearchResult | null> {
+    return api
+        .lookup(imageId)
+        .pipe(timeout({ first: withinMs, with: () => throwError(() => createAppError('network.unavailable')) }));
+}
+
 /** Annotated-images D3: an image is asked for once per session — again only after a failure. */
 function needsLookup(lookup: Lookup | undefined): boolean {
     return lookup === undefined || lookup.status === 'failed';
@@ -477,7 +497,7 @@ const lookUpVisible = createEffect(
                             if (!visible.has(imageId) || !isOnlineNow()) return EMPTY;
                             return concat(
                                 of(annotationsActions.imageLookupStarted({ imageId })),
-                                api.lookup(imageId).pipe(
+                                lookUp(api, imageId, config.lookupTimeoutMs).pipe(
                                     map(result => annotationsActions.imageLookedUp({ imageId, result })),
                                     catchError((error: unknown) =>
                                         of(
