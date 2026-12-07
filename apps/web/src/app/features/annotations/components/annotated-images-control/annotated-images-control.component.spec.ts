@@ -159,6 +159,13 @@ describe('AnnotatedImagesControlComponent', () => {
         expect(closedPress.defaultPrevented).toBe(false);
     });
 
+    it('QA 2026-12-07 BUG 4: the panel knows when the viewer is open over it', async () => {
+        await render(hydrated('A'), OPEN);
+        expect(panel()?.viewerOpen()).toBe(false);
+        await dispatch(annotationsActions.viewerOpened({ image: image('A'), isFromPanel: true }));
+        expect(panel()?.viewerOpen()).toBe(true);
+    });
+
     it("FR-005: the panel drops down from the search field's row", async () => {
         await render(hydrated('A'));
         button()?.click();

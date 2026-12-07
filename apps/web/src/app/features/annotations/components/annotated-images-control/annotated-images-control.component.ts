@@ -66,7 +66,7 @@ export class AnnotatedImagesControlComponent {
     protected readonly view = this.store.selectSignal(selectImagesPanelView);
     protected readonly offline = this.store.selectSignal(selectImagesPanelOffline);
     private readonly count = this.store.selectSignal(selectAnnotatedImageCount);
-    private readonly isViewerOpen = this.store.selectSignal(selectViewerOpen);
+    protected readonly isViewerOpen = this.store.selectSignal(selectViewerOpen);
     protected readonly panelId = ANNOTATED_IMAGES_PANEL_ID;
 
     /** FR-025: the panel's code loads on the first use (or, prefetched, when the browser is idle). */

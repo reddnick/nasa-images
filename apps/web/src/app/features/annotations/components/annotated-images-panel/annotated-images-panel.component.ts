@@ -74,6 +74,11 @@ export class AnnotatedImagesPanelComponent {
     readonly offline = input(false);
     readonly itemHeight = input(DEFAULT_ANNOTATED_IMAGES_CONFIG.itemHeightPx);
     readonly overscan = input(DEFAULT_ANNOTATED_IMAGES_CONFIG.overscanItems);
+    /**
+     * FR-015, QA 2026-12-07 BUG 4: the viewer is open over the panel. Its first ~100 ms the focus is still on
+     * the list, so the panel leaves every key — Escape above all — to the viewer meanwhile.
+     */
+    readonly viewerOpen = input(false);
 
     /** FR-012: an image was chosen. */
     readonly chosen = output<string>();
@@ -166,6 +171,7 @@ export class AnnotatedImagesPanelComponent {
     }
 
     protected onKeydown(event: KeyboardEvent): void {
+        if (this.viewerOpen()) return;
         this.isViewerOpening = false;
         if (event.key === 'Escape') {
             event.preventDefault();

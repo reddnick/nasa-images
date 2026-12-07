@@ -256,6 +256,25 @@ test.describe('annotations/annotated-images: open an annotated image from the pa
         expect(await results(page).evaluate(list => list.scrollTop)).toBe(scrolled);
     });
 
+    test('QA 2026-12-07 BUG 4, FR-015: Escape the moment the viewer appears closes the viewer only', async ({
+        page,
+    }) => {
+        await open(page, seed(THREE));
+        await control(page).focus();
+        await page.keyboard.press('Enter');
+        await expect(panelList(page)).toBeFocused();
+        await page.keyboard.press('ArrowDown');
+        await expect.poll(() => activeItem(page)).toBe('mars image 0, 3 polygons');
+        await page.keyboard.press('Enter');
+        const dialog = viewer(page, 'mars image 0');
+        await dialog.waitFor({ state: 'attached' });
+        await page.keyboard.press('Escape');
+        await expect(dialog).toBeHidden();
+        await expect(panelList(page)).toBeVisible();
+        await expect(panelList(page)).toBeFocused();
+        await expect.poll(() => activeItem(page)).toBe('mars image 0, 3 polygons');
+    });
+
     test('US2-5, FR-013: opening from the panel is no use of any phrase', async ({ page }) => {
         await open(page, seed(THREE));
         await field(page).fill('moon');

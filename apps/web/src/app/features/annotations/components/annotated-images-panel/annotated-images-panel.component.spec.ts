@@ -154,6 +154,18 @@ describe('AnnotatedImagesPanelComponent', () => {
         expect(closed).toEqual([{ refocus: true }]);
     });
 
+    it("QA 2026-12-07 BUG 4: while the viewer opened from it is open, Escape is the viewer's — the panel stays", async () => {
+        await render(ready(2));
+        await set('viewerOpen', true);
+        await key('Escape');
+        await key('ArrowDown');
+        expect(closed).toEqual([]);
+        expect(activeId()).toBe('annotated-image-img-0');
+        await set('viewerOpen', false);
+        await key('Escape');
+        expect(closed).toEqual([{ refocus: true }]);
+    });
+
     it('FR-020: focus leaving the panel closes it, without taking the focus back; moving inside it does not', async () => {
         await render(ready(2));
         listbox()?.dispatchEvent(new FocusEvent('focusout', { bubbles: true, relatedTarget: panel() }));
