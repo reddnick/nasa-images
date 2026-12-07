@@ -74,7 +74,11 @@ describe('NasaImagesApi', () => {
     it('FR-014, FR-017: the request opts into the cache (grouped by phrase) and into retries from the config', async () => {
         const call = firstValueFrom(api.search('moon', 1));
         const request = backend.expectOne(isSearch);
-        expect(request.request.context.get(CACHE_POLICY)).toEqual({ group: 'moon', ttlMs: 4_000 });
+        expect(request.request.context.get(CACHE_POLICY)).toMatchObject({ group: 'moon', ttlMs: 4_000 });
+        // Review MEDIUM 3: only an answer of the expected shape is kept in the cache.
+        const isValid = request.request.context.get(CACHE_POLICY)?.isValid;
+        expect(isValid?.(VALID_BODY)).toBe(true);
+        expect(isValid?.({ reason: 'Maximum number of search results have been displayed.' })).toBe(false);
         expect(request.request.context.get(RETRY_POLICY)).toEqual({ delaysMs: [100, 200] });
         request.flush(VALID_BODY);
         await call;
@@ -197,7 +201,8 @@ describe('NasaImagesApi', () => {
         it('D3, typeahead FR-014, FR-017: lookups share one cache group, so they never evict a phrase, and retry like a search', async () => {
             const call = firstValueFrom(api.lookup('PIA12235'));
             const request = backend.expectOne(isSearch);
-            expect(request.request.context.get(CACHE_POLICY)).toEqual({ group: 'nasa_id', ttlMs: 4_000 });
+            expect(request.request.context.get(CACHE_POLICY)).toMatchObject({ group: 'nasa_id', ttlMs: 4_000 });
+            expect(request.request.context.get(CACHE_POLICY)?.isValid?.({ reason: 'nope' })).toBe(false);
             expect(request.request.context.get(RETRY_POLICY)).toEqual({ delaysMs: [100, 200] });
             request.flush(answer(item('PIA12235')));
             await call;

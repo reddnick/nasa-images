@@ -139,8 +139,11 @@ reaches the store (root `CLAUDE.md` → "validate at every boundary").
 | `page`       | `1…200`           | `page × page_size ≤ 10 000` or the API refuses |
 | `page_size`  | `50`              | `SEARCH_CONFIG.batchSize`                      |
 
-`HttpContext`: `CACHE_POLICY = { group: phrase, ttlMs: cacheTtlMs }`,
-`RETRY_POLICY = { delaysMs: retryDelaysMs }`.
+`HttpContext`: `CACHE_POLICY = { group: phrase, ttlMs: cacheTtlMs, isValid }`,
+`RETRY_POLICY = { delaysMs: retryDelaysMs }`. `isValid` (2026-12-07,
+annotated-images review MEDIUM 3): the interceptor keeps only an answer
+that passes `nasaSearchResponseSchema`, so a malformed body is never
+replayed from the cache.
 
 **Lookup by id** (`NasaImagesApi.lookup(id)`, for `annotations/annotated-images`
 D1, 2026-12-07): the same endpoint with `nasa_id=<id>&media_type=image`;

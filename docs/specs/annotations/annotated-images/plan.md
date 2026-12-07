@@ -125,7 +125,9 @@ it directly), added to the search domain's existing client:
   item → `null` (`missing`); an item that says it is `id` but fails
   `nasaItemSchema` → a logged `response.invalid` failure, asked again the
   next time it is shown (review 2026-12-07).
-- `CACHE_POLICY { group: 'nasa_id', ttlMs: cacheTtlMs }` — one group for
+- `CACHE_POLICY { group: 'nasa_id', ttlMs: cacheTtlMs, isValid }` — only
+  an answer of the envelope's shape is cached, for the search too (review
+  MEDIUM 3) — one group for
   every lookup, so a long panel never evicts the search's phrases (the
   cache keeps 50 groups) — and the search's `RETRY_POLICY` (typeahead
   FR-014, FR-017).

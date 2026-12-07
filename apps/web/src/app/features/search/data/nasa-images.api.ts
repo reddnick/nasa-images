@@ -48,7 +48,7 @@ export class NasaImagesApi {
             },
         });
         const context = new HttpContext()
-            .set(CACHE_POLICY, { group: phrase, ttlMs: this.config.cacheTtlMs })
+            .set(CACHE_POLICY, { group: phrase, ttlMs: this.config.cacheTtlMs, isValid: isSearchAnswer })
             .set(RETRY_POLICY, { delaysMs: this.config.retryDelaysMs });
 
         return this.http
@@ -70,7 +70,7 @@ export class NasaImagesApi {
     lookup(id: string): Observable<SearchResult | null> {
         const params = new HttpParams({ fromObject: { nasa_id: id, media_type: 'image' } });
         const context = new HttpContext()
-            .set(CACHE_POLICY, { group: LOOKUP_CACHE_GROUP, ttlMs: this.config.cacheTtlMs })
+            .set(CACHE_POLICY, { group: LOOKUP_CACHE_GROUP, ttlMs: this.config.cacheTtlMs, isValid: isSearchAnswer })
             .set(RETRY_POLICY, { delaysMs: this.config.retryDelaysMs });
 
         return this.http.get<unknown>(`${this.baseUrl}/search`, { params, context }).pipe(
@@ -122,4 +122,9 @@ function claims(raw: unknown, id: string): boolean {
     const data: unknown = raw['data'];
     const entry: unknown = Array.isArray(data) ? data.at(0) : undefined;
     return isRecord(entry) && entry['nasa_id'] === id;
+}
+
+/** Review MEDIUM 3: only an answer of the search envelope's shape is kept in the response cache. */
+function isSearchAnswer(body: unknown): boolean {
+    return nasaSearchResponseSchema.safeParse(body).success;
 }
