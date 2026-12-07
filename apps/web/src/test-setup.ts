@@ -5,6 +5,7 @@
  * API shape (ADR-0011). Each test file starts with an empty factory.
  */
 import 'fake-indexeddb/auto';
+import { afterAll } from 'vitest';
 
 /**
  * fake-indexeddb clones every stored value with the global `structuredClone`,
@@ -39,3 +40,13 @@ if (typeof globalThis.ResizeObserver === 'undefined') {
         }
     };
 }
+
+/**
+ * Test files share a worker (the unit-test builder runs them without isolation). Importing the server
+ * config sets Angular's global `ngServerMode` (`provideServerRendering`) as the file loads, and nothing
+ * unsets it: every later file in that worker would render as the server does, where `afterNextRender`
+ * never runs. The unit tests are browser tests, so each file ends with the flag gone.
+ */
+afterAll(() => {
+    Reflect.deleteProperty(globalThis, 'ngServerMode');
+});
