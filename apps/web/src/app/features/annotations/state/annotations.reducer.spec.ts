@@ -379,6 +379,15 @@ describe('annotations reducer', () => {
             expect(reducer(state, annotationsActions.annotatedImageChosen({ imageId: 'PIA1' }))).toBe(state);
         });
 
+        it('QA 2026-12-07 BUG 2: a whitespace-only title counts as missing and is filled', () => {
+            const blank = reduce(open({ ...IMAGE, title: '   ' }));
+            const titled = reducer(
+                blank,
+                annotationsActions.frameMeasured({ imageId: 'PIA1', width: 400, height: 300, title: 'Moon' }),
+            );
+            expect(titled.images.entities['PIA1']?.title).toBe('Moon');
+        });
+
         it("D2: a measured frame fills a known image's missing title, and never replaces a title it has", () => {
             const untitled = reduce(open());
             const titled = reducer(

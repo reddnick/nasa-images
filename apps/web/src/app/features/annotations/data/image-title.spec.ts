@@ -1,5 +1,5 @@
 import { MAX_IMAGE_TITLE_LENGTH } from './annotations.schemas';
-import { toImageTitle } from './image-title';
+import { knownTitle, toImageTitle } from './image-title';
 
 describe('toImageTitle', () => {
     it("sync FR-007: the search result's title, trimmed", () => {
@@ -13,5 +13,13 @@ describe('toImageTitle', () => {
     it('sync FR-007: no title is better than an empty one', () => {
         expect(toImageTitle('   ')).toBeUndefined();
         expect(toImageTitle('')).toBeUndefined();
+    });
+});
+
+describe('knownTitle', () => {
+    it('QA 2026-12-07 BUG 2: a stored title of whitespace only is no title; a real one is kept', () => {
+        expect(knownTitle('   ')).toBeUndefined();
+        expect(knownTitle(undefined)).toBeUndefined();
+        expect(knownTitle('Moon')).toBe('Moon');
     });
 });

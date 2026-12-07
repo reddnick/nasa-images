@@ -48,7 +48,7 @@ import { NasaImagesApi, searchActions, SearchImage, SearchResult, selectResultBy
 import { Lookup } from '../data/annotated-images.models';
 import { AnnotatedImage } from '../data/annotation.models';
 import { AnnotationsStorage } from '../data/annotations-storage';
-import { toImageTitle } from '../data/image-title';
+import { knownTitle, toImageTitle } from '../data/image-title';
 
 import { annotationsActions } from './annotations.actions';
 import {
@@ -531,7 +531,7 @@ const keepFetchedTitle = createEffect(
             mergeMap(([{ imageId, result }, images]) => {
                 const known = images[imageId];
                 const title = result === null ? undefined : toImageTitle(result.title);
-                if (!known || known.title !== undefined || title === undefined) return EMPTY;
+                if (!known || knownTitle(known.title) !== undefined || title === undefined) return EMPTY;
                 return of(
                     annotationsActions.frameMeasured({
                         imageId,

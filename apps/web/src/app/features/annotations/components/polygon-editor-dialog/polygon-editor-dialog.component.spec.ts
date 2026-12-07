@@ -480,6 +480,11 @@ describe('PolygonEditorDialogComponent', () => {
             );
         });
 
+        it('QA 2026-12-07 BUG 2: a whitespace-only stored title reads "Untitled image"', async () => {
+            await render(fromPanel({ kind: 'network', image: LOOKED_UP }, '   '), standIn('   '), true);
+            expect(host.querySelector('h2')?.textContent?.trim()).toBe('Untitled image');
+        });
+
         it('FR-008, D2: a title the library gives while the viewer is open replaces "Untitled image" at once', async () => {
             await render(fromPanel({ kind: 'network', image: LOOKED_UP }), standIn(), true);
             store.setState({

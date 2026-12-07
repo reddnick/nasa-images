@@ -22,7 +22,7 @@ import { AppLogger } from '../../../../core/logging/app-logger';
 import { SearchResult } from '../../../search';
 import { UNTITLED_IMAGE } from '../../data/annotated-images.models';
 import { Frame, Vertex } from '../../data/annotation.models';
-import { toImageTitle } from '../../data/image-title';
+import { knownTitle, toImageTitle } from '../../data/image-title';
 import { annotationsActions } from '../../state/annotations.actions';
 import { selectImage, selectPolygonsForImage, selectViewerImage } from '../../state/annotations.selectors';
 import { EditorToolbarComponent } from '../editor-toolbar/editor-toolbar.component';
@@ -126,7 +126,9 @@ export class PolygonEditorDialogComponent {
      * The stored title, else the result's; an image opened from the panel without one reads "Untitled
      * image" — and takes the library's the moment it is kept (annotated-images FR-008, D2).
      */
-    protected readonly title = computed(() => this.image()?.title ?? (this.result.title || UNTITLED_IMAGE));
+    protected readonly title = computed(
+        () => knownTitle(this.image()?.title) ?? knownTitle(this.result.title) ?? UNTITLED_IMAGE,
+    );
     private readonly attempt = signal(0);
     protected readonly selectedId = signal<string | null>(null);
     protected readonly angle = signal<number | null>(null);

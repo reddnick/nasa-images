@@ -5,6 +5,7 @@ import { AnnotationsConfig, DEFAULT_ANNOTATIONS_CONFIG } from '../../../core/con
 import { Lookup } from '../data/annotated-images.models';
 import { AnnotatedImage, MIN_POLYGON_VERTICES, Polygon } from '../data/annotation.models';
 import { normaliseAngle } from '../data/geometry';
+import { knownTitle } from '../data/image-title';
 
 import { annotationsActions, RemoteAnnotations, ViewerImageSource } from './annotations.actions';
 
@@ -167,7 +168,8 @@ export function createAnnotationsReducer(
                 return { ...state, images: imagesAdapter.addOne(added, state.images) };
             }
             // Annotated-images D2: a title from the library fills a known image's missing one, never replaces it.
-            const named = known.title === undefined && title !== undefined ? { ...known, title } : known;
+            // QA 2026-12-07 BUG 2: a whitespace-only title counts as missing.
+            const named = knownTitle(known.title) === undefined && title !== undefined ? { ...known, title } : known;
             if (known.frameWidth === width && known.frameHeight === height) {
                 return named === known ? state : { ...state, images: imagesAdapter.upsertOne(named, state.images) };
             }

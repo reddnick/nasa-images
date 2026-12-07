@@ -867,6 +867,17 @@ describe('annotations effects', () => {
             ]);
         });
 
+        it("QA 2026-12-07 BUG 2: a whitespace-only stored title is replaced by the library's", () => {
+            store.overrideSelector(selectImageEntities, { PIA1: { ...IMAGE, title: '  ' } });
+            scheduler.run(({ hot, expectObservable }) => {
+                expectObservable(
+                    annotationsEffects.keepFetchedTitle(hot('l', { l: lookedUp('Library') }), store as Store),
+                ).toBe('w', {
+                    w: annotationsActions.frameMeasured({ imageId: 'PIA1', width: 400, height: 300, title: 'Library' }),
+                });
+            });
+        });
+
         it('FR-008: a stored title is never replaced, a blank one is never written, a missing image changes nothing', () => {
             scheduler.run(({ hot, expectObservable }) => {
                 store.overrideSelector(selectImageEntities, { PIA1: { ...IMAGE, title: 'Mine' } });

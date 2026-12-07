@@ -201,6 +201,25 @@ describe('annotated-images selectors', () => {
         });
     });
 
+    it('QA 2026-12-07 BUG 2: a whitespace-only stored title is no title — "Untitled image", then the library\'s', () => {
+        const result = {
+            id: 'A',
+            title: 'Frost on Mars',
+            dateCreated: '',
+            center: null,
+            thumbnailUrl: null,
+            image: null,
+        };
+        const blank = hydrate([image('A', '   ')], [polygon('a', 'A', 1)]);
+        expect(selectAnnotatedImageItems(blank)[0]?.title).toBe('Untitled image');
+        const named = hydrate(
+            [image('A', '   ')],
+            [polygon('a', 'A', 1)],
+            annotationsActions.imageLookedUp({ imageId: 'A', result }),
+        );
+        expect(selectAnnotatedImageItems(named)[0]?.title).toBe('Frost on Mars');
+    });
+
     it("FR-008: a stored title wins over the library's", () => {
         const result = {
             id: 'A',

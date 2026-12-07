@@ -3,7 +3,7 @@ import { createFeatureSelector, createSelector, MemoizedSelector } from '@ngrx/s
 import { AnnotatedImageItem, ImagesPanelView, Lookup, UNTITLED_IMAGE } from '../data/annotated-images.models';
 import { AnnotatedImage, Polygon } from '../data/annotation.models';
 import { AnnotationsSnapshot } from '../data/annotations-storage';
-import { toImageTitle } from '../data/image-title';
+import { knownTitle, toImageTitle } from '../data/image-title';
 
 import { ViewerImageSource } from './annotations.actions';
 import {
@@ -130,7 +130,7 @@ export const selectAnnotatedImageItems = createSelector(
             items.push({
                 id,
                 title:
-                    imageState.entities[id]?.title ??
+                    knownTitle(imageState.entities[id]?.title) ??
                     (found === null ? undefined : toImageTitle(found.title)) ??
                     UNTITLED_IMAGE,
                 polygonCount: count,
