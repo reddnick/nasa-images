@@ -91,5 +91,5 @@ and [`platform/prerender/tasks.md`](../../platform/prerender/tasks.md).
 ## Open
 
 - ~~Plan approval~~ — approved 2026-12-06 ("Approved, implementation after the deploy", `handoff/decisions.md`).
-- ADR-0015 is still `Proposed`; its decision is built as the owner chose it (D4), with one change recorded in it (a small directive instead of `NgComponentOutlet`). Accepting it is the owner's.
+- ~~ADR-0015 `Proposed`~~ — `Accepted` 2026-12-07 with the review's fixes (owner: "fix all", the ADR accepted with this merge).
 - SC-003's "95 % of frames under 16 ms" cannot be read off headless Chromium's frame intervals, which jitter by a few ms even with nothing to do (75 % "within one vsync" with every lookup blocked); measured instead: no frame dropped, 1.6–2.5 ms of main-thread work per frame (T955). The owner may want the frame check on a real device.

@@ -1,7 +1,7 @@
 ---
 id: ADR-0015
 title: Search row slot filled by the route
-status: Proposed
+status: Accepted
 date: 2026-12-06
 deciders: ['@reddnick']
 ---

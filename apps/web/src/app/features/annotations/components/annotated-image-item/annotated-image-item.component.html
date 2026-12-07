@@ -1,3 +1,8 @@
+<!--
+    The thumbnail follows the panel-wide offline(): the panel never shows a saved thumbnail, so offline every
+    one needs a connection. The badge follows needsConnection(): whether this image's larger picture is saved
+    (FR-019, PWA FR-012).
+-->
 <div data-testid="thumbnail-box" class="relative h-14 w-14 overflow-hidden rounded-md bg-surface-container-high">
     @if (offline()) {
         <div

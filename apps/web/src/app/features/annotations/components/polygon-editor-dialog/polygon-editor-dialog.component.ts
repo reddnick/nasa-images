@@ -116,16 +116,16 @@ export class PolygonEditorDialogComponent {
         return this.status();
     });
     /**
-     * The stored title, else the result's; an image opened from the panel without one reads "Untitled
-     * image" — and takes the library's the moment it is kept (annotated-images FR-008, D2).
-     */
-    /**
      * FR-003: "Try again" when another attempt can help — a picture that failed, or (annotated-images
      * FR-016) a viewer opened from the panel, whose lookup is asked again.
      */
     protected readonly canRetry = computed(
         () => this.sources().length > 0 || this.savedSrc() !== null || this.data.isFromPanel === true,
     );
+    /**
+     * The stored title, else the result's; an image opened from the panel without one reads "Untitled
+     * image" — and takes the library's the moment it is kept (annotated-images FR-008, D2).
+     */
     protected readonly title = computed(() => this.image()?.title ?? (this.result.title || UNTITLED_IMAGE));
     private readonly attempt = signal(0);
     protected readonly selectedId = signal<string | null>(null);
