@@ -179,8 +179,10 @@ Effects:
 - `keepFetchedTitle` — `imageLookedUp` for an image without a stored title
   → `frameMeasured`-style title write (`toImageTitle`), so persistence and
   sync carry it as today (D2).
-- `openChosenImage` — `annotatedImageChosen` → the same dialog config as
-  `openViewer` (`editorConfig`) with `data: { result, isFromPanel: true }`,
+- `openViewer` (changed) — `annotatedImageChosen` joins `resultActivated`
+  in one stream with one `exhaustMap`, so one viewer is open at a time
+  whichever asked (review MEDIUM 4); the same dialog config
+  (`editorConfig`) with `data: { result, isFromPanel: true }`,
   where `result` is the lookup's
   `SearchResult` when found, else a stand-in from the stored image (`image:
 null`, title as FR-008); `restoreFocus` returns to the item (FR-015).
@@ -322,7 +324,7 @@ lookup reuses `SEARCH_CONFIG.cacheTtlMs` and `retryDelaysMs`.
     image up, the union (FR-006, FR-009);
   - reducer: lookups, panel, saved ids (FR-007, FR-019);
   - effects: concurrency 4 and no lookups offline (FR-010, FR-019), title
-    kept (D2), `openChosenImage` never dispatches `resultActivated`
+    kept (D2), `openViewer` for a panel image never dispatches `resultActivated`
     (FR-013), viewer source from the lookup and "Try again" (FR-016);
   - `NasaImagesApi.lookup`: params, exact match, `null`, schema failure;
   - components: control name and `aria-expanded`, panel keyboard and focus
@@ -351,7 +353,7 @@ perf:annotated-images` after a build, desktop and CPU ×4.
 | FR-009         | Data model (panel union)                            |
 | FR-010         | Web (virtual list, lookUpVisible), Configuration    |
 | FR-011         | Web (focus rules), Edge cases                       |
-| FR-012–FR-016  | Web (openChosenImage, resolveViewerImage)           |
+| FR-012–FR-016  | Web (openViewer, resolveViewerImage)                |
 | FR-017, FR-018 | Edge cases (sign-out, gate), API contract           |
 | FR-019         | Web (markSavedOffline, resolveViewerImage)          |
 | FR-020–FR-023  | Web (panel), Verification                           |

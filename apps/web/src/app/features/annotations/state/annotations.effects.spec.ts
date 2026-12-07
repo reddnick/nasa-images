@@ -286,6 +286,7 @@ describe('annotations effects', () => {
                     find,
                     QUIET,
                     SILENT,
+                    store as Store,
                 ),
             ).toBe('-v', {
                 v: annotationsActions.viewerOpened({
@@ -323,6 +324,7 @@ describe('annotations effects', () => {
                     find,
                     QUIET,
                     SILENT,
+                    store as Store,
                 ),
             ).toBe('-v--c--v--c', { v: opened, c: annotationsActions.viewerClosed() });
             scheduler.flush();
@@ -344,6 +346,7 @@ describe('annotations effects', () => {
                     find,
                     QUIET,
                     SILENT,
+                    store as Store,
                 ),
             ).toBe('-v--c', {
                 v: annotationsActions.viewerOpened({
@@ -372,6 +375,7 @@ describe('annotations effects', () => {
                     find,
                     QUIET,
                     SILENT,
+                    store as Store,
                 ),
             ).toBe('---v', { v: annotationsActions.viewerOpened({ image: { id: 'PIA2', title: 'Title PIA2' } }) });
         });
@@ -392,6 +396,7 @@ describe('annotations effects', () => {
                     find,
                     QUIET,
                     SILENT,
+                    store as Store,
                 ),
             ).toBe('-v', {
                 v: annotationsActions.viewerOpened({
@@ -425,7 +430,16 @@ describe('annotations effects', () => {
         scheduler.run(({ hot, expectObservable }) => {
             const actions$ = hot('-a-a', { a: searchActions.resultActivated({ id: 'PIA1' }) });
             expectObservable(
-                annotationsEffects.openViewer(actions$, dialog, load, false, find, logger, { announce }),
+                annotationsEffects.openViewer(
+                    actions$,
+                    dialog,
+                    load,
+                    false,
+                    find,
+                    logger,
+                    { announce },
+                    store as Store,
+                ),
             ).toBe('---v', {
                 v: annotationsActions.viewerOpened({
                     image: { id: 'PIA1', frameWidth: 640, frameHeight: 480, title: 'Title PIA1' },
@@ -451,9 +465,16 @@ describe('annotations effects', () => {
         scheduler.run(({ hot, expectObservable }) => {
             const actions$ = hot('-a-a', { a: searchActions.resultActivated({ id: 'PIA1' }) });
             expectObservable(
-                annotationsEffects.openViewer(actions$, throwing, () => of(FakeEditorComponent), false, find, logger, {
-                    announce: () => Promise.resolve(),
-                }),
+                annotationsEffects.openViewer(
+                    actions$,
+                    throwing,
+                    () => of(FakeEditorComponent),
+                    false,
+                    find,
+                    logger,
+                    { announce: () => Promise.resolve() },
+                    store as Store,
+                ),
             ).toBe('');
         });
         expect(logger.warn).toHaveBeenCalledTimes(2);
@@ -867,14 +888,15 @@ describe('annotations effects', () => {
             dialog: Pick<LazyDialog, 'open'>,
             logger: AppLogger = QUIET,
         ): Observable<Action> {
-            return annotationsEffects.openChosenImage(
+            return annotationsEffects.openViewer(
                 actions$,
-                store as Store,
                 dialog,
                 () => of(FakeEditorComponent),
                 false,
+                () => of(null),
                 logger,
                 SILENT,
+                store,
             );
         }
 
@@ -936,6 +958,36 @@ describe('annotations effects', () => {
                     x: annotationsActions.viewerClosed(),
                 });
             });
+        });
+
+        it('review MEDIUM 4: one viewer at a time — a result and a panel image chosen together open one dialog', () => {
+            store.overrideSelector(selectImageEntities, { PIA1: STORED });
+            store.overrideSelector(selectLookups, {});
+            const moon = result('PIA2', 640, 480);
+            const { dialog, calls } = fakeDialog(() => NEVER);
+            scheduler.run(({ hot, expectObservable }) => {
+                const actions$ = hot('(ac)', {
+                    a: searchActions.resultActivated({ id: 'PIA2' }),
+                    c: chosen(),
+                });
+                expectObservable(
+                    annotationsEffects.openViewer(
+                        actions$,
+                        dialog,
+                        () => of(FakeEditorComponent),
+                        false,
+                        () => of(moon),
+                        QUIET,
+                        SILENT,
+                        store as Store,
+                    ),
+                ).toBe('v', {
+                    v: annotationsActions.viewerOpened({
+                        image: { id: 'PIA2', frameWidth: 640, frameHeight: 480, title: 'Title PIA2' },
+                    }),
+                });
+            });
+            expect(calls).toHaveLength(1);
         });
 
         it('FR-012 (review): an editor that cannot open is logged and the next choice still opens it', () => {

@@ -226,38 +226,12 @@ function openEditor(result: SearchResult, opened: Action, opening: EditorOpening
     );
 }
 
-/**
- * FR-001: an activated result opens the editor over the page — one at a
- * time (`exhaustMap` waits for it to close).
- */
-const openViewer = createEffect(
-    (
-        actions$ = inject(Actions),
-        dialog: Pick<LazyDialog, 'open'> = inject(LazyDialog),
-        load: () => Promise<Type<unknown>> | Observable<Type<unknown>> = loadEditor,
-        reducedMotion: boolean = prefersReducedMotion(),
-        findResult: (id: string) => Observable<SearchResult | null> = resultsIn(inject<Store>(Store)),
-        logger: AppLogger = inject(AppLogger),
-        announcer: Pick<LiveAnnouncer, 'announce'> = inject(LiveAnnouncer),
-    ) => {
-        return actions$.pipe(
-            ofType(searchActions.resultActivated),
-            concatLatestFrom(({ id }) => findResult(id).pipe(take(1))),
-            map(([, result]) => result),
-            filter((result): result is SearchResult => result !== null),
-            exhaustMap(result =>
-                openEditor(result, annotationsActions.viewerOpened({ image: imageOf(result) }), {
-                    dialog,
-                    load,
-                    reducedMotion,
-                    logger,
-                    announcer,
-                }),
-            ),
-        );
-    },
-    { functional: true },
-);
+/** What opening the viewer needs: the result it shows and what `viewerOpened` says. */
+interface ViewerRequest {
+    readonly result: SearchResult;
+    readonly opened: Action;
+    readonly isFromPanel: boolean;
+}
 
 /**
  * Annotated-images FR-012: what the viewer gets for an image chosen in the panel — the library's item when
@@ -270,37 +244,53 @@ function chosenResult(imageId: string, stored: AnnotatedImage | undefined, looku
 }
 
 /**
- * Annotated-images FR-012–FR-015: an image chosen in the panel opens the same viewer at once, with its
- * stored frame (its area reserved at its proportions), whether or not it is among the results. It never
- * goes through `searchActions.resultActivated`, so no search starts and no phrase gains a use
- * (query-history FR-006). Focus returns to the chosen item on close; the panel stays open beneath.
+ * FR-001: an activated result opens the editor over the page. Annotated-images FR-012–FR-015: an image
+ * chosen in the images panel opens the same viewer, with its stored frame, whether or not it is among the
+ * results; it never goes through `resultActivated`, so no search starts and no phrase gains a use
+ * (query-history FR-006). Both requests share one `exhaustMap`, so one viewer is open at a time whichever
+ * asked first (review MEDIUM 4) — the next opens after it closes.
  */
-const openChosenImage = createEffect(
+const openViewer = createEffect(
     (
         actions$ = inject(Actions),
-        store = inject(Store),
         dialog: Pick<LazyDialog, 'open'> = inject(LazyDialog),
         load: () => Promise<Type<unknown>> | Observable<Type<unknown>> = loadEditor,
         reducedMotion: boolean = prefersReducedMotion(),
+        findResult: (id: string) => Observable<SearchResult | null> = resultsIn(inject<Store>(Store)),
         logger: AppLogger = inject(AppLogger),
         announcer: Pick<LiveAnnouncer, 'announce'> = inject(LiveAnnouncer),
+        store: Store = inject<Store>(Store),
     ) => {
-        return actions$.pipe(
+        const fromResults: Observable<ViewerRequest | null> = actions$.pipe(
+            ofType(searchActions.resultActivated),
+            concatLatestFrom(({ id }) => findResult(id).pipe(take(1))),
+            map(([, result]) =>
+                result === null
+                    ? null
+                    : {
+                          result,
+                          opened: annotationsActions.viewerOpened({ image: imageOf(result) }),
+                          isFromPanel: false,
+                      },
+            ),
+        );
+        const fromPanel: Observable<ViewerRequest> = actions$.pipe(
             ofType(annotationsActions.annotatedImageChosen),
             concatLatestFrom(() => [store.select(selectImageEntities), store.select(selectLookups)]),
-            exhaustMap(([{ imageId }, images, lookups]) => {
+            map(([{ imageId }, images, lookups]) => {
                 const stored = images[imageId];
-                const result = chosenResult(imageId, stored, lookups[imageId]);
-                const opened = annotationsActions.viewerOpened({ image: stored ?? { id: imageId }, isFromPanel: true });
-                return openEditor(result, opened, {
-                    dialog,
-                    load,
-                    reducedMotion,
-                    logger,
-                    announcer,
+                return {
+                    result: chosenResult(imageId, stored, lookups[imageId]),
+                    opened: annotationsActions.viewerOpened({ image: stored ?? { id: imageId }, isFromPanel: true }),
                     isFromPanel: true,
-                });
+                };
             }),
+        );
+        return merge(fromResults, fromPanel).pipe(
+            filter((request): request is ViewerRequest => request !== null),
+            exhaustMap(({ result, opened, isFromPanel }) =>
+                openEditor(result, opened, { dialog, load, reducedMotion, logger, announcer, isFromPanel }),
+            ),
         );
     },
     { functional: true },
@@ -569,7 +559,6 @@ export const annotationsEffects = {
     sync,
     persist,
     openViewer,
-    openChosenImage,
     confirmClear,
     resolveViewerImage,
     saveViewerImage,
