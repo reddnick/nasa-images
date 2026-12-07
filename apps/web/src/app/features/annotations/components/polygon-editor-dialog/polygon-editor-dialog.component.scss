@@ -6,9 +6,10 @@
 // FR-001, FR-002: the picture's area is reserved from its proportions before it loads, as large as
 // the window allows once the rest of the viewer (title, toolbar, paddings, the 24 px above and below)
 // has its room (QA BUG-1/BUG-4, 2026-12-03). The chrome is taller below `sm`, where the hint takes a
-// line of its own; the numbers are measured, and the e2e size tests hold them to the window.
+// line of its own; the numbers are measured, and the e2e size tests hold them to the window. Below `sm`
+// one more 20 px line since the hint names every way to finish a polygon (FR-029, changed 2026-12-07).
 .editor-figure {
-    --editor-chrome: 248px;
+    --editor-chrome: 268px;
     aspect-ratio: var(--image-aspect);
     width: min(100%, calc((100dvh - var(--editor-chrome)) * var(--image-aspect)));
     margin: 0 auto;

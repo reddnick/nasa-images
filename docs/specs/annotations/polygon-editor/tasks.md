@@ -4,7 +4,7 @@ plan: ./plan.md
 status: Done
 owner: '@reddnick'
 created: 2026-12-03
-updated: 2026-12-04
+updated: 2026-12-07
 branch: feat/annotations-polygon-editor
 ---
 
@@ -126,6 +126,12 @@ Owner, on the SPEC-GAP (a move after rotation left a vertex outside): "The shift
 - [x] T299 `clampDelta` allows per axis `[min(0, −min), max(0, size − max)]`: no vertex goes further out than at the start of the move, and a move back in goes exactly as asked (FR-019, changed 2026-12-04) — 226d759 · geometry tests seen failing (4), annotations unit 201/201, web lint and typecheck green; spec FR-019 and Edge Cases, plan § Edge cases, HANDOFF — this commit
 - [x] T300 QA re-test of FR-019 — `.qa/reports/2026-12-04-1937-annotations-polygon-editor-retest-6.md` at 134549d: 0 BUG, 0 SPEC-GAP; FR-019 confirmed and the full plan re-run clean
 - [x] T297 QA re-test of FR-011, FR-026 and FR-029 — `.qa/reports/2026-12-04-0212-annotations-polygon-editor-retest-5.md` at e51abfc: 0 BUG; BUG-1 fixed and FR-026 confirmed; 1 new SPEC-GAP (a move after rotation pushed a vertex outside) to the owner
+
+## Change 2026-12-07 — how to finish a polygon
+
+Owner: "it is worth adding … how to save a polygon, Enter for example"; "Static + while drawing". Branch: `feat/annotations-finish-hint`.
+
+- [x] T301 The action line names Enter, a double-click and the first point and says a closed polygon is saved at once; while drawing it says what finishes or discards the draft (fewer than three vertices / from three); a refused-close or limit hint still wins — FR-029 (changed 2026-12-07) · `polygon-canvas.component.ts` (`draftSize` output), `polygon-editor-dialog.component.ts`, `editor-toolbar.component.ts` — 6ad6089 (docs da2ef36; phone room 2ccd45a) — canvas, dialog and toolbar 4 new unit tests, e2e FR-029 journey (desktop and Pixel 7); `pnpm verify` green: web unit 1688/1688, api 354/354 + 142/142, contracts 50/50, web e2e 294/294, live 2/2, prebuilt 111/111, `check:deploy`
 
 ## Open
 

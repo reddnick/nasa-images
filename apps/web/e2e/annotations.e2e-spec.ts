@@ -290,6 +290,24 @@ test.describe('polygon editor', () => {
         expectNear((await stored(page))[0]?.vertices, TRIANGLE);
     });
 
+    test('FR-029 (changed 2026-12-07): the hint line says how to finish a polygon, and while drawing what ends the draft', async ({
+        page,
+    }) => {
+        await openSearch(page);
+        const surface = await openEditor(page);
+        const hint = dialog(page).getByTestId('hint');
+        await expect(hint).toContainText('Enter, a double-click or the first point finishes the polygon');
+        await expect(hint).toContainText('saved at once');
+        await clickAt(page, surface, TRIANGLE[0] ?? { x: 0, y: 0 });
+        await expect(hint).toHaveText('Add at least 3 points · Escape discards');
+        await clickAt(page, surface, TRIANGLE[1] ?? { x: 0, y: 0 });
+        await clickAt(page, surface, TRIANGLE[2] ?? { x: 0, y: 0 });
+        await expect(hint).toHaveText('Enter or the first point finishes this polygon · Escape discards it');
+        await page.keyboard.press('Enter');
+        await expect.poll(async () => (await stored(page)).map(p => p.vertices.length)).toEqual([3]);
+        await expect(hint).toContainText('saved at once');
+    });
+
     test('FR-004, FR-009 (changed 2026-12-03): the first Escape drops a draft and keeps the editor; the second closes it and the focus goes back', async ({
         page,
     }) => {

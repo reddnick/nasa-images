@@ -413,11 +413,16 @@ bracket keys.
 
 - **FR-028**: Drawing, moving and rotating MUST render smoothly (SC-004)
   and crisply on high-density displays.
-- **FR-029**: The viewer MUST show a short hint of the available actions
-  (add points, close, move, rotate, delete) that does not cover the image.
-  A hint about a limit or a refused close (FR-007, FR-011) takes the place
-  of the action hint until it clears; the actions stay in the image's
-  accessible name (changed 2026-12-04).
+- **FR-029** _(changed 2026-12-04, 2026-12-07)_: The viewer MUST show a
+  short hint of the available actions (add points, close, move, rotate,
+  delete) that does not cover the image. It MUST name every way to close a
+  polygon — Enter, a double-click, the first point — and say that a closed
+  polygon is saved at once. While a polygon is being drawn, the hint MUST
+  say instead what ends the draft: with fewer than three vertices, that at
+  least three are needed and Escape discards it; from three, that Enter or
+  the first point finishes it and Escape discards it. A hint about a limit
+  or a refused close (FR-007, FR-011) takes the place of either until it
+  clears; the actions stay in the image's accessible name.
 - **FR-030**: Touch MUST work for every pointer action, and the page MUST
   NOT scroll while a finger is on the image.
 - **FR-031**: A selected polygon SHOULD be movable with the arrow keys (one

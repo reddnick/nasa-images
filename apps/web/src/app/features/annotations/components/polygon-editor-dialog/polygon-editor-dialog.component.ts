@@ -21,11 +21,15 @@ import { IdGenerator } from '../../../../core/id/id-generator';
 import { AppLogger } from '../../../../core/logging/app-logger';
 import { SearchResult } from '../../../search';
 import { UNTITLED_IMAGE } from '../../data/annotated-images.models';
-import { Frame, Vertex } from '../../data/annotation.models';
+import { MIN_POLYGON_VERTICES, Frame, Vertex } from '../../data/annotation.models';
 import { knownTitle, toImageTitle } from '../../data/image-title';
 import { annotationsActions } from '../../state/annotations.actions';
 import { selectImage, selectPolygonsForImage, selectViewerImage } from '../../state/annotations.selectors';
-import { EditorToolbarComponent } from '../editor-toolbar/editor-toolbar.component';
+import {
+    DRAFT_HINT_CLOSABLE,
+    DRAFT_HINT_FEW,
+    EditorToolbarComponent,
+} from '../editor-toolbar/editor-toolbar.component';
 import { PolygonCanvasComponent, PolygonMove, PolygonTurn } from '../polygon-canvas/polygon-canvas.component';
 
 export interface PolygonEditorData {
@@ -134,6 +138,8 @@ export class PolygonEditorDialogComponent {
     protected readonly angle = signal<number | null>(null);
     /** A message from the editor about the draft: a refused close or the vertex limit (FR-007, FR-011). */
     protected readonly hint = signal<string | null>(null);
+    /** Vertices of the draft being drawn, `null` without one (FR-029, changed 2026-12-07). */
+    protected readonly draftSize = signal<number | null>(null);
     private readonly isAtPolygonLimit = computed(() => this.count() >= this.config.maxPolygonsPerImage);
     /**
      * FR-011, FR-029: the hint line. The polygon limit follows the image itself — shown once it holds the
@@ -142,7 +148,8 @@ export class PolygonEditorDialogComponent {
     protected readonly hintLine = computed(
         () =>
             this.hint() ??
-            (this.isAtPolygonLimit() ? `An image holds at most ${this.config.maxPolygonsPerImage} polygons` : null),
+            (this.isAtPolygonLimit() ? `An image holds at most ${this.config.maxPolygonsPerImage} polygons` : null) ??
+            draftHint(this.draftSize()),
     );
     protected readonly hasSelection = computed(() => this.selectedId() !== null);
 
@@ -287,4 +294,10 @@ export class PolygonEditorDialogComponent {
         this.clearAsked = true;
         this.store.dispatch(annotationsActions.clearRequested({ imageId: this.result.id }));
     }
+}
+
+/** FR-029 (changed 2026-12-07): while drawing, the hint line says what ends the draft. */
+function draftHint(size: number | null): string | null {
+    if (size === null) return null;
+    return size < MIN_POLYGON_VERTICES ? DRAFT_HINT_FEW : DRAFT_HINT_CLOSABLE;
 }
