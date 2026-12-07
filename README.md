@@ -5,8 +5,9 @@ A reference application for searching the
 you type, tens of thousands of them scroll in a virtual list, and any image
 opens in an editor where you draw, move and rotate polygons over it. An
 optional account keeps your query history and polygons in step across
-devices. The front end is Angular 22 with NgRx; the back end is NestJS 12
-with SQLite. Every feature is specified, planned and tested before it is
+devices, and after one visit the app starts and searches its saved results
+offline. The front end is Angular 22 with NgRx; the back end is NestJS 12
+with libSQL (SQLite locally, Turso in production). Every feature is specified, planned and tested before it is
 built — the specs in [`docs/specs/`](docs/specs/README.md) are the source of
 truth for what the app does.
 
@@ -19,20 +20,22 @@ truth for what the app does.
 
 ## Features
 
-| Feature                                                                                            | What it does                                                                                                                                                                                                                                                                                                                                                                        |
-| -------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **Typeahead search** — [`search/typeahead-results`](docs/specs/search/typeahead-results/spec.md)   | Searches as you type, no button: a 300 ms pause, a newer phrase cancels the older request, cached and retried responses. Results load in batches of 50 into a virtual list, the next batch 40 rows before the end, up to the library's 10 000-result cap. Loading, error, empty and "too short" states; full keyboard and screen-reader support. A row opens the image in a dialog. |
-| **Query history** — [`search/query-history`](docs/specs/search/query-history/spec.md)              | Remembers only searches that returned results (a phrase that just extends the previous one replaces it). Suggests past phrases while you type with word breakdown — every typed word may prefix any word of a phrase, in any order ("ro ma" finds "mars rover"). 100 entries, survives reloads, can be cleaned.                                                                     |
-| **Polygon editor** — [`annotations/polygon-editor`](docs/specs/annotations/polygon-editor/spec.md) | Draw polygons on the opened image, drag them, rotate them around their centre, select and delete; mouse, touch and keyboard. Coordinates are image pixels, so polygons keep their place and ratio when the window or image resizes. Polygons are kept per image and are back when the dialog reopens.                                                                               |
-| **Accounts** — [`auth/accounts`](docs/specs/auth/accounts/spec.md)                                 | Optional email-and-password accounts: sign up (accepting the privacy policy), sign in and out, sign out of other devices, change the password, delete the account. Attempt limits, no account enumeration, no email is ever sent. The app stays fully usable without an account.                                                                                                    |
-| **Sync across devices** — [`sync/user-data`](docs/specs/sync/user-data/spec.md)                    | When signed in, query history and polygons follow the user to other devices. Changes made offline wait in a queue and are sent when the connection returns; conflicts resolve per item by the later change; signing in merges what the device already holds into the account.                                                                                                       |
-| **Prerendered first page** — [`platform/prerender`](docs/specs/platform/prerender/spec.md)         | `/`, `/search` and `/privacy` are built ahead of time and hydrated in the browser, so the first page paints after one round trip, without showing anyone's personal data, and text typed before the app takes over is kept.                                                                                                                                                         |
+| Feature                                                                                                      | What it does                                                                                                                                                                                                                                                                                                                                                                        |
+| ------------------------------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Typeahead search** — [`search/typeahead-results`](docs/specs/search/typeahead-results/spec.md)             | Searches as you type, no button: a 300 ms pause, a newer phrase cancels the older request, cached and retried responses. Results load in batches of 50 into a virtual list, the next batch 40 rows before the end, up to the library's 10 000-result cap. Loading, error, empty and "too short" states; full keyboard and screen-reader support. A row opens the image in a dialog. |
+| **Query history** — [`search/query-history`](docs/specs/search/query-history/spec.md)                        | Remembers only searches that returned results (a phrase that just extends the previous one replaces it). Suggests past phrases while you type with word breakdown — every typed word may prefix any word of a phrase, in any order ("ro ma" finds "mars rover"). 100 entries, survives reloads, can be cleaned.                                                                     |
+| **Polygon editor** — [`annotations/polygon-editor`](docs/specs/annotations/polygon-editor/spec.md)           | Draw polygons on the opened image, drag them, rotate them around their centre, select and delete; mouse, touch and keyboard. Coordinates are image pixels, so polygons keep their place and ratio when the window or image resizes. Polygons are kept per image and are back when the dialog reopens.                                                                               |
+| **Images with polygons** — [`annotations/annotated-images`](docs/specs/annotations/annotated-images/spec.md) | A button next to the search field opens a list of every image that has polygons — newest change first, with its thumbnail, title and polygon count — and one activation opens the image in the editor, whether or not it is in the current results. Works offline for saved images and lists images annotated on other devices.                                                     |
+| **Accounts** — [`auth/accounts`](docs/specs/auth/accounts/spec.md)                                           | Optional email-and-password accounts: sign up (accepting the privacy policy), sign in and out, sign out of other devices, change the password, delete the account. Attempt limits, no account enumeration, no email is ever sent. The app stays fully usable without an account.                                                                                                    |
+| **Sync across devices** — [`sync/user-data`](docs/specs/sync/user-data/spec.md)                              | When signed in, query history and polygons follow the user to other devices. Changes made offline wait in a queue and are sent when the connection returns; conflicts resolve per item by the later change; signing in merges what the device already holds into the account.                                                                                                       |
+| **Prerendered first page** — [`platform/prerender`](docs/specs/platform/prerender/spec.md)                   | `/`, `/search` and `/privacy` are built ahead of time and hydrated in the browser, so the first page paints after one round trip, without showing anyone's personal data, and text typed before the app takes over is kept.                                                                                                                                                         |
+| **Offline and fast repeat visits** — [`platform/pwa`](docs/specs/platform/pwa/spec.md)                       | After one complete visit the app starts from the device, with or without a connection. Results of recent searches, their thumbnails and opened images are saved on the device, so past searches and their polygons work offline. A "New version available" bar offers the update; the footer shows the running version.                                                             |
 
 Also on `main`: a "Page not found" view for unknown addresses
 (typeahead-results FR-028), a privacy policy page, and the performance work
-measured in [Performance](#performance). Offline use and fast repeat visits
-([`platform/pwa`](docs/specs/platform/pwa/spec.md)) are in progress on their
-own branch.
+measured in [Performance](#performance). The PWA spec stays `Approved` until
+the manual browser matrix (task T698) is done; everything else in it is built
+and tested.
 
 ## Architecture
 
@@ -118,9 +121,11 @@ apps/web/
 │           │   ├── search.routes.ts   # lazy routes, loadComponent only
 │           │   ├── history.providers.ts   # history state and effects for the shared parent route
 │           │   └── index.ts   # the domain's public API
-│           ├── annotations/   # polygon editor: dialog, canvas, toolbar; geometry; storage
+│           ├── annotations/   # polygon editor (dialog, canvas, toolbar, geometry, storage) and the
+│           │                  # "Images with polygons" control and panel
 │           ├── account/       # sign-up, sign-in, account and privacy pages; guards; account menu
-│           └── sync/          # outbox, leader tab, push/pull, combine on sign-in, sync indicator
+│           ├── sync/          # outbox, leader tab, push/pull, combine on sign-in, sync indicator
+│           └── platform/      # PWA: update bar, offline indicator, app version, worker health
 ├── scripts/                   # build steps: first-page preloads, prebuilt-page checks (+ node:test specs)
 ├── e2e/                       # Playwright
 │   ├── *.e2e-spec.ts          # browser journeys per feature (NASA and account API mocked)
@@ -201,7 +206,8 @@ packages/contracts/src/
 docs/
 ├── specs/
 │   ├── README.md              # every feature and the status of its spec, plan and tasks
-│   └── <domain>/<feature>/    # search/{typeahead-results,query-history}, annotations/polygon-editor,
+│   └── <domain>/<feature>/    # search/{typeahead-results,query-history},
+│       │                      # annotations/{polygon-editor,annotated-images},
 │       │                      # auth/accounts, sync/user-data, platform/{prerender,pwa}
 │       ├── spec.md            # WHAT and WHY: user stories, FRs, success criteria
 │       ├── plan.md            # HOW: API contract, data, files, edge cases
