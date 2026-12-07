@@ -4,7 +4,7 @@ domain: auth
 status: Implemented
 owner: '@reddnick'
 created: 2026-12-03
-updated: 2026-12-06
+updated: 2026-12-07
 plan: ./plan.md
 related-adrs: [ADR-0006, ADR-0007, ADR-0008]
 supersedes: null
@@ -265,6 +265,11 @@ up with the same email creates a new, empty account.
   shows "not signed in" without a reload.
 - **Signing in as a different account on a device that still holds
   another account's data** → handled by `sync/user-data` FR-018.
+- **The account service is starting up after a pause** (it can take
+  about a minute on the hosting in use) → the first check gives up and the
+  account reads "unavailable"; the app keeps asking every 15 seconds while
+  online and shows the account as soon as the service answers (FR-025,
+  added 2026-12-07). Search and the device's data work meanwhile.
 - **The account is deleted while another device is offline** → that
   device learns it on reconnect (`sync/user-data` FR-024).
 - **The browser refuses to keep the session** (cookies blocked for the
@@ -428,6 +433,14 @@ up with the same email creates a new, empty account.
   minute is over. Logs of the
   account service MUST NOT contain passwords, sessions, emails or synced
   data.
+- **FR-025** _(added 2026-12-07)_: When the app could not learn who is
+  signed in because the account service did not answer (the account reads
+  "unavailable"), it MUST ask again on its own every 15 seconds while the
+  device is online, until an answer arrives; it MUST NOT ask while offline.
+  These repeated checks MUST be silent: the account area keeps saying
+  "unavailable" until an answer arrives, and only then changes. A service
+  that is starting up after a pause (up to about a minute) is thereby
+  picked up without a reload.
 
 ### Key Entities _(if the feature involves data)_
 

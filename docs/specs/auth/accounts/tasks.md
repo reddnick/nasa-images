@@ -4,7 +4,7 @@ plan: ./plan.md
 status: Done
 owner: '@reddnick'
 created: 2026-12-03
-updated: 2026-12-06
+updated: 2026-12-07
 branch: feat/auth-accounts
 ---
 
@@ -144,6 +144,12 @@ after the FR it proves.
 "There must be no Ukrainian either", and for Cyrillic test data, "Replace with another script." The common-password list carried 30 Cyrillic entries. Built on `chore/repo-cleanup`.
 
 - [x] T348 A Cyrillic entry ships as its keys on a Latin keyboard with the Russian layout, a mis-decoded one is dropped (46 832 entries); a Cyrillic password is looked up the same way, so it is still refused — FR-003 (changed 2026-12-06) · `modules/auth/passwords/latin-keys.ts`, `password-policy.ts`, `common-passwords.ts`, `scripts/build-common-passwords.mjs` — 249dc70 (api passwords unit 24/24; the size, no-Cyrillic and Cyrillic-lookup tests failed on the old list and policy)
+
+## Owner's decision on the API's cold start (2026-12-07)
+
+"Ping + auto-retry": the first visit after the free API instance slept read "Account unavailable". Built on `feat/auth-session-recheck`.
+
+- [ ] T349 While online, an account found unavailable is asked about again every 15 s, silently, until an answer arrives; never offline — FR-025 · `state/account.actions.ts`, `account.reducer.ts`, `account.effects.ts`
 
 ## Open
 
