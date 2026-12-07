@@ -1,7 +1,7 @@
 ---
 spec: ./spec.md
 plan: ./plan.md
-status: In progress
+status: Done
 owner: '@reddnick'
 created: 2026-12-06
 updated: 2026-12-07
@@ -86,7 +86,7 @@ and [`platform/prerender/tasks.md`](../../platform/prerender/tasks.md).
 - [x] T970 Targeted tests of the touched files — annotations, search page, nasa api, offline store, scripts (N/N) — annotations 336/336 + control 14/14, search page 40/40, nasa api 12/12, offline store 21/21, config 4/4, node:test prebuilt-pages 42/42
 - [x] T971 `pnpm verify` once at the end — web unit N/N, web e2e N/N, prebuilt e2e N/N, pwa e2e N/N, build checks ok — step by step on 7905202, re-run where 6be324f touched shipped code: format, lint, typecheck ok; web unit 1657/1657, web scripts 88/88, api 354/354, contracts 50/50, root scripts 21/21; api e2e 142/142, web e2e 286/286; live 2/2; build ok (`main` 431.38 kB raw); prebuilt 111/111; `check:deploy` ok; `test:e2e:pwa` 38 passed (64 skipped by browser, as before)
 - [x] T972 `/review` — findings fixed or answered — owner 2026-12-07 "fix all" (no CRITICAL; 2 HIGH, 4 MEDIUM, 1 LOW): 3eb5cd1 (HIGH 2), 56e0ed7 (HIGH 1), fc26cc2 (MEDIUM 3), 711319f (MEDIUM 4), c0c0e54 (MEDIUM 5), 0cf0c0b (MEDIUM 6, LOW 7); verify green again (web unit 1666/1666, web e2e 286/286, prebuilt 111/111, pwa 38 passed); SC-003 changed in the spec (owner: "Accept")
-- [ ] T973 `/qa docs/specs/annotations/annotated-images/spec.md` — report path, BUGs fixed and re-tested — first run `.qa/reports/2026-12-07-annotations-annotated-images.md` (on 7db3d69): 4 BUG fixed, each with its test first — BUG 1 65b6f01 (saved thumbnails offline, PWA journey), BUG 2 2badd77 (whitespace-only title), BUG 3 c2122d1 (overscroll, live announcer's height), BUG 4 95c5eaa (Escape as the viewer appears); SPEC-GAP answered (owner: "Yes, save it", 6e8b430: FR-019 and PWA FR-011 changed 2026-12-07, copied to `.qa/specs/`). Waiting for the re-test
+- [x] T973 `/qa docs/specs/annotations/annotated-images/spec.md` — report path, BUGs fixed and re-tested — first run `.qa/reports/2026-12-07-annotations-annotated-images.md` (on 7db3d69): 4 BUG fixed, each with its test first — BUG 1 65b6f01 (saved thumbnails offline, PWA journey), BUG 2 2badd77 (whitespace-only title), BUG 3 c2122d1 (overscroll, live announcer's height), BUG 4 95c5eaa (Escape as the viewer appears); SPEC-GAP answered (owner: "Yes, save it", 6e8b430: FR-019 and PWA FR-011 changed 2026-12-07, copied to `.qa/specs/`). re-test `.qa/reports/2026-12-07-annotations-annotated-images-retest.md`: 0 BUG, every finding fixed; its SPEC-GAP (a saved title of `""` dropped the image with its polygons) answered by the owner, "Treat \"\" as a missing title" — COMMIT_PLACEHOLDER (storage 22/22, e2e journey 2/2)
 
 ## Open
 

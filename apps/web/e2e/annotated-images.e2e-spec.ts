@@ -209,6 +209,20 @@ test.describe('annotations/annotated-images: see which images have polygons (Use
             .toBe('Earthrise from the library');
     });
 
+    test('QA 2026-12-07 re-test SPEC-GAP, FR-008: a saved title of "" is no title — both polygons stay and the library names the image', async ({
+        page,
+    }) => {
+        const nasa = await open(page, seed([{ id: 'moon-2', title: '', changedAt: [1, 2] }]));
+        nasa.setLookup('moon-2', { kind: 'found', title: 'Saturn Rings' });
+        await control(page).click();
+        await expect(items(page)).toHaveAccessibleName('Saturn Rings, 2 polygons');
+        await items(page).click();
+        const dialog = viewer(page, 'Saturn Rings');
+        await waitForViewerPicture(dialog);
+        await expect(dialog.getByTestId('count')).toHaveText('2 polygons');
+        await expect.poll(async () => (await stored(page)).polygons.length).toBe(2);
+    });
+
     test('FR-008: a lookup that fails leaves "Untitled image" and the placeholder; the item still opens', async ({
         page,
     }) => {

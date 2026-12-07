@@ -1,7 +1,7 @@
 ---
 title: Annotated Images
 domain: annotations
-status: Approved
+status: Implemented
 owner: '@reddnick'
 created: 2026-12-06
 updated: 2026-12-07
@@ -280,7 +280,10 @@ images control before and after takeover.
 - **An image has no title** (annotated before titles were kept, or its
   title was blank) → it reads "Untitled image" until its title is fetched
   from the library together with its thumbnail, and stays "Untitled image"
-  when that fails — also offline (FR-008; Q5, 2026-12-06).
+  when that fails — also offline (FR-008; Q5, 2026-12-06). _(changed
+  2026-12-07)_ A saved title that is empty or only spaces is no title, not
+  unreadable data: the image and its polygons are kept (owner, 2026-12-07:
+  "Treat \"\" as a missing title").
 - **A very long title** → cut to fit the item; the full title is in the
   item's accessible name.
 - **Two images have the same title** → both are listed; the thumbnail and

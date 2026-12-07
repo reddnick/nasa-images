@@ -167,6 +167,21 @@ describe('AnnotationsStorage', () => {
         expect(snapshot.polygons.map(p => p.id)).toEqual(['p1']);
     });
 
+    it('QA 2026-12-07 re-test SPEC-GAP, FR-017 (changed 2026-12-07): an empty or blank title is no title — the image and its polygons stay', () => {
+        store({
+            version: 1,
+            images: [
+                { ...IMAGE, title: '' },
+                { ...IMAGE, id: 'PIA2', title: '  ' },
+            ],
+            polygons: [polygon(), polygon({ id: 'p2', order: 1 }), polygon({ id: 'p3', imageId: 'PIA2' })],
+        });
+        const snapshot = storage.load();
+        expect(snapshot.images).toEqual([IMAGE, { ...IMAGE, id: 'PIA2' }]);
+        expect(snapshot.polygons.map(p => p.id)).toEqual(['p1', 'p2', 'p3']);
+        expect(logger.warn).not.toHaveBeenCalled();
+    });
+
     it('FR-017: unknown fields are stripped so what loads is exactly the model', () => {
         store({ version: 1, images: [{ ...IMAGE, extra: 1 }], polygons: [{ ...polygon(), extra: true }], extra: [] });
         expect(storage.load()).toEqual({ images: [IMAGE], polygons: [polygon()] });

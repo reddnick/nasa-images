@@ -306,6 +306,10 @@ lookup reuses `SEARCH_CONFIG.cacheTtlMs` and `retryDelaysMs`.
 
 - **Many images** (FR-010, SC-003): virtual list; lookups only for visible
   ids, 4 at once, each id once per session unless it failed (D3).
+- **A saved title of `""` or spaces** (hand-edited storage; the API refuses
+  it) → `AnnotationsStorage` removes it before the shared schema (1–500
+  characters) reads the image, so the image and its polygons are kept and
+  the title is looked up like any missing one (owner 2026-12-07).
 - **The library no longer has the image** → `missing`; placeholder, title
   as stored or "Untitled image"; the viewer's error; polygons kept
   (FR-016).
